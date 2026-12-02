@@ -34,9 +34,30 @@ body {
     z-index: 1;
 }
 
-/* High-contrast and legibility overrides for Admin Dashboard */
+/* High-contrast and legibility overrides for Admin Dashboard (Light + Dark theme aware) */
+[data-theme="dark"] .card {
+    background-color: var(--neutral-100, #1e293b) !important;
+    border-color: var(--neutral-200, #334155) !important;
+}
+[data-theme="dark"] .bg-light,
+[data-theme="dark"] .presence-code-display,
+[data-theme="dark"] .table-light,
+[data-theme="dark"] #participantsTable thead {
+    background-color: rgba(15, 23, 42, 0.45) !important;
+    color: #f1f5f9 !important;
+}
+[data-theme="dark"] .text-neutral-900,
+[data-theme="dark"] .text-neutral-800,
+[data-theme="dark"] .text-neutral-700 {
+    color: #f1f5f9 !important;
+}
+[data-theme="dark"] .text-neutral-600,
+[data-theme="dark"] .text-neutral-500,
+[data-theme="dark"] .text-secondary-light {
+    color: #cbd5e1 !important;
+}
 .text-secondary-light, .text-muted, .text-neutral-500 {
-    color: #475569 !important;
+    color: #475569;
 }
 .text-neutral-600 {
     color: #334155 !important;
@@ -95,7 +116,7 @@ $code = (string) ($item['attendance_code'] ?? '');
 $openAt = ! empty($item['attendance_open_at']) ? strtotime($item['attendance_open_at']) : null;
 $closeAt = ! empty($item['attendance_close_at']) ? strtotime($item['attendance_close_at']) : null;
 $now = time();
-$coverUrl = ! empty($item['cover_file_id']) ? base_url('file/' . (int) $item['cover_file_id']) : null;
+$coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['cover_file_id']) : null;
 $checkinDirectUrl = site_url('event/' . rawurlencode($item['slug'] ?? '') . '/presensi' . (!empty($code) ? '?code=' . urlencode($code) : ''));
 
 if (empty($openAt) || empty($code)) {
@@ -672,9 +693,14 @@ $percentCapacity = $capacity > 0 ? min(100, round(($registeredCount / $capacity)
                     <h6 class="mb-0 fw-bold text-neutral-900" style="color: #0f172a;">Daftar Peserta &amp; Status Presensi</h6>
                     <small class="text-neutral-600 font-medium" style="color: #475569;">Total <?= count($participants ?? []) ?> pendaftar terdaftar pada agenda ini.</small>
                 </div>
-                <div class="d-flex align-items-center gap-2">
-                    <input type="text" id="participantSearchInput" class="form-control form-control-sm radius-8" placeholder="Cari nama peserta..." style="width: 200px; border-color: #cbd5e1;">
-                    <a href="<?= site_url('dashboard/komunikasi/registrasi-event?event_id=' . $eventId) ?>" class="btn btn-outline-neutral-300 btn-sm radius-8 px-12 py-6 text-neutral-700 fw-semibold" style="border-color: #cbd5e1;">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <select id="participantStatusFilter" class="form-select form-select-sm radius-8" style="width: 155px;">
+                        <option value="all">Semua Kehadiran</option>
+                        <option value="present">Hadir (<?= (int) $presentCount ?>)</option>
+                        <option value="pending">Belum Hadir</option>
+                    </select>
+                    <input type="text" id="participantSearchInput" class="form-control form-control-sm radius-8" placeholder="Cari nama peserta..." style="width: 190px;">
+                    <a href="<?= site_url('dashboard/komunikasi/registrasi-event?event_id=' . $eventId) ?>" class="btn btn-outline-neutral-300 btn-sm radius-8 px-12 py-6 text-primary-light fw-semibold">
                         Semua Pendaftar
                     </a>
                 </div>
@@ -699,7 +725,8 @@ $percentCapacity = $capacity > 0 ? min(100, round(($registeredCount / $capacity)
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($participants as $p): ?>
-                                    <tr class="participant-row">
+                                    <?php $isRowPresent = (($p['attendance_status'] ?? '') === 'present'); ?>
+                                    <tr class="participant-row" data-att-state="<?= $isRowPresent ? 'present' : 'pending' ?>">
                                         <td class="ps-20">
                                             <strong class="d-block text-neutral-900 participant-name" style="color: #0f172a;"><?= esc($p['user_name'] ?? 'Peserta') ?></strong>
                                             <span class="text-xs text-neutral-600 font-medium" style="color: #475569;"><?= esc($p['user_email'] ?? '-') ?></span>
@@ -1015,30 +1042,31 @@ function copyCheckinLink() {
         alert('Tautan presensi langsung berhasil disalin ke clipboard:\n' + url);
     });
 }
-    const codeEl = document.getElementById('attendanceCodeText');
-    if (codeEl) {
-        navigator.clipboard.writeText(codeEl.innerText.trim()).then(function() {
-            alert('Kode presensi ' + codeEl.innerText.trim() + ' berhasil disalin ke clipboard!');
-        });
-    }
-}
 
 document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('participantSearchInput');
+    const statusFilter = document.getElementById('participantStatusFilter');
     const table = document.getElementById('participantsTable');
-    if (searchInput && table) {
-        searchInput.addEventListener('input', function() {
-            const query = this.value.toLowerCase().trim();
-            const rows = table.querySelectorAll('.participant-row');
-            rows.forEach(function(row) {
-                const name = row.querySelector('.participant-name') ? row.querySelector('.participant-name').textContent.toLowerCase() : '';
-                if (name.includes(query)) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
+
+    function filterParticipantRows() {
+        if (!table) return;
+        const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+        const attState = statusFilter ? statusFilter.value : 'all';
+        const rows = table.querySelectorAll('.participant-row');
+        rows.forEach(function(row) {
+            const name = row.querySelector('.participant-name') ? row.querySelector('.participant-name').textContent.toLowerCase() : '';
+            const rowState = row.dataset.attState || 'pending';
+            const matchName = !query || name.includes(query);
+            const matchAtt = attState === 'all' || rowState === attState;
+            row.style.display = (matchName && matchAtt) ? '' : 'none';
         });
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', filterParticipantRows);
+    }
+    if (statusFilter) {
+        statusFilter.addEventListener('change', filterParticipantRows);
     }
 });
 </script>

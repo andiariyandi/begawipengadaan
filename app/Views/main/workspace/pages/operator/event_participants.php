@@ -31,9 +31,18 @@ $pendingApprovalCount = (int) ($m['pending_approval'] ?? 0);
                     <span class="badge bg-light text-navy border px-3 py-1 rounded-pill small">
                         Tipe: <strong><?= esc(ucfirst((string) ($event['type'] ?? 'Webinar'))) ?></strong>
                     </span>
-                    <?php if (! empty($event['attendance_code'])): ?>
+                    <?php
+                    $opAttOpen = ! empty($event['attendance_open_at']) && strtotime((string) $event['attendance_open_at']) <= time();
+                    $opAttClosed = ! empty($event['attendance_close_at']) && strtotime((string) $event['attendance_close_at']) <= time();
+                    $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opAttClosed;
+                    ?>
+                    <?php if ($isOpPresensiActive): ?>
                         <span class="badge bg-info-subtle text-info border border-info-subtle px-3 py-1 rounded-pill small font-monospace">
-                            <i class="fas fa-key me-1"></i> Kode Presensi: <strong><?= esc($event['attendance_code']) ?></strong>
+                            <i class="fas fa-key me-1"></i> Kode Presensi Aktif: <strong><?= esc($event['attendance_code']) ?></strong>
+                        </span>
+                    <?php elseif (! empty($event['attendance_code'])): ?>
+                        <span class="badge bg-secondary-subtle text-secondary border px-3 py-1 rounded-pill small">
+                            <i class="fas fa-lock me-1"></i> Sesi Presensi <?= $opAttClosed ? 'Ditutup' : 'Belum Dibuka' ?>
                         </span>
                     <?php endif; ?>
                 </div>
@@ -176,8 +185,14 @@ $pendingApprovalCount = (int) ($m['pending_approval'] ?? 0);
                 <h2 class="h5 fw-bold text-navy mb-0"><i class="fas fa-users text-primary me-2"></i>Daftar Pendaftar, Approval & Presensi Kehadiran</h2>
                 <small class="text-muted">Kelola persetujuan pendaftaran (Peserta & Trainer) serta pencatatan kehadiran sesi secara real-time.</small>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <div class="input-group input-group-sm" style="max-width: 260px;">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="btn-group btn-group-sm" role="group" id="wsParticipantFilterGroup">
+                    <button type="button" class="btn btn-outline-primary active" data-filter="all">Semua</button>
+                    <button type="button" class="btn btn-outline-warning text-dark" data-filter="pending">Pending (<?= $pendingApprovalCount ?>)</button>
+                    <button type="button" class="btn btn-outline-success" data-filter="present">Hadir (<?= (int) $m['present'] ?>)</button>
+                    <button type="button" class="btn btn-outline-danger" data-filter="rejected">Ditolak/Batal</button>
+                </div>
+                <div class="input-group input-group-sm" style="max-width: 240px;">
                     <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-search"></i></span>
                     <input type="text" id="wsParticipantSearchInput" class="form-control bg-light border-start-0" placeholder="Cari nama, NIP, atau instansi...">
                 </div>
@@ -209,8 +224,9 @@ $pendingApprovalCount = (int) ($m['pending_approval'] ?? 0);
                             $isApproved = in_array($regStatus, ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true);
                             $isPending  = in_array($regStatus, ['waitlisted', 'waitlist', 'waiting', 'pending'], true);
                             $roleBadge  = $p['role_badge'] ?? 'Peserta';
+                            $rowFilterCat = $isPending ? 'pending' : ($st === 'present' ? 'present' : (in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true) ? 'rejected' : 'approved'));
                             ?>
-                            <tr>
+                            <tr data-category="<?= $rowFilterCat ?>">
                                 <td class="text-center text-muted"><?= $idx + 1 ?></td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
@@ -328,16 +344,33 @@ $pendingApprovalCount = (int) ($m['pending_approval'] ?? 0);
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('wsParticipantSearchInput');
-    if (searchInput) {
-        searchInput.addEventListener('input', function() {
-            const query = this.value.toLowerCase().trim();
-            const rows = document.querySelectorAll('table tbody tr');
-            rows.forEach(function(row) {
-                const text = row.textContent.toLowerCase();
-                row.style.display = text.includes(query) ? '' : 'none';
-            });
+    const filterButtons = document.querySelectorAll('#wsParticipantFilterGroup button');
+    let activeCat = 'all';
+
+    function applyWsParticipantFilters() {
+        const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+        const rows = document.querySelectorAll('table tbody tr[data-category]');
+        rows.forEach(function(row) {
+            const text = row.textContent.toLowerCase();
+            const cat = row.dataset.category || 'all';
+            const matchText = !query || text.includes(query);
+            const matchCat = activeCat === 'all' || cat === activeCat;
+            row.style.display = (matchText && matchCat) ? '' : 'none';
         });
     }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', applyWsParticipantFilters);
+    }
+
+    filterButtons.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            filterButtons.forEach(function(b) { b.classList.remove('active'); });
+            btn.classList.add('active');
+            activeCat = btn.dataset.filter || 'all';
+            applyWsParticipantFilters();
+        });
+    });
 });
 </script>
 

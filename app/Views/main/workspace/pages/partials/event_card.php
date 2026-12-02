@@ -38,14 +38,17 @@ if (! empty($ev['has_attended'])) {
 }
 
 $detailUrl = route_to('workspace.participant.event.detail', (string) $ev['event_id']);
+$cardCoverUrl = ! empty($ev['cover_file_id'])
+    ? site_url('file/' . (int) $ev['cover_file_id'])
+    : (! empty($ev['cover_path']) ? (str_starts_with((string) $ev['cover_path'], 'http') ? $ev['cover_path'] : base_url($ev['cover_path'])) : null);
 ?>
 
 <div class="col-md-6">
     <div class="card border-0 shadow-sm rounded-4 h-100 bg-white d-flex flex-column justify-content-between position-relative overflow-hidden">
         <!-- Cover Banner (If Available) -->
-        <?php if (! empty($ev['cover_path'])): ?>
+        <?php if (! empty($cardCoverUrl)): ?>
             <div style="height: 160px; overflow: hidden; background: #082f5c;">
-                <img src="<?= base_url($ev['cover_path']) ?>" alt="<?= esc($ev['title']) ?>" class="w-100 h-100 object-fit-cover opacity-90">
+                <img src="<?= esc($cardCoverUrl) ?>" alt="<?= esc($ev['title']) ?>" class="w-100 h-100 object-fit-cover opacity-90">
             </div>
         <?php else: ?>
             <div class="p-3 text-white d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #082f5c 0%, #1a4d80 100%); min-height: 80px;">
@@ -69,7 +72,11 @@ $detailUrl = route_to('workspace.participant.event.detail', (string) $ev['event_
                             </span>
                         <?php elseif ($regStatus === 'cancelled'): ?>
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill small fw-semibold">
-                                <i class="fas fa-times-circle me-1"></i> Ditolak / Dibatalkan
+                                <i class="fas fa-times-circle me-1"></i> Dibatalkan
+                            </span>
+                        <?php elseif (in_array($regStatus, ['rejected', 'no_show'], true)): ?>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill small fw-semibold">
+                                <i class="fas fa-ban me-1"></i> Ditolak Panitia
                             </span>
                         <?php else: ?>
                             <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 rounded-pill small fw-semibold">

@@ -25,6 +25,21 @@ $dashboardTypes = [
     'rakor'       => 'Rapat Koordinasi',
     'klinik'      => 'Klinik PBJ',
 ];
+$baseTabPath = ($viewMode ?? 'all') === 'upcoming' ? 'event/agenda' : (($viewMode ?? 'all') === 'calendar' ? 'event/kalender' : 'event');
+$buildPublicEventUrl = static function (array $overrides = [], ?string $targetPath = null) use ($baseTabPath, $selectedType, $selectedMode, $keyword, $selectedTimeline): string {
+    $path = $targetPath ?? $baseTabPath;
+    $params = [
+        'q'        => $keyword ?? '',
+        'tipe'     => $selectedType ?? '',
+        'mode'     => $selectedMode ?? '',
+        'timeline' => ($path === 'event/agenda' || ($selectedTimeline ?? '') === '') ? '' : $selectedTimeline,
+    ];
+    foreach ($overrides as $k => $v) {
+        $params[$k] = $v;
+    }
+    $clean = array_filter($params, static fn ($v) => $v !== null && $v !== '');
+    return site_url($path) . (! empty($clean) ? '?' . http_build_query($clean) : '');
+};
 ?>
 
 <!-- MAIN EVENT CONTENT SECTION — Fully Harmonized with Berita PBJ UI -->
@@ -39,7 +54,7 @@ $dashboardTypes = [
                 <span class="current">Agenda Kegiatan &amp; Pembinaan &middot; Pengadaan Barang/Jasa Provinsi Lampung</span>
                 <?php if (! empty($selectedType)): ?>
                     <span class="sep">/</span>
-                    <span class="badge bg-primary text-white text-uppercase px-2 py-1 radius-6 text-xs fw-bold"><?= ucfirst($selectedType) ?></span>
+                    <span class="badge bg-primary text-white text-uppercase px-2 py-1 radius-6 text-xs fw-bold"><?= esc($dashboardTypes[$selectedType] ?? ucfirst($selectedType)) ?></span>
                 <?php endif; ?>
             </nav>
         </div>
@@ -55,13 +70,13 @@ $dashboardTypes = [
                             <span class="badge bg-primary text-white fw-bold px-2 py-1 radius-6" style="font-size: 12px;"><?= esc($dashboardTypes[$selectedType] ?? ucfirst($selectedType)) ?></span>
                         <?php endif; ?>
                         <?php if (! empty($selectedMode)): ?>
-                            <span class="badge bg-info text-white fw-bold px-2 py-1 radius-6" style="font-size: 12px;">Moda: <?= ucfirst($selectedMode) ?></span>
+                            <span class="badge bg-info text-white fw-bold px-2 py-1 radius-6" style="font-size: 12px;">Moda: <?= esc(ucfirst($selectedMode)) ?></span>
                         <?php endif; ?>
                         <?php if (! empty($keyword)): ?>
                             <span class="badge bg-warning text-dark fw-bold px-2 py-1 radius-6" style="font-size: 12px;">"<?= esc($keyword) ?>"</span>
                         <?php endif; ?>
                     </div>
-                    <a href="<?= site_url('event') ?>" class="btn btn-sm btn-outline-secondary radius-8 fw-bold py-1 px-2" style="font-size: 12px;">
+                    <a href="<?= site_url($baseTabPath) ?>" class="btn btn-sm btn-outline-secondary radius-8 fw-bold py-1 px-2" style="font-size: 12px;">
                         <i class="fas fa-times me-1"></i> Reset Filter
                     </a>
                 </div>
@@ -159,11 +174,11 @@ $dashboardTypes = [
 
                 <div class="d-flex align-items-center gap-1 ms-auto">
                     <span class="text-xs text-slate-600 fw-bold me-1"><i class="fas fa-broadcast-tower text-info me-1"></i> Moda:</span>
-                    <a href="<?= site_url('event' . ($selectedType ? '?tipe=' . $selectedType . '&' : '?') . 'mode=online') ?>" class="badge <?= $selectedMode === 'online' ? 'bg-success text-white' : 'bg-light text-dark border' ?> text-decoration-none px-2 py-1 radius-6" style="font-size: 11.5px;">Online</a>
-                    <a href="<?= site_url('event' . ($selectedType ? '?tipe=' . $selectedType . '&' : '?') . 'mode=offline') ?>" class="badge <?= $selectedMode === 'offline' ? 'bg-primary text-white' : 'bg-light text-dark border' ?> text-decoration-none px-2 py-1 radius-6" style="font-size: 11.5px;">Offline</a>
-                    <a href="<?= site_url('event' . ($selectedType ? '?tipe=' . $selectedType . '&' : '?') . 'mode=hybrid') ?>" class="badge <?= $selectedMode === 'hybrid' ? 'bg-warning text-dark' : 'bg-light text-dark border' ?> text-decoration-none px-2 py-1 radius-6" style="font-size: 11.5px;">Hybrid</a>
+                    <a href="<?= esc($buildPublicEventUrl(['mode' => 'online'], $viewMode === 'calendar' ? 'event' : $baseTabPath), 'attr') ?>" class="badge <?= $selectedMode === 'online' ? 'bg-success text-white' : 'bg-light text-dark border' ?> text-decoration-none px-2 py-1 radius-6" style="font-size: 11.5px;">Online</a>
+                    <a href="<?= esc($buildPublicEventUrl(['mode' => 'offline'], $viewMode === 'calendar' ? 'event' : $baseTabPath), 'attr') ?>" class="badge <?= $selectedMode === 'offline' ? 'bg-primary text-white' : 'bg-light text-dark border' ?> text-decoration-none px-2 py-1 radius-6" style="font-size: 11.5px;">Offline</a>
+                    <a href="<?= esc($buildPublicEventUrl(['mode' => 'hybrid'], $viewMode === 'calendar' ? 'event' : $baseTabPath), 'attr') ?>" class="badge <?= $selectedMode === 'hybrid' ? 'bg-warning text-dark' : 'bg-light text-dark border' ?> text-decoration-none px-2 py-1 radius-6" style="font-size: 11.5px;">Hybrid</a>
                     <?php if (! empty($selectedMode)): ?>
-                        <a href="<?= site_url('event' . ($selectedType ? '?tipe=' . $selectedType : '')) ?>" class="text-xs text-danger text-decoration-none ms-1" title="Reset Mode">&times; Reset</a>
+                        <a href="<?= esc($buildPublicEventUrl(['mode' => ''], $viewMode === 'calendar' ? 'event' : $baseTabPath), 'attr') ?>" class="text-xs text-danger text-decoration-none ms-1" title="Reset Mode">&times; Reset</a>
                     <?php endif; ?>
                 </div>
             </div>
@@ -174,12 +189,12 @@ $dashboardTypes = [
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <div class="evt-pill-group">
                     <span class="small fw-bold text-muted me-1 d-none d-sm-inline" style="font-size: 12px;"><i class="fas fa-tags text-warning me-1"></i> Tipe:</span>
-                    <a href="<?= site_url('event' . (! empty($selectedMode) ? '?mode=' . $selectedMode : '')) ?>" class="evt-pill <?= empty($selectedType) ? 'active' : '' ?>">
+                    <a href="<?= esc($buildPublicEventUrl(['tipe' => ''], $viewMode === 'calendar' ? 'event' : $baseTabPath), 'attr') ?>" class="evt-pill <?= empty($selectedType) ? 'active' : '' ?>">
                         <span>Semua Tipe</span>
                         <span class="badge bg-light text-dark radius-999"><?= $stats['total_events'] ?></span>
                     </a>
                     <?php foreach ($dashboardTypes as $tKey => $tLabel): ?>
-                        <a href="<?= site_url('event?tipe=' . $tKey . (! empty($selectedMode) ? '&mode=' . $selectedMode : '')) ?>" class="evt-pill <?= $selectedType === $tKey ? 'active' : '' ?>">
+                        <a href="<?= esc($buildPublicEventUrl(['tipe' => $tKey], $viewMode === 'calendar' ? 'event' : $baseTabPath), 'attr') ?>" class="evt-pill <?= $selectedType === $tKey ? 'active' : '' ?>">
                             <span><?= esc($tLabel) ?></span>
                             <span class="badge bg-light text-dark radius-999"><?= $typeCounts[$tKey] ?? 0 ?></span>
                         </a>
@@ -382,15 +397,25 @@ $dashboardTypes = [
                                             </div>
 
                                             <div class="berita-card__footer mt-auto">
-                                                <div class="text-xs fw-semibold">
-                                                    <?php if ($item['is_past']): ?>
+                                                <div class="text-xs fw-semibold d-flex align-items-center gap-1 flex-wrap">
+                                                    <?php if (! empty($item['is_reg_open'])): ?>
+                                                        <?php if (! empty($item['is_past'])): ?>
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Selesai &bull; Pendaftaran Buka</span>
+                                                        <?php elseif ($item['is_unlimited']): ?>
+                                                            <span class="text-success"><i class="fas fa-check-circle me-1"></i> Kuota Fleksibel</span>
+                                                        <?php elseif ($item['remaining'] > 0): ?>
+                                                            <span class="text-primary"><i class="fas fa-user-check me-1"></i> Sisa <?= (int) $item['remaining'] ?> Kursi</span>
+                                                        <?php elseif (! empty($item['waitlist_enabled'])): ?>
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis">Kuota Penuh &bull; Waitlist</span>
+                                                        <?php else: ?>
+                                                            <span class="badge bg-danger-subtle text-danger">Kuota Penuh</span>
+                                                        <?php endif; ?>
+                                                    <?php elseif (($item['status'] ?? '') === 'coming_soon' || (! empty($item['registration_open_at']) && strtotime($item['registration_open_at']) > time())): ?>
+                                                        <span class="badge bg-info-subtle text-info">Segera Dibuka</span>
+                                                    <?php elseif ($item['is_past']): ?>
                                                         <span class="badge bg-secondary-subtle text-secondary">Kegiatan Selesai</span>
-                                                    <?php elseif ($item['is_unlimited']): ?>
-                                                        <span class="text-success"><i class="fas fa-check-circle me-1"></i> Kuota Fleksibel</span>
-                                                    <?php elseif ($item['remaining'] > 0): ?>
-                                                        <span class="text-primary"><i class="fas fa-user-check me-1"></i> Sisa <?= $item['remaining'] ?> Kursi</span>
                                                     <?php else: ?>
-                                                        <span class="badge bg-warning-subtle text-warning">Kuota Penuh</span>
+                                                        <span class="badge bg-secondary-subtle text-secondary">Pendaftaran Ditutup</span>
                                                     <?php endif; ?>
                                                 </div>
                                                 <a href="<?= site_url('event/' . $item['slug']) ?>" class="berita-card__cta">

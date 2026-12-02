@@ -124,7 +124,8 @@ class EventPublicController extends BaseController
         if ($timeline === 'past') {
             $builder->orderBy('e.start_at', 'DESC');
         } else {
-            $builder->orderBy('CASE WHEN e.end_at >= "' . $now . '" THEN 0 ELSE 1 END', 'ASC', false)
+            $nowEsc = $this->db->escape($now);
+            $builder->orderBy("CASE WHEN e.end_at >= {$nowEsc} THEN 0 ELSE 1 END", 'ASC', false)
                 ->orderBy('e.start_at', 'ASC');
         }
 
@@ -156,6 +157,7 @@ class EventPublicController extends BaseController
             $isUnlimited = ($capacity <= 0);
             $remaining   = $isUnlimited ? null : max(0, $capacity - $regCount);
             $isPast      = strtotime($row['end_at']) < strtotime($now);
+            [$isRegOpen] = $this->computeRegistrationWindowState($row, false);
 
             return [
                 'id'                   => (int) $row['id'],
@@ -166,7 +168,7 @@ class EventPublicController extends BaseController
                 'mode'                 => $row['mode'],
                 'mode_label'           => $this->formatModeLabel($row['mode']),
                 'status'               => $row['status'],
-                'status_label'         => $this->formatStatusLabel($row['status'], $isPast),
+                'status_label'         => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen),
                 'summary'              => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
                 'description'          => $row['description'],
                 'start_at'             => $row['start_at'],
@@ -183,6 +185,7 @@ class EventPublicController extends BaseController
                 'registered'           => $regCount,
                 'remaining'            => $remaining,
                 'is_past'              => $isPast,
+                'is_reg_open'          => $isRegOpen,
                 'waitlist_enabled'     => (int) ($row['waitlist_enabled'] ?? 0),
                 'certificate_enabled'  => (int) ($row['certificate_enabled'] ?? 0),
                 'registration_open_at' => $row['registration_open_at'],
@@ -336,8 +339,27 @@ class EventPublicController extends BaseController
         $stats = [
             'total_events'      => (int) $this->db->table('events')->where('deleted_at', null)->where('visibility', 'public')->whereIn('status', ['coming_soon', 'open_registration', 'full', 'finished'])->countAllResults(),
             'upcoming_events'   => (int) $this->db->table('events')->where('deleted_at', null)->where('visibility', 'public')->whereIn('status', ['coming_soon', 'open_registration', 'full'])->where('end_at >=', $now)->countAllResults(),
-            'open_registration' => (int) $this->db->table('events')->where('deleted_at', null)->where('visibility', 'public')->where('status', 'open_registration')->countAllResults(),
-            'total_attendees'   => (int) $this->db->table('event_registrations')->whereIn('status', ['registered', 'attended', 'confirmed', 'promoted'])->countAllResults(),
+            'open_registration' => (int) $this->db->table('events')
+                ->where('deleted_at', null)
+                ->where('visibility', 'public')
+                ->groupStart()
+                    ->where('status', 'open_registration')
+                    ->orGroupStart()
+                        ->whereIn('status', ['coming_soon', 'finished'])
+                        ->where('registration_close_at IS NOT NULL', null, false)
+                        ->where('registration_close_at >=', $now)
+                    ->groupEnd()
+                ->groupEnd()
+                ->groupStart()
+                    ->where('registration_open_at IS NULL', null, false)
+                    ->orWhere('registration_open_at <=', $now)
+                ->groupEnd()
+                ->groupStart()
+                    ->where('registration_close_at IS NULL', null, false)
+                    ->orWhere('registration_close_at >=', $now)
+                ->groupEnd()
+                ->countAllResults(),
+            'total_attendees'   => (int) $this->db->table('event_registrations er')->join('events ev', 'ev.id = er.event_id')->where('ev.deleted_at', null)->where('ev.visibility', 'public')->whereIn('er.status', ['registered', 'attended', 'confirmed', 'promoted'])->countAllResults(),
         ];
 
         // Type counts for all 8 supported dashboard event types (Optimized via 1 GROUP BY query)
@@ -379,8 +401,14 @@ class EventPublicController extends BaseController
                 ->orderBy('e.start_at', 'ASC')
                 ->get()->getResultArray();
 
+            $idMonths = [
+                'January' => 'Januari', 'February' => 'Februari', 'March' => 'Maret', 'April' => 'April',
+                'May' => 'Mei', 'June' => 'Juni', 'July' => 'Juli', 'August' => 'Agustus',
+                'September' => 'September', 'October' => 'Oktober', 'November' => 'November', 'December' => 'Desember',
+            ];
             foreach ($allCalendarEvents as $ce) {
-                $monthKey = date('F Y', strtotime($ce['start_at']));
+                $engMonth = date('F', strtotime($ce['start_at']));
+                $monthKey = ($idMonths[$engMonth] ?? $engMonth) . ' ' . date('Y', strtotime($ce['start_at']));
                 $calendarGrouped[$monthKey][] = $ce;
             }
         }
@@ -451,6 +479,9 @@ class EventPublicController extends BaseController
         // Check if user is logged in and already registered
         $userId         = (int) session()->get('user_id');
         $isRegistered   = false;
+        $isWaitlisted   = false;
+        $isCancelled    = false;
+        $isRejected     = false;
         $userRegData    = null;
         $userAttendance = null;
 
@@ -458,28 +489,17 @@ class EventPublicController extends BaseController
             $userRegData = $this->db->table('event_registrations')
                 ->where(['event_id' => $event['id'], 'user_id' => $userId])
                 ->get()->getRowArray();
-            $isRegistered = ! empty($userRegData) && in_array($userRegData['status'], ['registered', 'attended', 'confirmed', 'promoted', 'waitlisted', 'waitlist']);
-
             if ($userRegData) {
+                $rawRegSt = strtolower((string) ($userRegData['status'] ?? ''));
+                $isRegistered = \App\Services\Communication\EventRegistrationStatus::hasAccess($rawRegSt);
+                $isWaitlisted = \App\Services\Communication\EventRegistrationStatus::isPending($rawRegSt);
+                $isCancelled  = ($rawRegSt === 'cancelled');
+                $isRejected   = in_array($rawRegSt, \App\Services\Communication\EventRegistrationStatus::REJECTED_RAW, true);
+
                 $userAttendance = $this->db->table('attendances')
                     ->where('event_registration_id', $userRegData['id'])
                     ->get()->getRowArray();
             }
-        }
-
-        // Registration window checks
-        $regOpenAt  = ! empty($event['registration_open_at']) ? strtotime($event['registration_open_at']) : null;
-        $regCloseAt = ! empty($event['registration_close_at']) ? strtotime($event['registration_close_at']) : null;
-
-        $isRegOpen = true;
-        if ($regOpenAt && $now < $regOpenAt) {
-            $isRegOpen = false;
-        }
-        if ($regCloseAt && $now > $regCloseAt) {
-            $isRegOpen = false;
-        }
-        if ($isPast || in_array(($event['status'] ?? ''), ['cancelled', 'draft', 'archived'], true)) {
-            $isRegOpen = false;
         }
 
         // Susunan Acara (Rundown Kegiatan Dinamis Berbasis Jam)
@@ -497,9 +517,13 @@ class EventPublicController extends BaseController
         if ($isSelfPacedEnabled && $isPast) {
             if (empty($selfPaced['extended_until']) || strtotime($selfPaced['extended_until']) >= $now) {
                 $isSelfPacedOpen = true;
-                $isRegOpen = true; // Open registration for self-paced learner
             }
         }
+
+        // System gate strictly evaluates registration_open_at / registration_close_at & status (never blocks solely by end_at)
+        $regOpenAt  = ! empty($event['registration_open_at']) ? strtotime($event['registration_open_at']) : null;
+        $regCloseAt = ! empty($event['registration_close_at']) ? strtotime($event['registration_close_at']) : null;
+        [$isRegOpen] = $this->computeRegistrationWindowState($event, $isSelfPacedOpen);
 
         // Attendance / Presensi session active check
         $attOpenAt      = ! empty($event['attendance_open_at']) ? strtotime($event['attendance_open_at']) : null;
@@ -511,17 +535,16 @@ class EventPublicController extends BaseController
             }
         }
 
-        // Related upcoming events
-        $relatedEvents = $this->db->table('events e')
+        // Related upcoming events (strictly enforce PublicVisibilityGuard)
+        $relatedBuilder = $this->db->table('events e')
             ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.certificate_enabled, fa.path AS cover_path')
             ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
-            ->where('e.deleted_at', null)
-            ->where('e.visibility', 'public')
             ->where('e.id !=', $event['id'])
             ->where('e.end_at >=', date('Y-m-d H:i:s'))
             ->orderBy('e.start_at', 'ASC')
-            ->limit(3)
-            ->get()->getResultArray();
+            ->limit(3);
+        PublicVisibilityGuard::applyPublicEvents($relatedBuilder, 'e', false);
+        $relatedEvents = $relatedBuilder->get()->getResultArray();
 
         // Safe resolution of event cover image
         $coverUrl = null;
@@ -539,7 +562,7 @@ class EventPublicController extends BaseController
             'coverUrl'        => $coverUrl,
             'typeLabel'       => $this->formatTypeLabel($event['type']),
             'modeLabel'       => $this->formatModeLabel($event['mode']),
-            'statusLabel'     => $this->formatStatusLabel($event['status'], $isPast),
+            'statusLabel'     => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen),
             'startTime'       => $startTime,
             'endTime'         => $endTime,
             'isPast'          => $isPast,
@@ -549,6 +572,9 @@ class EventPublicController extends BaseController
             'isUnlimited'     => $isUnlimited,
             'remainingSeats'  => $remaining,
             'isRegistered'    => $isRegistered,
+            'isWaitlisted'    => $isWaitlisted,
+            'isCancelled'     => $isCancelled,
+            'isRejected'      => $isRejected,
             'userRegData'     => $userRegData,
             'userAttendance'  => $userAttendance,
             'isRegOpen'       => $isRegOpen,
@@ -564,6 +590,65 @@ class EventPublicController extends BaseController
             'assessmentConfig' => $assessmentConfig,
             'rundownItems'    => $rundownItems,
         ]);
+    }
+
+    /**
+     * Evaluasi apakah pendaftaran masih dibuka secara sistem berdasarkan
+     * registration_open_at, registration_close_at, status, dan self-paced.
+     * CATATAN PENTING: Waktu pelaksanaan acara (start_at / end_at) bersifat informasional
+     * pada detail acara dan TIDAK memblokir pendaftaran bila masa pendaftaran masih buka.
+     *
+     * @return array{0: bool, 1: string|null} [isRegOpen, closedReasonMessage]
+     */
+    private function computeRegistrationWindowState(array $event, bool $isSelfPacedActive = false): array
+    {
+        $status = strtolower((string) ($event['status'] ?? 'draft'));
+        if (in_array($status, ['cancelled', 'draft', 'archived'], true)) {
+            $label = ($status === 'cancelled') ? 'telah dibatalkan' : 'tidak dibuka untuk umum';
+            return [false, "Pendaftaran tidak dapat diproses karena kegiatan ini {$label}."];
+        }
+
+        if ($isSelfPacedActive) {
+            return [true, null];
+        }
+
+        $now        = time();
+        $regOpenAt  = ! empty($event['registration_open_at']) ? strtotime((string) $event['registration_open_at']) : null;
+        $regCloseAt = ! empty($event['registration_close_at']) ? strtotime((string) $event['registration_close_at']) : null;
+
+        if ($regOpenAt !== null && $now < $regOpenAt) {
+            return [false, 'Pendaftaran event ini belum dibuka.'];
+        }
+        if ($regCloseAt !== null && $now > $regCloseAt) {
+            return [false, 'Pendaftaran event ini sudah ditutup.'];
+        }
+
+        // Status coming_soon tanpa registration_open_at berarti belum dibuka oleh admin
+        if ($status === 'coming_soon' && $regOpenAt === null) {
+            return [false, 'Pendaftaran event ini belum dibuka.'];
+        }
+
+        // Jika status marked finished dan admin tidak menetapkan registration_close_at di masa depan, anggap selesai
+        if ($status === 'finished' && $regCloseAt === null) {
+            return [false, 'Pendaftaran kegiatan ini telah ditutup.'];
+        }
+
+        return [true, null];
+    }
+
+    private function resolveRegistrationEligibility(array $event): array
+    {
+        $assessmentConfig  = (new \App\Services\EventAssessmentService())->getAssessmentConfig((int) $event['id']);
+        $selfPaced         = $assessmentConfig['self_paced'] ?? [];
+        $isSelfPacedActive = ! empty($selfPaced['enabled']) && strtotime($event['end_at']) < time()
+            && (empty($selfPaced['extended_until']) || strtotime($selfPaced['extended_until']) >= time());
+
+        [$isOpen, $closedMsg] = $this->computeRegistrationWindowState($event, $isSelfPacedActive);
+        if (! $isOpen) {
+            return [false, $closedMsg ?? 'Pendaftaran event ini sudah ditutup.'];
+        }
+
+        return [$isSelfPacedActive, null];
     }
 
     /**
@@ -588,54 +673,28 @@ class EventPublicController extends BaseController
             return redirect()->back()->with('error', "Pendaftaran tidak dapat diproses karena kegiatan ini {$statusLabel}.");
         }
 
-        // Check if self-paced learning is active for past events
-        $assessmentSvc = new \App\Services\EventAssessmentService();
-        $assessmentConfig = $assessmentSvc->getAssessmentConfig((int) $event['id']);
-        $selfPaced = $assessmentConfig['self_paced'] ?? [];
-        $isSelfPacedActive = false;
-        if (! empty($selfPaced['enabled']) && strtotime($event['end_at']) < time()) {
-            if (empty($selfPaced['extended_until']) || strtotime($selfPaced['extended_until']) >= time()) {
-                $isSelfPacedActive = true;
-            }
-        }
-
-        // Check if registration window is closed (only enforce for standard live events)
-        if (! $isSelfPacedActive) {
-            if (! empty($event['registration_close_at']) && strtotime($event['registration_close_at']) < time()) {
-                return redirect()->back()->with('error', 'Pendaftaran event ini sudah ditutup.');
-            }
-            if (! empty($event['registration_open_at']) && strtotime($event['registration_open_at']) > time()) {
-                return redirect()->back()->with('error', 'Pendaftaran event ini belum dibuka.');
-            }
-            if (strtotime($event['end_at']) < time()) {
-                return redirect()->back()->with('error', 'Kegiatan ini telah selesai diselenggarakan.');
-            }
+        [$isSelfPacedActive, $windowError] = $this->resolveRegistrationEligibility($event);
+        if ($windowError !== null) {
+            return redirect()->back()->with('error', $windowError);
         }
 
         $now = date('Y-m-d H:i:s');
         $this->db->transStart();
-
-        // Check if already registered
-        $existing = $this->db->table('event_registrations')
-            ->where(['event_id' => $event['id'], 'user_id' => $userId])
-            ->get()->getRowArray();
-
-        if ($existing) {
+        $lockedEvent = $this->db->query('SELECT id, capacity, waitlist_enabled FROM events WHERE id = ? FOR UPDATE', [$event['id']])->getRowArray();
+        $existing    = $this->db->table('event_registrations')->where(['event_id' => $event['id'], 'user_id' => $userId])->get()->getRowArray();
+        if ($existing && ($existing['status'] ?? '') !== 'cancelled') {
             $this->db->transRollback();
-            return redirect()->back()->with('error', 'Anda sudah terdaftar pada kegiatan ini.');
+            $msgDup = ($existing['status'] ?? '') === 'rejected'
+                ? 'Pendaftaran Anda sebelumnya pada kegiatan ini berstatus ditolak oleh panitia.'
+                : 'Anda sudah terdaftar pada kegiatan ini.';
+            return redirect()->back()->with('error', $msgDup);
         }
 
         // M-1: Check capacity & waitlist under transaction
-        $currentCount = $this->db->table('event_registrations')
-            ->where('event_id', $event['id'])
-            ->whereIn('status', ['registered', 'attended', 'confirmed', 'promoted'])
-            ->countAllResults();
-
-        $capacity    = (int) ($event['capacity'] ?? 0);
-        $isUnlimited = ($capacity <= 0);
-
-        if (! $isUnlimited && $currentCount >= $capacity) {
-            if (empty($event['waitlist_enabled'])) {
+        $currentCount = $this->db->table('event_registrations')->where('event_id', $event['id'])->whereIn('status', ['registered', 'attended', 'confirmed', 'promoted'])->countAllResults();
+        $capacity     = (int) ($lockedEvent['capacity'] ?? $event['capacity'] ?? 0);
+        if ($capacity > 0 && $currentCount >= $capacity) {
+            if (empty($lockedEvent['waitlist_enabled'] ?? $event['waitlist_enabled'])) {
                 $this->db->transRollback();
                 return redirect()->back()->with('error', 'Mohon maaf, kuota peserta telah terpenuhi dan antrian waitlist tidak dibuka untuk kegiatan ini.');
             }
@@ -644,27 +703,21 @@ class EventPublicController extends BaseController
             $status = 'registered';
         }
 
-        $this->db->table('event_registrations')->insert([
-            'event_id'      => $event['id'],
-            'user_id'       => $userId,
-            'status'        => $status,
-            'registered_at' => $now,
-            'created_at'    => $now,
-            'updated_at'    => $now,
-        ]);
-
-        $newRegId = (string) $this->db->insertID();
+        if ($existing && ($existing['status'] ?? '') === 'cancelled') {
+            $this->db->table('event_registrations')->where('id', (int) $existing['id'])->update([
+                'status' => $status, 'registered_at' => $now, 'cancelled_at' => null, 'promoted_at' => null, 'status_reason' => 're_registered', 'updated_at' => $now,
+            ]);
+            $newRegId = (string) $existing['id'];
+        } else {
+            $this->db->table('event_registrations')->insert([
+                'event_id' => $event['id'], 'user_id' => $userId, 'status' => $status, 'registered_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $newRegId = (string) $this->db->insertID();
+        }
 
         // M-8: Audit log terpadu dalam alur transaksi pendaftaran event
         try {
-            $this->auditService->log(
-                $userId,
-                'event.registered',
-                'event_registration',
-                $newRegId,
-                null,
-                ['event_id' => $event['id'], 'event_title' => $event['title'], 'status' => $status]
-            );
+            $this->auditService->log($userId, 'event.registered', 'event_registration', $newRegId, null, ['event_id' => $event['id'], 'event_title' => $event['title'], 'status' => $status]);
         } catch (\Throwable $e) {
             log_message('warning', 'Event registration audit log error: {message}', ['message' => $e->getMessage()]);
         }
@@ -736,20 +789,34 @@ class EventPublicController extends BaseController
             return redirect()->to(site_url('masuk'))->with('message', 'Silakan masuk ke akun Anda terlebih dahulu untuk melakukan presensi kegiatan.');
         }
 
-        // 2. Query Event
+        // 2. Query Event (wajib publik & bukan draft/cancelled)
         $event = $this->db->table('events')
             ->where('slug', $slug)
+            ->where('visibility', 'public')
             ->where('deleted_at IS NULL')
             ->get()
             ->getRowArray();
 
-        if (! $event) {
-            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Kegiatan tidak ditemukan.');
+        if (! $event || in_array(($event['status'] ?? ''), ['draft', 'cancelled'], true)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Kegiatan tidak ditemukan atau tidak aktif.');
         }
 
         $eventId = (int) $event['id'];
 
-        // 3. Validasi Pendaftaran Peserta (Wajib Terdaftar / Confirmed / Promoted)
+        // 3. Validasi Jendela Waktu Presensi (wajib sedang dibuka)
+        $nowTs = time();
+        $openAt  = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
+        $closeAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
+        if ($openAt === null || $openAt > $nowTs) {
+            return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
+                ->with('error', 'Sesi presensi kegiatan ini belum dibuka oleh panitia.');
+        }
+        if ($closeAt !== null && $closeAt <= $nowTs) {
+            return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
+                ->with('error', 'Sesi presensi untuk kegiatan ini sudah ditutup.');
+        }
+
+        // 4. Validasi Pendaftaran Peserta (Wajib Terdaftar / Confirmed / Promoted)
         $reg = $this->db->table('event_registrations')
             ->where('event_id', $eventId)
             ->where('user_id', $userId)
@@ -766,11 +833,11 @@ class EventPublicController extends BaseController
             return redirect()->to(site_url('event/' . $slug))->with('error', $statusMsg);
         }
 
-        // 4. Validasi Kode Presensi (jika kode diberikan dan event memiliki attendance_code)
+        // 5. Validasi Wajib Kode Presensi (fail-closed: dilarang bypass tanpa parameter ?code=)
         $expectedCode = trim((string) ($event['attendance_code'] ?? ''));
-        if ($code !== '' && $expectedCode !== '' && strtoupper($code) !== strtoupper($expectedCode)) {
+        if ($expectedCode === '' || $code === '' || ! hash_equals(strtoupper($expectedCode), strtoupper($code))) {
             return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
-                ->with('error', 'Kode presensi "' . esc($code) . '" tidak cocok dengan sesi kegiatan ini.');
+                ->with('error', 'Kode presensi tidak valid atau tidak disertakan. Silakan scan QR resmi atau masukkan kode presensi melalui Workspace.');
         }
 
         // 5. Atomic Upsert Presensi Kehadiran dalam Transaksi Database
@@ -841,17 +908,17 @@ class EventPublicController extends BaseController
         };
     }
 
-    private function formatStatusLabel(string $status, bool $isPast): string
+    private function formatStatusLabel(string $status, bool $isPast, bool $isRegOpen = false): string
     {
         if ($isPast) {
-            return 'Selesai';
+            return $isRegOpen ? 'Acara Selesai · Pendaftaran Buka' : 'Selesai';
         }
         return match (strtolower($status)) {
             'open_registration' => 'Pendaftaran Dibuka',
             'published'         => 'Pendaftaran Dibuka',
             'coming_soon'       => 'Segera Dibuka',
             'full'              => 'Kuota Penuh',
-            'finished'          => 'Selesai',
+            'finished'          => $isRegOpen ? 'Acara Selesai · Pendaftaran Buka' : 'Selesai',
             'cancelled'         => 'Dibatalkan',
             'draft'             => 'Draf (Belum Dibuka)',
             default             => 'Terjadwal',

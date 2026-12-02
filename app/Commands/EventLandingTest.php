@@ -130,6 +130,88 @@ class EventLandingTest extends BaseCommand
             $this->assert(str_contains($content, 'site_url(\'event/kalender\')'), "Kalender sub-menu present");
         });
 
+        // 9. Test Registration Window Independence from Event Execution Schedule (start_at/end_at vs registration_open_at/close_at)
+        $this->testModule("Registration Window Independence (Post-Event Open & Pre-Event Closed)", function () {
+            $db = db_connect();
+            $comm = new \App\Services\Communication\CommunicationService();
+            $ts = time();
+            $adminId = (int) ($db->table('users')->select('id')->orderBy('id', 'ASC')->get()->getRowArray()['id'] ?? 1);
+
+            $pastEventId = 0;
+            $futureEventClosedId = 0;
+            try {
+                // Case A: Event finished yesterday (end_at < now), registration_close_at still open (tomorrow)
+                $pastEventId = $comm->createEvent([
+                    'title'                 => 'Uji Pendaftaran Pasca Acara ' . $ts,
+                    'type'                  => 'webinar',
+                    'mode'                  => 'online',
+                    'status'                => 'finished',
+                    'visibility'            => 'public',
+                    'start_at'              => date('Y-m-d H:i:s', strtotime('-2 days')),
+                    'end_at'                => date('Y-m-d H:i:s', strtotime('-1 day')),
+                    'registration_open_at'  => date('Y-m-d H:i:s', strtotime('-3 days')),
+                    'registration_close_at' => date('Y-m-d H:i:s', strtotime('+1 day')),
+                    'capacity'              => 50,
+                ], $adminId);
+                $pastEvt = $db->table('events')->where('id', $pastEventId)->get()->getRowArray();
+
+                // Case B: Event tomorrow (start_at > now), registration_close_at already expired
+                $futureEventClosedId = $comm->createEvent([
+                    'title'                 => 'Uji Tutup Pendaftaran Pra Acara ' . $ts,
+                    'type'                  => 'webinar',
+                    'mode'                  => 'online',
+                    'status'                => 'open_registration',
+                    'visibility'            => 'public',
+                    'start_at'              => date('Y-m-d H:i:s', strtotime('+2 days')),
+                    'end_at'                => date('Y-m-d H:i:s', strtotime('+3 days')),
+                    'registration_open_at'  => date('Y-m-d H:i:s', strtotime('-3 days')),
+                    'registration_close_at' => date('Y-m-d H:i:s', strtotime('-1 hour')),
+                    'capacity'              => 50,
+                ], $adminId);
+                $futureEvt = $db->table('events')->where('id', $futureEventClosedId)->get()->getRowArray();
+
+                $siteUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'event/' . $pastEvt['slug']);
+                $reqGet = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $siteUri, null, new \CodeIgniter\HTTP\UserAgent());
+                \Config\Services::injectMock('request', $reqGet);
+                session()->set(['isLoggedIn' => true, 'user_id' => $adminId]);
+
+                $ctrlA = new EventPublicController();
+                $ctrlA->initController($reqGet, service('response'), service('logger'));
+                $htmlA = $ctrlA->detail($pastEvt['slug']);
+                $this->assert(str_contains($htmlA, 'Daftar Sekarang (Gratis)'), "Past event with open registration_close_at renders Register button");
+
+                $reqPost = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $siteUri, null, new \CodeIgniter\HTTP\UserAgent());
+                $reqPost->setMethod('POST');
+                \Config\Services::injectMock('request', $reqPost);
+                $ctrlPostA = new EventPublicController();
+                $ctrlPostA->initController($reqPost, service('response'), service('logger'));
+                $ctrlPostA->register($pastEvt['slug']);
+                $regA = $db->table('event_registrations')->where(['event_id' => $pastEventId, 'user_id' => $adminId])->get()->getRowArray();
+                $this->assert($regA !== null && $regA['status'] === 'registered', "Past event with open registration_close_at accepts registration into DB");
+
+                $ctrlB = new EventPublicController();
+                $ctrlB->initController($reqGet, service('response'), service('logger'));
+                $htmlB = $ctrlB->detail($futureEvt['slug']);
+                $this->assert(str_contains($htmlB, 'Pendaftaran Ditutup') && ! str_contains($htmlB, 'Daftar Sekarang (Gratis)'), "Upcoming event with expired registration_close_at shows Closed banner");
+
+                $ctrlPostB = new EventPublicController();
+                $ctrlPostB->initController($reqPost, service('response'), service('logger'));
+                $ctrlPostB->register($futureEvt['slug']);
+                $regB = $db->table('event_registrations')->where(['event_id' => $futureEventClosedId, 'user_id' => $adminId])->get()->getRowArray();
+                $this->assert($regB === null, "Upcoming event with expired registration_close_at blocks registration");
+            } finally {
+                if ($pastEventId) {
+                    $db->table('event_registrations')->where('event_id', $pastEventId)->delete();
+                    $db->table('events')->where('id', $pastEventId)->delete();
+                }
+                if ($futureEventClosedId) {
+                    $db->table('event_registrations')->where('event_id', $futureEventClosedId)->delete();
+                    $db->table('events')->where('id', $futureEventClosedId)->delete();
+                }
+                session()->set(['isLoggedIn' => false, 'user_id' => null]);
+            }
+        });
+
         CLI::newLine();
         CLI::write("==================================================================", "cyan");
         CLI::write("   TEST RESULTS: {$this->passed} PASSED, {$this->failed} FAILED", $this->failed === 0 ? "green" : "red");

@@ -9,6 +9,19 @@ use App\Services\EventAssessmentService;
 
 class EventController extends BaseController
 {
+    private function resolveEventId(string $idOrSlug): ?int
+    {
+        $db = db_connect();
+        $builder = $db->table('events')->select('id')->where('deleted_at IS NULL', null, false);
+        if (ctype_digit($idOrSlug)) {
+            $builder->where('id', (int) $idOrSlug);
+        } else {
+            $builder->where('slug', $idOrSlug);
+        }
+        $row = $builder->get()->getRowArray();
+        return $row ? (int) $row['id'] : null;
+    }
+
     public function index(): string
     {
         $status   = $this->request->getGet('status') ?: null;
@@ -36,8 +49,8 @@ class EventController extends BaseController
             'coming_soon'      => (int) $db->table('events')->where('deleted_at IS NULL', null, false)->where('status', 'coming_soon')->countAllResults(),
             'finished'         => (int) $db->table('events')->where('deleted_at IS NULL', null, false)->where('status', 'finished')->countAllResults(),
             'full'             => (int) $db->table('events')->where('deleted_at IS NULL', null, false)->where('status', 'full')->countAllResults(),
-            'total_registered' => (int) $db->table('event_registrations')->countAllResults(),
-            'total_attended'   => (int) $db->table('attendances')->where('status', 'present')->countAllResults(),
+            'total_registered' => (int) $db->table('event_registrations er')->join('events e', 'e.id = er.event_id')->where('e.deleted_at IS NULL', null, false)->whereIn('er.status', ['registered', 'waitlisted'])->countAllResults(),
+            'total_attended'   => (int) $db->table('attendances a')->join('event_registrations er', 'er.id = a.event_registration_id')->join('events e', 'e.id = er.event_id')->where('e.deleted_at IS NULL', null, false)->where('a.status', 'present')->countAllResults(),
         ];
 
         $pagination = [
@@ -92,68 +105,84 @@ class EventController extends BaseController
         $actorId = (int) session()->get('user_id');
 
         $rules = [
-            'title' => 'required|max_length[255]',
-            'mode'  => 'permit_empty|in_list[online,offline,hybrid]',
-            'cover' => 'permit_empty|is_image[cover]|max_size[cover,5120]|mime_in[cover,image/jpg,image/jpeg,image/png,image/webp]',
+            'title'       => 'required|max_length[255]',
+            'mode'        => 'permit_empty|in_list[online,offline,hybrid]',
+            'start_at'    => 'required',
+            'end_at'      => 'required',
+            'meeting_url' => 'permit_empty|valid_url_strict',
+            'cover'       => 'permit_empty|is_image[cover]|max_size[cover,5120]|mime_in[cover,image/jpg,image/jpeg,image/png,image/webp]',
         ];
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('error', 'Validasi gagal: ' . implode(', ', $this->validator->getErrors()));
         }
 
+        $db = db_connect();
+        $db->transStart();
         try {
             $id = $svc->createEvent($post, $actorId);
+
+            // Save optional Pre-Test, Post-Test, Self-Paced, and manual JP configuration
+            $assessmentSvc = new EventAssessmentService();
+            $preTestData = $this->request->getPost('pre_test_data');
+            $postTestData = $this->request->getPost('post_test_data');
+            $selfPacedData = $this->request->getPost('self_paced_data');
+            $selfPacedPost = $this->request->getPost('self_paced');
+            $selfPacedArray = is_string($selfPacedData) ? json_decode($selfPacedData, true) : ($selfPacedData ?: $selfPacedPost);
+            $jpVal = $this->request->getPost('jp');
+
+            $config = [
+                'jp'         => max(1, min(120, (int) ($jpVal ?? 4))),
+                'pre_test'   => is_string($preTestData) ? json_decode($preTestData, true) : ($preTestData ?: []),
+                'post_test'  => is_string($postTestData) ? json_decode($postTestData, true) : ($postTestData ?: []),
+                'self_paced' => is_array($selfPacedArray) ? $selfPacedArray : [],
+            ];
+            $assessmentSvc->saveAssessmentConfig($id, $config, $actorId);
+
+            // Upload any initial materials attached
+            $materialFiles = $this->request->getFileMultiple('materials');
+            $materialTitles = (array) $this->request->getPost('material_titles');
+            $materialSpeakers = (array) $this->request->getPost('material_speakers');
+            if ($materialFiles) {
+                foreach ($materialFiles as $idx => $mFile) {
+                    if ($mFile && $mFile->isValid() && ! $mFile->hasMoved()) {
+                        $assessmentSvc->uploadMaterial($id, $mFile, [
+                            'title'   => $materialTitles[$idx] ?? '',
+                            'speaker' => $materialSpeakers[$idx] ?? '',
+                        ], $actorId);
+                    }
+                }
+            }
+            $db->transComplete();
+            if (! $db->transStatus()) {
+                throw new \RuntimeException('Transaksi penyimpanan event gagal.');
+            }
         } catch (\Throwable $e) {
+            $db->transRollback();
             return redirect()->back()->withInput()->with('error', 'Gagal membuat event: ' . $e->getMessage());
         }
 
-        // Save optional Pre-Test, Post-Test, Self-Paced, and manual JP configuration
-        $assessmentSvc = new EventAssessmentService();
-        $preTestData = $this->request->getPost('pre_test_data');
-        $postTestData = $this->request->getPost('post_test_data');
-        $selfPacedData = $this->request->getPost('self_paced_data');
-        $selfPacedPost = $this->request->getPost('self_paced');
-        $selfPacedArray = is_string($selfPacedData) ? json_decode($selfPacedData, true) : ($selfPacedData ?: $selfPacedPost);
-        $jpVal = $this->request->getPost('jp');
-
-        $config = [
-            'jp'         => max(1, min(120, (int) ($jpVal ?? 4))),
-            'pre_test'   => is_string($preTestData) ? json_decode($preTestData, true) : ($preTestData ?: []),
-            'post_test'  => is_string($postTestData) ? json_decode($postTestData, true) : ($postTestData ?: []),
-            'self_paced' => is_array($selfPacedArray) ? $selfPacedArray : [],
-        ];
-        $assessmentSvc->saveAssessmentConfig($id, $config, $actorId);
-
-        // Upload any initial materials attached
-        $materialFiles = $this->request->getFileMultiple('materials');
-        $materialTitles = (array) $this->request->getPost('material_titles');
-        $materialSpeakers = (array) $this->request->getPost('material_speakers');
-        if ($materialFiles) {
-            foreach ($materialFiles as $idx => $mFile) {
-                if ($mFile && $mFile->isValid() && ! $mFile->hasMoved()) {
-                    $assessmentSvc->uploadMaterial($id, $mFile, [
-                        'title'   => $materialTitles[$idx] ?? '',
-                        'speaker' => $materialSpeakers[$idx] ?? '',
-                    ], $actorId);
-                }
-            }
+        if (! empty($post['certificate_enabled'])) {
+            return redirect()->to(site_url('dashboard/sertifikat/template/tambah?source_type=event&event_id=' . $id))
+                ->with('success', 'Event "' . esc($post['title']) . '" berhasil dibuat! Silakan atur template sertifikat khusus untuk event ini.');
         }
 
-        return redirect()->to(site_url('dashboard/sertifikat/template/tambah?source_type=event&event_id=' . $id))
-            ->with('success', 'Event "' . esc($post['title']) . '" berhasil dibuat! Silakan atur template sertifikat khusus untuk event ini.');
+        return redirect()->to(route_to('dashboard.communication.events.detail', (string) $id))
+            ->with('success', 'Event "' . esc($post['title']) . '" berhasil dibuat.');
     }
 
     public function detail(string $id)
     {
+        $resolvedId = $this->resolveEventId($id);
         $db = db_connect();
-        $row = (new EventModel())->detail((int) $id);
-        if ($row === null) {
+        $row = $resolvedId !== null ? (new EventModel())->detail($resolvedId) : null;
+        if ($row === null || ! empty($row['deleted_at'])) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }
 
-        $eventId = (int) $id;
+        $eventId = $resolvedId;
         $registeredCount = (int) $db->table('event_registrations')
             ->where('event_id', $eventId)
-            ->whereIn('status', ['registered', 'confirmed'])
+            ->whereIn('status', ['registered', 'attended', 'confirmed', 'promoted'])
             ->countAllResults();
 
         $presentCount = (int) $db->table('event_registrations er')
@@ -206,10 +235,14 @@ class EventController extends BaseController
 
     public function generateAttendanceCode(string $id)
     {
+        $resolvedId = $this->resolveEventId($id);
+        if ($resolvedId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $svc = new CommunicationService();
         $actorId = (int) session()->get('user_id');
         try {
-            $code = $svc->generateAttendanceCode((int) $id, $actorId);
+            $code = $svc->generateAttendanceCode($resolvedId, $actorId);
             return redirect()->back()->with('success', 'Kode presensi berhasil di-generate: ' . $code);
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', 'Gagal membuat kode presensi: ' . $e->getMessage());
@@ -218,10 +251,14 @@ class EventController extends BaseController
 
     public function openAttendance(string $id)
     {
+        $resolvedId = $this->resolveEventId($id);
+        if ($resolvedId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $svc = new CommunicationService();
         $actorId = (int) session()->get('user_id');
         try {
-            $code = $svc->openAttendance((int) $id, $actorId);
+            $code = $svc->openAttendance($resolvedId, $actorId);
             return redirect()->back()->with('success', 'Presensi event berhasil DIBUKA dengan kode: ' . $code);
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', 'Gagal membuka presensi: ' . $e->getMessage());
@@ -230,10 +267,14 @@ class EventController extends BaseController
 
     public function closeAttendance(string $id)
     {
+        $resolvedId = $this->resolveEventId($id);
+        if ($resolvedId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $svc = new CommunicationService();
         $actorId = (int) session()->get('user_id');
         try {
-            $svc->closeAttendance((int) $id, $actorId);
+            $svc->closeAttendance($resolvedId, $actorId);
             return redirect()->back()->with('success', 'Presensi event berhasil DITUTUP. Kode presensi tidak dapat digunakan lagi.');
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', 'Gagal menutup presensi: ' . $e->getMessage());
@@ -242,10 +283,14 @@ class EventController extends BaseController
 
     public function batchCertificates(string $id)
     {
+        $resolvedId = $this->resolveEventId($id);
+        if ($resolvedId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $svc = new CommunicationService();
         $actorId = (int) session()->get('user_id');
         try {
-            $generated = $svc->batchGenerateEventCertificates((int) $id, $actorId);
+            $generated = $svc->batchGenerateEventCertificates($resolvedId, $actorId);
             $count = count($generated);
             if ($count === 0) {
                 return redirect()->back()->with('warning', 'Tidak ada sertifikat baru yang diterbitkan. Pastikan ada peserta yang hadir (status: present) dan belum memiliki sertifikat.');
@@ -258,12 +303,13 @@ class EventController extends BaseController
 
     public function edit(string $id)
     {
-        $row = (new EventModel())->detail((int) $id);
-        if ($row === null) {
+        $resolvedId = $this->resolveEventId($id);
+        $row = $resolvedId !== null ? (new EventModel())->detail($resolvedId) : null;
+        if ($row === null || ! empty($row['deleted_at'])) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }
 
-        $eventId = (int) $id;
+        $eventId = $resolvedId;
         $assessmentSvc = new EventAssessmentService();
         $materials = $assessmentSvc->getMaterials($eventId);
         $assessmentConfig = $assessmentSvc->getAssessmentConfig($eventId);
@@ -290,67 +336,82 @@ class EventController extends BaseController
 
     public function update(string $id)
     {
+        $resolvedId = $this->resolveEventId($id);
+        if ($resolvedId === null) {
+            return redirect()->to(route_to('dashboard.communication.events'))->with('error', 'Event tidak ditemukan.');
+        }
+
         $svc = new CommunicationService();
         $post = $this->request->getPost();
         $files = $this->request->getFiles();
         $post['cover_file'] = $files['cover'] ?? null;
         $actorId = (int) session()->get('user_id');
-        $eventId = (int) $id;
+        $eventId = $resolvedId;
 
         $rules = [
-            'title' => 'required|max_length[255]',
-            'mode'  => 'permit_empty|in_list[online,offline,hybrid]',
-            'cover' => 'permit_empty|is_image[cover]|max_size[cover,5120]|mime_in[cover,image/jpg,image/jpeg,image/png,image/webp]',
+            'title'       => 'required|max_length[255]',
+            'mode'        => 'permit_empty|in_list[online,offline,hybrid]',
+            'start_at'    => 'required',
+            'end_at'      => 'required',
+            'meeting_url' => 'permit_empty|valid_url_strict',
+            'cover'       => 'permit_empty|is_image[cover]|max_size[cover,5120]|mime_in[cover,image/jpg,image/jpeg,image/png,image/webp]',
         ];
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('error', 'Validasi gagal: ' . implode(', ', $this->validator->getErrors()));
         }
 
+        $db = db_connect();
+        $db->transStart();
         try {
             $svc->updateEvent($eventId, $post, $actorId);
-        } catch (\Throwable $e) {
-            return redirect()->back()->withInput()->with('error', 'Gagal mengubah event: ' . $e->getMessage());
-        }
 
-        // Save optional Pre-Test, Post-Test, Self-Paced, and manual JP configuration
-        $assessmentSvc = new EventAssessmentService();
-        $preTestData = $this->request->getPost('pre_test_data');
-        $postTestData = $this->request->getPost('post_test_data');
-        $selfPacedData = $this->request->getPost('self_paced_data');
-        $selfPacedPost = $this->request->getPost('self_paced');
-        $selfPacedArray = is_string($selfPacedData) ? json_decode($selfPacedData, true) : ($selfPacedData ?: $selfPacedPost);
-        $jpVal = $this->request->getPost('jp');
+            // Save optional Pre-Test, Post-Test, Self-Paced, and manual JP configuration
+            $assessmentSvc = new EventAssessmentService();
+            $preTestData = $this->request->getPost('pre_test_data');
+            $postTestData = $this->request->getPost('post_test_data');
+            $selfPacedData = $this->request->getPost('self_paced_data');
+            $selfPacedPost = $this->request->getPost('self_paced');
+            $selfPacedArray = is_string($selfPacedData) ? json_decode($selfPacedData, true) : ($selfPacedData ?: $selfPacedPost);
+            $jpVal = $this->request->getPost('jp');
 
-        $config = [];
-        if ($jpVal !== null) {
-            $config['jp'] = max(1, min(120, (int) $jpVal));
-        }
-        if ($preTestData !== null) {
-            $config['pre_test'] = is_string($preTestData) ? json_decode($preTestData, true) : ($preTestData ?: []);
-        }
-        if ($postTestData !== null) {
-            $config['post_test'] = is_string($postTestData) ? json_decode($postTestData, true) : ($postTestData ?: []);
-        }
-        if ($selfPacedArray !== null) {
-            $config['self_paced'] = is_array($selfPacedArray) ? $selfPacedArray : [];
-        }
-        if (! empty($config)) {
-            $assessmentSvc->saveAssessmentConfig($eventId, $config, $actorId);
-        }
+            $config = [];
+            if ($jpVal !== null) {
+                $config['jp'] = max(1, min(120, (int) $jpVal));
+            }
+            if ($preTestData !== null) {
+                $config['pre_test'] = is_string($preTestData) ? json_decode($preTestData, true) : ($preTestData ?: []);
+            }
+            if ($postTestData !== null) {
+                $config['post_test'] = is_string($postTestData) ? json_decode($postTestData, true) : ($postTestData ?: []);
+            }
+            if ($selfPacedArray !== null) {
+                $config['self_paced'] = is_array($selfPacedArray) ? $selfPacedArray : [];
+            }
+            if (! empty($config)) {
+                $assessmentSvc->saveAssessmentConfig($eventId, $config, $actorId);
+            }
 
-        // Upload any newly attached materials
-        $materialFiles = $this->request->getFileMultiple('materials');
-        $materialTitles = (array) $this->request->getPost('material_titles');
-        $materialSpeakers = (array) $this->request->getPost('material_speakers');
-        if ($materialFiles) {
-            foreach ($materialFiles as $idx => $mFile) {
-                if ($mFile && $mFile->isValid() && ! $mFile->hasMoved()) {
-                    $assessmentSvc->uploadMaterial($eventId, $mFile, [
-                        'title'   => $materialTitles[$idx] ?? '',
-                        'speaker' => $materialSpeakers[$idx] ?? '',
-                    ], $actorId);
+            // Upload any newly attached materials
+            $materialFiles = $this->request->getFileMultiple('materials');
+            $materialTitles = (array) $this->request->getPost('material_titles');
+            $materialSpeakers = (array) $this->request->getPost('material_speakers');
+            if ($materialFiles) {
+                foreach ($materialFiles as $idx => $mFile) {
+                    if ($mFile && $mFile->isValid() && ! $mFile->hasMoved()) {
+                        $assessmentSvc->uploadMaterial($eventId, $mFile, [
+                            'title'   => $materialTitles[$idx] ?? '',
+                            'speaker' => $materialSpeakers[$idx] ?? '',
+                        ], $actorId);
+                    }
                 }
             }
+            $db->transComplete();
+            if (! $db->transStatus()) {
+                throw new \RuntimeException('Transaksi pembaruan event gagal.');
+            }
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            return redirect()->back()->withInput()->with('error', 'Gagal mengubah event: ' . $e->getMessage());
         }
 
         return redirect()->to(route_to('dashboard.communication.events.detail', (string) $eventId))
@@ -359,9 +420,13 @@ class EventController extends BaseController
 
     public function uploadMaterial(string $id)
     {
+        $eventId = $this->resolveEventId($id);
+        if ($eventId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
+
         $assessmentSvc = new EventAssessmentService();
         $actorId = (int) session()->get('user_id');
-        $eventId = (int) $id;
 
         $file = $this->request->getFile('material_file');
         $title = (string) $this->request->getPost('title');
@@ -387,8 +452,12 @@ class EventController extends BaseController
 
     public function deleteMaterial(string $id, string $materialId)
     {
+        $eventId = $this->resolveEventId($id);
+        if ($eventId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
+
         $assessmentSvc = new EventAssessmentService();
-        $eventId = (int) $id;
         $matId = (int) $materialId;
 
         $ok = $assessmentSvc->deleteMaterial($matId, $eventId);
@@ -401,9 +470,13 @@ class EventController extends BaseController
 
     public function saveAssessment(string $id)
     {
+        $eventId = $this->resolveEventId($id);
+        if ($eventId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
+
         $assessmentSvc = new EventAssessmentService();
         $actorId = (int) session()->get('user_id');
-        $eventId = (int) $id;
 
         $preTestData = $this->request->getPost('pre_test_data');
         $postTestData = $this->request->getPost('post_test_data');
@@ -429,9 +502,13 @@ class EventController extends BaseController
 
     public function delete(string $id)
     {
+        $eventId = $this->resolveEventId($id);
+        if ($eventId === null) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $svc = new CommunicationService();
         try {
-            $svc->deleteEvent((int) $id, (int) session()->get('user_id'));
+            $svc->deleteEvent($eventId, (int) session()->get('user_id'));
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }

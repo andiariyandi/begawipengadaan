@@ -16,6 +16,37 @@ class EventRegistrationModel extends Model
         'registered_at', 'cancelled_at', 'promoted_at', 'status_reason',
     ];
 
+    private function applyFilters($builder, ?int $eventId, ?string $status, ?string $keyword): void
+    {
+        $builder->where('e.deleted_at IS NULL', null, false);
+
+        if ($eventId !== null && $eventId > 0) {
+            $builder->where('er.event_id', $eventId);
+        }
+
+        if ($status !== null && $status !== '') {
+            $st = strtolower(trim($status));
+            match ($st) {
+                'waiting', 'waitlist', 'waitlisted', 'pending' => $builder->whereIn('er.status', ['waitlisted', 'waitlist', 'waiting', 'pending']),
+                'promoted'  => $builder->where('er.status', 'registered')->where('er.promoted_at IS NOT NULL', null, false),
+                'attended'  => $builder->groupStart()->where('er.status', 'attended')->orWhere('a.status', 'present')->groupEnd(),
+                'no_show', 'rejected' => $builder->groupStart()->whereIn('er.status', ['rejected', 'no_show'])->orWhere('a.status', 'absent')->groupEnd(),
+                'confirmed', 'registered' => $builder->whereIn('er.status', ['registered', 'confirmed']),
+                default     => $builder->where('er.status', $st),
+            };
+        }
+
+        if ($keyword !== null && $keyword !== '') {
+            $builder->groupStart()
+                ->like('u.name', $keyword)
+                ->orLike('u.username', $keyword)
+                ->orLike('u.email', $keyword)
+                ->orLike('u.phone', $keyword)
+                ->orLike('e.title', $keyword)
+                ->groupEnd();
+        }
+    }
+
     public function listRegistrations(
         ?int $eventId = null,
         ?string $status = null,
@@ -35,21 +66,7 @@ class EventRegistrationModel extends Model
             ->join('certificates c', 'c.source_id = er.id AND c.source_type = \'event_registration\'', 'left')
             ->orderBy('er.registered_at', 'DESC');
 
-        if ($eventId !== null && $eventId > 0) {
-            $builder->where('er.event_id', $eventId);
-        }
-        if ($status !== null && $status !== '') {
-            $builder->where('er.status', $status);
-        }
-        if ($keyword !== null && $keyword !== '') {
-            $builder->groupStart()
-                ->like('u.name', $keyword)
-                ->orLike('u.username', $keyword)
-                ->orLike('u.email', $keyword)
-                ->orLike('u.phone', $keyword)
-                ->orLike('e.title', $keyword)
-                ->groupEnd();
-        }
+        $this->applyFilters($builder, $eventId, $status, $keyword);
 
         if ($limit !== null && $limit > 0) {
             $builder->limit($limit, $offset ?? 0);
@@ -65,23 +82,10 @@ class EventRegistrationModel extends Model
     ): int {
         $builder = $this->db->table('event_registrations er')
             ->join('events e', 'e.id = er.event_id', 'left')
-            ->join('users u', 'u.id = er.user_id', 'left');
+            ->join('users u', 'u.id = er.user_id', 'left')
+            ->join('attendances a', 'a.event_registration_id = er.id', 'left');
 
-        if ($eventId !== null && $eventId > 0) {
-            $builder->where('er.event_id', $eventId);
-        }
-        if ($status !== null && $status !== '') {
-            $builder->where('er.status', $status);
-        }
-        if ($keyword !== null && $keyword !== '') {
-            $builder->groupStart()
-                ->like('u.name', $keyword)
-                ->orLike('u.username', $keyword)
-                ->orLike('u.email', $keyword)
-                ->orLike('u.phone', $keyword)
-                ->orLike('e.title', $keyword)
-                ->groupEnd();
-        }
+        $this->applyFilters($builder, $eventId, $status, $keyword);
 
         return (int) $builder->countAllResults();
     }

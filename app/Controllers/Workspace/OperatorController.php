@@ -1633,7 +1633,7 @@ class OperatorController extends BaseController
         $eid     = (int) $eventId;
         $this->assertCanManageEvent($eid);
 
-        $event = $this->db->table('events')->where('id', $eid)->get()->getRowArray();
+        $event = $this->db->table('events')->where('id', $eid)->where('deleted_at IS NULL')->get()->getRowArray();
         if (! $event) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }
@@ -1695,7 +1695,7 @@ class OperatorController extends BaseController
             'absent'           => $absentCount,
             'unrecorded'       => $unrecordedCount,
             'attendance_rate'  => $attendanceRate,
-            'quota'            => (int) ($event['quota'] ?? $event['capacity'] ?? 0),
+            'quota'            => (int) ($event['capacity'] ?? 0),
         ];
 
         $userName = (string) (session()->get('name') ?: session()->get('username') ?: 'Operator');
@@ -2016,7 +2016,7 @@ class OperatorController extends BaseController
         $this->assertOperatorAccess();
         $eid = (int) $eventId;
 
-        $event = $this->db->table('events')->where('id', $eid)->get()->getRowArray();
+        $event = $this->db->table('events')->where('id', $eid)->where('deleted_at IS NULL')->get()->getRowArray();
         if (! $event) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }

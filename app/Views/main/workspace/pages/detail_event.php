@@ -157,7 +157,9 @@ if ($hasAttended) {
                     <?php if ($isRegistrationApproved): ?>
                         <strong class="text-success">Disetujui / Approved</strong>
                     <?php elseif ($regStatusRaw === 'cancelled'): ?>
-                        <strong class="text-danger">Ditolak / Dibatalkan</strong>
+                        <strong class="text-danger">Dibatalkan</strong>
+                    <?php elseif (in_array($regStatusRaw, ['rejected', 'no_show'], true)): ?>
+                        <strong class="text-danger">Ditolak Panitia</strong>
                     <?php else: ?>
                         <strong class="text-warning-emphasis">Menunggu Persetujuan</strong>
                     <?php endif; ?>
@@ -657,13 +659,48 @@ if ($hasAttended) {
                 <p class="text-muted small mb-3">Deskripsi rinci mengenai rundown dan materi akan diperbarui oleh panitia penyelenggara.</p>
             <?php endif; ?>
 
-            <div class="p-3 rounded-3 bg-light">
-                <h3 class="h6 fw-bold mb-1" style="color: #082f5c;">Penyelenggara & Narasumber</h3>
+            <div class="p-3 rounded-3 bg-light mb-3">
+                <h3 class="h6 fw-bold mb-1" style="color: #082f5c;">Penyelenggara &amp; Narasumber</h3>
                 <p class="text-muted small mb-0">
                     <i class="fas fa-building me-1 text-primary"></i>
                     <?= esc($event['creator_name'] ?? 'Biro Pengadaan Barang dan Jasa Provinsi Lampung') ?>
                 </p>
             </div>
+
+            <?php if (! empty($rundownItems)): ?>
+                <div class="pt-3 border-top">
+                    <h3 class="h6 fw-bold mb-2" style="color: #082f5c;">
+                        <i class="far fa-clock text-primary me-1"></i> Susunan Acara (Rundown)
+                    </h3>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 130px;">Waktu (WIB)</th>
+                                    <th>Sesi &amp; Agenda</th>
+                                    <th>Fasilitator</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($rundownItems as $rItem): ?>
+                                    <tr>
+                                        <td class="font-monospace fw-semibold text-primary">
+                                            <?= esc($rItem['start_time']) ?><?= ! empty($rItem['end_time']) ? ' - ' . esc($rItem['end_time']) : '' ?>
+                                        </td>
+                                        <td>
+                                            <strong class="d-block text-dark"><?= esc($rItem['title']) ?></strong>
+                                            <?php if (! empty($rItem['description'])): ?>
+                                                <small class="text-muted"><?= esc($rItem['description']) ?></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-muted"><?= esc($rItem['speaker'] ?: 'Panitia Penyelenggara') ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 
