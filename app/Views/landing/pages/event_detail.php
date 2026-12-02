@@ -50,6 +50,14 @@
         </div>
 
         <!-- Clean Event Title & Meta Bar -->
+        <?php
+        $idDays   = ['Sunday' => 'Minggu', 'Monday' => 'Senin', 'Tuesday' => 'Selasa', 'Wednesday' => 'Rabu', 'Thursday' => 'Kamis', 'Friday' => 'Jumat', 'Saturday' => 'Sabtu'];
+        $idMonths = ['January' => 'Januari', 'February' => 'Februari', 'March' => 'Maret', 'April' => 'April', 'May' => 'Mei', 'June' => 'Juni', 'July' => 'Juli', 'August' => 'Agustus', 'September' => 'September', 'October' => 'Oktober', 'November' => 'November', 'December' => 'Desember'];
+        $formattedStartDateId = ($idDays[date('l', $startTime)] ?? date('l', $startTime))
+            . ', ' . date('d', $startTime)
+            . ' ' . ($idMonths[date('F', $startTime)] ?? date('F', $startTime))
+            . ' ' . date('Y', $startTime);
+        ?>
         <h1 class="evt-detail-title-clean">
             <?= esc($event['title']) ?>
         </h1>
@@ -57,7 +65,7 @@
         <div class="evt-detail-meta-clean">
             <div class="meta-item">
                 <iconify-icon icon="solar:calendar-date-bold" class="text-warning text-lg"></iconify-icon>
-                <strong><?= date('l, d F Y', $startTime) ?></strong>
+                <strong><?= esc($formattedStartDateId) ?></strong>
             </div>
             <span class="meta-divider d-none d-sm-inline">&middot;</span>
             <div class="meta-item">
@@ -86,13 +94,13 @@
         <?php if (session()->getFlashdata('message')): ?>
             <div class="alert alert-success d-flex align-items-center gap-2 radius-12 p-3 mb-4 shadow-sm border border-success-subtle">
                 <iconify-icon icon="solar:check-circle-bold" class="text-2xl text-success flex-shrink-0"></iconify-icon>
-                <div class="fw-medium text-slate-800"><?= session()->getFlashdata('message') ?></div>
+                <div class="fw-medium text-slate-800"><?= esc((string) session()->getFlashdata('message')) ?></div>
             </div>
         <?php endif; ?>
         <?php if (session()->getFlashdata('error')): ?>
             <div class="alert alert-danger d-flex align-items-center gap-2 radius-12 p-3 mb-4 shadow-sm border border-danger-subtle">
                 <iconify-icon icon="solar:danger-triangle-bold" class="text-2xl text-danger flex-shrink-0"></iconify-icon>
-                <div class="fw-medium text-slate-800"><?= session()->getFlashdata('error') ?></div>
+                <div class="fw-medium text-slate-800"><?= esc((string) session()->getFlashdata('error')) ?></div>
             </div>
         <?php endif; ?>
 
@@ -223,11 +231,22 @@
                         </tbody>
                     </table>
 
-                    <!-- Narasumber & Fasilitator Ahli - Dynamic to Event Creator & Official Bureau -->
+                    <!-- Narasumber & Fasilitator Ahli - Dynamic from Event Rundown & Official Bureau -->
+                    <?php
+                    $uniqueSpeakers = [];
+                    if (! empty($rundownItems)) {
+                        foreach ($rundownItems as $rIt) {
+                            $sp = trim((string) ($rIt['speaker'] ?? ''));
+                            if ($sp !== '' && ! in_array($sp, $uniqueSpeakers, true) && ! str_contains(strtolower($sp), 'moderator & seluruh')) {
+                                $uniqueSpeakers[] = $sp;
+                            }
+                        }
+                    }
+                    ?>
                     <h3 class="h5 fw-bold text-slate-900 mb-3">Narasumber &amp; Fasilitator Ahli</h3>
                     <div class="row g-3 mb-4">
                         <div class="col-md-6">
-                            <div class="p-3 bg-light border radius-12 d-flex align-items-center gap-3">
+                            <div class="p-3 bg-light border radius-12 d-flex align-items-center gap-3 h-100">
                                 <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 48px; height: 48px; font-size: 18px;">
                                     <iconify-icon icon="solar:user-speak-bold"></iconify-icon>
                                 </div>
@@ -237,17 +256,33 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <div class="p-3 bg-light border radius-12 d-flex align-items-center gap-3">
-                                <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 48px; height: 48px; font-size: 18px;">
-                                    <iconify-icon icon="solar:diploma-verified-bold"></iconify-icon>
+                        <?php if (! empty($uniqueSpeakers)): ?>
+                            <?php foreach (array_slice($uniqueSpeakers, 0, 3) as $spName): ?>
+                                <div class="col-md-6">
+                                    <div class="p-3 bg-light border radius-12 d-flex align-items-center gap-3 h-100">
+                                        <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 48px; height: 48px; font-size: 18px;">
+                                            <iconify-icon icon="solar:diploma-verified-bold"></iconify-icon>
+                                        </div>
+                                        <div>
+                                            <h6 class="fw-bold mb-0 text-slate-900"><?= esc($spName) ?></h6>
+                                            <small class="text-slate-600">Narasumber / Fasilitator Sesi</small>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <h6 class="fw-bold mb-0 text-slate-900">Instruktur &amp; Narasumber PBJ Terakreditasi</h6>
-                                    <small class="text-slate-600">Fasilitator Berkompeten UKPBJ Provinsi Lampung</small>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <div class="col-md-6">
+                                <div class="p-3 bg-light border radius-12 d-flex align-items-center gap-3 h-100">
+                                    <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 48px; height: 48px; font-size: 18px;">
+                                        <iconify-icon icon="solar:diploma-verified-bold"></iconify-icon>
+                                    </div>
+                                    <div>
+                                        <h6 class="fw-bold mb-0 text-slate-900">Instruktur &amp; Narasumber PBJ Terakreditasi</h6>
+                                        <small class="text-slate-600">Fasilitator Berkompeten UKPBJ Provinsi Lampung</small>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Fasilitas Peserta - Dynamically reflects dashboard fields -->
@@ -397,7 +432,7 @@
                         </div>
 
                         <?php if (! empty($event['meeting_url']) && ! $isPast): ?>
-                            <a href="<?= esc($event['meeting_url']) ?>" target="_blank" class="btn btn-primary w-100 py-2 radius-10 mb-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm">
+                            <a href="<?= esc($event['meeting_url']) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary w-100 py-2 radius-10 mb-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm">
                                 <iconify-icon icon="solar:videocamera-record-bold" class="text-lg"></iconify-icon>
                                 <span>Buka Ruang Pertemuan (Zoom)</span>
                             </a>
@@ -406,6 +441,22 @@
                             <iconify-icon icon="solar:folder-with-files-bold" class="text-lg"></iconify-icon>
                             <span>Buka Event di Workspace</span>
                         </a>
+                    <?php elseif (! empty($isWaitlisted)): ?>
+                        <div class="p-3 bg-warning-subtle border border-warning radius-10 mb-3 text-center">
+                            <iconify-icon icon="solar:hourglass-line-bold" class="text-3xl text-warning d-block mb-1 mx-auto"></iconify-icon>
+                            <strong class="text-slate-900 d-block mb-1">Terdaftar di Antrian (Waitlist)</strong>
+                            <p class="text-xs text-slate-700 mb-0">Anda akan dipromosikan otomatis dan menerima akses ruang sesi begitu kuota tersedia atau disetujui panitia.</p>
+                        </div>
+                        <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="btn btn-outline-warning text-dark w-100 py-2 radius-10 mb-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm">
+                            <iconify-icon icon="solar:clock-circle-bold" class="text-lg"></iconify-icon>
+                            <span>Pantau Status Waitlist di Workspace</span>
+                        </a>
+                    <?php elseif (! empty($isRejected)): ?>
+                        <div class="p-3 bg-danger-subtle border border-danger-subtle radius-10 mb-3 text-center">
+                            <iconify-icon icon="solar:close-circle-bold" class="text-3xl text-danger d-block mb-1 mx-auto"></iconify-icon>
+                            <strong class="text-danger d-block mb-1">Pendaftaran Tidak Disetujui</strong>
+                            <small class="text-slate-700">Silakan hubungi penyelenggara Biro PBJ apabila membutuhkan informasi lebih lanjut.</small>
+                        </div>
                     <?php elseif ($isPast && ! empty($isSelfPacedOpen)): ?>
                         <div class="p-3 bg-primary-subtle border border-primary-subtle radius-10 mb-3 text-start">
                             <div class="d-flex align-items-center gap-2 mb-1">
@@ -422,23 +473,31 @@
                             </button>
                             <small class="text-xs text-center text-slate-500 d-block">Gratis &bull; Akses video rekaman &amp; sertifikat mandiri.</small>
                         </form>
-                    <?php elseif ($isPast): ?>
-                        <div class="p-3 bg-secondary-subtle border radius-10 mb-3 text-center">
-                            <strong class="text-slate-700 d-block">Kegiatan Telah Selesai</strong>
-                            <small class="text-slate-600">Pendaftaran untuk kegiatan ini telah ditutup.</small>
-                        </div>
                     <?php elseif (! $isRegOpen): ?>
                         <div class="p-3 bg-warning-subtle border radius-10 mb-3 text-center">
-                            <strong class="text-warning d-block">Pendaftaran Ditutup</strong>
+                            <strong class="text-warning d-block"><?= $isPast ? 'Kegiatan Selesai &amp; Pendaftaran Ditutup' : 'Pendaftaran Ditutup' ?></strong>
                             <small class="text-slate-700">
                                 <?php if ($regOpenAt && time() < $regOpenAt): ?>
                                     Pendaftaran akan dibuka pada <?= date('d M Y H:i', $regOpenAt) ?> WIB.
+                                <?php elseif ($regCloseAt && time() > $regCloseAt): ?>
+                                    Periode pendaftaran telah berakhir pada <?= date('d M Y H:i', $regCloseAt) ?> WIB.
                                 <?php else: ?>
-                                    Batas waktu pendaftaran telah berakhir.
+                                    Periode pendaftaran tidak sedang dibuka untuk kegiatan ini.
                                 <?php endif; ?>
                             </small>
                         </div>
                     <?php else: ?>
+                        <?php if ($isPast): ?>
+                            <div class="p-3 bg-info-subtle border border-info-subtle radius-10 mb-3 text-start">
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <span class="badge bg-info text-white text-xs px-2 py-1 radius-4">Pendaftaran Masih Terbuka</span>
+                                </div>
+                                <strong class="text-slate-900 d-block font-semibold mb-1" style="font-size: 13px;">Jadwal Sesi Telah Berlalu &bull; Pendaftaran Tetap Aktif</strong>
+                                <p class="text-xs text-slate-700 mb-0">
+                                    Periode pendaftaran masih dibuka<?= $regCloseAt ? ' hingga <strong>' . date('d M Y H:i', $regCloseAt) . ' WIB</strong>' : '' ?> untuk kebutuhan partisipasi dan pencatatan kehadiran susulan.
+                                </p>
+                            </div>
+                        <?php endif; ?>
                         <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post">
                             <?= csrf_field() ?>
                             <?php if ($isUnlimited || $remainingSeats > 0): ?>
@@ -462,6 +521,14 @@
                                 <?php endif; ?>
                             <?php endif; ?>
                         </form>
+                    <?php endif; ?>
+
+                    <?php if ($regOpenAt || $regCloseAt): ?>
+                        <div class="p-2 bg-light border radius-8 text-xs text-slate-600 mt-3 mb-0">
+                            <div class="fw-bold text-slate-800 mb-1"><iconify-icon icon="solar:calendar-mark-bold" class="text-primary me-1"></iconify-icon>Periode Pendaftaran Sistem:</div>
+                            <div>Buka: <strong><?= $regOpenAt ? date('d M Y, H:i', $regOpenAt) . ' WIB' : 'Langsung Tersedia' ?></strong></div>
+                            <div>Tutup: <strong><?= $regCloseAt ? date('d M Y, H:i', $regCloseAt) . ' WIB' : 'Mengikuti Status Acara' ?></strong></div>
+                        </div>
                     <?php endif; ?>
 
                     <div class="mt-4 pt-3 border-top">

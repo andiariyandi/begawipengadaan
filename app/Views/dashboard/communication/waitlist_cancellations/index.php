@@ -34,9 +34,27 @@ body {
     z-index: 1;
 }
 
-/* High-contrast and legibility overrides for Admin Dashboard */
+/* High-contrast and legibility overrides for Admin Dashboard (Light + Dark mode) */
+[data-theme="dark"] .waitlist-container .card,
+[data-theme="dark"] .waitlist-container .kpi-wc-card {
+    background-color: var(--neutral-100, #1e293b) !important;
+    border-color: var(--neutral-200, #334155) !important;
+}
+[data-theme="dark"] .waitlist-container .wc-table th {
+    background-color: rgba(15, 23, 42, 0.45) !important;
+    color: #f1f5f9 !important;
+}
+[data-theme="dark"] .waitlist-container .text-neutral-900,
+[data-theme="dark"] .waitlist-container .text-neutral-800,
+[data-theme="dark"] .waitlist-container .text-neutral-700 {
+    color: #f1f5f9 !important;
+}
+[data-theme="dark"] .waitlist-container .text-neutral-600,
+[data-theme="dark"] .waitlist-container .text-neutral-500 {
+    color: #cbd5e1 !important;
+}
 .text-secondary-light, .text-muted, .text-neutral-500 {
-    color: #475569 !important;
+    color: #475569;
 }
 .text-neutral-600 {
     color: #334155 !important;

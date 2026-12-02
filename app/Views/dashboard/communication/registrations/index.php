@@ -38,11 +38,30 @@
         z-index: 1;
     }
 
-    /* High-contrast and legibility overrides for Admin Dashboard */
+    /* High-contrast and legibility overrides for Admin Dashboard (Light + Dark mode) */
+    [data-theme="dark"] .registrations-container .card,
+    [data-theme="dark"] .registrations-container .kpi-reg-card,
+    [data-theme="dark"] .registrations-container .reg-table-card {
+        background-color: var(--neutral-100, #1e293b) !important;
+        border-color: var(--neutral-200, #334155) !important;
+    }
+    [data-theme="dark"] .registrations-container .reg-table th {
+        background-color: rgba(15, 23, 42, 0.45) !important;
+        color: #f1f5f9 !important;
+    }
+    [data-theme="dark"] .registrations-container .text-neutral-900,
+    [data-theme="dark"] .registrations-container .text-neutral-800,
+    [data-theme="dark"] .registrations-container .text-neutral-700 {
+        color: #f1f5f9 !important;
+    }
+    [data-theme="dark"] .registrations-container .text-neutral-600,
+    [data-theme="dark"] .registrations-container .text-neutral-500 {
+        color: #cbd5e1 !important;
+    }
     .text-secondary-light,
     .text-muted,
     .text-neutral-500 {
-        color: #475569 !important;
+        color: #475569;
     }
 
     .text-neutral-600 {
@@ -290,7 +309,7 @@ $buildFilterUrl = function (array $overrides = []) use ($filterEvent, $status, $
                             <option value="">Semua Status</option>
                             <option value="registered" <?= $status === 'registered' ? 'selected' : '' ?>>Terdaftar (Registered)</option>
                             <option value="attended" <?= $status === 'attended' ? 'selected' : '' ?>>Hadir (Attended)</option>
-                            <option value="waiting" <?= $status === 'waiting' ? 'selected' : '' ?>>Waitlist (Antrian)</option>
+                            <option value="waitlisted" <?= in_array($status, ['waiting', 'waitlisted'], true) ? 'selected' : '' ?>>Waitlist (Antrian)</option>
                             <option value="promoted" <?= $status === 'promoted' ? 'selected' : '' ?>>Promoted (Dari Waitlist)</option>
                             <option value="no_show" <?= $status === 'no_show' ? 'selected' : '' ?>>Tidak Hadir (No-Show)</option>
                             <option value="cancelled" <?= $status === 'cancelled' ? 'selected' : '' ?>>Dibatalkan</option>

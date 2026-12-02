@@ -38,11 +38,41 @@
         z-index: 1;
     }
 
-    /* High-contrast and legibility overrides for Admin Dashboard */
+    /* High-contrast and legibility overrides for Admin Dashboard (Light + Dark theme aware) */
+    [data-theme="dark"] .form-section-card,
+    [data-theme="dark"] .card,
+    [data-theme="dark"] .modal-content {
+        background-color: var(--neutral-100, #1e293b) !important;
+        border-color: var(--neutral-200, #334155) !important;
+    }
+    [data-theme="dark"] .form-section-header,
+    [data-theme="dark"] .bg-light,
+    [data-theme="dark"] .bg-neutral-50,
+    [data-theme="dark"] .table-light {
+        background-color: rgba(15, 23, 42, 0.45) !important;
+        border-color: #334155 !important;
+    }
+    [data-theme="dark"] .text-neutral-900,
+    [data-theme="dark"] .text-neutral-800,
+    [data-theme="dark"] .text-neutral-700,
+    [data-theme="dark"] .form-label {
+        color: #f1f5f9 !important;
+    }
+    [data-theme="dark"] .text-neutral-600,
+    [data-theme="dark"] .text-neutral-500,
+    [data-theme="dark"] .text-secondary-light {
+        color: #cbd5e1 !important;
+    }
+    [data-theme="dark"] .form-control,
+    [data-theme="dark"] .form-select {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+    }
     .text-secondary-light,
     .text-muted,
     .text-neutral-500 {
-        color: #475569 !important;
+        color: #475569;
     }
 
     .text-neutral-600 {
@@ -356,6 +386,7 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                     <input type="datetime-local" name="start_at" class="form-control radius-8 text-neutral-900 fw-medium"
                         value="<?= esc(! empty($item['start_at']) ? date('Y-m-d\TH:i', strtotime($item['start_at'])) : old('start_at')) ?>"
                         style="border-color: #cbd5e1;">
+                    <small class="text-neutral-500 text-xs mt-1 d-block">Informasi jadwal pelaksanaan di halaman detail (tidak membatasi pendaftaran).</small>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold text-neutral-900 text-sm mb-6" style="color: #0f172a;">
@@ -364,6 +395,7 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                     <input type="datetime-local" name="end_at" class="form-control radius-8 text-neutral-900 fw-medium"
                         value="<?= esc(! empty($item['end_at']) ? date('Y-m-d\TH:i', strtotime($item['end_at'])) : old('end_at')) ?>"
                         style="border-color: #cbd5e1;">
+                    <small class="text-neutral-500 text-xs mt-1 d-block">Ditampilkan pada detail acara &amp; pengelompokan kalender.</small>
                 </div>
 
                 <div class="col-md-6">
@@ -373,6 +405,7 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                     <input type="datetime-local" name="registration_open_at" class="form-control radius-8 text-neutral-900 fw-medium"
                         value="<?= esc(! empty($item['registration_open_at']) ? date('Y-m-d\TH:i', strtotime($item['registration_open_at'])) : old('registration_open_at')) ?>"
                         style="border-color: #cbd5e1;">
+                    <small class="text-neutral-500 text-xs mt-1 d-block">Mengatur kapan sistem membuka tombol pendaftaran peserta secara otomatis.</small>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold text-neutral-900 text-sm mb-6" style="color: #0f172a;">
@@ -381,6 +414,7 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                     <input type="datetime-local" name="registration_close_at" class="form-control radius-8 text-neutral-900 fw-medium"
                         value="<?= esc(! empty($item['registration_close_at']) ? date('Y-m-d\TH:i', strtotime($item['registration_close_at'])) : old('registration_close_at')) ?>"
                         style="border-color: #cbd5e1;">
+                    <small class="text-neutral-500 text-xs mt-1 d-block">Boleh disetel melebihi Waktu Selesai Acara apabila peserta tetap diizinkan mendaftar &amp; presensi setelah acara selesai.</small>
                 </div>
             </div>
         </div>
@@ -451,14 +485,16 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                 <div class="col-md-6">
                     <div class="p-16 radius-10 border bg-light d-flex flex-column gap-3" style="border-color: #e2e8f0;">
                         <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" name="waitlist_enabled" id="waitlist" value="1" <?= ! empty($item['waitlist_enabled']) ? 'checked' : '' ?>>
+                            <input type="hidden" name="waitlist_enabled" value="0">
+                            <input class="form-check-input" type="checkbox" name="waitlist_enabled" id="waitlist" value="1" <?= old('waitlist_enabled', $item['waitlist_enabled'] ?? 0) ? 'checked' : '' ?>>
                             <label class="form-check-label fw-bold text-neutral-900 text-sm" for="waitlist" style="color: #0f172a;">
                                 Aktifkan Antrian Waitlist
                             </label>
                             <small class="text-neutral-600 d-block text-xs" style="color: #475569;">Bila kuota penuh, pendaftar baru otomatis masuk ke antrian waitlist.</small>
                         </div>
                         <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" name="certificate_enabled" id="cert" value="1" <?= ! empty($item['certificate_enabled']) ? 'checked' : '' ?>>
+                            <input type="hidden" name="certificate_enabled" value="0">
+                            <input class="form-check-input" type="checkbox" name="certificate_enabled" id="cert" value="1" <?= old('certificate_enabled', $item['certificate_enabled'] ?? 0) ? 'checked' : '' ?>>
                             <label class="form-check-label fw-bold text-neutral-900 text-sm" for="cert" style="color: #0f172a;">
                                 Terbitkan E-Sertifikat Kehadiran
                             </label>
@@ -722,9 +758,10 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                                                 <a href="<?= esc($mat['download_url']) ?>" class="btn btn-outline-primary-600 btn-sm radius-6 px-10 py-6 text-xs fw-semibold" title="Unduh File">
                                                     <iconify-icon icon="solar:download-bold" class="me-1"></iconify-icon> Unduh
                                                 </a>
-                                                <button type="submit" formaction="<?= site_url('dashboard/komunikasi/event-agenda/' . (int) $eventId . '/materi/' . (int) $mat['id'] . '/hapus') ?>"
-                                                    class="btn btn-outline-danger btn-sm radius-6 px-10 py-6 text-xs fw-semibold"
-                                                    onclick="return confirm('Hapus materi \'<?= esc(addslashes($mat['title'])) ?>\'?');"
+                                                <button type="button"
+                                                    class="btn btn-outline-danger btn-sm radius-6 px-10 py-6 text-xs fw-semibold btn-delete-material"
+                                                    data-action="<?= esc(site_url('dashboard/komunikasi/event-agenda/' . (int) $eventId . '/materi/' . (int) $mat['id'] . '/hapus'), 'attr') ?>"
+                                                    data-title="<?= esc((string) ($mat['title'] ?? ''), 'attr') ?>"
                                                     title="Hapus Materi">
                                                     <iconify-icon icon="solar:trash-bin-trash-bold"></iconify-icon>
                                                 </button>
@@ -1030,7 +1067,8 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                                 <span>Jadikan Event Unggulan</span>
                             </label>
                             <div class="form-switch switch-warning d-inline-flex">
-                                <input class="form-check-input cursor-pointer" type="checkbox" name="is_featured" value="1" id="featuredSwitch" <?= ! empty($item['is_featured']) ? 'checked' : '' ?>>
+                                <input type="hidden" name="is_featured" value="0">
+                                <input class="form-check-input cursor-pointer" type="checkbox" name="is_featured" value="1" id="featuredSwitch" <?= old('is_featured', $item['is_featured'] ?? 0) ? 'checked' : '' ?>>
                             </div>
                         </div>
                         <p class="text-secondary-light text-xs mb-0">
@@ -1047,7 +1085,8 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                                 <span>Tampilkan di Hero Slider</span>
                             </label>
                             <div class="form-switch switch-primary d-inline-flex">
-                                <input class="form-check-input cursor-pointer" type="checkbox" name="carousel_enabled" value="1" id="carouselSwitch" <?= ! empty($item['carousel_enabled']) ? 'checked' : '' ?>>
+                                <input type="hidden" name="carousel_enabled" value="0">
+                                <input class="form-check-input cursor-pointer" type="checkbox" name="carousel_enabled" value="1" id="carouselSwitch" <?= old('carousel_enabled', $item['carousel_enabled'] ?? 0) ? 'checked' : '' ?>>
                             </div>
                         </div>
                         <p class="text-secondary-light text-xs mb-12">
@@ -1078,6 +1117,28 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
         </div>
     </div>
 </form>
+
+<!-- Standalone Form Hapus Materi (Terpisah dari #eventMainForm) -->
+<form id="formDeleteMaterial" method="post" action="#" class="d-none">
+    <?= csrf_field() ?>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var delForm = document.getElementById('formDeleteMaterial');
+    if (delForm) {
+        document.querySelectorAll('.btn-delete-material').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var title = btn.dataset.title || 'materi ini';
+                if (confirm('Hapus materi "' + title + '" secara permanen?')) {
+                    delForm.setAttribute('action', btn.dataset.action || '#');
+                    delForm.submit();
+                }
+            });
+        });
+    }
+});
+</script>
 
 <!-- MODAL: KELOLA SOAL PRE-TEST -->
 <div class="modal fade" id="modalPreTestQuestions" tabindex="-1" aria-labelledby="modalPreTestQuestionsLabel" aria-hidden="true">

@@ -1060,6 +1060,7 @@ class ParticipantController extends BaseController
                 e.end_at,
                 e.location,
                 e.meeting_url,
+                e.cover_file_id,
                 e.certificate_enabled,
                 e.attendance_open_at,
                 e.attendance_close_at,
@@ -1120,7 +1121,8 @@ class ParticipantController extends BaseController
             $ev['is_presensi_active'] = $isPresensiActive;
             $ev['is_presensi_closed'] = $isPresensiClosed;
 
-            if ($isFinished || $hasAttended) {
+            $isCancelledOrRejected = in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true);
+            if ($isFinished || $isCancelledOrRejected) {
                 $historyEvents[] = $ev;
             } else {
                 $activeEvents[] = $ev;
@@ -1242,6 +1244,7 @@ class ParticipantController extends BaseController
 
         $regStatusLower = strtolower((string) ($registration['status'] ?? 'registered'));
         $isRegistrationApproved = in_array($regStatusLower, ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true);
+        $rundownItems = (new \App\Services\EventRundownService())->getRundown($eventId, $event);
 
         return view('main/workspace/pages/detail_event', [
             'pageTitle'              => $event['title'] . ' | Event Saya',
@@ -1264,6 +1267,7 @@ class ParticipantController extends BaseController
             'preTestAttempt'         => $preTestAttempt,
             'postTestAttempt'        => $postTestAttempt,
             'selfPacedProgress'      => $selfPacedProgress,
+            'rundownItems'           => $rundownItems,
         ]);
     }
 

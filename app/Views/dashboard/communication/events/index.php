@@ -38,15 +38,51 @@
         z-index: 1;
     }
 
-    /* Scoped Events Dashboard Styling for Maximum Contrast, Clean Alignment & Legibility */
+    /* Scoped Events Dashboard Styling — Light & Dark Mode Compatible */
     .events-dashboard-container {
-        color: #0f172a !important;
         overflow-x: clip;
         padding-bottom: 24px;
     }
 
     .events-dashboard-container * {
         box-sizing: border-box;
+    }
+
+    [data-theme="dark"] .events-dashboard-container .card,
+    [data-theme="dark"] .events-dashboard-container .kpi-event-card,
+    [data-theme="dark"] .events-dashboard-container .event-grid-card,
+    [data-theme="dark"] .events-dashboard-container .events-table-card,
+    [data-theme="dark"] .events-dashboard-container .events-pagination .page-link {
+        background-color: var(--neutral-100, #1e293b) !important;
+        border-color: var(--neutral-200, #334155) !important;
+        color: #e2e8f0 !important;
+    }
+    [data-theme="dark"] .events-dashboard-container .event-grid-info-box,
+    [data-theme="dark"] .events-dashboard-container .events-table th {
+        background-color: rgba(15, 23, 42, 0.45) !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+    }
+    [data-theme="dark"] .events-dashboard-container .text-neutral-900,
+    [data-theme="dark"] .events-dashboard-container .text-neutral-800,
+    [data-theme="dark"] .events-dashboard-container .text-neutral-700,
+    [data-theme="dark"] .events-dashboard-container label {
+        color: #f1f5f9 !important;
+    }
+    [data-theme="dark"] .events-dashboard-container .text-neutral-600,
+    [data-theme="dark"] .events-dashboard-container .text-neutral-500 {
+        color: #cbd5e1 !important;
+    }
+    [data-theme="dark"] .events-dashboard-container .form-control,
+    [data-theme="dark"] .events-dashboard-container .form-select {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+    }
+
+    /* High-contrast and legibility styling for Light Mode */
+    .events-dashboard-container {
+        color: #0f172a;
     }
 
     /* Force high-contrast on faint text classes */
@@ -319,33 +355,24 @@
 
     /* Table Style Polish */
     .events-table-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--white, #ffffff);
+        border: 1px solid var(--neutral-200, #e2e8f0);
         border-radius: 12px;
         overflow: hidden;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
     }
 
     .events-table th {
-        background: #f8fafc !important;
-        color: #0f172a !important;
         font-size: 12px !important;
         font-weight: 700 !important;
         text-transform: uppercase;
         letter-spacing: 0.5px;
         padding: 14px 16px !important;
-        border-bottom: 2px solid #e2e8f0 !important;
     }
 
     .events-table td {
         padding: 14px 16px !important;
         vertical-align: middle;
-        border-bottom: 1px solid #f1f5f9;
-        color: #0f172a;
-    }
-
-    .events-table tbody tr:hover {
-        background-color: #f8fafc;
     }
 
     /* Pagination Bar */
@@ -502,25 +529,24 @@ $buildFilterUrl = function (array $overrides = []) use ($status, $keyword, $mode
     </div>
 
     <!-- Filter & Search Toolbar Card -->
-    <div class="card radius-12 mb-24 border shadow-none" style="background:#ffffff; border-color:#e2e8f0;">
+    <div class="card radius-12 mb-24 border bg-base shadow-none">
         <div class="card-body p-20">
             <form method="get" action="<?= site_url('dashboard/komunikasi/event-agenda') ?>">
                 <input type="hidden" name="view" value="<?= esc($viewMode) ?>">
                 <div class="row g-3 align-items-end">
                     <div class="col-xl-4 col-lg-3 col-md-6">
-                        <label class="form-label text-xs fw-bold text-neutral-800 text-uppercase mb-1" style="color:#0f172a;">Cari Agenda</label>
+                        <label class="form-label text-xs fw-bold text-primary-light text-uppercase mb-1">Cari Agenda</label>
                         <div class="position-relative">
-                            <input type="text" name="q" class="form-control radius-8 ps-40 font-medium" value="<?= esc($keyword ?? '') ?>" placeholder="Cari judul agenda, lokasi, materi..." style="border-color: #cbd5e1; color: #0f172a;">
-                            <iconify-icon icon="solar:magnifer-linear" class="position-absolute top-50 start-0 translate-middle-y ms-16 text-neutral-500 text-lg"></iconify-icon>
+                            <input type="text" name="q" class="form-control radius-8 ps-40 font-medium" value="<?= esc($keyword ?? '') ?>" placeholder="Cari judul agenda, lokasi, materi...">
+                            <iconify-icon icon="solar:magnifer-linear" class="position-absolute top-50 start-0 translate-middle-y ms-16 text-secondary-light text-lg"></iconify-icon>
                         </div>
                     </div>
                     <div class="col-xl-2 col-lg-2 col-md-6">
-                        <label class="form-label text-xs fw-bold text-neutral-800 text-uppercase mb-1" style="color:#0f172a;">Status</label>
-                        <select name="status" class="form-select radius-8 fw-semibold text-neutral-900" style="border-color: #cbd5e1;">
+                        <label class="form-label text-xs fw-bold text-primary-light text-uppercase mb-1">Status</label>
+                        <select name="status" class="form-select radius-8 fw-semibold">
                             <option value="">Semua Status</option>
                             <option value="open_registration" <?= $status === 'open_registration' ? 'selected' : '' ?>>Pendaftaran Dibuka</option>
                             <option value="coming_soon" <?= $status === 'coming_soon' ? 'selected' : '' ?>>Segera Hadir</option>
-                            <option value="published" <?= $status === 'published' ? 'selected' : '' ?>>Dipublikasikan</option>
                             <option value="full" <?= $status === 'full' ? 'selected' : '' ?>>Kuota Penuh</option>
                             <option value="finished" <?= $status === 'finished' ? 'selected' : '' ?>>Selesai</option>
                             <option value="cancelled" <?= $status === 'cancelled' ? 'selected' : '' ?>>Dibatalkan</option>
@@ -528,8 +554,8 @@ $buildFilterUrl = function (array $overrides = []) use ($status, $keyword, $mode
                         </select>
                     </div>
                     <div class="col-xl-2 col-lg-2 col-md-6">
-                        <label class="form-label text-xs fw-bold text-neutral-800 text-uppercase mb-1" style="color:#0f172a;">Mode Pelaksanaan</label>
-                        <select name="mode" class="form-select radius-8 fw-semibold text-neutral-900" style="border-color: #cbd5e1;">
+                        <label class="form-label text-xs fw-bold text-primary-light text-uppercase mb-1">Mode Pelaksanaan</label>
+                        <select name="mode" class="form-select radius-8 fw-semibold">
                             <option value="">Semua Mode</option>
                             <option value="online" <?= $mode === 'online' ? 'selected' : '' ?>>Online (Daring)</option>
                             <option value="offline" <?= $mode === 'offline' ? 'selected' : '' ?>>Offline (Tatap Muka)</option>
@@ -537,8 +563,8 @@ $buildFilterUrl = function (array $overrides = []) use ($status, $keyword, $mode
                         </select>
                     </div>
                     <div class="col-xl-2 col-lg-2 col-md-6">
-                        <label class="form-label text-xs fw-bold text-neutral-800 text-uppercase mb-1" style="color:#0f172a;">Tipe Kegiatan</label>
-                        <select name="type" class="form-select radius-8 fw-semibold text-neutral-900" style="border-color: #cbd5e1;">
+                        <label class="form-label text-xs fw-bold text-primary-light text-uppercase mb-1">Tipe Kegiatan</label>
+                        <select name="type" class="form-select radius-8 fw-semibold">
                             <option value="">Semua Tipe</option>
                             <option value="webinar" <?= $type === 'webinar' ? 'selected' : '' ?>>Webinar</option>
                             <option value="workshop" <?= $type === 'workshop' ? 'selected' : '' ?>>Workshop</option>
@@ -606,7 +632,7 @@ $buildFilterUrl = function (array $overrides = []) use ($status, $keyword, $mode
                         <tbody>
                             <?php foreach ($items as $e): ?>
                                 <?php
-                                $coverUrl = ! empty($e['cover_file_id']) ? base_url('file/' . (int) $e['cover_file_id']) : null;
+                                $coverUrl = ! empty($e['cover_file_id']) ? site_url('file/' . (int) $e['cover_file_id']) : null;
                                 $modeKey = strtolower($e['mode'] ?? 'online');
                                 $statusKey = $e['status'] ?? 'draft';
                                 $capacity = (int) ($e['capacity'] ?? 0);
@@ -745,7 +771,7 @@ $buildFilterUrl = function (array $overrides = []) use ($status, $keyword, $mode
             <div class="row row-cols-xxl-3 row-cols-md-2 row-cols-1 g-4 mb-24">
                 <?php foreach ($items as $e): ?>
                     <?php
-                    $coverUrl = ! empty($e['cover_file_id']) ? base_url('file/' . (int) $e['cover_file_id']) : null;
+                    $coverUrl = ! empty($e['cover_file_id']) ? site_url('file/' . (int) $e['cover_file_id']) : null;
                     $modeKey = strtolower($e['mode'] ?? 'online');
                     $statusKey = $e['status'] ?? 'draft';
                     $capacity = (int) ($e['capacity'] ?? 0);

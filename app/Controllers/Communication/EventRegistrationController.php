@@ -28,11 +28,11 @@ class EventRegistrationController extends BaseController
 
         $db = db_connect();
         $stats = [
-            'total'      => (int) $db->table('event_registrations')->countAllResults(),
-            'registered' => (int) $db->table('event_registrations')->where('status', 'registered')->countAllResults(),
-            'attended'   => (int) $db->table('event_registrations')->where('status', 'attended')->countAllResults(),
-            'waiting'    => (int) $db->table('event_registrations')->where('status', 'waiting')->countAllResults(),
-            'cancelled'  => (int) $db->table('event_registrations')->where('status', 'cancelled')->countAllResults(),
+            'total'      => (int) $db->table('event_registrations er')->join('events e', 'e.id = er.event_id')->where('e.deleted_at IS NULL', null, false)->countAllResults(),
+            'registered' => (int) $db->table('event_registrations er')->join('events e', 'e.id = er.event_id')->where('e.deleted_at IS NULL', null, false)->where('er.status', 'registered')->countAllResults(),
+            'attended'   => (int) $db->table('event_registrations er')->join('events e', 'e.id = er.event_id')->join('attendances a', 'a.event_registration_id = er.id', 'left')->where('e.deleted_at IS NULL', null, false)->groupStart()->where('er.status', 'attended')->orWhere('a.status', 'present')->groupEnd()->countAllResults(),
+            'waiting'    => (int) $db->table('event_registrations er')->join('events e', 'e.id = er.event_id')->where('e.deleted_at IS NULL', null, false)->whereIn('er.status', ['waitlisted', 'waitlist', 'waiting', 'pending'])->countAllResults(),
+            'cancelled'  => (int) $db->table('event_registrations er')->join('events e', 'e.id = er.event_id')->where('e.deleted_at IS NULL', null, false)->where('er.status', 'cancelled')->countAllResults(),
         ];
 
         $eventsList = $db->table('events')
@@ -85,15 +85,20 @@ class EventRegistrationController extends BaseController
     {
         $svc = new CommunicationService();
         $newStatus = (string) $this->request->getPost('status');
-        $redirectUrl = (string) $this->request->getPost('redirect_to');
+        $redirectUrl = trim((string) $this->request->getPost('redirect_to'));
         try {
             $svc->updateRegistrationStatus((int) $id, $newStatus, (int) session()->get('user_id'));
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
 
-        if (! empty($redirectUrl)) {
-            return redirect()->to($redirectUrl)->with('success', 'Status registrasi berhasil diperbarui ke ' . esc($newStatus) . '.');
+        if ($redirectUrl !== '') {
+            $isRelative = str_starts_with($redirectUrl, '/') && ! str_starts_with($redirectUrl, '//');
+            $appBase = rtrim(base_url('/'), '/');
+            $isSameHost = str_starts_with($redirectUrl, $appBase . '/') || $redirectUrl === $appBase;
+            if ($isRelative || $isSameHost) {
+                return redirect()->to($redirectUrl)->with('success', 'Status registrasi berhasil diperbarui ke ' . esc($newStatus) . '.');
+            }
         }
 
         return redirect()->to(route_to('dashboard.communication.event-registrations.detail', (string) $id))
@@ -108,7 +113,7 @@ class EventRegistrationController extends BaseController
         $eventId = $this->request->getGet('event_id') ? (int) $this->request->getGet('event_id') : null;
         $tab     = $this->request->getGet('tab') ?: 'waiting';
 
-        $waiting   = $model->listRegistrations($eventId, 'waiting', $keyword);
+        $waiting   = $model->listRegistrations($eventId, 'waitlisted', $keyword);
         $cancelled = $model->listRegistrations($eventId, 'cancelled', $keyword);
         $promoted  = $model->listRegistrations($eventId, 'promoted', $keyword);
 

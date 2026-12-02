@@ -216,6 +216,23 @@ class CommunicationService
             $visibility = 'internal';
         }
 
+        $startAt = $this->parseDateTime($data['start_at'] ?? null);
+        $endAt   = $this->parseDateTime($data['end_at'] ?? null);
+        if ($startAt === null || $endAt === null) {
+            throw new \InvalidArgumentException('Waktu mulai dan waktu selesai acara wajib diisi.');
+        }
+        if (strtotime($endAt) < strtotime($startAt)) {
+            throw new \InvalidArgumentException('Waktu selesai acara tidak boleh lebih awal dari waktu mulai.');
+        }
+
+        $regOpenAt  = $this->parseDateTime($data['registration_open_at'] ?? null);
+        $regCloseAt = $this->parseDateTime($data['registration_close_at'] ?? null);
+        if ($regOpenAt !== null && $regCloseAt !== null && strtotime($regCloseAt) < strtotime($regOpenAt)) {
+            throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.');
+        }
+
+        $capacity = isset($data['capacity']) && $data['capacity'] !== '' ? max(0, (int) $data['capacity']) : null;
+
         $payload = [
             'title'                 => $title,
             'slug'                  => $this->events->generateUniqueSlug($title),
@@ -225,15 +242,15 @@ class CommunicationService
             'visibility'            => $visibility,
             'summary'               => (string) ($data['summary'] ?? ''),
             'description'           => (string) ($data['description'] ?? ''),
-            'start_at'              => $this->parseDateTime($data['start_at'] ?? null),
-            'end_at'                => $this->parseDateTime($data['end_at'] ?? null),
+            'start_at'              => $startAt,
+            'end_at'                => $endAt,
             'location'              => (string) ($data['location'] ?? ''),
             'meeting_url'           => (string) ($data['meeting_url'] ?? ''),
-            'registration_open_at'  => $this->parseDateTime($data['registration_open_at'] ?? null),
-            'registration_close_at' => $this->parseDateTime($data['registration_close_at'] ?? null),
-            'capacity'              => isset($data['capacity']) && $data['capacity'] !== '' ? (int) $data['capacity'] : null,
-            'waitlist_enabled'      => isset($data['waitlist_enabled']) ? 1 : 0,
-            'certificate_enabled'   => isset($data['certificate_enabled']) ? 1 : 0,
+            'registration_open_at'  => $regOpenAt,
+            'registration_close_at' => $regCloseAt,
+            'capacity'              => $capacity,
+            'waitlist_enabled'      => ! empty($data['waitlist_enabled']) ? 1 : 0,
+            'certificate_enabled'   => ! empty($data['certificate_enabled']) ? 1 : 0,
             'is_featured'           => ! empty($data['is_featured']) ? 1 : 0,
             'carousel_enabled'      => ! empty($data['carousel_enabled']) ? 1 : 0,
             'carousel_order'        => ! empty($data['carousel_order']) ? (int) $data['carousel_order'] : null,
@@ -302,6 +319,21 @@ class CommunicationService
         $title = isset($data['title']) && trim($data['title']) !== '' ? trim((string) $data['title']) : $current['title'];
         $slug = ($title !== $current['title']) ? $this->events->generateUniqueSlug($title, $id) : $current['slug'];
 
+        $startAt = array_key_exists('start_at', $data) && $data['start_at'] !== '' ? $this->parseDateTime($data['start_at']) : $current['start_at'];
+        $endAt   = array_key_exists('end_at', $data) && $data['end_at'] !== '' ? $this->parseDateTime($data['end_at']) : $current['end_at'];
+        if ($startAt === null || $endAt === null) {
+            throw new \InvalidArgumentException('Waktu mulai dan waktu selesai acara wajib diisi.');
+        }
+        if (strtotime($endAt) < strtotime($startAt)) {
+            throw new \InvalidArgumentException('Waktu selesai acara tidak boleh lebih awal dari waktu mulai.');
+        }
+
+        $regOpenAt  = array_key_exists('registration_open_at', $data) ? $this->parseDateTime($data['registration_open_at']) : $current['registration_open_at'];
+        $regCloseAt = array_key_exists('registration_close_at', $data) ? $this->parseDateTime($data['registration_close_at']) : $current['registration_close_at'];
+        if ($regOpenAt !== null && $regCloseAt !== null && strtotime($regCloseAt) < strtotime($regOpenAt)) {
+            throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.');
+        }
+
         $payload = [
             'title'                 => $title,
             'slug'                  => $slug,
@@ -311,15 +343,15 @@ class CommunicationService
             'visibility'            => $visibility,
             'summary'               => array_key_exists('summary', $data) ? (string) $data['summary'] : ($current['summary'] ?? ''),
             'description'           => array_key_exists('description', $data) ? (string) $data['description'] : ($current['description'] ?? ''),
-            'start_at'              => array_key_exists('start_at', $data) ? $this->parseDateTime($data['start_at']) : $current['start_at'],
-            'end_at'                => array_key_exists('end_at', $data) ? $this->parseDateTime($data['end_at']) : $current['end_at'],
+            'start_at'              => $startAt,
+            'end_at'                => $endAt,
             'location'              => array_key_exists('location', $data) ? (string) $data['location'] : ($current['location'] ?? ''),
             'meeting_url'           => array_key_exists('meeting_url', $data) ? (string) $data['meeting_url'] : ($current['meeting_url'] ?? ''),
-            'registration_open_at'  => array_key_exists('registration_open_at', $data) ? $this->parseDateTime($data['registration_open_at']) : $current['registration_open_at'],
-            'registration_close_at' => array_key_exists('registration_close_at', $data) ? $this->parseDateTime($data['registration_close_at']) : $current['registration_close_at'],
-            'capacity'              => array_key_exists('capacity', $data) ? ($data['capacity'] !== '' && $data['capacity'] !== null ? (int) $data['capacity'] : null) : $current['capacity'],
-            'waitlist_enabled'      => array_key_exists('waitlist_enabled', $data) ? (isset($data['waitlist_enabled']) && $data['waitlist_enabled'] ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
-            'certificate_enabled'   => array_key_exists('certificate_enabled', $data) ? (isset($data['certificate_enabled']) && $data['certificate_enabled'] ? 1 : 0) : (int) ($current['certificate_enabled'] ?? 0),
+            'registration_open_at'  => $regOpenAt,
+            'registration_close_at' => $regCloseAt,
+            'capacity'              => array_key_exists('capacity', $data) ? ($data['capacity'] !== '' && $data['capacity'] !== null ? max(0, (int) $data['capacity']) : null) : $current['capacity'],
+            'waitlist_enabled'      => array_key_exists('waitlist_enabled', $data) ? (! empty($data['waitlist_enabled']) ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
+            'certificate_enabled'   => array_key_exists('certificate_enabled', $data) ? (! empty($data['certificate_enabled']) ? 1 : 0) : (int) ($current['certificate_enabled'] ?? 0),
             'is_featured'           => array_key_exists('is_featured', $data) ? (! empty($data['is_featured']) ? 1 : 0) : (int) ($current['is_featured'] ?? 0),
             'carousel_enabled'      => array_key_exists('carousel_enabled', $data) ? (! empty($data['carousel_enabled']) ? 1 : 0) : (int) ($current['carousel_enabled'] ?? 0),
             'carousel_order'        => array_key_exists('carousel_order', $data) ? (! empty($data['carousel_order']) ? (int) $data['carousel_order'] : null) : ($current['carousel_order'] ?? null),
@@ -349,6 +381,18 @@ class CommunicationService
 
     public function deleteEvent(int $id, ?int $actorId = null): bool
     {
+        $current = $this->events->find($id);
+        if (! $current) {
+            throw new \RuntimeException('Event tidak ditemukan atau sudah dihapus.');
+        }
+
+        $this->events->update($id, [
+            'is_featured'      => 0,
+            'carousel_enabled' => 0,
+            'carousel_order'   => null,
+            'updated_by'       => ($actorId && $actorId > 0) ? $actorId : null,
+        ]);
+
         $ok = (bool) $this->events->delete($id);
         if ($ok) {
             $this->audit->log($actorId, 'event.delete', 'events', 'event', $id);
@@ -693,8 +737,8 @@ class CommunicationService
         $openAt = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
         $closeAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
 
-        // H-7: Samakan pesan error ketika kode salah atau presensi belum dibuka agar tidak menjadi oracle
-        if (! $event || $openAt === null || $openAt > $now) {
+        // H-7: Samakan pesan error ketika kode salah, presensi belum dibuka, atau event dibatalkan/draft agar tidak menjadi oracle
+        if (! $event || $openAt === null || $openAt > $now || in_array(($event['status'] ?? ''), ['cancelled', 'draft'], true)) {
             throw new \RuntimeException('Kode presensi tidak valid atau presensi belum dibuka.');
         }
 
