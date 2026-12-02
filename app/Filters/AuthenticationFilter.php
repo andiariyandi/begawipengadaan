@@ -19,6 +19,7 @@ class AuthenticationFilter implements FilterInterface
             'dashboard/lupa-kata-sandi',
             'dashboard/keluar',
             'dashboard/status-akun',
+            'dashboard/status-akun/ajukan-revisi',
         ];
 
         if (
@@ -45,6 +46,12 @@ class AuthenticationFilter implements FilterInterface
             }
 
             return redirect()->to(site_url('dashboard/status-akun'));
+        }
+
+        if (session()->has('session_version') && (int) session()->get('session_version') !== (int) ($user['session_version'] ?? 1)) {
+            session()->destroy();
+            return redirect()->to(site_url('dashboard/masuk'))
+                ->with('error', 'Sesi Anda telah berakhir karena pembaruan keamanan akun. Silakan masuk kembali.');
         }
 
         // Sinkronisasi real-time roles dan permissions dari database (Zero Stale Session)

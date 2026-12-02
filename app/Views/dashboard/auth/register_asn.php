@@ -308,8 +308,12 @@ $selectedRoles = array_map('strval', (array) $selectedRoles);
 
         function updateProcurementRoles() {
             const checked = document.querySelector('input[name="has_procurement_role"]:checked');
+            const isYes = checked && checked.value === 'yes';
             if (procurementRoles) {
-                procurementRoles.classList.toggle('d-none', !checked || checked.value !== 'yes');
+                procurementRoles.classList.toggle('d-none', !isYes);
+                procurementRoles.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                    cb.disabled = !isYes;
+                });
             }
         }
 

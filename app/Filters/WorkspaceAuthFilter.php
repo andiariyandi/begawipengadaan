@@ -55,6 +55,16 @@ class WorkspaceAuthFilter implements FilterInterface
                 ->with('error', 'Akun Anda tidak aktif atau sedang ditangguhkan. Silakan hubungi administrator.');
         }
 
+        if (session()->has('session_version') && (int) session()->get('session_version') !== (int) ($user['session_version'] ?? 1)) {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session()->destroy();
+            } else {
+                $_SESSION = [];
+            }
+            return redirect()->to(site_url('dashboard/masuk'))
+                ->with('error', 'Sesi Anda telah berakhir karena pembaruan keamanan akun. Silakan masuk kembali.');
+        }
+
         // Real-time synchronization of roles dari database (fail-closed single source of truth)
         $userRoles = $db->table('user_roles ur')
             ->join('roles r', 'r.id = ur.role_id')

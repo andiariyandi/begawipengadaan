@@ -59,6 +59,7 @@ class AuthenticationService
             'account_status'   => $user['account_status'],
             'roles'            => $roleKeys,
             'permissions'      => $permissions,
+            'session_version'  => (int) ($user['session_version'] ?? 1),
             'dashboard_access' => $hasDashboardAccess,
         ]);
         $this->users->skipValidation(true)->update((int) $user['id'], ['last_login_at' => date('Y-m-d H:i:s')]);

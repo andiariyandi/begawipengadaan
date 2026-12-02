@@ -55,22 +55,24 @@ class PasswordController extends BaseController
         // Simple Math Captcha verification
         $userCaptcha = trim((string) ($postData['captcha_answer'] ?? ''));
         $expectedCaptcha = session()->get('forgot_captcha_answer');
-        if ($expectedCaptcha !== null && (int) $userCaptcha !== (int) $expectedCaptcha) {
+        if ($expectedCaptcha !== null && ($userCaptcha === '' || ! ctype_digit($userCaptcha) || (int) $userCaptcha !== (int) $expectedCaptcha)) {
+            session()->remove('forgot_captcha_answer');
             return redirect()->back()->withInput()->with('error', 'Jawaban verifikasi keamanan (captcha matematika) belum tepat. Silakan hitung kembali.');
-        }
-        session()->remove('forgot_captcha_answer');
-
-        // Rate limiting (Throttler): max 5 requests per 10 minutes per IP
-        $throttler = service('throttler');
-        $ip = $this->request->getIPAddress();
-        if ($throttler->check('auth_forgot_' . md5($ip), 5, 600) === false) {
-            return redirect()->back()->withInput()->with('error', 'Terlalu banyak permintaan pemulihan kata sandi dari perangkat Anda. Silakan tunggu 10 menit.');
         }
 
         if (! $this->validateData($postData, $rules, $messages)) {
             return redirect()->back()
                 ->withInput()
                 ->with('errors', $this->validator->getErrors());
+        }
+        session()->remove('forgot_captcha_answer');
+
+        // Rate limiting (Throttler): max 10 valid requests per 5 minutes per IP
+        $throttler = service('throttler');
+        $ip = $this->request->getIPAddress();
+        if ($throttler->check('auth_forgot_' . md5($ip), 10, 300) === false) {
+            $waitSec = max(1, $throttler->getTokenTime());
+            return redirect()->back()->withInput()->with('error', "Terlalu banyak permintaan pemulihan kata sandi dari jaringan Anda. Silakan tunggu {$waitSec} detik.");
         }
 
         $email = strtolower(trim((string) ($postData['email'] ?? '')));
@@ -105,7 +107,7 @@ class PasswordController extends BaseController
     public function updatePassword(string $token)
     {
         $rules = [
-            'password'              => 'required|min_length[12]|regex_match[/[A-Z]/]|regex_match[/[a-z]/]|regex_match[/\d/]|regex_match[/[^\w\s]/]',
+            'password'              => 'required|min_length[12]|regex_match[/[A-Z]/]|regex_match[/[a-z]/]|regex_match[/\d/]|regex_match[/[^A-Za-z0-9\s]/]',
             'password_confirmation' => 'required|matches[password]',
         ];
 

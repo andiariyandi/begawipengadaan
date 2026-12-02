@@ -38,26 +38,22 @@
     </div>
 <?php endif; ?>
 
+<?php
+$regProfile = $registrationProfile ?? session('registration_profile.fields') ?? [];
+$val = static fn(string $key, string $default = ''): string => (string) old($key, $regProfile[$key] ?? $default);
+$selInstType = $val('institution_type');
+$selAcadRole = $val('academic_role');
+$rawExp = old('expertise', $regProfile['expertise'] ?? '');
+if (is_string($rawExp) && str_starts_with($rawExp, '[')) {
+    $dec = json_decode($rawExp, true);
+    $rawExp = is_array($dec) ? ($dec[0] ?? '') : $rawExp;
+} elseif (is_array($rawExp)) {
+    $rawExp = $rawExp[0] ?? '';
+}
+$selExpertise = (string) $rawExp;
+?>
 <form action="<?= site_url('dashboard/daftar/profil/akademisi') ?>" method="post">
     <?= csrf_field() ?>
-
-    <div class="mb-16">
-        <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="nik">
-            Nomor Induk Kependudukan (NIK) <span class="text-secondary-light fw-normal">(16 digit)</span>
-        </label>
-        <div class="icon-field">
-            <span class="icon top-50 translate-middle-y">
-                <iconify-icon icon="solar:card-linear" class="text-lg text-secondary-light"></iconify-icon>
-            </span>
-            <input
-                type="text"
-                class="form-control h-56-px bg-neutral-50 radius-12 ps-48"
-                id="nik"
-                name="nik"
-                placeholder="NIK (16 digit)"
-                maxlength="16">
-        </div>
-    </div>
 
     <div class="mb-16">
         <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="institution_name">
@@ -68,6 +64,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="institution_name"
             name="institution_name"
+            value="<?= esc($val('institution_name')) ?>"
             placeholder="Contoh: Universitas Lampung / Institut Teknologi Sumatera"
             required>
     </div>
@@ -78,11 +75,11 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="institution_type" id="institution_type" required>
             <option value="">-- Pilih Jenis Institusi --</option>
-            <option value="perguruan_tinggi">Perguruan Tinggi</option>
-            <option value="lembaga_riset">Lembaga Riset / Litbang</option>
-            <option value="lembaga_pelatihan">Lembaga Pelatihan / Diklat</option>
-            <option value="organisasi_profesi">Organisasi Profesi PBJ</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="perguruan_tinggi" <?= $selInstType === 'perguruan_tinggi' ? 'selected' : '' ?>>Perguruan Tinggi</option>
+            <option value="lembaga_riset" <?= $selInstType === 'lembaga_riset' ? 'selected' : '' ?>>Lembaga Riset / Litbang</option>
+            <option value="lembaga_pelatihan" <?= $selInstType === 'lembaga_pelatihan' ? 'selected' : '' ?>>Lembaga Pelatihan / Diklat</option>
+            <option value="organisasi_profesi" <?= $selInstType === 'organisasi_profesi' ? 'selected' : '' ?>>Organisasi Profesi PBJ</option>
+            <option value="lainnya" <?= $selInstType === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
         </select>
     </div>
 
@@ -92,11 +89,11 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="academic_role" id="academic_role" required>
             <option value="">-- Pilih Jabatan / Peran --</option>
-            <option value="dosen">Dosen / Tenaga Pengajar</option>
-            <option value="peneliti">Peneliti / Peneliti Madya/Utama</option>
-            <option value="praktisi">Praktisi / Narasumber</option>
-            <option value="konsultan">Konsultan / Tenaga Ahli</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="dosen" <?= $selAcadRole === 'dosen' ? 'selected' : '' ?>>Dosen / Tenaga Pengajar</option>
+            <option value="peneliti" <?= $selAcadRole === 'peneliti' ? 'selected' : '' ?>>Peneliti / Peneliti Madya/Utama</option>
+            <option value="praktisi" <?= $selAcadRole === 'praktisi' ? 'selected' : '' ?>>Praktisi / Narasumber</option>
+            <option value="konsultan" <?= $selAcadRole === 'konsultan' ? 'selected' : '' ?>>Konsultan / Tenaga Ahli</option>
+            <option value="lainnya" <?= $selAcadRole === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
         </select>
     </div>
 
@@ -106,15 +103,15 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="expertise" id="academic-expertise">
             <option value="">-- Pilih Bidang Keahlian Utama --</option>
-            <option value="semua">Semua Bidang Pengadaan</option>
-            <option value="perencanaan_pengadaan">Perencanaan Pengadaan</option>
-            <option value="pemilihan_penyedia">Pemilihan Penyedia / Tender</option>
-            <option value="manajemen_kontrak">Manajemen Kontrak</option>
-            <option value="pengadaan_berkelanjutan">Pengadaan Berkelanjutan</option>
-            <option value="digital_procurement">Pengadaan Digital (E-Katalog / SPSE)</option>
-            <option value="hukum_pengadaan">Aspek Hukum Pengadaan PBJ</option>
-            <option value="audit_pengawasan">Audit & Pengawasan Pengadaan</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="semua" <?= $selExpertise === 'semua' ? 'selected' : '' ?>>Semua Bidang Pengadaan</option>
+            <option value="perencanaan_pengadaan" <?= $selExpertise === 'perencanaan_pengadaan' ? 'selected' : '' ?>>Perencanaan Pengadaan</option>
+            <option value="pemilihan_penyedia" <?= $selExpertise === 'pemilihan_penyedia' ? 'selected' : '' ?>>Pemilihan Penyedia / Tender</option>
+            <option value="manajemen_kontrak" <?= $selExpertise === 'manajemen_kontrak' ? 'selected' : '' ?>>Manajemen Kontrak</option>
+            <option value="pengadaan_berkelanjutan" <?= $selExpertise === 'pengadaan_berkelanjutan' ? 'selected' : '' ?>>Pengadaan Berkelanjutan</option>
+            <option value="digital_procurement" <?= $selExpertise === 'digital_procurement' ? 'selected' : '' ?>>Pengadaan Digital (E-Katalog / SPSE)</option>
+            <option value="hukum_pengadaan" <?= $selExpertise === 'hukum_pengadaan' ? 'selected' : '' ?>>Aspek Hukum Pengadaan PBJ</option>
+            <option value="audit_pengawasan" <?= $selExpertise === 'audit_pengawasan' ? 'selected' : '' ?>>Audit &amp; Pengawasan Pengadaan</option>
+            <option value="lainnya" <?= $selExpertise === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
         </select>
     </div>
 
@@ -127,6 +124,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="institution_email"
             name="institution_email"
+            value="<?= esc($val('institution_email')) ?>"
             placeholder="nama@institusi.ac.id">
     </div>
 
@@ -139,6 +137,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="professional_identifier"
             name="professional_identifier"
+            value="<?= esc($val('professional_identifier')) ?>"
             placeholder="NIDN, NUPTK, atau nomor registrasi profesi">
     </div>
 
@@ -151,6 +150,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="portfolio_url"
             name="portfolio_url"
+            value="<?= esc($val('portfolio_url')) ?>"
             placeholder="https://scholar.google.com/citations?user=...">
     </div>
 

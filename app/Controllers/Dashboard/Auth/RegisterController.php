@@ -63,6 +63,7 @@ class RegisterController extends BaseController
                 'nik',
                 'company_name',
                 'business_entity_type',
+                'business_field',
                 'registrant_position',
                 'responsible_person',
                 'nib',
@@ -184,14 +185,20 @@ class RegisterController extends BaseController
     {
         $data = (array) ($this->request->getPost() ?: $_POST);
 
+        // Normalisasi input dasar sebelum validasi agar spasi / format telepon tidak memicu error strict
+        $data['full_name'] = trim((string) ($data['full_name'] ?? ''));
+        $data['username']  = trim((string) ($data['username'] ?? ''));
+        $data['email']     = strtolower(trim((string) ($data['email'] ?? '')));
+        $data['phone']     = preg_replace('/[\s()-]+/', '', trim((string) ($data['phone'] ?? ''))) ?? '';
+
         $allowedProfileTypes = array_keys(self::PROFILE_REGISTRY);
 
         $rules = [
             'full_name'             => 'required|min_length[3]|max_length[150]',
-            'username'              => 'required|min_length[3]|max_length[100]|is_unique[users.username]',
+            'username'              => 'required|min_length[3]|max_length[100]|regex_match[/^[A-Za-z0-9._-]+$/]|is_unique[users.username]',
             'email'                 => 'required|valid_email|max_length[150]|is_unique[users.email]',
-            'phone'                 => 'required|min_length[8]|max_length[20]',
-            'password'              => 'required|min_length[12]|regex_match[/[A-Z]/]|regex_match[/[a-z]/]|regex_match[/\d/]|regex_match[/[^\w\s]/]',
+            'phone'                 => 'required|min_length[8]|max_length[20]|regex_match[/^\+?\d{8,16}$/]',
+            'password'              => 'required|min_length[12]|regex_match[/[A-Z]/]|regex_match[/[a-z]/]|regex_match[/\d/]|regex_match[/[^A-Za-z0-9\s]/]',
             'password_confirmation' => 'required|matches[password]',
             'profile_type'          => 'required|in_list[' . implode(',', $allowedProfileTypes) . ']',
         ];
@@ -202,9 +209,10 @@ class RegisterController extends BaseController
                 'min_length' => 'Nama lengkap minimal 3 karakter.',
             ],
             'username' => [
-                'required'   => 'Username akun wajib diisi.',
-                'min_length' => 'Username minimal 3 karakter.',
-                'is_unique'  => 'Username ini sudah digunakan oleh akun lain.',
+                'required'    => 'Username akun wajib diisi.',
+                'min_length'  => 'Username minimal 3 karakter.',
+                'regex_match' => 'Username hanya boleh berisi huruf, angka, titik (.), garis bawah (_), atau tanda hubung (-).',
+                'is_unique'   => 'Username ini sudah digunakan oleh akun lain.',
             ],
             'email' => [
                 'required'    => 'Alamat email wajib diisi.',
@@ -212,12 +220,14 @@ class RegisterController extends BaseController
                 'is_unique'   => 'Alamat email ini sudah terdaftar di sistem.',
             ],
             'phone' => [
-                'required' => 'Nomor telepon/HP wajib diisi.',
+                'required'    => 'Nomor telepon/HP wajib diisi.',
+                'min_length'  => 'Nomor telepon/WhatsApp minimal 8 digit.',
+                'regex_match' => 'Nomor telepon/WhatsApp hanya boleh berisi angka (boleh diawali +).',
             ],
             'password' => [
                 'required'    => 'Kata sandi wajib diisi.',
                 'min_length'  => 'Kata sandi minimal harus 12 karakter.',
-                'regex_match' => 'Kata sandi wajib memadukan huruf besar, huruf kecil, angka, dan simbol/karakter khusus.',
+                'regex_match' => 'Kata sandi wajib memadukan huruf besar, huruf kecil, angka, dan simbol/karakter khusus (termasuk _ atau !@#$).',
             ],
             'password_confirmation' => [
                 'required' => 'Konfirmasi kata sandi wajib diisi.',
@@ -228,6 +238,20 @@ class RegisterController extends BaseController
                 'in_list'  => 'Tipe profil yang dipilih tidak valid.',
             ],
         ];
+
+        // Cek terlebih dahulu apakah email/username dimiliki akun soft-deleted agar pesan lebih informatif
+        $archivedConflict = db_connect()->table('users')
+            ->select('id, email, username')
+            ->where('deleted_at IS NOT NULL', null, false)
+            ->groupStart()
+                ->where('email', $data['email'])
+                ->orWhere('username', $data['username'])
+            ->groupEnd()
+            ->get()->getRowArray();
+
+        if ($archivedConflict) {
+            return redirect()->back()->withInput()->with('error', 'Email atau username tersebut pernah terdaftar pada akun yang telah diarsipkan/dihapus. Silakan gunakan email/username lain atau hubungi Administrator untuk pemulihan.');
+        }
 
         if (! $this->validateData($data, $rules, $messages)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
@@ -381,7 +405,12 @@ class RegisterController extends BaseController
 
         $cfg = self::PROFILE_REGISTRY[$profileType];
 
-        $extraData = [];
+        $sessionProfileFields = (array) (session('registration_profile.fields') ?? []);
+        $extraData = [
+            'registrationProfile' => ($sessionProfileFields !== [] && session('registration_profile.profile_type') === $profileType)
+                ? $sessionProfileFields
+                : [],
+        ];
         if ($segment === 'asn') {
             $extraData['organizationUnits'] = (new \App\Models\OrganizationUnitModel())
                 ->where('is_active', 1)
@@ -392,7 +421,6 @@ class RegisterController extends BaseController
                 ->where('is_active', 1)
                 ->orderBy('id', 'ASC')
                 ->findAll();
-            $extraData['registrationProfile'] = session('registration_profile.fields') ?? [];
         }
 
         return view($cfg['view'], array_merge([
@@ -486,34 +514,42 @@ class RegisterController extends BaseController
                 ->with('errors', ['Field berikut wajib diisi: ' . implode(', ', $missing)]);
         }
 
-        // Validasi format NIK jika ada input NIK (16 digit angka)
+        // Bersihkan pilihan peran pengadaan bila ASN memilih 'no' pada radio has_procurement_role
+        if ($profileType === 'asn' && ($sanitized['has_procurement_role'] ?? 'no') !== 'yes') {
+            $sanitized['procurement_roles'] = null;
+        }
+
+        // Validasi format NIK jika ada input NIK (normalisasi spasi/tanda hubung menjadi 16 digit)
         if (! empty($sanitized['nik'])) {
-            $nikVal = trim((string) $sanitized['nik']);
+            $nikVal = preg_replace('/[\s.-]+/', '', trim((string) $sanitized['nik'])) ?? '';
             if (! ctype_digit($nikVal) || strlen($nikVal) !== 16) {
                 return redirect()->to(site_url('dashboard/daftar/profil/' . $cfg['segment']))
                     ->withInput()
                     ->with('error', 'Format Nomor Induk Kependudukan (NIK) harus berupa 16 digit angka.');
             }
+            $sanitized['nik'] = $nikVal;
         }
 
-        // Validasi format NIB jika ada input NIB (13 digit angka)
+        // Validasi format NIB jika ada input NIB (normalisasi spasi/tanda hubung menjadi 13 digit)
         if (! empty($sanitized['nib'])) {
-            $nibVal = trim((string) $sanitized['nib']);
+            $nibVal = preg_replace('/[\s.-]+/', '', trim((string) $sanitized['nib'])) ?? '';
             if (! ctype_digit($nibVal) || strlen($nibVal) !== 13) {
                 return redirect()->to(site_url('dashboard/daftar/profil/' . $cfg['segment']))
                     ->withInput()
                     ->with('error', 'Format Nomor Induk Berusaha (NIB) harus berupa 13 digit angka.');
             }
+            $sanitized['nib'] = $nibVal;
         }
 
-        // Validasi format NIP / NIPPK jika ada input (18 s.d. 21 digit angka)
+        // Validasi format NIP / NIPPK jika ada input (normalisasi spasi/tanda hubung menjadi 18 s.d. 21 digit)
         if (! empty($sanitized['nip_nippk'])) {
-            $nipVal = trim((string) $sanitized['nip_nippk']);
+            $nipVal = preg_replace('/[\s.-]+/', '', trim((string) $sanitized['nip_nippk'])) ?? '';
             if (! ctype_digit($nipVal) || strlen($nipVal) < 18 || strlen($nipVal) > 21) {
                 return redirect()->to(site_url('dashboard/daftar/profil/' . $cfg['segment']))
                     ->withInput()
                     ->with('error', 'Format NIP / NIPPK harus berupa angka dengan panjang 18 sampai 21 digit.');
             }
+            $sanitized['nip_nippk'] = $nipVal;
         }
 
         session()->set('registration_profile', [
@@ -627,26 +663,30 @@ class RegisterController extends BaseController
                 ->with('error', 'Aktivitas otomatis mencurigakan terdeteksi.');
         }
 
-        // 2. Anti-spam: Verifikasi Simple Math Captcha
+        // 2. Validasi persetujuan Terms & Privacy terlebih dahulu agar tidak memakan kuota rate-limit
+        if (! $this->request->getPost('terms') || ! $this->request->getPost('privacy')) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Anda harus menyetujui Syarat Penggunaan dan Kebijakan Privasi.');
+        }
+
+        // 3. Anti-spam: Verifikasi Simple Math Captcha
         $captchaAnswer   = trim((string) $this->request->getPost('register_captcha_answer'));
         $expectedCaptcha = session('register_captcha_answer');
-        if ($expectedCaptcha === null || (int) $captchaAnswer !== (int) $expectedCaptcha) {
+        if ($expectedCaptcha === null || $captchaAnswer === '' || ! ctype_digit($captchaAnswer) || (int) $captchaAnswer !== (int) $expectedCaptcha) {
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Verifikasi keamanan (hasil penjumlahan) tidak tepat. Silakan hitung kembali.');
         }
 
-        // 3. Anti-spam: Dual-Tier Rate Limiting (5 submit / 5 menit per IP)
+        // 4. Anti-spam: Rate Limiting yang ramah jaringan kantor/Bimtek (15 submit / 5 menit per IP)
         $throttler = service('throttler');
         $ipKey     = 'auth_register_' . md5($this->request->getIPAddress());
-        if (! $throttler->check($ipKey, 5, 300)) {
+        if (! $throttler->check($ipKey, 15, 300)) {
+            $waitSec = max(1, $throttler->getTokenTime());
             return redirect()->back()
-                ->with('error', 'Terlalu banyak percobaan pengiriman pendaftaran. Silakan tunggu beberapa saat.');
-        }
-
-        if (! $this->request->getPost('terms') || ! $this->request->getPost('privacy')) {
-            return redirect()->back()
-                ->with('error', 'Anda harus menyetujui Syarat Penggunaan dan Kebijakan Privasi.');
+                ->withInput()
+                ->with('error', "Terlalu banyak percobaan pengiriman pendaftaran dari jaringan ini. Silakan tunggu {$waitSec} detik.");
         }
 
         $profileType = (string) ($data['profile_type'] ?? '');
@@ -699,6 +739,7 @@ class RegisterController extends BaseController
             log_message('error', '[Register] submit failed: ' . $e->getMessage());
 
             return redirect()->back()
+                ->withInput()
                 ->with('error', 'Pendaftaran gagal diproses: ' . $e->getMessage());
         }
 

@@ -58,10 +58,10 @@ if ($isLoggedIn && $headerUserId > 0) {
                     </div>
 
                     <div class="main-menu__main-menu-box">
-                        <a href="#" class="mobile-nav__toggler"><i class="fa fa-bars"></i></a>
+                        <button type="button" class="mobile-nav__toggler" aria-label="Buka Menu Navigasi"><i class="fa fa-bars" aria-hidden="true"></i></button>
                         <ul class="main-menu__list">
                             <li class="<?= $isActive('') ? 'current' : '' ?>"><a href="<?= site_url('/') ?>">Beranda</a></li>
-                            <li class="dropdown <?= $isPrefixActive('tentang') ? 'current' : '' ?>">
+                            <li class="<?= $isPrefixActive('tentang') ? 'current' : '' ?>">
                                 <a href="<?= site_url('tentang') ?>">Tentang</a>
                                 <!-- <ul class="shadow-box">
                                     <li><a href="<?= site_url('tentang') ?>">Profil Biro PBJ</a></li>
@@ -71,10 +71,10 @@ if ($isLoggedIn && $headerUserId > 0) {
                                     <li><a href="<?= site_url('tentang#maklumat') ?>">Maklumat Pelayanan UKPBJ</a></li>
                                 </ul> -->
                             </li>
-                            <li class=" <?= $isPrefixActive('arena-belajar') ? 'current' : '' ?>">
+                            <li class="<?= $isPrefixActive('arena-belajar') ? 'current' : '' ?>">
                                 <a href="<?= site_url('arena-belajar') ?>">Arena Belajar</a>
                             </li>
-                            <li class="dropdown <?= $isPrefixActive('bunga-rampai') ? 'current' : '' ?>">
+                            <li class="<?= $isPrefixActive('bunga-rampai') ? 'current' : '' ?>">
                                 <a href="<?= site_url('bunga-rampai') ?>">Bunga Rampai</a>
                                 <!-- <ul class="shadow-box">
                                     <li><a href="<?= site_url('bunga-rampai') ?>">Beranda Bunga Rampai</a></li>
@@ -85,7 +85,7 @@ if ($isLoggedIn && $headerUserId > 0) {
                                     <li><a href="<?= site_url('bunga-rampai/multimedia') ?>">Multimedia PBJ</a></li>
                                 </ul> -->
                             </li>
-                            <li class="dropdown <?= $isPrefixActive('regulasi') ? 'current' : '' ?>">
+                            <li class="<?= $isPrefixActive('regulasi') ? 'current' : '' ?>">
                                 <a href="<?= site_url('regulasi') ?>">Regulasi</a>
                                 <!-- <ul class="shadow-box">
                                     <li><a href="<?= site_url('regulasi') ?>">Pusat Regulasi PBJ</a></li>
@@ -99,7 +99,7 @@ if ($isLoggedIn && $headerUserId > 0) {
                             <li class="<?= $isPrefixActive('berita') ? 'current' : '' ?>">
                                 <a href="<?= site_url('berita') ?>">Berita</a>
                             </li>
-                            <li class="dropdown <?= $isPrefixActive('event') ? 'current' : '' ?>">
+                            <li class="<?= $isPrefixActive('event') ? 'current' : '' ?>">
                                 <a href="<?= site_url('event') ?>">Event &amp; Agenda</a>
                                 <!-- <ul class="shadow-box">
                                     <li><a href="<?= site_url('event') ?>">Semua Event &amp; Agenda</a></li>
@@ -112,7 +112,7 @@ if ($isLoggedIn && $headerUserId > 0) {
                                 </ul> -->
                             </li>
                             <li class="dropdown <?= $isPrefixActive('statistik') || $isPrefixActive('verifikasi-sertifikat') || $isActive('kontak') || $isPrefixActive('survei-kepuasan/hasil') ? 'current' : '' ?>">
-                                <a href="#">Lainnya</a>
+                                <a href="<?= site_url('statistik') ?>" aria-haspopup="true">Lainnya</a>
                                 <ul class="shadow-box">
                                     <li><a href="<?= site_url('statistik') ?>">Statistik Publik PBJ</a></li>
                                     <li><a href="<?= site_url('statistik/survei-kepuasan') ?>"><i class="fas fa-chart-pie text-primary me-2"></i>Hasil Survei Kepuasan Publik (IKM)</a></li>

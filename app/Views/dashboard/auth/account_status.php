@@ -76,7 +76,53 @@
         <div class="p-16 bg-base border border-neutral-200 radius-8">
             <p class="text-xs text-secondary-light mb-0 lh-base"><?= esc($statusDesc) ?></p>
         </div>
+
+        <?php
+        $verNote = trim((string) (($verification['reason'] ?? '') ?: ($verification['notes'] ?? '') ?: ($user['status_reason'] ?? '')));
+        ?>
+        <?php if ($verNote !== '' && in_array($status, ['revision_required', 'rejected', 'suspended'], true)): ?>
+            <div class="mt-16 p-14 radius-8 border <?= $status === 'revision_required' ? 'bg-warning-50 border-warning-200' : 'bg-danger-50 border-danger-200' ?>">
+                <div class="text-xs fw-bold mb-1 <?= $status === 'revision_required' ? 'text-warning-main' : 'text-danger-main' ?>">
+                    <iconify-icon icon="solar:chat-line-bold" class="align-middle me-1"></iconify-icon>
+                    Catatan Verifikator / Administrator:
+                </div>
+                <div class="text-xs text-primary-light lh-base"><?= nl2br(esc($verNote)) ?></div>
+            </div>
+        <?php endif; ?>
     </div>
+
+    <?php if ($status === 'revision_required' && session()->get('revision_user_id')): ?>
+        <div class="card border border-warning-200 radius-12 p-20 mb-24 bg-white shadow-none">
+            <h6 class="text-sm fw-bold text-primary-light mb-6 d-flex align-items-center gap-2">
+                <iconify-icon icon="solar:pen-new-square-bold" class="text-warning-main text-lg"></iconify-icon>
+                <span>Perbaiki Data &amp; Ajukan Verifikasi Ulang</span>
+            </h6>
+            <p class="text-xs text-secondary-light mb-16">Perbarui data kontak atau alamat ringkas sesuai catatan di atas, lalu kirim ulang untuk ditinjau Operator/Admin.</p>
+            <form action="<?= site_url('dashboard/status-akun/ajukan-revisi') ?>" method="post">
+                <?= csrf_field() ?>
+                <div class="mb-12">
+                    <label class="form-label fw-semibold text-xs text-primary-light mb-6" for="rev-name">Nama Lengkap <span class="text-danger">*</span></label>
+                    <input type="text" id="rev-name" name="name" class="form-control radius-8" value="<?= esc((string) old('name', $user['name'] ?? '')) ?>" required>
+                </div>
+                <div class="mb-12">
+                    <label class="form-label fw-semibold text-xs text-primary-light mb-6" for="rev-phone">No. Telepon / WhatsApp</label>
+                    <input type="tel" id="rev-phone" name="phone" class="form-control radius-8" value="<?= esc((string) old('phone', $user['phone'] ?? '')) ?>">
+                </div>
+                <div class="mb-12">
+                    <label class="form-label fw-semibold text-xs text-primary-light mb-6" for="rev-address">Alamat Domisili Ringkas</label>
+                    <textarea id="rev-address" name="address_line" rows="2" class="form-control radius-8"><?= esc((string) old('address_line', $userProfile['address_line'] ?? '')) ?></textarea>
+                </div>
+                <div class="mb-16">
+                    <label class="form-label fw-semibold text-xs text-primary-light mb-6" for="rev-reply">Penjelasan / Klarifikasi Perbaikan <span class="text-danger">*</span></label>
+                    <textarea id="rev-reply" name="revision_reply" rows="2" class="form-control radius-8" placeholder="Jelaskan data yang sudah Anda perbaiki atau klarifikasi kepada verifikator..." required><?= esc((string) old('revision_reply')) ?></textarea>
+                </div>
+                <button type="submit" class="btn btn-warning-600 text-white text-sm fw-semibold w-100 py-12 radius-10 d-flex align-items-center justify-content-center gap-2">
+                    <iconify-icon icon="solar:plain-bold"></iconify-icon>
+                    <span>Kirim Ulang Pengajuan Verifikasi</span>
+                </button>
+            </form>
+        </div>
+    <?php endif; ?>
 <?php else: ?>
     <div class="alert alert-neutral mb-24 p-16 radius-8 text-center text-sm text-secondary-light">
         Silakan masuk terlebih dahulu untuk memeriksa status akun Anda.
