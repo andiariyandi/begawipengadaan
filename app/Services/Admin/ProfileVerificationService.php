@@ -58,7 +58,8 @@ class ProfileVerificationService
     public function approve(int $verificationId, ?int $actorId = null, ?string $notes = null): bool
     {
         $row = $this->verifications->find($verificationId);
-        if (! $row || ($row['status'] ?? '') !== 'pending') {
+        $allowed = ['pending', 'in_review', 'revision_required'];
+        if (! $row || ! in_array($row['status'] ?? '', $allowed, true)) {
             return false;
         }
 
@@ -67,7 +68,7 @@ class ProfileVerificationService
 
         $affected = $this->verifications
             ->where('id', $verificationId)
-            ->where('status', 'pending')
+            ->whereIn('status', $allowed)
             ->set([
                 'status'      => 'approved',
                 'reviewed_by' => $actorId,
@@ -139,7 +140,8 @@ class ProfileVerificationService
         }
 
         $row = $this->verifications->find($verificationId);
-        if (! $row || ($row['status'] ?? '') !== 'pending') {
+        $allowed = ['pending', 'in_review', 'revision_required'];
+        if (! $row || ! in_array($row['status'] ?? '', $allowed, true)) {
             return false;
         }
 
@@ -148,7 +150,7 @@ class ProfileVerificationService
 
         $affected = $this->verifications
             ->where('id', $verificationId)
-            ->where('status', 'pending')
+            ->whereIn('status', $allowed)
             ->set([
                 'status'      => 'rejected',
                 'reviewed_by' => $actorId,

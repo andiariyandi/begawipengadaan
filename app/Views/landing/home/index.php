@@ -1,7 +1,6 @@
 <?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('pageStyles') ?>
-<script src="https://code.iconify.design/iconify-icon/1.0.8/iconify-icon.min.js"></script>
 <link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-home.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-home.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-home.css') : '2.0' ?>" />
 <?= $this->endSection() ?>
 
@@ -53,17 +52,20 @@ $bulanIndo = [
 <section class="main-slider">
     <div class="main-slider__carousel owl-carousel owl-theme">
         <?php if (!empty($sliders)): ?>
-            <?php foreach ($sliders as $s): ?>
+            <?php foreach ($sliders as $sIdx => $s): ?>
                 <?php
                 $rawImg = $s['image_url'] ?? 'assets/main/images/backgrounds/slider-1-1.png';
                 $img = str_starts_with($rawImg, 'http') ? $rawImg : base_url($rawImg);
                 $btnUrl = !empty($s['button_url'] ?? $s['primary_btn_url'] ?? null) ? (str_starts_with($s['button_url'] ?? $s['primary_btn_url'], 'http') ? ($s['button_url'] ?? $s['primary_btn_url']) : site_url($s['button_url'] ?? $s['primary_btn_url'])) : null;
                 $secBtnUrl = !empty($s['secondary_button_url'] ?? $s['secondary_btn_url'] ?? null) ? (str_starts_with($s['secondary_button_url'] ?? $s['secondary_btn_url'], 'http') ? ($s['secondary_button_url'] ?? $s['secondary_btn_url']) : site_url($s['secondary_button_url'] ?? $s['secondary_btn_url'])) : null;
-                $headingText = $s['title'] ?? $s['heading'] ?? 'BegawiPengadaan Lampung';
+                $headingRaw  = $s['title'] ?? $s['heading'] ?? 'BegawiPengadaan Lampung';
+                $headingText = strip_tags((string) $headingRaw, '<span><br><strong>');
                 $badgeText = $s['badge_text'] ?? $s['badge_title'] ?? '';
                 $descText = $s['subtitle'] ?? $s['description'] ?? '';
                 $btnText = $s['button_text'] ?? $s['primary_btn_text'] ?? '';
                 $secBtnText = $s['secondary_button_text'] ?? $s['secondary_btn_text'] ?? '';
+                $imgLoadAttrs = $sIdx === 0 ? 'fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
+                $headingTag = $sIdx === 0 ? 'h1' : 'h2';
 
                 // Cek ketersediaan berkas .webp fisik di server sebelum menyertakan tag <source>
                 $hasWebp = false;
@@ -82,10 +84,10 @@ $bulanIndo = [
                         <?php if ($hasWebp && $webpImg): ?>
                             <picture>
                                 <source srcset="<?= esc($webpImg) ?>" type="image/webp">
-                                <img src="<?= esc($img) ?>" alt="<?= esc(strip_tags($headingText)) ?>" class="main-slider__hero-img" width="1920" height="500" />
+                                <img src="<?= esc($img) ?>" alt="<?= esc(strip_tags($headingText)) ?>" class="main-slider__hero-img" width="1920" height="500" <?= $imgLoadAttrs ?> />
                             </picture>
                         <?php else: ?>
-                            <img src="<?= esc($img) ?>" alt="<?= esc(strip_tags($headingText)) ?>" class="main-slider__hero-img" width="1920" height="500" />
+                            <img src="<?= esc($img) ?>" alt="<?= esc(strip_tags($headingText)) ?>" class="main-slider__hero-img" width="1920" height="500" <?= $imgLoadAttrs ?> />
                         <?php endif; ?>
                     </div>
                     <div class="main-slider__caption-block">
@@ -96,12 +98,12 @@ $bulanIndo = [
                                         <?php $badgeDisplay = str_replace(['·', '•'], '&middot;', esc($badgeText)); ?>
                                         <div class="main-slider__sub-title-box">
                                             <div class="main-slider__sub-title-shape"></div>
-                                            <h5 class="main-slider__sub-title"><?= $badgeDisplay ?></h5>
+                                            <p class="main-slider__sub-title mb-0"><?= $badgeDisplay ?></p>
                                         </div>
                                     <?php endif; ?>
-                                    <h2 class="main-slider__title">
+                                    <<?= $headingTag ?> class="main-slider__title">
                                         <?= $headingText ?>
-                                    </h2>
+                                    </<?= $headingTag ?>>
                                     <?php if (!empty($descText)): ?>
                                         <p class="main-slider__text">
                                             <?= esc($descText) ?>
@@ -131,7 +133,7 @@ $bulanIndo = [
                 <div class="main-slider__image-block">
                     <picture>
                         <source srcset="<?= base_url('assets/main/images/backgrounds/slider-1-1.webp') ?>" type="image/webp">
-                        <img src="<?= base_url('assets/main/images/backgrounds/slider-1-1.png') ?>" alt="BegawiPengadaan Lampung - Transformasi Digital Pengadaan" class="main-slider__hero-img" width="1920" height="500" />
+                        <img src="<?= base_url('assets/main/images/backgrounds/slider-1-1.png') ?>" alt="BegawiPengadaan Lampung - Transformasi Digital Pengadaan" class="main-slider__hero-img" width="1920" height="500" fetchpriority="high" decoding="async" />
                     </picture>
                 </div>
                 <div class="main-slider__caption-block">
@@ -140,11 +142,11 @@ $bulanIndo = [
                             <div class="main-slider__caption-text">
                                 <div class="main-slider__sub-title-box">
                                     <div class="main-slider__sub-title-shape"></div>
-                                    <h5 class="main-slider__sub-title">Pemerintah Provinsi Lampung &middot; Biro PBJ Setda</h5>
+                                    <p class="main-slider__sub-title mb-0">Pemerintah Provinsi Lampung &middot; Biro PBJ Setda</p>
                                 </div>
-                                <h2 class="main-slider__title">
+                                <h1 class="main-slider__title">
                                     Transformasi Digital Terpadu <span>Pengadaan Barang &amp; Jasa</span>
-                                </h2>
+                                </h1>
                                 <p class="main-slider__text">
                                     Integrasi Arena Belajar aparatur, repositori dokumen Bunga Rampai, dan pusat regulasi PBJ terpadu.
                                 </p>
@@ -499,7 +501,7 @@ $bulanIndo = [
                     }
                     $enrolled = (int) ($c['enrollments_count'] ?? 0);
                     $thumbImg = ! empty($c['cover_asset_path'])
-                        ? base_url('file/' . (int) ($c['cover_file_id'] ?? 0))
+                        ? site_url('file/' . (int) ($c['cover_file_id'] ?? 0))
                         : (! empty($c['cover_url']) ? $c['cover_url'] : base_url('assets/main/images/resources/courses-1-1.jpg'));
                     $classUrl = ! empty($c['code'])
                         ? site_url('arena-belajar/kelas/' . esc($c['code']))
@@ -569,63 +571,78 @@ $bulanIndo = [
             <p class="section-title-desc mx-auto">Telusuri regulasi, standar dokumen, dan materi pembelajaran yang spesifik disesuaikan dengan setiap tahapan siklus PBJ.</p>
         </div>
 
+        <?php
+        $stageMetaByKey = [
+            'PLAN' => [
+                'accent' => '#0c5aa6',
+                'bg'     => '#eff6ff',
+                'tag'    => 'SiRUP & Identifikasi',
+                'desc'   => 'Identifikasi kebutuhan, penetapan barang/jasa, cara pengadaan, jadwal, dan pengumuman SiRUP.',
+            ],
+            'PREP' => [
+                'accent' => '#0284c7',
+                'bg'     => '#f0f9ff',
+                'tag'    => 'HPS & Spesifikasi/KAK',
+                'desc'   => 'Penyusunan Spesifikasi Teknis/KAK, Harga Perkiraan Sendiri (HPS), dan rancangan kontrak.',
+            ],
+            'SELECT' => [
+                'accent' => '#10b981',
+                'bg'     => '#ecfdf5',
+                'tag'    => 'E-Purchasing & Tender',
+                'desc'   => 'Pelaksanaan E-Purchasing (Katalog), Tender, Seleksi, Pengadaan Langsung, dan Evaluasi Penawaran.',
+            ],
+            'CONTRACT' => [
+                'accent' => '#f59e0b',
+                'bg'     => '#fffbeb',
+                'tag'    => 'SPPBJ & Kontrak',
+                'desc'   => 'Penerbitan SPPBJ, SPMK, pengawasan pekerjaan, addendum kontrak, dan mitigasi risiko.',
+            ],
+            'HANDOVER' => [
+                'accent'       => '#d97706',
+                'bg'           => '#fef3c7',
+                'tag'          => 'BAST & Pembayaran',
+                'display_name' => 'Serah Terima Hasil',
+                'desc'         => 'Pemeriksaan hasil pekerjaan, Berita Acara Serah Terima (BAST), pembayaran, dan evaluasi kinerja penyedia.',
+            ],
+        ];
+        $dynamicStages = ! empty($stages) ? $stages : [
+            ['id' => 1, 'key' => 'PLAN', 'name' => 'Perencanaan Pengadaan', 'sort_order' => 1],
+            ['id' => 2, 'key' => 'PREP', 'name' => 'Persiapan Pengadaan', 'sort_order' => 2],
+            ['id' => 3, 'key' => 'SELECT', 'name' => 'Pemilihan Penyedia', 'sort_order' => 3],
+            ['id' => 4, 'key' => 'CONTRACT', 'name' => 'Pelaksanaan Kontrak', 'sort_order' => 4],
+            ['id' => 5, 'key' => 'HANDOVER', 'name' => 'Serah Terima Hasil', 'sort_order' => 5],
+        ];
+        $stageRegCounts = $stageRegCounts ?? [];
+        ?>
         <div class="timeline-rail-wrap">
             <div class="timeline-progress-rail" aria-hidden="true"></div>
             <div class="row g-3 row-cols-lg-5 row-cols-md-3 row-cols-sm-2 row-cols-1 timeline-grid">
-                <!-- Tahap 1 -->
-                <div class="col">
-                    <div class="stage-card-step timeline-step" style="--step-accent: #0c5aa6; --step-accent-bg: #eff6ff;">
-                        <div class="stage-number-badge">1</div>
-                        <span class="stage-step-tag">SiRUP &amp; Identifikasi</span>
-                        <h4 class="stage-step-title">Perencanaan Pengadaan</h4>
-                        <p class="stage-step-desc">Identifikasi kebutuhan, penetapan barang/jasa, cara pengadaan, jadwal, dan pengumuman SiRUP.</p>
-                        <a href="<?= site_url('regulasi?stage_id=1') ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
+                <?php foreach ($dynamicStages as $stIdx => $st): ?>
+                    <?php
+                    $stId      = (int) ($st['id'] ?? ($stIdx + 1));
+                    $stKey     = strtoupper((string) ($st['key'] ?? ''));
+                    $stMeta    = $stageMetaByKey[$stKey] ?? ['accent' => '#0c5aa6', 'bg' => '#eff6ff', 'tag' => 'Siklus PBJ', 'desc' => (string) ($st['description'] ?? '')];
+                    $stTitle   = $stMeta['display_name'] ?? ($st['name'] ?? 'Tahapan PBJ');
+                    $stDesc    = ! empty($st['description']) && mb_strlen((string) $st['description']) > 35 ? $st['description'] : $stMeta['desc'];
+                    $stRegCnt  = (int) ($stageRegCounts[$stId] ?? 0);
+                    ?>
+                    <div class="col">
+                        <div class="stage-card-step timeline-step" style="--step-accent: <?= esc($stMeta['accent']) ?>; --step-accent-bg: <?= esc($stMeta['bg']) ?>;">
+                            <div class="stage-number-badge"><?= (int) ($st['sort_order'] ?? ($stIdx + 1)) ?></div>
+                            <span class="stage-step-tag"><?= esc($stMeta['tag']) ?></span>
+                            <h3 class="stage-step-title h5"><?= esc($stTitle) ?></h3>
+                            <p class="stage-step-desc"><?= esc($stDesc) ?></p>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2 text-2xs text-slate-500">
+                                <span class="d-inline-flex align-items-center gap-1 fw-semibold">
+                                    <iconify-icon icon="solar:document-text-linear" class="text-primary"></iconify-icon>
+                                    <?= $stRegCnt ?> Regulasi
+                                </span>
+                                <span class="fw-semibold text-uppercase">Tahap <?= $stIdx + 1 ?></span>
+                            </div>
+                            <a href="<?= site_url('regulasi?stage_id=' . $stId) ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
+                        </div>
                     </div>
-                </div>
-
-                <!-- Tahap 2 -->
-                <div class="col">
-                    <div class="stage-card-step timeline-step" style="--step-accent: #0284c7; --step-accent-bg: #f0f9ff;">
-                        <div class="stage-number-badge">2</div>
-                        <span class="stage-step-tag">HPS &amp; Spesifikasi/KAK</span>
-                        <h4 class="stage-step-title">Persiapan Pengadaan</h4>
-                        <p class="stage-step-desc">Penyusunan Spesifikasi Teknis/KAK, Harga Perkiraan Sendiri (HPS), dan rancangan kontrak.</p>
-                        <a href="<?= site_url('regulasi?stage_id=2') ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
-                    </div>
-                </div>
-
-                <!-- Tahap 3 -->
-                <div class="col">
-                    <div class="stage-card-step timeline-step" style="--step-accent: #10b981; --step-accent-bg: #ecfdf5;">
-                        <div class="stage-number-badge">3</div>
-                        <span class="stage-step-tag">E-Purchasing &amp; Tender</span>
-                        <h4 class="stage-step-title">Pemilihan Penyedia</h4>
-                        <p class="stage-step-desc">Pelaksanaan E-Purchasing (Katalog), Tender, Seleksi, Pengadaan Langsung, dan Evaluasi Penawaran.</p>
-                        <a href="<?= site_url('regulasi?stage_id=3') ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
-                    </div>
-                </div>
-
-                <!-- Tahap 4 -->
-                <div class="col">
-                    <div class="stage-card-step timeline-step" style="--step-accent: #f59e0b; --step-accent-bg: #fffbeb;">
-                        <div class="stage-number-badge">4</div>
-                        <span class="stage-step-tag">SPPBJ &amp; Kontrak</span>
-                        <h4 class="stage-step-title">Pelaksanaan Kontrak</h4>
-                        <p class="stage-step-desc">Penerbitan SPPBJ, SPMK, pengawasan pekerjaan, addendum kontrak, dan mitigasi risiko.</p>
-                        <a href="<?= site_url('regulasi?stage_id=4') ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
-                    </div>
-                </div>
-
-                <!-- Tahap 5 -->
-                <div class="col">
-                    <div class="stage-card-step timeline-step" style="--step-accent: #d97706; --step-accent-bg: #fef3c7;">
-                        <div class="stage-number-badge">5</div>
-                        <span class="stage-step-tag">BAST &amp; Pembayaran</span>
-                        <h4 class="stage-step-title">Serah Terima Hasil</h4>
-                        <p class="stage-step-desc">Pemeriksaan hasil pekerjaan, Berita Acara Serah Terima (BAST), pembayaran, dan evaluasi kinerja penyedia.</p>
-                        <a href="<?= site_url('regulasi?stage_id=5') ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
-                    </div>
-                </div>
+                <?php endforeach; ?>
             </div>
         </div>
     </div>
@@ -682,9 +699,13 @@ $bulanIndo = [
                                 <?php endif; ?>
 
                                 <?php if (! empty($r['effective_date']) && $r['effective_date'] !== '0000-00-00 00:00:00'): ?>
+                                    <?php
+                                    $effTs = strtotime($r['effective_date']);
+                                    $effFormatted = date('d', $effTs) . ' ' . ($bulanIndo[(int) date('n', $effTs)] ?? date('M', $effTs)) . ' ' . date('Y', $effTs);
+                                    ?>
                                     <span class="badge-soft-primary px-2 py-1 radius-6 text-2xs fw-bold" title="Tanggal Berlaku Regulasi">
                                         <iconify-icon icon="solar:calendar-date-bold" class="me-1"></iconify-icon>
-                                        Berlaku: <?= date('d M Y', strtotime($r['effective_date'])) ?>
+                                        Berlaku: <?= esc($effFormatted) ?>
                                     </span>
                                 <?php elseif (! empty($r['document_year'])): ?>
                                     <span class="badge-soft-secondary px-2 py-1 radius-6 text-2xs fw-bold">
@@ -780,7 +801,7 @@ $bulanIndo = [
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="article-card-modern">
                                     <div class="article-thumb-modern">
-                                        <img src="<?= ! empty($art['cover_path']) ? base_url('file/' . (int) ($art['cover_file_id'] ?? 0)) : base_url('assets/main/images/blog/blog-1-1.jpg') ?>" alt="<?= esc($art['title']) ?>" onerror="this.src='<?= base_url('assets/main/images/blog/blog-1-1.jpg') ?>'">
+                                        <img src="<?= ! empty($art['cover_path']) ? site_url('file/' . (int) ($art['cover_file_id'] ?? 0)) : base_url('assets/main/images/blog/blog-1-1.jpg') ?>" alt="<?= esc($art['title']) ?>" loading="lazy" onerror="this.src='<?= base_url('assets/main/images/blog/blog-1-1.jpg') ?>'">
                                     </div>
                                     <div class="p-3 d-flex flex-column flex-grow-1">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
@@ -950,11 +971,11 @@ $bulanIndo = [
                 <div class="nav nav-pills event-sub-filter radius-8 p-1 bg-white border shadow-xs" role="tablist">
                     <button class="nav-link active px-3 py-1 text-xs fw-semibold radius-6" id="event-near-tab" data-bs-toggle="pill" data-bs-target="#events-near" type="button" role="tab" aria-selected="true">
                         <iconify-icon icon="solar:alarm-play-bold" class="me-1"></iconify-icon>
-                        Terdekat &amp; Berlangsung (3)
+                        Terdekat &amp; Buka Daftar (<?= count($upcomingEventsNear) ?>)
                     </button>
                     <button class="nav-link px-3 py-1 text-xs fw-semibold radius-6" id="event-far-tab" data-bs-toggle="pill" data-bs-target="#events-far" type="button" role="tab" aria-selected="false">
                         <iconify-icon icon="solar:calendar-mark-bold" class="me-1"></iconify-icon>
-                        Jadwal Baru &amp; Terjauh (3)
+                        Jadwal Baru &amp; Terjauh (<?= count($upcomingEventsFar) ?>)
                     </button>
                 </div>
                 <a href="<?= site_url('event') ?>" class="btn btn-outline-primary px-3 py-10 radius-8 fw-semibold d-inline-flex align-items-center gap-2 text-xs">
@@ -980,20 +1001,33 @@ $bulanIndo = [
             };
             $typeLabel = ucfirst((string) ($evt['type'] ?? 'Webinar'));
 
-            // Day counter relative to today
-            $nowTs    = time();
+            // Status & countdown badge (registration-aware)
+            $nowTs       = time();
+            $regCloseTs  = ! empty($evt['registration_close_at']) && $evt['registration_close_at'] !== '0000-00-00 00:00:00' ? strtotime($evt['registration_close_at']) : null;
+            $regOpenTs   = ! empty($evt['registration_open_at']) && $evt['registration_open_at'] !== '0000-00-00 00:00:00' ? strtotime($evt['registration_open_at']) : null;
+            $evtStatus   = strtolower((string) ($evt['status'] ?? 'open_registration'));
+            $isRegOpen   = in_array($evtStatus, ['open_registration', 'full'], true)
+                && ($regOpenTs === null || $nowTs >= $regOpenTs)
+                && ($regCloseTs === null || $nowTs <= $regCloseTs);
+
             $todayMid = strtotime(date('Y-m-d 00:00:00'));
             $eventMid = strtotime(date('Y-m-d 00:00:00', $eventTime));
             $diffDays = (int) round(($eventMid - $todayMid) / 86400);
 
             if ($nowTs >= $eventTime && $nowTs <= $endTime) {
                 $counterBadge = '<span class="badge-soft-danger px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><span class="badge-pulse-dot me-1" style="width: 6px; height: 6px; border-radius: 50%; background: #dc2626; display: inline-block;"></span> Sedang Berlangsung</span>';
-            } elseif ($diffDays <= 0) {
+            } elseif ($evtStatus === 'full') {
+                $counterBadge = '<span class="badge-soft-warning px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:users-group-rounded-bold" class="me-1"></iconify-icon> Kuota Penuh • Waitlist</span>';
+            } elseif ($isRegOpen && $nowTs > $endTime) {
+                $counterBadge = '<span class="badge-soft-success px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:check-circle-bold" class="me-1"></iconify-icon> Pendaftaran Terbuka</span>';
+            } elseif ($diffDays === 0) {
                 $counterBadge = '<span class="badge-soft-warning px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:clock-circle-bold" class="me-1"></iconify-icon> Hari Ini</span>';
             } elseif ($diffDays === 1) {
                 $counterBadge = '<span class="badge-soft-info px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:alarm-bold" class="me-1"></iconify-icon> Besok (H-1)</span>';
-            } else {
+            } elseif ($diffDays > 1) {
                 $counterBadge = '<span class="badge-soft-primary px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:hourglass-line-bold" class="me-1"></iconify-icon> ' . $diffDays . ' Hari Lagi</span>';
+            } else {
+                $counterBadge = '<span class="badge-soft-secondary px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:calendar-check-bold" class="me-1"></iconify-icon> Selesai</span>';
             }
             ?>
             <div class="col-12 col-md-6 col-lg-4">
@@ -1020,9 +1054,13 @@ $bulanIndo = [
                         <p class="text-xs text-muted mb-3" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5;">
                             <?= esc(! empty($evt['summary']) ? $evt['summary'] : ($evt['location'] ?? 'Kegiatan peningkatan kapasitas pengadaan Provinsi Lampung.')) ?>
                         </p>
-                        <div class="d-flex align-items-center justify-content-between pt-2 border-top">
+                        <div class="d-flex align-items-center justify-content-between pt-2 border-top gap-2">
                             <span class="text-xs text-muted">
-                                <?= ! empty($evt['capacity']) ? 'Kuota: ' . (int) $evt['capacity'] : 'Terbuka' ?>
+                                <?php if ($regCloseTs && $nowTs <= $regCloseTs): ?>
+                                    Daftar s.d. <?= date('d', $regCloseTs) . ' ' . ($bulanIndo[(int) date('n', $regCloseTs)] ?? date('M', $regCloseTs)) ?>
+                                <?php else: ?>
+                                    <?= ! empty($evt['capacity']) ? 'Kuota: ' . (int) $evt['capacity'] : 'Terbuka' ?>
+                                <?php endif; ?>
                             </span>
                             <a href="<?= site_url('event/' . esc($evt['slug'])) ?>" class="btn btn-sm btn-primary px-3 py-1 radius-6 d-inline-flex align-items-center gap-1">
                                 <span>Detail Acara</span>
@@ -1320,7 +1358,7 @@ $bulanIndo = [
                         $tCat = $t['category'] ?? $t['badge_category'] ?? '';
                         ?>
                         <div class="item">
-                            <div class="testimony-chat-card testimony-card spotlight-card" onclick="openTestimonyModal('<?= $tId ?>')" role="button" tabindex="0" title="Klik untuk ulasan lengkap">
+                            <div class="testimony-chat-card testimony-card spotlight-card" onclick="openTestimonyModal('<?= $tId ?>')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTestimonyModal('<?= $tId ?>');}" role="button" tabindex="0" title="Klik untuk ulasan lengkap">
                                 <!-- Chat Speech Bubble -->
                                 <div class="testimony-bubble">
                                     <div class="d-flex align-items-center justify-content-between mb-3">
@@ -1418,7 +1456,7 @@ $bulanIndo = [
                         $mRole = $m['role_title'] ?? $m['role'] ?? '';
                         ?>
                         <div class="item">
-                            <div class="team-photo-card team-card spotlight-card" onclick="openTestimonyModal('<?= $tmId ?>')" role="button" tabindex="0" title="Klik untuk profil lengkap">
+                            <div class="team-photo-card team-card spotlight-card" onclick="openTestimonyModal('<?= $tmId ?>')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTestimonyModal('<?= $tmId ?>');}" role="button" tabindex="0" title="Klik untuk profil lengkap">
                                 <div class="team-photo-card__frame spotlight-photo-frame">
                                     <img src="<?= esc($photo) ?>" alt="<?= esc($m['name'] ?? '') ?>" class="team-photo-card__img" loading="lazy" onerror="this.src='<?= base_url('assets/main/images/users/user1.png') ?>'">
                                     <?php if (!empty($mBadge)): ?>
@@ -1487,27 +1525,28 @@ $bulanIndo = [
     </section>
 <?php endif; ?>
 
-<!-- Modal Detail Testimoni Interaktif -->
+<!-- Modal Detail Testimoni & Profil Tim Interaktif -->
 <div class="modal fade" id="testimonyDetailModal" tabindex="-1" aria-labelledby="testimonyModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content radius-16 border-0 shadow-lg">
             <div class="modal-header border-0 pb-0 pt-4 px-4">
                 <div class="d-flex align-items-center gap-2">
                     <span class="badge-soft-primary px-3 py-1 radius-999 text-xs fw-bold" id="modalRoleBadge">Peran</span>
-                    <span class="badge-soft-success px-2 py-1 radius-999 text-2xs fw-bold"><iconify-icon icon="solar:verified-check-bold"></iconify-icon> Terverifikasi</span>
+                    <span class="badge-soft-success px-2 py-1 radius-999 text-2xs fw-bold" id="modalVerifiedBadge"><iconify-icon icon="solar:verified-check-bold"></iconify-icon> Terverifikasi</span>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body p-4">
+                <span id="testimonyModalLabel" class="visually-hidden">Detail Profil &amp; Testimoni</span>
                 <div class="d-flex align-items-center gap-3 mb-3">
-                    <img src="" id="modalAvatarImg" class="showcase-avatar-photo" alt="" style="width: 54px; height: 54px; display: none; object-fit: cover; border-radius: 50%;">
-                    <div class="testimony-avatar" id="modalAvatar" style="width: 54px; height: 54px; font-size: 18px; background: #0c5aa6;">AZ</div>
+                    <img src="" id="modalAvatarImg" class="showcase-avatar-photo" alt="Foto Profil" style="width: 54px; height: 54px; display: none; object-fit: cover; border-radius: 50%;" onerror="this.style.display='none'; var fb=document.getElementById('modalAvatar'); if(fb) fb.style.display='flex';">
+                    <div class="testimony-avatar" id="modalAvatar" style="width: 54px; height: 54px; font-size: 18px; background: #0c5aa6; color: #fff; display: none; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700;">AZ</div>
                     <div>
                         <h5 class="fw-bold text-dark mb-0" id="modalAuthorName">Nama Pengguna</h5>
                         <p class="text-xs text-muted mb-0" id="modalAuthorOrg">Instansi / Organisasi</p>
                     </div>
                 </div>
-                <div class="testimony-stars mb-3 text-warning">
+                <div class="testimony-stars mb-3 text-warning" id="modalStarsRow">
                     <iconify-icon icon="solar:star-bold"></iconify-icon>
                     <iconify-icon icon="solar:star-bold"></iconify-icon>
                     <iconify-icon icon="solar:star-bold"></iconify-icon>
@@ -1517,15 +1556,15 @@ $bulanIndo = [
                 <blockquote class="p-3 bg-light radius-10 border mb-3 text-slate-700" id="modalQuoteText" style="font-size: 14px; line-height: 1.7; border-left: 4px solid #0c5aa6 !important;">
                     Kutipan ulasan...
                 </blockquote>
-                <div class="p-3 bg-success-subtle radius-10 border border-success-subtle">
-                    <div class="text-2xs fw-bold text-uppercase text-success mb-1"><iconify-icon icon="solar:graph-up-bold" class="me-1"></iconify-icon> Dampak Nyata Terukur:</div>
+                <div class="p-3 bg-success-subtle radius-10 border border-success-subtle" id="modalImpactBox">
+                    <div class="text-2xs fw-bold text-uppercase text-success mb-1" id="modalImpactLabel"><iconify-icon icon="solar:graph-up-bold" class="me-1"></iconify-icon> Dampak Nyata Terukur:</div>
                     <div class="text-xs fw-bold text-dark" id="modalImpactText">Dampak terukur</div>
                 </div>
             </div>
             <div class="modal-footer border-0 pt-0 pb-4 px-4">
                 <button type="button" class="btn btn-secondary radius-8 px-4 text-sm" data-bs-dismiss="modal">Tutup</button>
-                <a href="<?= site_url('arena-belajar') ?>" class="btn btn-primary radius-8 px-4 text-sm d-inline-flex align-items-center gap-2">
-                    <span>Eksplorasi Modul</span>
+                <a href="<?= site_url('arena-belajar') ?>" id="modalPrimaryAction" class="btn btn-primary radius-8 px-4 text-sm d-inline-flex align-items-center gap-2">
+                    <span id="modalPrimaryActionText">Eksplorasi Modul</span>
                     <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
                 </a>
             </div>
@@ -1611,11 +1650,14 @@ $bulanIndo = [
                                 <?php
                                 $pName = $p['name'] ?? $p['portal_name'] ?? '';
                                 $pDesc = $p['description'] ?? '';
-                                $pUrl = $p['url'] ?? '#';
+                                $rawUrl = trim((string) ($p['url'] ?? ''));
+                                $pUrl = preg_match('#^https?://#i', $rawUrl) ? $rawUrl : '#';
                                 $pIcon = !empty($p['logo_url']) ? $p['logo_url'] : (!empty($p['icon']) ? $p['icon'] : 'solar:global-bold');
                                 $pCat = $p['category'] ?? 'nasional';
-                                $pAccent = !empty($p['accent_color']) ? $p['accent_color'] : ($pCat === 'daerah' ? '#0284c7' : '#10b981');
-                                $pBg = !empty($p['bg_color']) ? $p['bg_color'] : ($pCat === 'daerah' ? '#eff6ff' : '#ecfdf5');
+                                $rawAccent = trim((string) ($p['accent_color'] ?? ''));
+                                $pAccent = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawAccent) ? $rawAccent : ($pCat === 'daerah' ? '#0284c7' : '#10b981');
+                                $rawBg = trim((string) ($p['bg_color'] ?? ''));
+                                $pBg = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawBg) ? $rawBg : ($pCat === 'daerah' ? '#eff6ff' : '#ecfdf5');
                                 ?>
                                 <a href="<?= esc($pUrl) ?>" target="_blank" rel="noopener noreferrer" class="ecosystem-item-link" style="--item-accent: <?= esc($pAccent) ?>; --item-bg: <?= esc($pBg) ?>;">
                                     <div class="ecosystem-item-icon">
@@ -1726,32 +1768,48 @@ $bulanIndo = [
 <?= $this->section('pageScripts') ?>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Dynamic search form target switcher
+        // Dynamic search form target switcher (aligned with controller GET query params)
         const searchForm = document.getElementById('heroSearchForm');
         const targetSelect = document.getElementById('heroSearchTarget');
         const searchInput = document.getElementById('heroSearchInput');
+        const baseSiteUrl = '<?= rtrim(site_url(''), '/') ?>';
+
+        const targetConfig = {
+            'regulasi': {
+                name: 'q',
+                placeholder: 'Cari nomor regulasi, kata kunci, atau Perpres...'
+            },
+            'arena-belajar/course': {
+                name: 'q',
+                placeholder: 'Cari topik kursus, kelas, atau silabus PBJ...'
+            },
+            'bunga-rampai/artikel': {
+                name: 'q',
+                placeholder: 'Cari artikel, template KAK/HPS, atau studi kasus...'
+            },
+            'event': {
+                name: 'q',
+                placeholder: 'Cari webinar, bimtek, atau agenda PBJ...'
+            },
+            'verifikasi-sertifikat': {
+                name: 'q',
+                placeholder: 'Masukkan Nomor Sertifikat resmi (BGW-...) atau Token QR...'
+            }
+        };
+
+        function syncSearchTarget() {
+            if (!searchForm || !targetSelect || !searchInput) return;
+            const targetPath = targetSelect.value || 'regulasi';
+            const cfg = targetConfig[targetPath] || { name: 'q', placeholder: 'Cari informasi PBJ...' };
+            searchForm.action = baseSiteUrl + '/' + targetPath.replace(/^\/+/, '');
+            searchInput.name = cfg.name;
+            searchInput.placeholder = cfg.placeholder;
+        }
 
         if (searchForm && targetSelect) {
-            targetSelect.addEventListener('change', function() {
-                const base = '<?= site_url('') ?>';
-                searchForm.action = base + '/' + this.value;
-                if (this.value === 'regulasi') {
-                    searchInput.name = 'q';
-                    searchInput.placeholder = 'Cari nomor regulasi, kata kunci, atau perpres...';
-                } else if (this.value === 'arena-belajar/course') {
-                    searchInput.name = 'keyword';
-                    searchInput.placeholder = 'Cari topik kursus, kelas, atau silabus PBJ...';
-                } else if (this.value === 'event') {
-                    searchInput.name = 'q';
-                    searchInput.placeholder = 'Cari webinar, bimtek, atau agenda PBJ...';
-                } else if (this.value === 'verifikasi-sertifikat') {
-                    searchInput.name = 'search';
-                    searchInput.placeholder = 'Masukkan nomor sertifikat (BGW-...) atau NIK...';
-                } else {
-                    searchInput.name = 'q';
-                    searchInput.placeholder = 'Cari artikel, template KAK/HPS, atau studi kasus...';
-                }
-            });
+            targetSelect.addEventListener('change', syncSearchTarget);
+            window.addEventListener('pageshow', syncSearchTarget);
+            syncSearchTarget();
         }
     });
 
@@ -1761,10 +1819,12 @@ $bulanIndo = [
     if (!empty($testimonials)) {
         foreach ($testimonials as $tIdx => $t) {
             $key = 't' . ($tIdx + 1);
-            $avatar = str_starts_with($t['avatar_url'] ?? '', 'http') ? $t['avatar_url'] : base_url($t['avatar_url'] ?? 'assets/main/images/users/user1.png');
-            $words = explode(' ', trim($t['name'] ?? ''));
-            $initials = strtoupper(substr($words[0] ?? 'A', 0, 1) . substr($words[1] ?? 'Z', 0, 1));
+            $rawAvatar = trim((string) ($t['avatar_url'] ?? ''));
+            $avatar = $rawAvatar !== '' ? (str_starts_with($rawAvatar, 'http') ? $rawAvatar : base_url($rawAvatar)) : '';
+            $words = preg_split('/\s+/', trim((string) ($t['name'] ?? '')));
+            $initials = strtoupper(mb_substr($words[0] ?? 'A', 0, 1) . mb_substr($words[1] ?? ($words[0] ?? 'Z'), 0, 1));
             $modalItems[$key] = [
+                'type'   => 'testimonial',
                 'name'   => $t['name'] ?? '',
                 'org'    => $t['organization'] ?? '',
                 'role'   => $t['role_title'] ?? $t['role'] ?? '',
@@ -1773,24 +1833,30 @@ $bulanIndo = [
                 'bg'     => '#0284c7',
                 'quote'  => $t['quote'] ?? '',
                 'impact' => $t['impact_statement'] ?? $t['impact_metric'] ?? '',
+                'ctaUrl' => site_url('arena-belajar'),
+                'ctaLbl' => 'Eksplorasi Modul',
             ];
         }
     }
     if (!empty($teamMembers)) {
         foreach ($teamMembers as $mIdx => $m) {
             $key = 'tm' . ($mIdx + 1);
-            $photo = str_starts_with($m['photo_url'] ?? '', 'http') ? $m['photo_url'] : base_url($m['photo_url'] ?? 'assets/main/images/users/user1.png');
-            $words = explode(' ', trim($m['name'] ?? ''));
-            $initials = strtoupper(substr($words[0] ?? 'A', 0, 1) . substr($words[1] ?? 'Z', 0, 1));
+            $rawPhoto = trim((string) ($m['photo_url'] ?? ''));
+            $photo = $rawPhoto !== '' ? (str_starts_with($rawPhoto, 'http') ? $rawPhoto : base_url($rawPhoto)) : '';
+            $words = preg_split('/\s+/', trim((string) ($m['name'] ?? '')));
+            $initials = strtoupper(mb_substr($words[0] ?? 'B', 0, 1) . mb_substr($words[1] ?? ($words[0] ?? 'P'), 0, 1));
             $modalItems[$key] = [
+                'type'   => 'team',
                 'name'   => $m['name'] ?? '',
                 'org'    => $m['organization'] ?? $m['institution'] ?? 'Biro PBJ Setda Prov. Lampung',
                 'role'   => $m['role_title'] ?? $m['role'] ?? '',
                 'photo'  => $photo,
                 'avatar' => $initials,
                 'bg'     => '#052244',
-                'quote'  => $m['bio'] ?? $m['quote'] ?? '',
+                'quote'  => $m['bio'] ?? $m['quote'] ?? 'Berkomitmen mendorong tata kelola pengadaan barang dan jasa Pemerintah Provinsi Lampung yang profesional, akuntabel, dan transparan.',
                 'impact' => $m['impact_statement'] ?? $m['impact_metric'] ?? '',
+                'ctaUrl' => site_url('tentang'),
+                'ctaLbl' => 'Profil Penyelenggara',
             ];
         }
     }
@@ -1801,20 +1867,57 @@ $bulanIndo = [
         const data = testimonyData[id];
         if (!data) return;
 
+        const isTeam = data.type === 'team';
         document.getElementById('modalAuthorName').textContent = data.name;
         document.getElementById('modalAuthorOrg').textContent = data.org;
         document.getElementById('modalRoleBadge').textContent = data.role;
-        document.getElementById('modalQuoteText').textContent = '“' + data.quote + '”';
-        document.getElementById('modalImpactText').textContent = data.impact;
+        document.getElementById('modalQuoteText').textContent = isTeam ? data.quote : ('“' + data.quote + '”');
+
+        const starsRow = document.getElementById('modalStarsRow');
+        if (starsRow) starsRow.style.display = isTeam ? 'none' : 'block';
+
+        const verifiedBadge = document.getElementById('modalVerifiedBadge');
+        if (verifiedBadge) {
+            verifiedBadge.innerHTML = isTeam
+                ? '<iconify-icon icon="solar:users-group-rounded-bold"></iconify-icon> Tim Ekosistem'
+                : '<iconify-icon icon="solar:verified-check-bold"></iconify-icon> Terverifikasi';
+        }
+
+        const impactBox = document.getElementById('modalImpactBox');
+        const impactLabel = document.getElementById('modalImpactLabel');
+        const impactText = document.getElementById('modalImpactText');
+        if (impactBox && impactText) {
+            if (data.impact && data.impact.trim() !== '') {
+                impactBox.style.display = 'block';
+                impactText.textContent = data.impact;
+                if (impactLabel) {
+                    impactLabel.innerHTML = isTeam
+                        ? '<iconify-icon icon="solar:star-shine-bold" class="me-1"></iconify-icon> Fokus &amp; Kontribusi:'
+                        : '<iconify-icon icon="solar:graph-up-bold" class="me-1"></iconify-icon> Dampak Nyata Terukur:';
+                }
+            } else {
+                impactBox.style.display = 'none';
+            }
+        }
+
+        const actionLink = document.getElementById('modalPrimaryAction');
+        const actionText = document.getElementById('modalPrimaryActionText');
+        if (actionLink && data.ctaUrl) actionLink.href = data.ctaUrl;
+        if (actionText && data.ctaLbl) actionText.textContent = data.ctaLbl;
 
         const avatarImg = document.getElementById('modalAvatarImg');
         const avatarFallback = document.getElementById('modalAvatar');
         if (data.photo && avatarImg) {
+            avatarImg.alt = data.name || 'Foto Profil';
             avatarImg.src = data.photo;
             avatarImg.style.display = 'block';
-            if (avatarFallback) avatarFallback.style.display = 'none';
+            if (avatarFallback) {
+                avatarFallback.textContent = data.avatar || 'BP';
+                avatarFallback.style.background = data.bg || '#0c5aa6';
+                avatarFallback.style.display = 'none';
+            }
         } else if (avatarFallback) {
-            avatarFallback.textContent = data.avatar || 'AZ';
+            avatarFallback.textContent = data.avatar || 'BP';
             avatarFallback.style.background = data.bg || '#0c5aa6';
             avatarFallback.style.display = 'flex';
             if (avatarImg) avatarImg.style.display = 'none';

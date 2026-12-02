@@ -12,6 +12,13 @@
     <link rel="manifest" href="<?= base_url('assets/main/images/favicons/site.webmanifest') ?>" />
     <meta name="description" content="<?= esc($metaDescription ?? 'BegawiPengadaan - Platform informasi, pembelajaran, dan pengadaan barang/jasa Pemerintah Provinsi Lampung.') ?>" />
     <meta name="keywords" content="<?= esc($metaKeywords ?? 'BegawiPengadaan, PBJ, pengadaan barang jasa, Provinsi Lampung') ?>" />
+    <link rel="canonical" href="<?= esc(current_url()) ?>" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BegawiPengadaan Provinsi Lampung" />
+    <meta property="og:title" content="<?= esc($pageTitle ?? $title ?? 'BegawiPengadaan') ?>" />
+    <meta property="og:description" content="<?= esc($metaDescription ?? 'BegawiPengadaan - Platform informasi, pembelajaran, dan pengadaan barang/jasa Pemerintah Provinsi Lampung.') ?>" />
+    <meta property="og:url" content="<?= esc(current_url()) ?>" />
+    <meta property="og:image" content="<?= esc($ogImage ?? base_url('assets/main/images/backgrounds/slider-1-1.png')) ?>" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -74,11 +81,13 @@
     <div class="custom-cursor__cursor"></div>
     <div class="custom-cursor__cursor-two"></div>
 
+    <?php if (! $isLandingHome): ?>
     <div class="loader js-preloader">
         <div></div>
         <div></div>
         <div></div>
     </div>
+    <?php endif; ?>
 
     <div class="page-wrapper">
         <?= $this->include('landing/components/header') ?>

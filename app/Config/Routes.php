@@ -330,6 +330,7 @@ $routes->group('dashboard', ['namespace' => 'App\Controllers\Admin'], static fun
 
     // Account status (unified to Dashboard\Auth\AccountStatusController)
     $routes->get('status-akun', '\App\Controllers\Dashboard\Auth\AccountStatusController::show', ['as' => 'dashboard.auth.account-status']);
+    $routes->post('status-akun/ajukan-revisi', '\App\Controllers\Dashboard\Auth\AccountStatusController::submitRevision', ['as' => 'dashboard.auth.account-status.submit-revision']);
 
     // NOTE: dashboard/verifikasi/{token} (email verification) is intentionally
     // removed. CLAUDE.md Â§9 forbids email-token gate; account activation goes

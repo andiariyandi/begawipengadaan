@@ -150,15 +150,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function openPromoPopup() {
+    function openPromoPopup(dockedMode = false) {
         if (!overlay) return;
+        overlay.classList.toggle('is-docked', dockedMode);
+        overlay.setAttribute('aria-modal', dockedMode ? 'false' : 'true');
         overlay.style.display = 'flex';
         // Force reflow
         void overlay.offsetWidth;
         overlay.classList.add('is-active');
         overlay.classList.remove('is-closing');
         if (reopenBtn) reopenBtn.style.display = 'none';
-        document.body.style.overflow = 'hidden';
+        document.body.style.overflow = dockedMode ? '' : 'hidden';
     }
 
     function closePromoPopup() {
@@ -175,17 +177,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
         setTimeout(function () {
             overlay.style.display = 'none';
-            overlay.classList.remove('is-closing');
+            overlay.classList.remove('is-closing', 'is-docked');
             document.body.style.overflow = '';
             if (reopenBtn) reopenBtn.style.display = 'inline-flex';
         }, 300);
     }
 
-    // Auto-show popup after gentle delay if not dismissed
+    // Auto-show non-blocking announcement card in corner after user settles
     if (!isDismissedToday() && !isClosedThisSession()) {
         setTimeout(function () {
-            openPromoPopup();
-        }, 900);
+            openPromoPopup(true);
+        }, 1800);
     } else {
         if (reopenBtn) reopenBtn.style.display = 'inline-flex';
     }
@@ -198,7 +200,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (reopenBtn) {
         reopenBtn.addEventListener('click', function () {
-            openPromoPopup();
+            openPromoPopup(false);
         });
     }
 

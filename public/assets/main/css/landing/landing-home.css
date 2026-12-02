@@ -5393,3 +5393,84 @@
         justify-content: center !important;
     }
 }
+
+/* =========================================================
+   HOMEPAGE UX & A11Y ENHANCEMENTS (DOCKED PROMO, FOCUS RINGS, STAGE BALANCE)
+   ========================================================= */
+.home-promo-overlay.is-docked {
+    pointer-events: none;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 20px 24px 86px;
+}
+
+.home-promo-overlay.is-docked .home-promo-backdrop {
+    display: none;
+}
+
+.home-promo-overlay.is-docked .home-promo-dialog {
+    pointer-events: auto;
+    margin: 0;
+    max-width: 390px;
+}
+
+.home-promo-overlay.is-docked .home-promo-slide-media {
+    height: 148px;
+}
+
+.home-promo-overlay.is-docked .home-promo-content {
+    padding: 14px 18px;
+}
+
+.home-promo-overlay.is-docked .home-promo-title {
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.home-promo-overlay.is-docked .home-promo-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+
+.home-promo-overlay.is-docked .home-promo-card {
+    box-shadow: 0 20px 48px rgba(5, 34, 68, 0.28), 0 6px 16px rgba(0, 0, 0, 0.14);
+    border: 1px solid #cbd5e1;
+}
+
+.spotlight-card:focus-visible,
+.knowledge-tab-btn:focus-visible,
+.event-sub-filter .nav-link:focus-visible,
+.ecosystem-item-link:focus-visible,
+.team-nav-btn:focus-visible {
+    outline: 3px solid #f59e0b;
+    outline-offset: 3px;
+}
+
+.hero-search-box:focus-within {
+    border-color: #0c5aa6;
+    box-shadow: 0 0 0 4px rgba(12, 90, 166, 0.12), 0 10px 25px rgba(5, 34, 68, 0.08);
+}
+
+.stage-card-step {
+    border-top: 3px solid var(--step-accent, #0c5aa6);
+}
+
+.stage-card-step .stage-step-desc {
+    flex-grow: 1;
+}
+
+@media (max-width: 767.98px) {
+    .home-promo-overlay.is-docked {
+        justify-content: center;
+        padding: 12px 12px 76px;
+    }
+
+    .home-promo-overlay.is-docked .home-promo-dialog {
+        max-width: calc(100vw - 24px);
+    }
+}

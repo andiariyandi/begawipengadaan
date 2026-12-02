@@ -38,12 +38,26 @@
     </div>
 <?php endif; ?>
 
+<?php
+$regProfile = $registrationProfile ?? session('registration_profile.fields') ?? [];
+$extractSingle = static function (string $key) use ($regProfile): string {
+    $raw = old($key, $regProfile[$key] ?? '');
+    if (is_string($raw) && str_starts_with($raw, '[')) {
+        $dec = json_decode($raw, true);
+        return (string) (is_array($dec) ? ($dec[0] ?? '') : $raw);
+    }
+    return is_array($raw) ? (string) ($raw[0] ?? '') : (string) $raw;
+};
+$selOcc = $extractSingle('occupation_status');
+$selInt = $extractSingle('procurement_interest');
+$selUse = $extractSingle('usage_purpose');
+?>
 <form action="<?= site_url('dashboard/daftar/profil/masyarakat') ?>" method="post">
     <?= csrf_field() ?>
 
     <div class="mb-16">
         <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="nik">
-            Nomor Induk Kependudukan (NIK) <span class="text-secondary-light fw-normal">(16 digit)</span>
+            Nomor Induk Kependudukan (NIK) <span class="text-secondary-light fw-normal">(Opsional · 16 digit)</span>
         </label>
         <div class="icon-field">
             <span class="icon top-50 translate-middle-y">
@@ -54,8 +68,9 @@
                 class="form-control h-56-px bg-neutral-50 radius-12 ps-48"
                 id="nik"
                 name="nik"
+                value="<?= esc((string) old('nik', $regProfile['nik'] ?? '')) ?>"
                 placeholder="Contoh: 1871012345670001"
-                maxlength="16">
+                maxlength="20">
         </div>
     </div>
 
@@ -65,13 +80,13 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="occupation_status" id="occupation_status" required>
             <option value="">-- Pilih Pekerjaan / Status Saat Ini --</option>
-            <option value="mahasiswa">Mahasiswa / Pelajar</option>
-            <option value="pegawai_swasta">Pegawai Swasta</option>
-            <option value="wiraswasta">Wiraswasta / Wirausaha</option>
-            <option value="pencari_kerja">Pencari Kerja</option>
-            <option value="perangkat_desa">Perangkat Desa</option>
-            <option value="masyarakat">Masyarakat Umum</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="mahasiswa" <?= $selOcc === 'mahasiswa' ? 'selected' : '' ?>>Mahasiswa / Pelajar</option>
+            <option value="pegawai_swasta" <?= $selOcc === 'pegawai_swasta' ? 'selected' : '' ?>>Pegawai Swasta</option>
+            <option value="wiraswasta" <?= $selOcc === 'wiraswasta' ? 'selected' : '' ?>>Wiraswasta / Wirausaha</option>
+            <option value="pencari_kerja" <?= $selOcc === 'pencari_kerja' ? 'selected' : '' ?>>Pencari Kerja</option>
+            <option value="perangkat_desa" <?= $selOcc === 'perangkat_desa' ? 'selected' : '' ?>>Perangkat Desa</option>
+            <option value="masyarakat" <?= $selOcc === 'masyarakat' ? 'selected' : '' ?>>Masyarakat Umum</option>
+            <option value="lainnya" <?= $selOcc === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
         </select>
     </div>
 
@@ -84,6 +99,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="organization_name"
             name="organization_name"
+            value="<?= esc((string) old('organization_name', $regProfile['organization_name'] ?? '')) ?>"
             placeholder="Nama instansi, komunitas, atau organisasi">
     </div>
 
@@ -93,14 +109,14 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="procurement_interest" id="procurement_interest">
             <option value="">-- Pilih Bidang Minat PBJ --</option>
-            <option value="semua">Semua Bidang Pengadaan (Umum)</option>
-            <option value="pembelajaran_pbj">Pembelajaran & Pelatihan PBJ</option>
-            <option value="regulasi">Regulasi & Kebijakan Pengadaan</option>
-            <option value="perencanaan">Perencanaan Pengadaan</option>
-            <option value="pemilihan">Pemilihan Penyedia (Tender / Seleksi)</option>
-            <option value="kontrak">Manajemen Kontrak</option>
-            <option value="pengadaan_berkelanjutan">Pengadaan Berkelanjutan & Ramah Lingkungan</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="semua" <?= $selInt === 'semua' ? 'selected' : '' ?>>Semua Bidang Pengadaan (Umum)</option>
+            <option value="pembelajaran_pbj" <?= $selInt === 'pembelajaran_pbj' ? 'selected' : '' ?>>Pembelajaran &amp; Pelatihan PBJ</option>
+            <option value="regulasi" <?= $selInt === 'regulasi' ? 'selected' : '' ?>>Regulasi &amp; Kebijakan Pengadaan</option>
+            <option value="perencanaan" <?= $selInt === 'perencanaan' ? 'selected' : '' ?>>Perencanaan Pengadaan</option>
+            <option value="pemilihan" <?= $selInt === 'pemilihan' ? 'selected' : '' ?>>Pemilihan Penyedia (Tender / Seleksi)</option>
+            <option value="kontrak" <?= $selInt === 'kontrak' ? 'selected' : '' ?>>Manajemen Kontrak</option>
+            <option value="pengadaan_berkelanjutan" <?= $selInt === 'pengadaan_berkelanjutan' ? 'selected' : '' ?>>Pengadaan Berkelanjutan &amp; Ramah Lingkungan</option>
+            <option value="lainnya" <?= $selInt === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
         </select>
     </div>
 
@@ -110,11 +126,11 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="usage_purpose" id="usage_purpose">
             <option value="">-- Pilih Tujuan Penggunaan Portal --</option>
-            <option value="belajar">Belajar Mandiri Pengadaan</option>
-            <option value="event">Mengikuti Event & Workshop</option>
-            <option value="regulasi">Mencari Regulasi & Aturan PBJ</option>
-            <option value="referensi_dokumen">Mencari Referensi Dokumen & Template</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="belajar" <?= $selUse === 'belajar' ? 'selected' : '' ?>>Belajar Mandiri Pengadaan</option>
+            <option value="event" <?= $selUse === 'event' ? 'selected' : '' ?>>Mengikuti Event &amp; Workshop</option>
+            <option value="regulasi" <?= $selUse === 'regulasi' ? 'selected' : '' ?>>Mencari Regulasi &amp; Aturan PBJ</option>
+            <option value="referensi_dokumen" <?= $selUse === 'referensi_dokumen' ? 'selected' : '' ?>>Mencari Referensi Dokumen &amp; Template</option>
+            <option value="lainnya" <?= $selUse === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
         </select>
     </div>
 

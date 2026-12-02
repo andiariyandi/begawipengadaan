@@ -81,26 +81,35 @@ class LoginController extends BaseController
         // Simple Math Captcha verification
         $userCaptcha = trim((string) ($postData['captcha_answer'] ?? ''));
         $expectedCaptcha = session()->get('login_captcha_answer');
-        if ($expectedCaptcha !== null && (int) $userCaptcha !== (int) $expectedCaptcha) {
+        if ($expectedCaptcha !== null && ($userCaptcha === '' || ! ctype_digit($userCaptcha) || (int) $userCaptcha !== (int) $expectedCaptcha)) {
+            session()->remove('login_captcha_answer');
             return redirect()->back()->withInput()->with('error', 'Jawaban verifikasi keamanan (captcha matematika) belum tepat. Silakan hitung kembali.');
         }
-        session()->remove('login_captcha_answer');
 
         if (! $this->validateData($postData, $rules, $messages)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
+        session()->remove('login_captcha_answer');
 
         $email    = strtolower(trim((string) ($postData['email'] ?? '')));
         $password = (string) ($postData['password'] ?? '');
 
-        // Dual-tier throttling: IP global (25/min) and IP+Email (10/min) to prevent password spraying
-        $throttler = service('throttler');
-        $ip = $this->request->getIPAddress();
-        if ($throttler->check('auth_login_ip_' . md5($ip), 25, 60) === false) {
-            return redirect()->back()->withInput()->with('error', 'Terlalu banyak percobaan masuk dari perangkat Anda. Silakan tunggu 1 menit.');
+        // Failed-attempt-only dual-tier throttling: peek with cost=0 before authenticate(),
+        // consume tokens only on wrong credentials, and clear account bucket on success.
+        $throttler          = service('throttler');
+        $ip                 = $this->request->getIPAddress();
+        $ipThrottleKey      = 'auth_login_ip_' . md5($ip);
+        $accountThrottleKey = 'auth_login_' . md5($ip . '_' . $email);
+        $maxIpFailures      = 60;
+        $maxAccountFailures = max(5, (int) setting('security.max_login_attempts', 5));
+
+        if ($throttler->check($ipThrottleKey, $maxIpFailures, 60, 0) === false) {
+            $waitSec = max(1, $throttler->getTokenTime());
+            return redirect()->back()->withInput()->with('error', "Terlalu banyak percobaan masuk gagal dari jaringan Anda. Silakan tunggu {$waitSec} detik.");
         }
-        if ($throttler->check('auth_login_' . md5($ip . '_' . $email), 10, 60) === false) {
-            return redirect()->back()->withInput()->with('error', 'Terlalu banyak percobaan masuk untuk akun ini. Silakan tunggu 1 menit.');
+        if ($throttler->check($accountThrottleKey, $maxAccountFailures, 60, 0) === false) {
+            $waitSec = max(1, $throttler->getTokenTime());
+            return redirect()->back()->withInput()->with('error', "Terlalu banyak percobaan kata sandi salah untuk akun ini. Silakan tunggu {$waitSec} detik.");
         }
 
         $result = (new AuthenticationService())->authenticate($email, $password);
@@ -114,8 +123,13 @@ class LoginController extends BaseController
                 return redirect()->to(site_url('dashboard/status-akun'));
             }
 
+            $throttler->check($ipThrottleKey, $maxIpFailures, 60, 1);
+            $throttler->check($accountThrottleKey, $maxAccountFailures, 60, 1);
+
             return redirect()->back()->withInput()->with('error', 'Email atau kata sandi salah.');
         }
+
+        $throttler->remove($accountThrottleKey);
 
         // Process Remember Me
         if (! empty($postData['remember']) && session_status() === PHP_SESSION_ACTIVE && ! is_cli()) {

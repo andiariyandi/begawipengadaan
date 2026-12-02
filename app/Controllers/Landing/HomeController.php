@@ -3,6 +3,7 @@
 namespace App\Controllers\Landing;
 
 use App\Controllers\BaseController;
+use App\Services\PublicVisibilityGuard;
 
 class HomeController extends BaseController
 {
@@ -12,11 +13,11 @@ class HomeController extends BaseController
 
         // 1. Ekosistem Live Statistics
         $stats = [
-            'total_regulations' => 0,
-            'total_courses'     => 0,
-            'total_classes'     => 0,
-            'total_knowledge'   => 0,
-            'total_downloads'   => 0,
+            'total_regulations'           => 0,
+            'total_courses'               => 0,
+            'total_classes'               => 0,
+            'total_knowledge'             => 0,
+            'total_downloads'             => 0,
             'total_users'                 => 0,
             'total_programs'              => 0,
             'total_regulation_categories' => 0,
@@ -24,36 +25,33 @@ class HomeController extends BaseController
         ];
 
         try {
-            $stats['total_regulations'] = (int) $db->table('regulations')
-                ->where('deleted_at', null)
-                ->where('workflow_status', 'published')
-                ->countAllResults();
+            $regCountBuilder = $db->table('regulations');
+            PublicVisibilityGuard::applyPublicWorkflow($regCountBuilder, '');
+            $stats['total_regulations'] = (int) $regCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
         try {
-            $stats['total_courses'] = (int) $db->table('courses')
-                ->where('deleted_at', null)
-                ->where('status', 'published')
-                ->where('visibility', 'public')
-                ->countAllResults();
+            $courseCountBuilder = $db->table('courses');
+            PublicVisibilityGuard::applyPublicCourses($courseCountBuilder, '');
+            $stats['total_courses'] = (int) $courseCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
         try {
-            $stats['total_classes'] = (int) $db->table('learning_classes')
-                ->where('deleted_at', null)
-                ->whereIn('status', ['scheduled', 'active'])
-                ->countAllResults();
+            $classCountBuilder = $db->table('learning_classes lc')
+                ->join('courses c', 'c.id = lc.course_id', 'inner')
+                ->where('lc.deleted_at', null)
+                ->whereIn('lc.status', ['scheduled', 'active']);
+            PublicVisibilityGuard::applyPublicCourses($classCountBuilder, 'c');
+            $stats['total_classes'] = (int) $classCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
         try {
-            $stats['total_knowledge'] = (int) $db->table('knowledge_articles')
-                ->where('deleted_at', null)
-                ->where('workflow_status', 'published')
-                ->where('visibility', 'public')
-                ->countAllResults();
+            $knowCountBuilder = $db->table('knowledge_articles');
+            PublicVisibilityGuard::applyPublicWorkflow($knowCountBuilder, '');
+            $stats['total_knowledge'] = (int) $knowCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
@@ -71,10 +69,9 @@ class HomeController extends BaseController
         }
 
         try {
-            $stats['total_programs'] = (int) $db->table('programs')
-                ->where('deleted_at', null)
-                ->where('status', 'published')
-                ->countAllResults();
+            $progCountBuilder = $db->table('programs');
+            PublicVisibilityGuard::applyPublicCourses($progCountBuilder, '');
+            $stats['total_programs'] = (int) $progCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
@@ -93,20 +90,21 @@ class HomeController extends BaseController
         }
 
         // 2. Kelas PBJ Terbaru (Arena Belajar)
-        // Strictly 3 Kelas Terbaru tanpa terikat aturan sorotan-carousel
+        // Strictly 3 Kelas Terbaru yang terhubung ke course terpublikasi
         $latestClasses = [];
         try {
-            $latestClasses = $db->table('learning_classes lc')
+            $classBuilder = $db->table('learning_classes lc')
                 ->select('lc.*, c.title AS course_title, c.slug AS course_slug, c.level AS course_level,
                           c.duration_minutes AS course_duration_minutes,
                           p.title AS program_title, p.slug AS program_slug, fa.path AS cover_asset_path,
                           (SELECT COUNT(*) FROM enrollments en WHERE en.class_id = lc.id AND en.status != "cancelled") AS enrollments_count')
-                ->join('courses c', 'c.id = lc.course_id', 'left')
+                ->join('courses c', 'c.id = lc.course_id', 'inner')
                 ->join('programs p', 'p.id = c.program_id', 'left')
-                ->join('file_assets fa', 'fa.id = lc.cover_file_id', 'left')
+                ->join('file_assets fa', 'fa.id = lc.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
                 ->where('lc.deleted_at', null)
-                ->where('lc.name NOT LIKE', '%Test%')
-                ->where('lc.name NOT LIKE', '%Fixture%')
+                ->whereIn('lc.status', ['scheduled', 'active']);
+            PublicVisibilityGuard::applyPublicCourses($classBuilder, 'c');
+            $latestClasses = $classBuilder
                 ->orderBy('lc.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
@@ -118,16 +116,13 @@ class HomeController extends BaseController
         // Strictly 3 Regulasi Terbaru berdasarkan tanggal berlaku (effective_date DESC)
         $regulations = [];
         try {
-            $regulations = $db->table('regulations r')
+            $regBuilder = $db->table('regulations r')
                 ->select('r.*, rc.name AS category_name, rc.slug AS category_slug, fa.path AS cover_asset_path,
                          (SELECT COUNT(*) FROM regulation_downloads rd WHERE rd.regulation_id = r.id) AS downloads_count')
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
-                ->join('file_assets fa', 'fa.id = r.cover_file_id', 'left')
-                ->where('r.workflow_status', 'published')
-                ->where('r.visibility', 'public')
-                ->where('r.deleted_at', null)
-                ->where('r.title NOT LIKE', '%Test%')
-                ->where('r.title NOT LIKE', '%Regulasi A UI%')
+                ->join('file_assets fa', 'fa.id = r.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left');
+            PublicVisibilityGuard::applyPublicWorkflow($regBuilder, 'r');
+            $regulations = $regBuilder
                 ->orderBy('r.effective_date', 'DESC')
                 ->orderBy('r.document_year', 'DESC')
                 ->orderBy('r.id', 'DESC')
@@ -137,7 +132,7 @@ class HomeController extends BaseController
         }
 
         // 4. Bunga Rampai Pengetahuan (Multi-Pillar Knowledge Hub)
-        // Real statistical totals for tab counters & exactly 3 latest items per category
+        // Consolidated GROUP BY query for tab counters & 3 latest items per category
         $knowledgeCounts = [
             'articles'    => 0,
             'templates'   => 0,
@@ -151,103 +146,73 @@ class HomeController extends BaseController
         $mediaItems = [];
 
         try {
-            // Real statistical counts across published knowledge assets
-            $knowledgeCounts['articles'] = (int) $db->table('knowledge_articles')
-                ->where('workflow_status', 'published')
-                ->where('visibility', 'public')
-                ->where('deleted_at', null)
-                ->where('type', 'article')
-                ->where('title NOT LIKE', '%bbbnjmnm%')
-                ->where('title NOT LIKE', '%Test Artikel%')
-                ->countAllResults();
-
-            $knowledgeCounts['templates'] = (int) $db->table('knowledge_articles')
-                ->where('workflow_status', 'published')
-                ->where('visibility', 'public')
-                ->where('deleted_at', null)
-                ->where('type', 'template')
-                ->where('title NOT LIKE', '%zfdfdfsdfd%')
-                ->countAllResults();
-
-            $knowledgeCounts['caseStudies'] = (int) $db->table('knowledge_articles')
-                ->where('workflow_status', 'published')
-                ->where('visibility', 'public')
-                ->where('deleted_at', null)
-                ->where('type', 'case_study')
-                ->where('title NOT LIKE', '%xvxxb%')
-                ->where('title NOT LIKE', '%QA AUDIT%')
-                ->countAllResults();
-
-            $knowledgeCounts['faqs'] = (int) $db->table('knowledge_articles')
-                ->where('workflow_status', 'published')
-                ->where('visibility', 'public')
-                ->where('deleted_at', null)
-                ->where('type', 'faq')
-                ->where('title NOT LIKE', '%zccsass%')
-                ->where('title NOT LIKE', '%QA AUDIT%')
-                ->countAllResults();
+            $countRowsBuilder = $db->table('knowledge_articles')
+                ->select('type, COUNT(*) AS cnt');
+            PublicVisibilityGuard::applyPublicWorkflow($countRowsBuilder, '');
+            $countRows = $countRowsBuilder->groupBy('type')->get()->getResultArray();
+            $typeMap = [
+                'article'    => 'articles',
+                'template'   => 'templates',
+                'case_study' => 'caseStudies',
+                'faq'        => 'faqs',
+            ];
+            foreach ($countRows as $cr) {
+                $mappedKey = $typeMap[$cr['type'] ?? ''] ?? null;
+                if ($mappedKey !== null) {
+                    $knowledgeCounts[$mappedKey] = (int) ($cr['cnt'] ?? 0);
+                }
+            }
 
             // 3 Artikel Terbaru
-            $articles = $db->table('knowledge_articles ka')
+            $artBuilder = $db->table('knowledge_articles ka')
                 ->select('ka.*, u.name AS author_name, fa.path AS cover_path')
                 ->join('users u', 'u.id = ka.author_id', 'left')
-                ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
-                ->where('ka.workflow_status', 'published')
-                ->where('ka.visibility', 'public')
-                ->where('ka.deleted_at', null)
-                ->where('ka.type', 'article')
-                ->where('ka.title NOT LIKE', '%bbbnjmnm%')
-                ->where('ka.title NOT LIKE', '%Test Artikel%')
+                ->join('file_assets fa', 'fa.id = ka.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
+                ->where('ka.type', 'article');
+            PublicVisibilityGuard::applyPublicWorkflow($artBuilder, 'ka');
+            $articles = $artBuilder
                 ->orderBy('ka.published_at', 'DESC')
                 ->orderBy('ka.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
 
             // 3 Template Dokumen Terbaru
-            $templates = $db->table('knowledge_articles ka')
+            $tplBuilder = $db->table('knowledge_articles ka')
                 ->select('ka.*, fa.path AS cover_path, fa.mime_type')
-                ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
-                ->where('ka.workflow_status', 'published')
-                ->where('ka.visibility', 'public')
-                ->where('ka.deleted_at', null)
-                ->where('ka.type', 'template')
-                ->where('ka.title NOT LIKE', '%zfdfdfsdfd%')
+                ->join('file_assets fa', 'fa.id = ka.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
+                ->where('ka.type', 'template');
+            PublicVisibilityGuard::applyPublicWorkflow($tplBuilder, 'ka');
+            $templates = $tplBuilder
                 ->orderBy('ka.published_at', 'DESC')
                 ->orderBy('ka.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
 
             // 3 Studi Kasus Terbaru
-            $caseStudies = $db->table('knowledge_articles ka')
+            $csBuilder = $db->table('knowledge_articles ka')
                 ->select('ka.*, u.name AS author_name')
                 ->join('users u', 'u.id = ka.author_id', 'left')
-                ->where('ka.workflow_status', 'published')
-                ->where('ka.visibility', 'public')
-                ->where('ka.deleted_at', null)
-                ->where('ka.type', 'case_study')
-                ->where('ka.title NOT LIKE', '%xvxxb%')
-                ->where('ka.title NOT LIKE', '%QA AUDIT%')
+                ->where('ka.type', 'case_study');
+            PublicVisibilityGuard::applyPublicWorkflow($csBuilder, 'ka');
+            $caseStudies = $csBuilder
                 ->orderBy('ka.published_at', 'DESC')
                 ->orderBy('ka.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
 
             // 3 FAQ Terbaru
-            $faqs = $db->table('knowledge_articles ka')
-                ->where('ka.workflow_status', 'published')
-                ->where('ka.visibility', 'public')
-                ->where('ka.deleted_at', null)
-                ->where('ka.type', 'faq')
-                ->where('ka.title NOT LIKE', '%zccsass%')
-                ->where('ka.title NOT LIKE', '%QA AUDIT%')
+            $faqBuilder = $db->table('knowledge_articles ka')
+                ->where('ka.type', 'faq');
+            PublicVisibilityGuard::applyPublicWorkflow($faqBuilder, 'ka');
+            $faqs = $faqBuilder
                 ->orderBy('ka.id', 'ASC')
                 ->limit(3)
                 ->get()->getResultArray();
 
             $mediaItems = $db->table('knowledge_media km')
                 ->select('km.*, fa.path AS file_path, fa.mime_type, ft.path AS thumb_path')
-                ->join('file_assets fa', 'fa.id = km.file_id', 'left')
-                ->join('file_assets ft', 'ft.id = km.thumbnail_file_id', 'left')
+                ->join('file_assets fa', 'fa.id = km.file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
+                ->join('file_assets ft', 'ft.id = km.thumbnail_file_id AND ft.visibility = "public" AND ft.deleted_at IS NULL', 'left')
                 ->where('km.workflow_status', 'published')
                 ->where('km.visibility', 'public')
                 ->orderBy('km.sort_order', 'ASC')
@@ -257,54 +222,67 @@ class HomeController extends BaseController
         } catch (\Throwable) {
         }
 
-        // 5. Procurement Stages (Tahapan Siklus PBJ)
+        // 5. Procurement Stages (Tahapan Siklus PBJ) + Jumlah Regulasi Terkait per Tahap
         $stages = [];
+        $stageRegCounts = [];
         try {
             $stages = $db->table('procurement_stages')
                 ->where('is_active', 1)
-                ->where('name NOT LIKE', '%QA AUDIT%')
                 ->orderBy('sort_order', 'ASC')
                 ->get()->getResultArray();
+
+            $stageCountBuilder = $db->table('regulations')
+                ->select('stage_id, COUNT(*) AS cnt')
+                ->where('stage_id IS NOT NULL', null, false);
+            PublicVisibilityGuard::applyPublicWorkflow($stageCountBuilder, '');
+            foreach ($stageCountBuilder->groupBy('stage_id')->get()->getResultArray() as $sr) {
+                $stageRegCounts[(int) $sr['stage_id']] = (int) $sr['cnt'];
+            }
         } catch (\Throwable) {
         }
 
-        // 6. Upcoming Events / Bimtek
-        // 3 Event Terdekat Hari Ini / Sedang Berlangsung & 3 Event Terjauh Mendatang
+        // 6. Upcoming Events / Bimtek (Registration-Aware & PublicVisibilityGuard)
+        // Termasuk event yang sudah berlangsung/lewat jadwal apabila registration_close_at masih terbuka
         $upcomingEventsNear = [];
         $upcomingEventsFar  = [];
         $nowDatetime        = date('Y-m-d H:i:s');
         $todayDate          = date('Y-m-d');
+        $escapedNow         = $db->escape($nowDatetime);
 
         try {
-            // Set 1: 3 Event Terdekat / Sedang Berlangsung dari Hari Ini
-            $upcomingEventsNear = $db->table('events e')
+            // Set 1: Event berlangsung / terdekat / masih buka pendaftaran (termasuk waitlist 'full')
+            $nearBuilder = $db->table('events e')
                 ->select('e.*, fa.path AS cover_path, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name')
-                ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
-                ->join('users u', 'u.id = e.created_by', 'left')
-                ->where('e.deleted_at', null)
-                ->where('e.visibility', 'public')
-                ->whereIn('e.status', ['open_registration', 'scheduled', 'ongoing', 'coming_soon'])
+                ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
+                ->join('users u', 'u.id = e.created_by', 'left');
+            PublicVisibilityGuard::applyPublicEvents($nearBuilder, 'e', false);
+            $nearBuilder->groupStart()
                 ->where('e.end_at >=', $nowDatetime)
-                ->where('e.title NOT LIKE', '%QA AUDIT%')
-                ->where('e.title NOT LIKE', '%Simulasi pengujian%')
-                ->where('e.title NOT LIKE', '%Pengujian serti%')
-                ->orderBy('CASE WHEN e.start_at <= "' . $nowDatetime . '" AND e.end_at >= "' . $nowDatetime . '" THEN 0 ELSE 1 END', 'ASC', false)
+                ->orGroupStart()
+                    ->whereIn('e.status', ['open_registration', 'full'])
+                    ->where('e.registration_close_at >=', $nowDatetime)
+                ->groupEnd()
+            ->groupEnd();
+            $upcomingEventsNear = $nearBuilder
+                ->orderBy("CASE WHEN e.start_at <= {$escapedNow} AND e.end_at >= {$escapedNow} THEN 0 WHEN e.status = 'open_registration' AND e.registration_close_at >= {$escapedNow} THEN 1 ELSE 2 END", 'ASC', false)
                 ->orderBy('e.start_at', 'ASC')
                 ->limit(3)
                 ->get()->getResultArray();
 
-            // Set 2: 3 Event Terbaru Berdasarkan Tanggal yang Akan Datang Paling Jauh (start_at DESC)
-            $upcomingEventsFar = $db->table('events e')
+            // Set 2: Event terjadwal terjauh mendatang (atau buka pendaftaran mendatang)
+            $farBuilder = $db->table('events e')
                 ->select('e.*, fa.path AS cover_path, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name')
-                ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
-                ->join('users u', 'u.id = e.created_by', 'left')
-                ->where('e.deleted_at', null)
-                ->where('e.visibility', 'public')
-                ->whereIn('e.status', ['open_registration', 'scheduled', 'ongoing', 'coming_soon'])
+                ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
+                ->join('users u', 'u.id = e.created_by', 'left');
+            PublicVisibilityGuard::applyPublicEvents($farBuilder, 'e', false);
+            $farBuilder->groupStart()
                 ->where('e.start_at >=', $todayDate . ' 00:00:00')
-                ->where('e.title NOT LIKE', '%QA AUDIT%')
-                ->where('e.title NOT LIKE', '%Simulasi pengujian%')
-                ->where('e.title NOT LIKE', '%Pengujian serti%')
+                ->orGroupStart()
+                    ->whereIn('e.status', ['open_registration', 'full'])
+                    ->where('e.registration_close_at >=', $nowDatetime)
+                ->groupEnd()
+            ->groupEnd();
+            $upcomingEventsFar = $farBuilder
                 ->orderBy('e.start_at', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
@@ -393,6 +371,7 @@ class HomeController extends BaseController
             'knowledgeCounts'    => $knowledgeCounts,
             'mediaItems'         => $mediaItems,
             'stages'             => $stages,
+            'stageRegCounts'     => $stageRegCounts,
             'upcomingEvents'     => $upcomingEvents,
             'upcomingEventsNear' => $upcomingEventsNear,
             'upcomingEventsFar'  => $upcomingEventsFar,

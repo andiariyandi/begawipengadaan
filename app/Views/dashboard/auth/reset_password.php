@@ -84,18 +84,20 @@
         </div>
     </div>
 
-    <!-- Password Requirements Checklist -->
+    <!-- Password Requirements Live Checklist -->
     <div class="p-16 bg-neutral-50 border border-neutral-200 radius-12 mb-24">
         <p class="fw-semibold text-xs text-primary-light mb-8 d-flex align-items-center gap-1">
             <iconify-icon icon="solar:shield-check-bold" class="text-primary-600 text-sm"></iconify-icon>
             <span>Kriteria Keamanan Kata Sandi:</span>
         </p>
-        <ul class="text-xs text-secondary-light ps-16 mb-0 d-flex flex-column gap-1">
-            <li>Minimal 12 karakter</li>
-            <li>Memuat minimal 1 huruf besar (A-Z) dan 1 huruf kecil (a-z)</li>
-            <li>Memuat minimal 1 angka (0-9)</li>
-            <li>Memuat minimal 1 simbol atau karakter khusus (!@#$%^&*...)</li>
-        </ul>
+        <div class="d-flex flex-wrap gap-x-16 gap-y-6">
+            <span class="auth-pw-rule" data-pw-rule="len"><i class="ri-checkbox-blank-circle-line"></i> Minimal 12 karakter</span>
+            <span class="auth-pw-rule" data-pw-rule="upper"><i class="ri-checkbox-blank-circle-line"></i> Huruf besar (A-Z)</span>
+            <span class="auth-pw-rule" data-pw-rule="lower"><i class="ri-checkbox-blank-circle-line"></i> Huruf kecil (a-z)</span>
+            <span class="auth-pw-rule" data-pw-rule="digit"><i class="ri-checkbox-blank-circle-line"></i> Angka (0-9)</span>
+            <span class="auth-pw-rule" data-pw-rule="sym"><i class="ri-checkbox-blank-circle-line"></i> Simbol (_ ! @ # $...)</span>
+            <span class="auth-pw-rule" data-pw-rule="match"><i class="ri-checkbox-blank-circle-line"></i> Konfirmasi cocok</span>
+        </div>
     </div>
 
     <button type="submit" class="btn btn-primary text-sm fw-semibold px-12 py-16 w-100 radius-12 d-flex align-items-center justify-content-center gap-2 shadow-sm">
@@ -110,4 +112,32 @@
         </p>
     </div>
 </form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const pw = document.getElementById('reset-password');
+    const pwConfirm = document.getElementById('reset-password-confirmation');
+    const update = () => {
+        const val = pw ? pw.value : '';
+        const cf  = pwConfirm ? pwConfirm.value : '';
+        const states = {
+            len: val.length >= 12,
+            upper: /[A-Z]/.test(val),
+            lower: /[a-z]/.test(val),
+            digit: /\d/.test(val),
+            sym: /[^A-Za-z0-9\s]/.test(val),
+            match: val.length > 0 && val === cf
+        };
+        Object.entries(states).forEach(([key, ok]) => {
+            const el = document.querySelector('[data-pw-rule="' + key + '"]');
+            if (!el) return;
+            el.classList.toggle('is-met', ok);
+            const icon = el.querySelector('i');
+            if (icon) icon.className = ok ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line';
+        });
+    };
+    pw?.addEventListener('input', update);
+    pwConfirm?.addEventListener('input', update);
+});
+</script>
 <?= $this->endSection() ?>

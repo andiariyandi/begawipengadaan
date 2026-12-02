@@ -1,5 +1,7 @@
 <?= $this->extend('dashboard/auth/layouts/auth') ?>
 
+<?= $this->section('authLeftImage') ?><?= base_url('assets/dashboard/images/auth/forgot-pass-img.png') ?><?= $this->endSection() ?>
+
 <?= $this->section('content') ?>
 <?php
 $forgotNum1 = rand(2, 9);
@@ -7,14 +9,50 @@ $forgotNum2 = rand(1, 9);
 session()->set('forgot_captcha_answer', $forgotNum1 + $forgotNum2);
 $forgotCaptchaQuestion = "{$forgotNum1} + {$forgotNum2}";
 ?>
-<div class="mb-32">
-    <a href="<?= site_url('/') ?>" class="mb-24 d-inline-block text-decoration-none">
-        <span class="auth-brand-text">BegawiPengadaan</span>
-        <span class="auth-brand-subtext">Pemerintah Provinsi Lampung</span>
+<div class="auth-topbar">
+    <a href="<?= site_url('/') ?>" class="d-inline-flex align-items-center gap-10 text-decoration-none">
+        <img src="<?= base_url('assets/dashboard/images/logo-icon.png') ?>" alt="BegawiPengadaan" width="36" height="36" class="rounded-3 shadow-xs">
+        <span>
+            <span class="auth-brand-text">BegawiPengadaan</span>
+            <span class="auth-brand-subtext">Pemerintah Provinsi Lampung</span>
+        </span>
     </a>
+    <a href="<?= site_url('/') ?>" class="auth-home-pill">
+        <iconify-icon icon="solar:home-2-linear"></iconify-icon>
+        <span>Beranda</span>
+    </a>
+</div>
 
-    <h4 class="mb-8 fw-bold text-primary-light"><?= esc($pageTitle ?? 'Lupa Kata Sandi') ?></h4>
-    <p class="mb-0 text-secondary-light text-sm"><?= esc($pageDescription ?? 'Masukkan alamat email akun Anda untuk menerima instruksi pemulihan kata sandi.') ?></p>
+<div class="d-flex align-items-start gap-12 mb-20">
+    <span class="w-48-px h-48-px rounded-3 bg-primary-50 border border-primary-100 text-primary-600 d-inline-flex align-items-center justify-content-center flex-shrink-0">
+        <iconify-icon icon="solar:key-minimalistic-square-bold" class="text-2xl"></iconify-icon>
+    </span>
+    <div>
+        <h4 class="mb-4 fw-bold text-primary-light"><?= esc($pageTitle ?? 'Lupa Kata Sandi') ?></h4>
+        <p class="mb-0 text-secondary-light text-sm"><?= esc($pageDescription ?? 'Masukkan alamat email akun Anda untuk menerima tautan pemulihan kata sandi.') ?></p>
+    </div>
+</div>
+
+<!-- Alur Pemulihan 3 Langkah -->
+<div class="row g-2 mb-20">
+    <div class="col-4">
+        <div class="p-10 bg-neutral-50 border border-neutral-200 radius-10 text-center h-100">
+            <span class="badge bg-primary-600 text-white rounded-circle mb-4">1</span>
+            <div class="text-2xs fw-semibold text-primary-light">Isi Email Akun</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="p-10 bg-neutral-50 border border-neutral-200 radius-10 text-center h-100">
+            <span class="badge bg-primary-600 text-white rounded-circle mb-4">2</span>
+            <div class="text-2xs fw-semibold text-primary-light">Cek Tautan (1 Jam)</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="p-10 bg-neutral-50 border border-neutral-200 radius-10 text-center h-100">
+            <span class="badge bg-primary-600 text-white rounded-circle mb-4">3</span>
+            <div class="text-2xs fw-semibold text-primary-light">Buat Sandi Baru</div>
+        </div>
+    </div>
 </div>
 
 <!-- Flash Alerts -->
@@ -76,56 +114,44 @@ $forgotCaptchaQuestion = "{$forgotNum1} + {$forgotNum2}";
     </div>
 
     <!-- Simple Math Captcha Anti-Spam -->
-    <div class="p-16 bg-neutral-50 border border-neutral-200 radius-12 mb-20">
-        <div class="d-flex align-items-center justify-content-between mb-8">
-            <label class="form-label fw-semibold text-primary-light text-sm mb-0" for="forgot-captcha">
-                <iconify-icon icon="solar:shield-check-bold" class="text-primary-600 align-middle me-1"></iconify-icon>
-                Verifikasi Keamanan (Captcha) <span class="text-danger">*</span>
+    <div class="auth-captcha-box mb-20">
+        <div class="d-flex align-items-center justify-content-between mb-10">
+            <label class="form-label fw-semibold text-primary-light text-xs mb-0 d-flex align-items-center gap-1" for="forgot-captcha">
+                <iconify-icon icon="solar:shield-check-bold" class="text-primary-600 text-base"></iconify-icon>
+                <span>Verifikasi Keamanan (Captcha) <span class="text-danger">*</span></span>
             </label>
-            <span class="badge bg-primary-50 text-primary-600 border border-primary-200 font-monospace px-2 py-1 fs-6">
+            <span class="text-2xs text-secondary-light">Anti-Bot</span>
+        </div>
+        <div class="d-flex align-items-stretch gap-10">
+            <div class="auth-captcha-equation" aria-label="Soal captcha matematika">
                 <?= $forgotCaptchaQuestion ?> = ?
-            </span>
+            </div>
+            <div class="icon-field flex-grow-1">
+                <span class="icon top-50 translate-middle-y">
+                    <iconify-icon icon="solar:calculator-bold" class="text-lg text-secondary-light"></iconify-icon>
+                </span>
+                <input
+                    type="number"
+                    inputmode="numeric"
+                    class="form-control h-48-px bg-white radius-10 ps-48 font-monospace fw-semibold"
+                    id="forgot-captcha"
+                    name="captcha_answer"
+                    placeholder="Hasil penjumlahan..."
+                    autocomplete="off"
+                    required>
+            </div>
         </div>
-        <div class="icon-field">
-            <span class="icon top-50 translate-middle-y">
-                <iconify-icon icon="solar:calculator-bold" class="text-lg text-secondary-light"></iconify-icon>
-            </span>
-            <input
-                type="number"
-                class="form-control h-52-px bg-white radius-8 ps-48 font-monospace"
-                id="forgot-captcha"
-                name="captcha_answer"
-                placeholder="Tulis hasil penjumlahan angka di atas..."
-                autocomplete="off"
-                required>
-        </div>
-        <small class="text-secondary-light text-2xs d-block mt-1">Hitung angka penjumlahan di atas untuk memverifikasi Anda bukan bot spam.</small>
+        <small class="text-secondary-light text-2xs d-block mt-8">Tautan reset bersifat sekali pakai dan berlaku selama <strong>1 jam</strong>.</small>
     </div>
 
-    <div class="p-16 bg-neutral-50 border border-neutral-200 radius-12 mb-24 d-flex align-items-start gap-3">
-        <iconify-icon icon="solar:shield-warning-bold" class="text-xl text-primary-600 flex-shrink-0 mt-1"></iconify-icon>
-        <p class="mb-0 text-xs text-secondary-light">
-            Demi keamanan akun Anda, tautan pengaturan ulang kata sandi hanya berlaku selama <strong>1 jam</strong> sejak permohonan diajukan.
-        </p>
-    </div>
-
-    <button type="submit" class="btn btn-primary text-sm fw-semibold px-12 py-16 w-100 radius-12 d-flex align-items-center justify-content-center gap-2 shadow-sm">
+    <button type="submit" data-loading-text="Memproses Permintaan..." class="btn btn-primary auth-submit-btn text-sm fw-semibold px-12 py-16 w-100 radius-12 d-flex align-items-center justify-content-center gap-2 shadow-sm">
         <span>Kirim Tautan Pemulihan</span>
         <iconify-icon icon="solar:plain-bold" class="text-lg"></iconify-icon>
     </button>
 
-    <div class="mt-28 p-16 bg-neutral-50 border border-neutral-200 radius-12 text-center text-sm">
-        <p class="mb-0 text-secondary-light">
-            Sudah ingat kata sandi Anda?
-            <a href="<?= site_url('dashboard/masuk') ?>" class="text-primary-600 fw-bold ms-1">Masuk Sekarang</a>
-        </p>
-    </div>
-
-    <div class="mt-20 text-center text-sm">
-        <a href="<?= site_url('/') ?>" class="text-secondary-light d-inline-flex align-items-center gap-1">
-            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
-            <span>Kembali ke Beranda Utama</span>
-        </a>
+    <div class="mt-24 pt-16 border-top border-neutral-100 d-flex flex-wrap align-items-center justify-content-between gap-2 text-xs text-secondary-light">
+        <span>Ingat kata sandi? <a href="<?= site_url('dashboard/masuk') ?>" class="text-primary-600 fw-bold">Masuk Sekarang</a></span>
+        <a href="<?= site_url('dashboard/daftar') ?>" class="text-primary-600 fw-semibold">Daftar Akun Baru</a>
     </div>
 
 </form>

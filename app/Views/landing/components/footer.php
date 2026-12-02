@@ -50,11 +50,23 @@
                         <div class="site-footer__app-and-social-box">
                             <div class="site-footer__social-box">
                                 <h4 class="site-footer__app-and-social-title">Ikuti Kami:</h4>
+                                <?php
+                                $socialLinks = [
+                                    ['url' => trim((string) setting('social.linkedin_url', '')),  'icon' => 'fab fa-linkedin-in', 'label' => 'LinkedIn'],
+                                    ['url' => trim((string) setting('social.facebook_url', '')),  'icon' => 'fab fa-facebook-f',  'label' => 'Facebook'],
+                                    ['url' => trim((string) setting('social.instagram_url', '')), 'icon' => 'fab fa-instagram',   'label' => 'Instagram'],
+                                    ['url' => trim((string) setting('social.youtube_url', '')),   'icon' => 'fab fa-youtube',     'label' => 'YouTube'],
+                                ];
+                                ?>
                                 <div class="site-footer__social-box-inner">
-                                    <a href="<?= esc(setting('social.linkedin_url', '#')) ?>" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"><span class="fab fa-linkedin-in"></span></a>
-                                    <a href="<?= esc(setting('social.facebook_url', '#')) ?>" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><span class="fab fa-facebook-f"></span></a>
-                                    <a href="<?= esc(setting('social.instagram_url', '#')) ?>" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><span class="fab fa-instagram"></span></a>
-                                    <a href="<?= esc(setting('social.youtube_url', '#')) ?>" target="_blank" rel="noopener noreferrer" aria-label="Youtube"><span class="fab fa-youtube"></span></a>
+                                    <?php foreach ($socialLinks as $soc): ?>
+                                        <?php $hasExternalUrl = $soc['url'] !== '' && $soc['url'] !== '#' && preg_match('#^https?://#i', $soc['url']); ?>
+                                        <?php if ($hasExternalUrl): ?>
+                                            <a href="<?= esc($soc['url']) ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= esc($soc['label']) ?>"><span class="<?= esc($soc['icon']) ?>"></span></a>
+                                        <?php else: ?>
+                                            <a href="<?= site_url('kontak') ?>" aria-label="<?= esc($soc['label']) ?>"><span class="<?= esc($soc['icon']) ?>"></span></a>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
                                 </div>
                             </div>
                         </div>
@@ -95,11 +107,49 @@
                         </div>
                         <div class="site-footer__newsletter-box">
                             <h4 class="site-footer__title">Newsletter</h4>
-                            <form class="site-footer__newsletter-form" action="<?= site_url('newsletter/subscribe') ?>" method="POST">
+                            <?php if (session()->getFlashdata('newsletter_success')): ?>
+                                <div class="alert alert-success py-2 px-3 small mb-2 rounded-3 border-0" role="alert">
+                                    <i class="fas fa-check-circle me-1"></i> <?= esc(session()->getFlashdata('newsletter_success')) ?>
+                                </div>
+                            <?php elseif (session()->getFlashdata('newsletter_error')): ?>
+                                <div class="alert alert-danger py-2 px-3 small mb-2 rounded-3 border-0" role="alert">
+                                    <i class="fas fa-exclamation-circle me-1"></i> <?= esc(session()->getFlashdata('newsletter_error')) ?>
+                                </div>
+                            <?php endif; ?>
+                            <div id="footerNewsletterFeedback" class="small mb-2" role="status" aria-live="polite" style="display: none;"></div>
+                            <form class="site-footer__newsletter-form" id="footerNewsletterForm" action="<?= site_url('newsletter/subscribe') ?>" method="POST">
                                 <?= csrf_field() ?>
                                 <div class="site-footer__newsletter-input"><input type="email" name="email" required placeholder="Masukkan alamat email" aria-label="Alamat email"></div>
-                                <button type="submit" class="thm-btn"><span class="icon-angles-right"></span> Berlangganan</button>
+                                <button type="submit" class="thm-btn" id="footerNewsletterBtn"><span class="icon-angles-right"></span> Berlangganan</button>
                             </form>
+                            <script>
+                            document.addEventListener('DOMContentLoaded', function () {
+                                const nlForm = document.getElementById('footerNewsletterForm');
+                                const nlFeedback = document.getElementById('footerNewsletterFeedback');
+                                const nlBtn = document.getElementById('footerNewsletterBtn');
+                                if (!nlForm || !nlFeedback || !window.fetch) return;
+                                nlForm.addEventListener('submit', function (e) {
+                                    e.preventDefault();
+                                    const origHtml = nlBtn ? nlBtn.innerHTML : '';
+                                    if (nlBtn) { nlBtn.disabled = true; nlBtn.textContent = 'Mengirim...'; }
+                                    fetch(nlForm.action, {
+                                        method: 'POST',
+                                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                                        body: new FormData(nlForm)
+                                    })
+                                    .then(r => r.json())
+                                    .then(res => {
+                                        const ok = res && res.status === 'success';
+                                        nlFeedback.className = 'alert py-2 px-3 small mb-2 rounded-3 border-0 ' + (ok ? 'alert-success' : 'alert-danger');
+                                        nlFeedback.textContent = (res && res.message) ? res.message : 'Permintaan diproses.';
+                                        nlFeedback.style.display = 'block';
+                                        if (ok) nlForm.reset();
+                                    })
+                                    .catch(() => { nlForm.submit(); })
+                                    .finally(() => { if (nlBtn) { nlBtn.disabled = false; nlBtn.innerHTML = origHtml; } });
+                                });
+                            });
+                            </script>
                         </div>
                     </div>
                 </div>

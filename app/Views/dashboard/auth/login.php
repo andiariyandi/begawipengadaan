@@ -7,14 +7,34 @@ $loginNum2 = rand(1, 9);
 session()->set('login_captcha_answer', $loginNum1 + $loginNum2);
 $loginCaptchaQuestion = "{$loginNum1} + {$loginNum2}";
 ?>
-<div class="mb-32">
-    <a href="<?= site_url('/') ?>" class="mb-24 d-inline-block text-decoration-none">
-        <span class="auth-brand-text">BegawiPengadaan</span>
-        <span class="auth-brand-subtext">Pemerintah Provinsi Lampung</span>
+<div class="auth-topbar">
+    <a href="<?= site_url('/') ?>" class="d-inline-flex align-items-center gap-10 text-decoration-none">
+        <img src="<?= base_url('assets/dashboard/images/logo-icon.png') ?>" alt="BegawiPengadaan" width="36" height="36" class="rounded-3 shadow-xs">
+        <span>
+            <span class="auth-brand-text">BegawiPengadaan</span>
+            <span class="auth-brand-subtext">Pemerintah Provinsi Lampung</span>
+        </span>
     </a>
+    <a href="<?= site_url('/') ?>" class="auth-home-pill">
+        <iconify-icon icon="solar:home-2-linear"></iconify-icon>
+        <span>Beranda</span>
+    </a>
+</div>
 
-    <h4 class="mb-8 fw-bold text-primary-light"><?= esc($pageTitle ?? 'Masuk ke Akun Anda') ?></h4>
-    <p class="mb-0 text-secondary-light text-sm"><?= esc($pageDescription ?? 'Silakan masukkan email dan kata sandi Anda untuk mengakses dashboard.') ?></p>
+<div class="auth-mode-tabs" role="tablist" aria-label="Navigasi Autentikasi">
+    <a href="<?= site_url('dashboard/masuk') ?>" class="auth-mode-tab is-active" aria-current="page">
+        <iconify-icon icon="solar:login-2-bold"></iconify-icon>
+        <span>Masuk</span>
+    </a>
+    <a href="<?= site_url('dashboard/daftar') ?>" class="auth-mode-tab">
+        <iconify-icon icon="solar:user-plus-bold"></iconify-icon>
+        <span>Daftar Akun Baru</span>
+    </a>
+</div>
+
+<div class="mb-24">
+    <h4 class="mb-6 fw-bold text-primary-light"><?= esc($pageTitle ?? 'Masuk ke Akun Anda') ?></h4>
+    <p class="mb-0 text-secondary-light text-sm"><?= esc($pageDescription ?? 'Silakan masukkan email dan kata sandi Anda untuk mengakses portal dan ruang belajar.') ?></p>
 </div>
 
 <!-- Flash Feedback Messages -->
@@ -96,6 +116,9 @@ $loginCaptchaQuestion = "{$loginNum1} + {$loginNum2}";
             </div>
             <span
                 class="toggle-password ri-eye-line cursor-pointer position-absolute end-0 top-50 translate-middle-y me-16 text-secondary-light"
+                role="button"
+                tabindex="0"
+                aria-label="Tampilkan atau sembunyikan kata sandi"
                 data-toggle="#login-password"
                 title="Tampilkan / Sembunyikan Kata Sandi"></span>
         </div>
@@ -103,54 +126,56 @@ $loginCaptchaQuestion = "{$loginNum1} + {$loginNum2}";
 
     <div class="d-flex justify-content-between align-items-center mb-20">
         <div class="form-check style-check d-flex align-items-center gap-2">
-            <input class="form-check-input border border-neutral-300" type="checkbox" value="1" id="remember" name="remember">
+            <input class="form-check-input border border-neutral-300" type="checkbox" value="1" id="remember" name="remember" <?= old('remember') ? 'checked' : '' ?>>
             <label class="form-check-label text-sm text-secondary-light" for="remember">Ingat sesi saya</label>
         </div>
+        <span class="text-2xs text-secondary-light d-inline-flex align-items-center gap-1">
+            <iconify-icon icon="solar:shield-check-linear" class="text-success-main"></iconify-icon>
+            Sesi Terenkripsi
+        </span>
     </div>
 
     <!-- Simple Math Captcha Anti-Spam -->
-    <div class="p-16 bg-neutral-50 border border-neutral-200 radius-12 mb-24">
-        <div class="d-flex align-items-center justify-content-between mb-8">
-            <label class="form-label fw-semibold text-primary-light text-sm mb-0" for="login-captcha">
-                <iconify-icon icon="solar:shield-check-bold" class="text-primary-600 align-middle me-1"></iconify-icon>
-                Verifikasi Keamanan (Captcha) <span class="text-danger">*</span>
+    <div class="auth-captcha-box mb-24">
+        <div class="d-flex align-items-center justify-content-between mb-10">
+            <label class="form-label fw-semibold text-primary-light text-xs mb-0 d-flex align-items-center gap-1" for="login-captcha">
+                <iconify-icon icon="solar:shield-check-bold" class="text-primary-600 text-base"></iconify-icon>
+                <span>Verifikasi Keamanan (Captcha) <span class="text-danger">*</span></span>
             </label>
-            <span class="badge bg-primary-50 text-primary-600 border border-primary-200 font-monospace px-2 py-1 fs-6">
+            <span class="text-2xs text-secondary-light">Anti-Bot</span>
+        </div>
+        <div class="d-flex align-items-stretch gap-10">
+            <div class="auth-captcha-equation" aria-label="Soal captcha matematika">
                 <?= $loginCaptchaQuestion ?> = ?
-            </span>
+            </div>
+            <div class="icon-field flex-grow-1">
+                <span class="icon top-50 translate-middle-y">
+                    <iconify-icon icon="solar:calculator-bold" class="text-lg text-secondary-light"></iconify-icon>
+                </span>
+                <input
+                    type="number"
+                    inputmode="numeric"
+                    class="form-control h-48-px bg-white radius-10 ps-48 font-monospace fw-semibold"
+                    id="login-captcha"
+                    name="captcha_answer"
+                    placeholder="Hasil penjumlahan..."
+                    autocomplete="off"
+                    required>
+            </div>
         </div>
-        <div class="icon-field">
-            <span class="icon top-50 translate-middle-y">
-                <iconify-icon icon="solar:calculator-bold" class="text-lg text-secondary-light"></iconify-icon>
-            </span>
-            <input
-                type="number"
-                class="form-control h-52-px bg-white radius-8 ps-48 font-monospace"
-                id="login-captcha"
-                name="captcha_answer"
-                placeholder="Tulis hasil penjumlahan angka di atas..."
-                autocomplete="off"
-                required>
-        </div>
-        <small class="text-secondary-light text-2xs d-block mt-1">Hitung angka penjumlahan di atas untuk memverifikasi Anda bukan bot spam.</small>
+        <small class="text-secondary-light text-2xs d-block mt-8">Hitung penjumlahan angka di sebelah kiri. Kuota blokir hanya dihitung bila kata sandi keliru.</small>
     </div>
 
-    <button type="submit" class="btn btn-primary text-sm fw-semibold px-12 py-16 w-100 radius-12 d-flex align-items-center justify-content-center gap-2 shadow-sm">
-        <span>Masuk ke Dashboard</span>
+    <button type="submit" data-loading-text="Memverifikasi Akun..." class="btn btn-primary auth-submit-btn text-sm fw-semibold px-12 py-16 w-100 radius-12 d-flex align-items-center justify-content-center gap-2 shadow-sm">
+        <span>Masuk ke Portal</span>
         <iconify-icon icon="solar:login-2-bold" class="text-lg"></iconify-icon>
     </button>
 
-    <div class="mt-28 p-16 bg-neutral-50 border border-neutral-200 radius-12 text-center text-sm">
-        <p class="mb-0 text-secondary-light">
-            Belum memiliki akun?
-            <a href="<?= site_url('dashboard/daftar') ?>" class="text-primary-600 fw-bold ms-1">Daftar Akun Baru</a>
-        </p>
-    </div>
-
-    <div class="mt-20 text-center text-sm">
-        <a href="<?= site_url('/') ?>" class="text-secondary-light d-inline-flex align-items-center gap-1">
-            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
-            <span>Kembali ke Beranda Utama</span>
+    <div class="mt-24 pt-16 border-top border-neutral-100 d-flex flex-wrap align-items-center justify-content-between gap-2 text-xs text-secondary-light">
+        <span>Belum punya akun? <a href="<?= site_url('dashboard/daftar') ?>" class="text-primary-600 fw-bold">Daftar sekarang</a></span>
+        <a href="<?= site_url('dashboard/status-akun') ?>" class="text-secondary-light fw-semibold d-inline-flex align-items-center gap-1">
+            <iconify-icon icon="solar:info-circle-linear"></iconify-icon>
+            <span>Cek Status Akun</span>
         </a>
     </div>
 

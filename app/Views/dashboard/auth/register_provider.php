@@ -38,26 +38,14 @@
     </div>
 <?php endif; ?>
 
+<?php
+$regProfile = $registrationProfile ?? session('registration_profile.fields') ?? [];
+$val = static fn(string $key, string $default = ''): string => (string) old($key, $regProfile[$key] ?? $default);
+$selEntity = $val('business_entity_type');
+$selField  = $val('business_field');
+?>
 <form action="<?= site_url('dashboard/daftar/profil/penyedia') ?>" method="post">
     <?= csrf_field() ?>
-
-    <div class="mb-16">
-        <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="nik">
-            Nomor Induk Kependudukan (NIK Pendaftar) <span class="text-secondary-light fw-normal">(16 digit)</span>
-        </label>
-        <div class="icon-field">
-            <span class="icon top-50 translate-middle-y">
-                <iconify-icon icon="solar:card-linear" class="text-lg text-secondary-light"></iconify-icon>
-            </span>
-            <input
-                type="text"
-                class="form-control h-56-px bg-neutral-50 radius-12 ps-48"
-                id="nik"
-                name="nik"
-                placeholder="NIK pendaftar (16 digit)"
-                maxlength="16">
-        </div>
-    </div>
 
     <div class="mb-16">
         <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="company_name">
@@ -68,6 +56,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="company_name"
             name="company_name"
+            value="<?= esc($val('company_name')) ?>"
             placeholder="Contoh: PT Lampung Berjaya Konstruksi"
             required>
     </div>
@@ -78,12 +67,28 @@
         </label>
         <select class="form-select h-56-px bg-neutral-50 radius-12" name="business_entity_type" id="business_entity_type" required>
             <option value="">-- Pilih Bentuk Badan Usaha --</option>
-            <option value="perseorangan">Perseorangan / Usaha Mikro</option>
-            <option value="cv">CV (Commanditaire Vennootschap)</option>
-            <option value="pt">PT (Perseroan Terbatas)</option>
-            <option value="koperasi">Koperasi</option>
-            <option value="firma">Firma</option>
-            <option value="lainnya">Lainnya</option>
+            <option value="perseorangan" <?= $selEntity === 'perseorangan' ? 'selected' : '' ?>>Perseorangan / Usaha Mikro</option>
+            <option value="cv" <?= $selEntity === 'cv' ? 'selected' : '' ?>>CV (Commanditaire Vennootschap)</option>
+            <option value="pt" <?= $selEntity === 'pt' ? 'selected' : '' ?>>PT (Perseroan Terbatas)</option>
+            <option value="koperasi" <?= $selEntity === 'koperasi' ? 'selected' : '' ?>>Koperasi</option>
+            <option value="firma" <?= $selEntity === 'firma' ? 'selected' : '' ?>>Firma</option>
+            <option value="lainnya" <?= $selEntity === 'lainnya' ? 'selected' : '' ?>>Lainnya</option>
+        </select>
+    </div>
+
+    <div class="mb-16">
+        <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="business_field">
+            Bidang Usaha Utama <span class="text-secondary-light fw-normal">(Opsional)</span>
+        </label>
+        <select class="form-select h-56-px bg-neutral-50 radius-12" name="business_field" id="business_field">
+            <option value="">-- Pilih Bidang Usaha --</option>
+            <option value="konstruksi" <?= $selField === 'konstruksi' ? 'selected' : '' ?>>Pekerjaan Konstruksi</option>
+            <option value="konsultansi" <?= $selField === 'konsultansi' ? 'selected' : '' ?>>Jasa Konsultansi</option>
+            <option value="barang" <?= $selField === 'barang' ? 'selected' : '' ?>>Pengadaan Barang / Alat / Material</option>
+            <option value="jasa_lainnya" <?= $selField === 'jasa_lainnya' ? 'selected' : '' ?>>Jasa Lainnya</option>
+            <option value="ti_digital" <?= $selField === 'ti_digital' ? 'selected' : '' ?>>Teknologi Informasi &amp; Digital</option>
+            <option value="umkm_ekatalog" <?= $selField === 'umkm_ekatalog' ? 'selected' : '' ?>>UMKM / Penyedia Katalog Lokal</option>
+            <option value="lainnya" <?= $selField === 'lainnya' ? 'selected' : '' ?>>Bidang Usaha Lainnya</option>
         </select>
     </div>
 
@@ -96,6 +101,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="registrant_position"
             name="registrant_position"
+            value="<?= esc($val('registrant_position')) ?>"
             placeholder="Contoh: Direktur, Pemilik, Staf Tender PBJ"
             required>
     </div>
@@ -109,19 +115,21 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="responsible_person"
             name="responsible_person"
+            value="<?= esc($val('responsible_person')) ?>"
             placeholder="Nama lengkap pimpinan / direktur penanggung jawab"
             required>
     </div>
 
     <div class="mb-16">
         <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="nib">
-            Nomor Induk Berusaha (NIB) <span class="text-secondary-light fw-normal">(Disarankan)</span>
+            Nomor Induk Berusaha (NIB) <span class="text-secondary-light fw-normal">(Disarankan · 13 digit)</span>
         </label>
         <input
             type="text"
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="nib"
             name="nib"
+            value="<?= esc($val('nib')) ?>"
             placeholder="Nomor NIB OSS (13 digit)">
     </div>
 
@@ -134,6 +142,7 @@
             class="form-control h-56-px bg-neutral-50 radius-12"
             id="company_email"
             name="company_email"
+            value="<?= esc($val('company_email')) ?>"
             placeholder="kontak@perusahaan.co.id">
     </div>
 
@@ -146,7 +155,7 @@
             rows="3"
             id="company_address"
             name="company_address"
-            placeholder="Alamat kantor / operasional badan usaha"></textarea>
+            placeholder="Alamat kantor / operasional badan usaha"><?= esc($val('company_address')) ?></textarea>
     </div>
 
     <div class="d-flex gap-12 mt-32">
@@ -162,7 +171,7 @@
 
     <p class="text-secondary-light text-xs mt-20 mb-0 text-center">
         <iconify-icon icon="solar:shield-check-linear" class="align-middle me-1"></iconify-icon>
-        NIK dan NIB adalah data terlindungi. Unggah dokumen legalitas tidak diwajibkan pada registrasi awal.
+        NIB dan identitas badan usaha adalah data terlindungi. Unggah dokumen legalitas tidak diwajibkan pada registrasi awal.
     </p>
 </form>
 
