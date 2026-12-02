@@ -382,10 +382,10 @@
                         <?= esc($pred['label']) ?>
                     </div>
                     <div class="progress mb-2" style="height: 6px; border-radius: 999px;">
-                        <div class="progress-bar bg-success" role="progressbar" style="width: <?= min(100, max(0, $ikmKonversi)) ?>%;"></div>
+                        <div class="progress-bar bg-<?= esc($pred['class']) ?>" role="progressbar" style="width: <?= min(100, max(0, $ikmKonversi)) ?>%;"></div>
                     </div>
-                    <small class="text-success d-flex align-items-center gap-1" style="font-size: 11.5px;">
-                        <i class="fas fa-check-circle"></i> Kinerja: Sangat Memuaskan
+                    <small class="text-<?= esc($pred['class']) ?> d-flex align-items-center gap-1" style="font-size: 11.5px;">
+                        <i class="fas fa-check-circle"></i> Kinerja: <?= esc($pred['label']) ?>
                     </small>
                 </div>
             </div>
@@ -476,7 +476,8 @@
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($panrbElements as $elem): ?>
-                                    <tr>
+                                    <?php $isElemActive = (bool) ($elem['is_active'] ?? true); ?>
+                                    <tr class="<?= $isElemActive ? '' : 'opacity-50' ?>">
                                         <td class="text-center ps-4">
                                             <span class="badge bg-primary text-white font-monospace fw-bold px-2 py-1 fs-6">
                                                 <?= esc($elem['code']) ?>
@@ -494,23 +495,29 @@
                                             </div>
                                         </td>
                                         <td class="text-center font-monospace fw-bold text-dark">
-                                            <?= number_format((float) ($elem['nrr'] ?? 0), 2) ?>
+                                            <?= $isElemActive ? number_format((float) ($elem['nrr'] ?? 0), 2) : '-' ?>
                                         </td>
                                         <td class="text-center font-monospace fw-bold text-primary">
-                                            <?= number_format((float) ($elem['nrr_4'] ?? 0), 2) ?>
+                                            <?= $isElemActive ? number_format((float) ($elem['nrr_4'] ?? 0), 2) : '-' ?>
                                         </td>
                                         <td class="text-center">
                                             <span class="badge bg-light text-dark border font-monospace">
-                                                <?= number_format((float) ($elem['weight_pct'] ?? 25), 1) ?>% (<?= number_format((float) ($elem['weight_fraction'] ?? 0.25), 3) ?>)
+                                                <?= number_format((float) ($elem['weight_pct'] ?? 0), 1) ?>% (<?= number_format((float) ($elem['weight_fraction'] ?? 0), 3) ?>)
                                             </span>
                                         </td>
                                         <td class="text-center font-monospace fw-bold text-success fs-6">
-                                            <?= number_format((float) ($elem['nrr_tertimbang'] ?? 0), 3) ?>
+                                            <?= $isElemActive ? number_format((float) ($elem['nrr_tertimbang'] ?? 0), 3) : '-' ?>
                                         </td>
                                         <td class="text-center pe-4">
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold">
-                                                Kategori <?= esc($elem['performance'] ?? 'A') ?>
-                                            </span>
+                                            <?php if ($isElemActive): ?>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold">
+                                                    Kategori <?= esc($elem['performance'] ?? '-') ?>
+                                                </span>
+                                            <?php else: ?>
+                                                <span class="badge bg-secondary-subtle text-secondary border px-2 py-1 fw-semibold">
+                                                    Nonaktif
+                                                </span>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -525,7 +532,7 @@
                                     <?= number_format($nrrTertimbang, 3) ?>
                                 </td>
                                 <td class="pe-4 py-3 text-center">
-                                    <span class="badge bg-primary text-white font-monospace">&Sigma; = 1.000</span>
+                                    <span class="badge bg-primary text-white font-monospace">&Sigma; = <?= ($totalResp > 0 && ((float) ($analytics['active_weight_total'] ?? 0) > 0)) ? '1.000' : '0.000' ?></span>
                                 </td>
                             </tr>
                             <tr class="bg-primary-subtle text-primary fw-bold" style="background-color: #eff6ff !important;">
@@ -556,7 +563,7 @@
                         <div>
                             <h5 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
                                 <i class="fas fa-chart-area text-primary"></i>
-                                Tren Capaian IKM Berkala Tahun 2026
+                                Tren Capaian IKM Berkala (<?= date('Y') ?>)
                             </h5>
                             <p class="text-muted small mb-0">Evolusi nilai kepuasan publik antar kuartal triwulan pelayanan.</p>
                         </div>
@@ -765,7 +772,7 @@
                         <?php
                         $avatarColors = ['#0b57d0', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2'];
                         $avatarColor = $avatarColors[$idx % count($avatarColors)];
-                        $initials = strtoupper(substr($fb['name'], 0, 1));
+                        $initials = mb_strtoupper(mb_substr($fb['name'], 0, 1, 'UTF-8'), 'UTF-8');
                         ?>
                         <div class="col-md-6 col-lg-4">
                             <div class="public-feedback-card shadow-sm">
@@ -778,7 +785,7 @@
                                             <i class="fas fa-ticket-alt me-1"></i><?= esc($fb['ticket']) ?>
                                         </span>
                                     </div>
-                                    <p class="text-dark mb-3" style="font-size: 14px; line-height: 1.65; min-height: 65px;">
+                                    <p class="text-dark mb-3" style="font-size: 14px; line-height: 1.65; min-height: 65px; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line;">
                                         &ldquo;<?= esc($fb['feedback']) ?>&rdquo;
                                     </p>
                                 </div>
@@ -848,233 +855,219 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
     }
 
-    // 2. Chart 1: Tren Capaian IKM Berkala (Spline Area Chart)
+    // 2. Chart 1: Tren Capaian IKM Berkala (Spline Area Chart — 100% Real Data)
     const trendContainer = document.getElementById('chartQuarterlyTrend');
     if (trendContainer) {
-        let trendCategories = [];
-        let trendSeriesScore = [];
-        let trendSeriesResponses = [];
-
         if (Array.isArray(quarterlyData) && quarterlyData.length > 0) {
-            quarterlyData.forEach(item => {
-                trendCategories.push(item.period || 'Periode');
-                trendSeriesScore.push(parseFloat(item.pct || 0));
-                trendSeriesResponses.push(parseInt(item.responses || 0));
-            });
-        } else {
-            // Default baseline if empty
-            trendCategories = ['Triwulan 1 2026', 'Triwulan 2 2026', 'Triwulan 3 2026', 'Triwulan 4 2026'];
-            trendSeriesScore = [<?= number_format($ikmKonversi ?: 90, 2, '.', '') ?>, <?= number_format($ikmKonversi ?: 92, 2, '.', '') ?>, <?= number_format($ikmKonversi ?: 95, 2, '.', '') ?>, <?= number_format($ikmKonversi ?: 96, 2, '.', '') ?>];
-            trendSeriesResponses = [<?= max(1, $totalResp) ?>, <?= max(1, $totalResp) ?>, <?= max(1, $totalResp) ?>, <?= max(1, $totalResp) ?>];
-        }
+            const trendCategories = quarterlyData.map(item => item.period || 'Periode');
+            const trendSeriesScore = quarterlyData.map(item => parseFloat(item.pct || 0));
 
-        const trendOptions = {
-            series: [{
-                name: 'Skor IKM (Skala 100)',
-                type: 'area',
-                data: trendSeriesScore
-            }],
-            chart: {
-                height: 290,
-                type: 'area',
-                toolbar: { show: false },
-                fontFamily: 'Inter, system-ui, sans-serif'
-            },
-            colors: ['#0b57d0'],
-            fill: {
-                type: 'gradient',
-                gradient: {
-                    shadeIntensity: 1,
-                    opacityFrom: 0.45,
-                    opacityTo: 0.05,
-                    stops: [0, 95, 100]
-                }
-            },
-            stroke: {
-                curve: 'smooth',
-                width: 3
-            },
-            markers: {
-                size: 5,
+            const trendOptions = {
+                series: [{
+                    name: 'Skor IKM (Skala 100)',
+                    type: 'area',
+                    data: trendSeriesScore
+                }],
+                chart: {
+                    height: 290,
+                    type: 'area',
+                    toolbar: { show: false },
+                    fontFamily: 'Inter, system-ui, sans-serif'
+                },
                 colors: ['#0b57d0'],
-                strokeColors: '#ffffff',
-                strokeWidth: 2,
-                hover: { size: 7 }
-            },
-            grid: {
-                borderColor: '#f1f5f9',
-                strokeDashArray: 4
-            },
-            xaxis: {
-                categories: trendCategories,
-                axisBorder: { show: false },
-                axisTicks: { show: false },
-                labels: { style: { colors: '#64748b', fontSize: '12px' } }
-            },
-            yaxis: {
-                min: 60,
-                max: 100,
-                labels: {
-                    formatter: function(val) { return val.toFixed(1); },
-                    style: { colors: '#64748b', fontSize: '11px' }
-                }
-            },
-            annotations: {
-                yaxis: [{
-                    y: 88.31,
-                    borderColor: '#10b981',
-                    strokeDashArray: 3,
-                    label: {
-                        borderColor: '#10b981',
-                        style: { color: '#ffffff', background: '#10b981', fontSize: '11px', fontWeight: 600 },
-                        text: 'Target Sangat Baik (88.31)'
+                fill: {
+                    type: 'gradient',
+                    gradient: {
+                        shadeIntensity: 1,
+                        opacityFrom: 0.45,
+                        opacityTo: 0.05,
+                        stops: [0, 95, 100]
                     }
-                }]
-            },
-            tooltip: {
-                y: {
-                    formatter: function(val) { return val.toFixed(2) + ' (Mutu A)'; }
+                },
+                stroke: {
+                    curve: 'smooth',
+                    width: 3
+                },
+                markers: {
+                    size: 5,
+                    colors: ['#0b57d0'],
+                    strokeColors: '#ffffff',
+                    strokeWidth: 2,
+                    hover: { size: 7 }
+                },
+                grid: {
+                    borderColor: '#f1f5f9',
+                    strokeDashArray: 4
+                },
+                xaxis: {
+                    categories: trendCategories,
+                    axisBorder: { show: false },
+                    axisTicks: { show: false },
+                    labels: { style: { colors: '#64748b', fontSize: '12px' } }
+                },
+                yaxis: {
+                    min: 25,
+                    max: 100,
+                    labels: {
+                        formatter: function(val) { return val.toFixed(1); },
+                        style: { colors: '#64748b', fontSize: '11px' }
+                    }
+                },
+                annotations: {
+                    yaxis: [{
+                        y: 88.31,
+                        borderColor: '#10b981',
+                        strokeDashArray: 3,
+                        label: {
+                            borderColor: '#10b981',
+                            style: { color: '#ffffff', background: '#10b981', fontSize: '11px', fontWeight: 600 },
+                            text: 'Target Sangat Baik (88.31)'
+                        }
+                    }]
+                },
+                tooltip: {
+                    y: {
+                        formatter: function(val) {
+                            let mutu = 'Mutu D';
+                            if (val >= 88.31) mutu = 'Mutu A';
+                            else if (val >= 76.61) mutu = 'Mutu B';
+                            else if (val >= 65.00) mutu = 'Mutu C';
+                            return val.toFixed(2) + ' (' + mutu + ')';
+                        }
+                    }
                 }
-            }
-        };
+            };
 
-        const chartTrend = new ApexCharts(trendContainer, trendOptions);
-        chartTrend.render();
+            const chartTrend = new ApexCharts(trendContainer, trendOptions);
+            chartTrend.render();
+        } else {
+            trendContainer.innerHTML = '<div class="d-flex flex-column align-items-center justify-content-center text-muted py-5" style="min-height:290px;"><i class="fas fa-chart-area fs-1 mb-2 opacity-25"></i><span class="small fw-semibold">Belum ada data tren triwulan IKM yang tercatat.</span></div>';
+        }
     }
 
-    // 3. Chart 2: Radar Chart 4 Dimensi Mutu Layanan
+    // 3. Chart 2: Radar Chart Dimensi Mutu Layanan (100% Real Active Aspects)
     const radarContainer = document.getElementById('chartAspectRadar');
     if (radarContainer) {
-        const radarCategories = ['U1: Persyaratan', 'U2: Akses Sistem', 'U3: Helpdesk', 'U4: Materi Belajar'];
-        let radarScores = [];
+        const totalResponsesCount = <?= (int) $totalResp ?>;
+        const activeElements = panrbData ? Object.values(panrbData).filter(el => el && el.is_active !== false) : [];
 
-        if (panrbData && Object.keys(panrbData).length >= 4) {
-            radarScores = [
-                parseFloat(panrbData.u1?.nrr_4 ? (panrbData.u1.nrr_4 / 4 * 100) : 90),
-                parseFloat(panrbData.u2?.nrr_4 ? (panrbData.u2.nrr_4 / 4 * 100) : 92),
-                parseFloat(panrbData.u3?.nrr_4 ? (panrbData.u3.nrr_4 / 4 * 100) : 88),
-                parseFloat(panrbData.u4?.nrr_4 ? (panrbData.u4.nrr_4 / 4 * 100) : 95)
-            ];
-        } else {
-            radarScores = [92, 94, 90, 96];
-        }
+        if (totalResponsesCount > 0 && activeElements.length >= 3) {
+            const radarCategories = activeElements.map(el => (el.code || '') + ': ' + (el.short_label || el.name || 'Aspek'));
+            const radarScores = activeElements.map(el => parseFloat(((parseFloat(el.nrr_4 || 0) / 4) * 100).toFixed(1)));
 
-        const radarOptions = {
-            series: [{
-                name: 'Capaian Mutu (%)',
-                data: radarScores
-            }],
-            chart: {
-                height: 290,
-                type: 'radar',
-                toolbar: { show: false },
-                fontFamily: 'Inter, system-ui, sans-serif'
-            },
-            colors: ['#f3a20b'],
-            fill: {
-                opacity: 0.35
-            },
-            stroke: {
-                width: 2,
-                colors: ['#d97706']
-            },
-            markers: {
-                size: 4,
+            const radarOptions = {
+                series: [{
+                    name: 'Capaian Mutu (%)',
+                    data: radarScores
+                }],
+                chart: {
+                    height: 290,
+                    type: 'radar',
+                    toolbar: { show: false },
+                    fontFamily: 'Inter, system-ui, sans-serif'
+                },
                 colors: ['#f3a20b'],
-                strokeColors: '#ffffff',
-                strokeWidth: 2
-            },
-            yaxis: {
-                show: false,
-                min: 0,
-                max: 100
-            },
-            xaxis: {
-                categories: radarCategories,
-                labels: {
-                    style: {
-                        colors: ['#334155', '#334155', '#334155', '#334155'],
-                        fontSize: '11px',
-                        fontWeight: 600
+                fill: {
+                    opacity: 0.35
+                },
+                stroke: {
+                    width: 2,
+                    colors: ['#d97706']
+                },
+                markers: {
+                    size: 4,
+                    colors: ['#f3a20b'],
+                    strokeColors: '#ffffff',
+                    strokeWidth: 2
+                },
+                yaxis: {
+                    show: false,
+                    min: 0,
+                    max: 100
+                },
+                xaxis: {
+                    categories: radarCategories,
+                    labels: {
+                        style: {
+                            colors: radarCategories.map(() => '#334155'),
+                            fontSize: '11px',
+                            fontWeight: 600
+                        }
+                    }
+                },
+                tooltip: {
+                    y: {
+                        formatter: function(val) { return val.toFixed(1) + '%'; }
                     }
                 }
-            },
-            tooltip: {
-                y: {
-                    formatter: function(val) { return val.toFixed(1) + '%'; }
-                }
-            }
-        };
+            };
 
-        const chartRadar = new ApexCharts(radarContainer, radarOptions);
-        chartRadar.render();
+            const chartRadar = new ApexCharts(radarContainer, radarOptions);
+            chartRadar.render();
+        } else {
+            radarContainer.innerHTML = '<div class="d-flex flex-column align-items-center justify-content-center text-muted py-5" style="min-height:290px;"><i class="fas fa-spider fs-1 mb-2 opacity-25"></i><span class="small fw-semibold">Data penilaian unsur belum cukup untuk grafik radar.</span></div>';
+        }
     }
 
-    // 4. Chart 3: Donut Chart Sebaran Peran Responden
+    // 4. Chart 3: Donut Chart Sebaran Peran Responden (100% Real Data)
     const donutContainer = document.getElementById('chartRolesDonut');
     if (donutContainer) {
-        let roleLabels = [];
-        let roleSeries = [];
-        let roleColors = ['#0c5aa6', '#f3a20b', '#10b981', '#6366f1', '#ec4899', '#06b6d4'];
-
         if (Array.isArray(rolesData) && rolesData.length > 0) {
-            rolesData.forEach(r => {
-                roleLabels.push(r.name || 'Pengguna');
-                roleSeries.push(parseInt(r.count || 0));
-            });
-        } else {
-            roleLabels = ['Penyedia PBJ', 'PPK / PPTK', 'Pokja Pemilihan', 'ASN Perangkat Daerah'];
-            roleSeries = [40, 25, 20, 15];
-        }
+            const roleLabels = rolesData.map(r => r.name || 'Pengguna');
+            const roleSeries = rolesData.map(r => parseInt(r.count || 0, 10));
+            const roleColors = ['#0c5aa6', '#f3a20b', '#10b981', '#6366f1', '#ec4899', '#06b6d4', '#8b5cf6'];
 
-        const donutOptions = {
-            series: roleSeries,
-            chart: {
-                height: 230,
-                type: 'donut',
-                fontFamily: 'Inter, system-ui, sans-serif'
-            },
-            labels: roleLabels,
-            colors: roleColors,
-            legend: { show: false },
-            dataLabels: { enabled: false },
-            stroke: { width: 2, colors: ['#ffffff'] },
-            plotOptions: {
-                pie: {
-                    donut: {
-                        size: '68%',
-                        labels: {
-                            show: true,
-                            name: { show: true, fontSize: '11px', color: '#64748b' },
-                            value: {
+            const donutOptions = {
+                series: roleSeries,
+                chart: {
+                    height: 230,
+                    type: 'donut',
+                    fontFamily: 'Inter, system-ui, sans-serif'
+                },
+                labels: roleLabels,
+                colors: roleColors,
+                legend: { show: false },
+                dataLabels: { enabled: false },
+                stroke: { width: 2, colors: ['#ffffff'] },
+                plotOptions: {
+                    pie: {
+                        donut: {
+                            size: '68%',
+                            labels: {
                                 show: true,
-                                fontSize: '18px',
-                                fontWeight: 700,
-                                color: '#0f172a',
-                                formatter: function(val) { return val + ' org'; }
-                            },
-                            total: {
-                                show: true,
-                                label: 'Responden',
-                                color: '#64748b',
-                                fontSize: '10px',
-                                formatter: function(w) {
-                                    return w.globals.seriesTotals.reduce((a, b) => a + b, 0);
+                                name: { show: true, fontSize: '11px', color: '#64748b' },
+                                value: {
+                                    show: true,
+                                    fontSize: '18px',
+                                    fontWeight: 700,
+                                    color: '#0f172a',
+                                    formatter: function(val) { return val + ' org'; }
+                                },
+                                total: {
+                                    show: true,
+                                    label: 'Responden',
+                                    color: '#64748b',
+                                    fontSize: '10px',
+                                    formatter: function(w) {
+                                        return w.globals.seriesTotals.reduce((a, b) => a + b, 0);
+                                    }
                                 }
                             }
                         }
                     }
+                },
+                tooltip: {
+                    y: {
+                        formatter: function(val) { return val + ' Responden'; }
+                    }
                 }
-            },
-            tooltip: {
-                y: {
-                    formatter: function(val) { return val + ' Responden'; }
-                }
-            }
-        };
+            };
 
-        const chartDonut = new ApexCharts(donutContainer, donutOptions);
-        chartDonut.render();
+            const chartDonut = new ApexCharts(donutContainer, donutOptions);
+            chartDonut.render();
+        } else {
+            donutContainer.innerHTML = '<div class="d-flex flex-column align-items-center justify-content-center text-muted py-4" style="min-height:230px;"><i class="fas fa-chart-pie fs-1 mb-2 opacity-25"></i><span class="small fw-semibold">Belum ada komposisi responden.</span></div>';
+        }
     }
 });
 </script>

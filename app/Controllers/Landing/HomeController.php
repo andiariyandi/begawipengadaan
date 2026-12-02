@@ -821,6 +821,14 @@ class HomeController extends BaseController
         $surveyModel = new \App\Models\SatisfactionSurveyModel();
         $stats = $surveyModel->getAggregateStats();
 
+        $pageBanner = null;
+        try {
+            $pageBanner = db_connect()->table('page_banners')
+                ->where('page_key', 'survey')
+                ->get()->getRowArray();
+        } catch (\Throwable) {
+        }
+
         return view('landing/survey/index', [
             'pageTitle'       => 'Survei Kepuasan Pengguna (IKM) | BegawiPengadaan Provinsi Lampung',
             'metaDescription' => 'Survei Kepuasan Masyarakat (IKM) Biro Pengadaan Barang dan Jasa Provinsi Lampung. Sampaikan aspirasi, penilaian, dan evaluasi layanan Anda secara transparan dan akuntabel.',
@@ -829,102 +837,212 @@ class HomeController extends BaseController
                 ['label' => 'Survei Kepuasan Pengguna'],
             ],
             'stats'           => $stats,
+            'pageBanner'      => $pageBanner,
         ]);
+    }
+
+    /**
+     * Endpoint JSON untuk menyegarkan tantangan captcha matematika survei secara aman (multi-tab).
+     */
+    public function refreshSurveyCaptcha()
+    {
+        $captcha = self::generateSurveyCaptchaChallenge();
+
+        return $this->response->setJSON([
+            'success'  => true,
+            'token'    => $captcha['token'],
+            'question' => $captcha['question'],
+        ]);
+    }
+
+    /**
+     * Membuat tantangan captcha matematika terikat token untuk formulir survei publik/workspace.
+     */
+    public static function generateSurveyCaptchaChallenge(): array
+    {
+        $num1  = random_int(2, 9);
+        $num2  = random_int(1, 9);
+        $token = bin2hex(random_bytes(8));
+
+        $session  = session();
+        $captchas = (array) $session->get('survey_captchas');
+        $captchas[$token] = $num1 + $num2;
+        if (count($captchas) > 15) {
+            $captchas = array_slice($captchas, -15, null, true);
+        }
+
+        $session->set('survey_captchas', $captchas);
+        $session->set('survey_captcha_answer', $num1 + $num2);
+
+        return [
+            'token'    => $token,
+            'question' => "{$num1} + {$num2}",
+        ];
     }
 
     public function submitSurvey()
     {
-        $throttler = service('throttler');
-        $clientIp = $this->request->getIPAddress();
-        if ($throttler->check('survey_' . md5($clientIp), 5, 60) === false) {
-            if ($this->request->isAJAX() || $this->request->getHeaderLine('Accept') === 'application/json' || $this->request->getGet('ajax') === '1') {
-                return $this->response->setStatusCode(429)->setJSON([
+        $wantsJson = $this->request->isAJAX()
+            || str_contains(strtolower((string) $this->request->getHeaderLine('Accept')), 'application/json')
+            || $this->request->getGet('ajax') === '1';
+
+        $errorResponse = function (int $statusCode, string $message) use ($wantsJson) {
+            if ($wantsJson) {
+                return $this->response->setStatusCode($statusCode)->setJSON([
                     'success' => false,
-                    'message' => 'Terlalu banyak pengiriman survei dari perangkat Anda. Silakan tunggu beberapa saat.',
+                    'message' => $message,
                 ]);
             }
-            return redirect()->back()->with('error', 'Terlalu banyak pengiriman survei dari perangkat Anda. Silakan tunggu beberapa saat.');
+
+            return redirect()->back()->withInput()->with('survey_error', $message)->with('error', $message);
+        };
+
+        $throttler = service('throttler');
+        $clientIp  = $this->request->getIPAddress();
+        if ($throttler->check('survey_' . md5($clientIp), 5, 60) === false) {
+            return $errorResponse(429, 'Terlalu banyak pengiriman survei dari perangkat Anda. Silakan tunggu beberapa saat.');
         }
 
         // 1. Honeypot check for bots
         $honeypot = trim((string) $this->request->getPost('website_url'));
         if ($honeypot !== '') {
-            if ($this->request->isAJAX() || $this->request->getHeaderLine('Accept') === 'application/json' || $this->request->getGet('ajax') === '1') {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success' => false,
-                    'message' => 'Permintaan pengiriman survei tidak valid (indikasi bot).',
-                ]);
-            }
-            return redirect()->back()->with('error', 'Permintaan pengiriman survei tidak valid.');
+            return $errorResponse(422, 'Permintaan pengiriman survei tidak valid (indikasi bot).');
         }
 
-        // 2. Simple Math Captcha verification for all respondents
-        $isLoggedIn = session()->get('isLoggedIn') === true;
-        $expectedCaptcha = session()->get('survey_captcha_answer');
-        $userCaptcha = trim((string) $this->request->getPost('captcha_answer'));
-        if ($expectedCaptcha !== null && (int) $userCaptcha !== (int) $expectedCaptcha) {
-            if ($this->request->isAJAX() || $this->request->getHeaderLine('Accept') === 'application/json' || $this->request->getGet('ajax') === '1') {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success' => false,
-                    'message' => 'Jawaban verifikasi keamanan (captcha matematika) belum tepat. Silakan hitung kembali.',
-                ]);
-            }
-            return redirect()->back()->with('error', 'Jawaban verifikasi keamanan (captcha matematika) belum tepat. Silakan hitung kembali.');
+        // 2. Fail-closed Simple Math Captcha verification (token-scoped multi-tab + legacy CLI fallback)
+        $isLoggedIn      = session()->get('isLoggedIn') === true;
+        $captchaToken    = trim((string) $this->request->getPost('captcha_token'));
+        $userCaptcha     = trim((string) $this->request->getPost('captcha_answer'));
+        $captchasMap     = (array) session()->get('survey_captchas');
+        $expectedCaptcha = null;
+
+        if ($captchaToken !== '' && array_key_exists($captchaToken, $captchasMap)) {
+            $expectedCaptcha = $captchasMap[$captchaToken];
+        } elseif ($captchaToken === '') {
+            $expectedCaptcha = session()->get('survey_captcha_answer');
         }
 
-        $rating = (int) $this->request->getPost('rating_overall');
+        if (
+            $expectedCaptcha === null
+            || $userCaptcha === ''
+            || ! preg_match('/^-?\d+$/', $userCaptcha)
+            || (int) $userCaptcha !== (int) $expectedCaptcha
+        ) {
+            return $errorResponse(422, 'Jawaban verifikasi keamanan (captcha matematika) belum tepat atau sesi formulir telah kedaluwarsa. Silakan muat ulang soal dan coba kembali.');
+        }
+
+        // 3. Validasi Rating Keseluruhan & Aspek Aktif (tolak nilai di luar 1..5)
+        $rawRating = $this->request->getPost('rating_overall');
+        if ($rawRating === null || $rawRating === '' || ! is_numeric($rawRating)) {
+            return $errorResponse(422, 'Silakan pilih rating kepuasan keseluruhan terlebih dahulu (skala 1–5).');
+        }
+        $rating = (int) $rawRating;
         if ($rating < 1 || $rating > 5) {
-            $rating = 5;
+            return $errorResponse(422, 'Nilai rating kepuasan harus berada di antara 1 sampai 5.');
         }
 
-        $isAnonymous = $this->request->getPost('is_anonymous') !== '0';
+        $surveyModel   = new \App\Models\SatisfactionSurveyModel();
+        $activeAspects = $surveyModel->getSurveyAspects(true);
+        $activeCols    = array_column($activeAspects, 'input_name');
+
+        $parseAspectRating = static function ($rawVal, int $fallback, bool $isActive) {
+            if (! $isActive) {
+                return null;
+            }
+            if ($rawVal === null || $rawVal === '') {
+                return $fallback;
+            }
+            if (! is_numeric($rawVal)) {
+                return false;
+            }
+            $val = (int) $rawVal;
+            if ($val < 1 || $val > 5) {
+                return false;
+            }
+            return $val;
+        };
+
+        $serviceAccess     = $parseAspectRating($this->request->getPost('service_access_rating'), $rating, in_array('service_access_rating', $activeCols, true) || empty($activeCols));
+        $serviceRegulation = $parseAspectRating($this->request->getPost('service_regulation_rating'), $rating, in_array('service_regulation_rating', $activeCols, true) || empty($activeCols));
+        $serviceLearning   = $parseAspectRating($this->request->getPost('service_learning_rating'), $rating, in_array('service_learning_rating', $activeCols, true) || empty($activeCols));
+        $serviceHelpdesk   = $parseAspectRating($this->request->getPost('service_helpdesk_rating'), $rating, in_array('service_helpdesk_rating', $activeCols, true) || empty($activeCols));
+
+        if ($serviceAccess === false || $serviceRegulation === false || $serviceLearning === false || $serviceHelpdesk === false) {
+            return $errorResponse(422, 'Nilai penilaian per aspek harus berada di antara 1 sampai 5 bintang.');
+        }
+
+        // 4. Perbaikan bug is_anonymous: checkbox HTML tidak mengirim field saat unchecked jika tanpa hidden input
+        $rawAnonymous = $this->request->getPost('is_anonymous');
+        if ($rawAnonymous === null) {
+            $isAnonymous = ! $isLoggedIn;
+        } else {
+            $isAnonymous = ! in_array(strtolower(trim((string) $rawAnonymous)), ['0', 'false', 'off', ''], true);
+        }
+
+        // 5. Validasi Whitelist Peran & Rekomendasi
         $respondentRole = trim((string) $this->request->getPost('respondent_role'));
         if ($respondentRole === '') {
-            if ($this->request->isAJAX() || $this->request->getHeaderLine('Accept') === 'application/json' || $this->request->getGet('ajax') === '1') {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success' => false,
-                    'message' => 'Silakan pilih Kategori / Peran Pengguna terlebih dahulu.',
-                ]);
-            }
-            return redirect()->back()->with('error', 'Silakan pilih Kategori / Peran Pengguna terlebih dahulu.');
+            return $errorResponse(422, 'Silakan pilih Kategori / Peran Pengguna terlebih dahulu.');
         }
-        $name = $isAnonymous ? 'Anonim' : trim((string) ($this->request->getPost('respondent_name') ?: 'Anonim'));
-        $institution = $isAnonymous ? null : trim((string) $this->request->getPost('respondent_institution'));
-        $contact = $isAnonymous ? null : trim((string) $this->request->getPost('respondent_contact'));
-        $feedback = trim((string) $this->request->getPost('feedback'));
+        if (! in_array($respondentRole, \App\Models\SatisfactionSurveyModel::ROLE_OPTIONS, true)) {
+            return $errorResponse(422, 'Kategori / Peran Pengguna yang dipilih tidak valid.');
+        }
+
         $recommendation = trim((string) ($this->request->getPost('recommendation') ?: 'Pasti Merekomendasikan'));
+        if (! in_array($recommendation, \App\Models\SatisfactionSurveyModel::RECOMMENDATION_OPTIONS, true)) {
+            return $errorResponse(422, 'Pilihan rekomendasi layanan tidak valid.');
+        }
 
-        $serviceAccess = (int) $this->request->getPost('service_access_rating');
-        $serviceRegulation = (int) $this->request->getPost('service_regulation_rating');
-        $serviceLearning = (int) $this->request->getPost('service_learning_rating');
-        $serviceHelpdesk = (int) $this->request->getPost('service_helpdesk_rating');
+        // 6. Penanganan aman Identitas & Teks Panjang UTF-8 (mb_substr hingga 5.000 karakter)
+        $cleanText = static function (?string $val, int $maxChars): ?string {
+            if ($val === null) {
+                return null;
+            }
+            $val = str_replace(["\r\n", "\r"], "\n", $val);
+            $val = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $val) ?? $val;
+            $val = trim($val);
+            if ($val === '') {
+                return null;
+            }
+            return mb_substr($val, 0, $maxChars, 'UTF-8');
+        };
 
-        $surveyModel = new \App\Models\SatisfactionSurveyModel();
+        $name        = $isAnonymous ? 'Anonim' : ($cleanText((string) $this->request->getPost('respondent_name'), 150) ?? 'Anonim');
+        $institution = $isAnonymous ? null : $cleanText((string) $this->request->getPost('respondent_institution'), 150);
+        $contact     = $isAnonymous ? null : $cleanText((string) $this->request->getPost('respondent_contact'), 100);
+        $feedback    = $cleanText((string) $this->request->getPost('feedback'), 5000);
+
         $ticketNumber = $surveyModel->generateTicketNumber();
 
         $data = [
             'ticket_number'              => $ticketNumber,
             'rating_overall'             => $rating,
-            'service_access_rating'      => ($serviceAccess >= 1 && $serviceAccess <= 5) ? $serviceAccess : $rating,
-            'service_regulation_rating'  => ($serviceRegulation >= 1 && $serviceRegulation <= 5) ? $serviceRegulation : $rating,
-            'service_learning_rating'    => ($serviceLearning >= 1 && $serviceLearning <= 5) ? $serviceLearning : $rating,
-            'service_helpdesk_rating'    => ($serviceHelpdesk >= 1 && $serviceHelpdesk <= 5) ? $serviceHelpdesk : $rating,
-            'respondent_role'            => substr($respondentRole, 0, 100),
+            'service_access_rating'      => $serviceAccess,
+            'service_regulation_rating'  => $serviceRegulation,
+            'service_learning_rating'    => $serviceLearning,
+            'service_helpdesk_rating'    => $serviceHelpdesk,
+            'respondent_role'            => mb_substr($respondentRole, 0, 100, 'UTF-8'),
             'is_anonymous'               => $isAnonymous ? 1 : 0,
-            'respondent_name'            => substr($name, 0, 150),
-            'respondent_institution'     => $institution ? substr($institution, 0, 150) : null,
-            'respondent_contact'         => $contact ? substr($contact, 0, 100) : null,
-            'feedback'                   => $feedback ? substr($feedback, 0, 2000) : null,
-            'recommendation'             => substr($recommendation, 0, 50),
+            'respondent_name'            => $name,
+            'respondent_institution'     => $institution,
+            'respondent_contact'         => $contact,
+            'feedback'                   => $feedback,
+            'recommendation'             => mb_substr($recommendation, 0, 50, 'UTF-8'),
             'ip_address'                 => substr((string) $this->request->getIPAddress(), 0, 45),
-            'user_agent'                 => substr((string) $this->request->getUserAgent(), 0, 255),
+            'user_agent'                 => mb_substr((string) $this->request->getUserAgent(), 0, 255, 'UTF-8'),
         ];
 
         $db = \Config\Database::connect();
         $db->transStart();
         try {
-            $surveyModel->insert($data);
-            $insertedId = (int) $db->insertID();
+            $inserted = $surveyModel->insert($data);
+            if ($inserted === false) {
+                throw new \RuntimeException('Model insert failed: ' . json_encode($surveyModel->errors()));
+            }
+            $insertedId = (int) $surveyModel->getInsertID();
+            if ($insertedId <= 0) {
+                $insertedId = (int) $db->insertID();
+            }
             $auditService = new \App\Services\AuditService();
             $actorId = $isLoggedIn ? (int) session()->get('user_id') : null;
             $auditService->log($actorId, 'survey.satisfaction_submitted', 'survey', 'satisfaction_surveys', $insertedId, [
@@ -932,36 +1050,39 @@ class HomeController extends BaseController
                 'rating_overall'  => $rating,
                 'respondent_role' => $respondentRole,
                 'is_anonymous'    => $isAnonymous ? 1 : 0,
+                'feedback_length' => $feedback !== null ? mb_strlen($feedback, 'UTF-8') : 0,
             ]);
             $db->transComplete();
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('Transaction failed during satisfaction survey commit.');
+            }
         } catch (\Throwable $e) {
             $db->transRollback();
             log_message('error', 'Satisfaction Survey insert error: ' . $e->getMessage());
-            if ($this->request->isAJAX() || $this->request->getHeaderLine('Accept') === 'application/json' || $this->request->getGet('ajax') === '1') {
-                return $this->response->setStatusCode(500)->setJSON([
-                    'success' => false,
-                    'message' => 'Terjadi kesalahan sistem saat menyimpan survei. Silakan coba kembali sesaat lagi.',
-                ]);
-            }
-            return redirect()->back()->with('error', 'Terjadi kesalahan sistem saat menyimpan survei.');
+            return $errorResponse(500, 'Terjadi kesalahan sistem saat menyimpan survei. Silakan coba kembali sesaat lagi.');
         }
 
-        // Clean captcha on success
+        // Consume used captcha & prepare fresh challenge for "Isi Survei Baru"
+        if ($captchaToken !== '' && isset($captchasMap[$captchaToken])) {
+            unset($captchasMap[$captchaToken]);
+            session()->set('survey_captchas', $captchasMap);
+        }
         session()->remove('survey_captcha_answer');
+        $nextCaptcha = self::generateSurveyCaptchaChallenge();
 
         $indonesianMonths = [
-            'January' => 'Januari',
-            'February' => 'Februari',
-            'March' => 'Maret',
-            'April' => 'April',
-            'May' => 'Mei',
-            'June' => 'Juni',
-            'July' => 'Juli',
-            'August' => 'Agustus',
+            'January'   => 'Januari',
+            'February'  => 'Februari',
+            'March'     => 'Maret',
+            'April'     => 'April',
+            'May'       => 'Mei',
+            'June'      => 'Juni',
+            'July'      => 'Juli',
+            'August'    => 'Agustus',
             'September' => 'September',
-            'October' => 'Oktober',
-            'November' => 'November',
-            'December' => 'Desember',
+            'October'   => 'Oktober',
+            'November'  => 'November',
+            'December'  => 'Desember',
         ];
         $formattedDate = strtr(date('d F Y, H:i'), $indonesianMonths) . ' WIB';
 
@@ -973,7 +1094,7 @@ class HomeController extends BaseController
             5 => 'Sangat Puas',
         ];
 
-        if ($this->request->isAJAX() || $this->request->getHeaderLine('Accept') === 'application/json' || $this->request->getGet('ajax') === '1') {
+        if ($wantsJson) {
             return $this->response->setStatusCode(200)->setJSON([
                 'success'         => true,
                 'ticket_number'   => $ticketNumber,
@@ -981,6 +1102,7 @@ class HomeController extends BaseController
                 'rating_label'    => $ratingLabels[$rating] ?? 'Puas',
                 'respondent_role' => $respondentRole,
                 'submitted_at'    => $formattedDate,
+                'next_captcha'    => $nextCaptcha,
                 'message'         => 'Terima kasih atas partisipasi Anda! Penilaian Anda telah berhasil tercatat dalam Sistem IKM BegawiPengadaan.',
             ]);
         }

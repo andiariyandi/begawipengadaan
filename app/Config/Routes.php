@@ -11,6 +11,7 @@ $routes->group('', ['namespace' => 'App\Controllers\Landing'], static function (
     $routes->get('kontak', 'HomeController::contact', ['as' => 'public.contact']);
     $routes->post('kontak', 'HomeController::sendContact', ['as' => 'public.contact.send']);
     $routes->get('survei-kepuasan', 'HomeController::survey', ['as' => 'public.survey']);
+    $routes->get('survei-kepuasan/captcha', 'HomeController::refreshSurveyCaptcha', ['as' => 'public.survey.captcha']);
     $routes->post('survei-kepuasan', 'HomeController::submitSurvey', ['as' => 'public.survey.submit']);
     $routes->post('newsletter/subscribe', 'HomeController::subscribeNewsletter', ['as' => 'public.newsletter.subscribe']);
 
@@ -1015,8 +1016,9 @@ $routes->group('dashboard', ['namespace' => 'App\Controllers\Admin'], static fun
         $routes->get('/', 'SatisfactionSurveyAdminController::index', ['as' => 'dashboard.survey.index']);
         $routes->get('hasil', 'SatisfactionSurveyAdminController::index');
         $routes->get('export', 'SatisfactionSurveyAdminController::exportCsv', ['as' => 'dashboard.survey.export']);
-        $routes->post('update-aspect/(:segment)', 'SatisfactionSurveyAdminController::updateAspect/$1', ['as' => 'dashboard.survey.aspect.update']);
-        $routes->post('hapus/(:segment)', 'SatisfactionSurveyAdminController::deleteResponse/$1', ['as' => 'dashboard.survey.response.delete']);
+        $routes->post('update-aspect/(:num)', 'SatisfactionSurveyAdminController::updateAspect/$1', ['as' => 'dashboard.survey.aspect.update']);
+        $routes->post('hapus/(:num)', 'SatisfactionSurveyAdminController::deleteResponse/$1', ['as' => 'dashboard.survey.response.delete']);
+        $routes->post('hapus-massal', 'SatisfactionSurveyAdminController::bulkDelete', ['as' => 'dashboard.survey.response.bulk-delete']);
     });
 
     $routes->group('sistem', static function ($routes) {
