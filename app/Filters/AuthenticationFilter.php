@@ -187,6 +187,11 @@ class AuthenticationFilter implements FilterInterface
             ],
             // 14. Survei Kepuasan
             [
+                'pattern' => '#^dashboard/survei-kepuasan/export#',
+                'perms'   => ['survey.manage', 'reports.export'],
+                'label'   => 'Ekspor Survei Kepuasan',
+            ],
+            [
                 'pattern' => '#^dashboard/survei-kepuasan#',
                 'perms'   => ['survey.view', 'survey.manage'],
                 'label'   => 'Survei Kepuasan',

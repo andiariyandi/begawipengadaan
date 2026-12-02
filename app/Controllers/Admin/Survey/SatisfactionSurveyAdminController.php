@@ -3,7 +3,9 @@
 namespace App\Controllers\Admin\Survey;
 
 use App\Controllers\BaseController;
+use App\Models\SatisfactionSurveyModel;
 use App\Services\AuditService;
+use App\Services\Identity\AuthorizationService;
 
 class SatisfactionSurveyAdminController extends BaseController
 {
@@ -14,166 +16,228 @@ class SatisfactionSurveyAdminController extends BaseController
         $this->db = \Config\Database::connect();
     }
 
+    private function canManage(): bool
+    {
+        $auth = new AuthorizationService();
+        return $auth->isSuperAdmin() || $auth->isAdmin() || $auth->can('survey.manage');
+    }
+
+    private function canExport(): bool
+    {
+        $auth = new AuthorizationService();
+        return $auth->isSuperAdmin() || $auth->isAdmin() || $auth->canAny(['survey.manage', 'reports.export']);
+    }
+
+    private function forbidResponse(string $message)
+    {
+        if ($this->request->isAJAX()) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => 'error',
+                'message' => $message,
+            ]);
+        }
+
+        return $this->response->setStatusCode(403)->setBody(
+            view('dashboard/errors/403', ['message' => $message])
+        );
+    }
+
     public function index()
     {
-        // 1. All responses
-        $responses = $this->db->table('satisfaction_surveys')
-            ->orderBy('created_at', 'DESC')
-            ->get()->getResultArray();
+        $req = $this->request ?? service('request');
 
-        $totalResponses = count($responses);
+        $filterYear    = (int) ($req->getGet('tahun') ?: 0);
+        $filterQuarter = (int) ($req->getGet('triwulan') ?: 0);
+        $filterRole    = trim((string) ($req->getGet('peran') ?? ''));
+        $filterRating  = (int) ($req->getGet('rating') ?: 0);
+        $keyword       = trim((string) ($req->getGet('q') ?? ''));
 
-        // 2. Fetch survey aspects & dynamic weights
+        $yearArg    = $filterYear > 0 ? $filterYear : null;
+        $quarterArg = ($filterQuarter >= 1 && $filterQuarter <= 4) ? $filterQuarter : null;
+
+        // 1. Single Source of Truth IKM Analytics (identik dengan Portal Publik)
+        $surveyModel = new SatisfactionSurveyModel();
+        $analytics   = $surveyModel->getPublicSurveyResults($yearArg, $quarterArg);
+
+        $panrbElements      = $analytics['panrb_elements'] ?? [];
+        $totalResponses     = (int) ($analytics['total_responses'] ?? 0);
+        $ikmScore           = (float) ($analytics['ikm_konversi'] ?? 0.0);
+        $totalNrrTertimbang = (float) ($analytics['total_nrr_tertimbang'] ?? 0.0);
+        $avgTotal           = (float) ($analytics['avg_weighted_5'] ?? $analytics['avg_overall'] ?? 0.0);
+        $activeWeightTotal  = (float) ($analytics['active_weight_total'] ?? 100.0);
+        $predicate          = $analytics['predicate'] ?? ['grade' => '-', 'label' => 'Belum Ada Penilaian', 'class' => 'secondary'];
+
+        $mutuKategori     = $predicate['grade'] ?? '-';
+        $kinerjaPelayanan = $predicate['label'] ?? 'Belum Ada Penilaian';
+        $mutuBadgeClass   = match ($mutuKategori) {
+            'A'     => 'bg-success-50 text-success-600 border border-success-200',
+            'B'     => 'bg-primary-50 text-primary-600 border border-primary-200',
+            'C'     => 'bg-warning-50 text-warning-600 border border-warning-200',
+            'D'     => 'bg-danger-50 text-danger-600 border border-danger-200',
+            default => 'bg-neutral-100 text-secondary-light border border-neutral-200',
+        };
+
+        $avgPersyaratan = (float) ($panrbElements['u1']['nrr'] ?? 0.0);
+        $avgSistem      = (float) ($panrbElements['u2']['nrr'] ?? 0.0);
+        $avgLayanan     = (float) ($panrbElements['u3']['nrr'] ?? 0.0);
+        $avgMateri      = (float) ($panrbElements['u4']['nrr'] ?? 0.0);
+        $ikmScale4      = $totalNrrTertimbang;
+
+        // 2. Fetch raw survey_aspects for aspect management table
         $aspects = $this->db->table('survey_aspects')
             ->orderBy('sort_order', 'ASC')
+            ->orderBy('id', 'ASC')
             ->get()->getResultArray();
 
-        $wMap = [];
-        foreach ($aspects as $asp) {
-            $wMap[$asp['aspect_key']] = (float) ($asp['weight'] ?? 25.0);
+        // 3. Available years & distinct roles for filter dropdowns
+        $availableYears = [];
+        try {
+            $yearRows = $this->db->table('satisfaction_surveys')
+                ->select('DISTINCT YEAR(created_at) AS yr', false)
+                ->where('created_at IS NOT NULL', null, false)
+                ->orderBy('yr', 'DESC')
+                ->get()->getResultArray();
+            foreach ($yearRows as $yrRow) {
+                $y = (int) ($yrRow['yr'] ?? 0);
+                if ($y > 0) {
+                    $availableYears[] = $y;
+                }
+            }
+        } catch (\Throwable) {
         }
-        $wPersyaratan = $wMap['kesesuaian_persyaratan'] ?? 25.0;
-        $wSistem      = $wMap['kemudahan_sistem'] ?? 25.0;
-        $wLayanan     = $wMap['kecepatan_layanan'] ?? 25.0;
-        $wMateri      = $wMap['kualitas_materi'] ?? 25.0;
-        $totalWeight  = ($wPersyaratan + $wSistem + $wLayanan + $wMateri) ?: 100.0;
-
-        // 3. Average calculations
-        $avgTotal = 0;
-        $avgPersyaratan = 0;
-        $avgSistem = 0;
-        $avgLayanan = 0;
-        $avgMateri = 0;
-
-        if ($totalResponses > 0) {
-            $sumPersyaratan = array_sum(array_map(static fn($r) => (int) ($r['service_regulation_rating'] ?? $r['rating_overall'] ?? 5), $responses));
-            $sumSistem      = array_sum(array_map(static fn($r) => (int) ($r['service_access_rating'] ?? $r['rating_overall'] ?? 5), $responses));
-            $sumLayanan     = array_sum(array_map(static fn($r) => (int) ($r['service_helpdesk_rating'] ?? $r['rating_overall'] ?? 5), $responses));
-            $sumMateri      = array_sum(array_map(static fn($r) => (int) ($r['service_learning_rating'] ?? $r['rating_overall'] ?? 5), $responses));
-
-            $avgPersyaratan = round($sumPersyaratan / $totalResponses, 2);
-            $avgSistem      = round($sumSistem / $totalResponses, 2);
-            $avgLayanan     = round($sumLayanan / $totalResponses, 2);
-            $avgMateri      = round($sumMateri / $totalResponses, 2);
-
-            // Pembobotan dinamis dari konfigurasi tabel survey_aspects
-            $weightedSum = ($avgPersyaratan * $wPersyaratan)
-                + ($avgSistem * $wSistem)
-                + ($avgLayanan * $wLayanan)
-                + ($avgMateri * $wMateri);
-            $avgTotal = round($weightedSum / $totalWeight, 2);
+        if (empty($availableYears)) {
+            $availableYears[] = (int) date('Y');
         }
 
-        // 4. Standarisasi IKM PermenPAN-RB No. 14 Tahun 2017
-        $ikmScale4 = $totalResponses > 0 ? (1 + (($avgTotal - 1) / 4) * 3) : 0;
-        $ikmScore  = $totalResponses > 0 ? round($ikmScale4 * 25, 2) : 0;
-
-        if ($ikmScore >= 88.31) {
-            $mutuKategori     = 'A';
-            $kinerjaPelayanan = 'Sangat Baik';
-            $mutuBadgeClass   = 'bg-success-50 text-success-600 border border-success-200';
-        } elseif ($ikmScore >= 76.61) {
-            $mutuKategori     = 'B';
-            $kinerjaPelayanan = 'Baik';
-            $mutuBadgeClass   = 'bg-primary-50 text-primary-600 border border-primary-200';
-        } elseif ($ikmScore >= 65.00) {
-            $mutuKategori     = 'C';
-            $kinerjaPelayanan = 'Kurang Baik';
-            $mutuBadgeClass   = 'bg-warning-50 text-warning-600 border border-warning-200';
-        } else {
-            $mutuKategori     = 'D';
-            $kinerjaPelayanan = 'Tidak Baik';
-            $mutuBadgeClass   = 'bg-danger-50 text-danger-600 border border-danger-200';
+        $availableRoles = [];
+        try {
+            $roleRows = $this->db->table('satisfaction_surveys')
+                ->select('DISTINCT respondent_role', false)
+                ->where('respondent_role IS NOT NULL', null, false)
+                ->where('respondent_role !=', '')
+                ->orderBy('respondent_role', 'ASC')
+                ->get()->getResultArray();
+            $availableRoles = array_column($roleRows, 'respondent_role');
+        } catch (\Throwable) {
         }
 
-        $wf1 = $wPersyaratan / $totalWeight;
-        $wf2 = $wSistem / $totalWeight;
-        $wf3 = $wLayanan / $totalWeight;
-        $wf4 = $wMateri / $totalWeight;
-
-        $panrbElements = [
-            'u1' => [
-                'code'           => 'U1',
-                'name'           => 'Kesesuaian Persyaratan & Regulasi PBJ',
-                'weight_pct'     => $wPersyaratan,
-                'nrr'            => $avgPersyaratan,
-                'nrr_4'          => $totalResponses > 0 ? round(1 + (($avgPersyaratan - 1) / 4) * 3, 2) : 0,
-                'nrr_tertimbang' => $totalResponses > 0 ? round((1 + (($avgPersyaratan - 1) / 4) * 3) * $wf1, 3) : 0,
-            ],
-            'u2' => [
-                'code'           => 'U2',
-                'name'           => 'Kemudahan Akses & Keandalan Sistem Portal',
-                'weight_pct'     => $wSistem,
-                'nrr'            => $avgSistem,
-                'nrr_4'          => $totalResponses > 0 ? round(1 + (($avgSistem - 1) / 4) * 3, 2) : 0,
-                'nrr_tertimbang' => $totalResponses > 0 ? round((1 + (($avgSistem - 1) / 4) * 3) * $wf2, 3) : 0,
-            ],
-            'u3' => [
-                'code'           => 'U3',
-                'name'           => 'Kecepatan Respon Helpdesk & Konsultasi',
-                'weight_pct'     => $wLayanan,
-                'nrr'            => $avgLayanan,
-                'nrr_4'          => $totalResponses > 0 ? round(1 + (($avgLayanan - 1) / 4) * 3, 2) : 0,
-                'nrr_tertimbang' => $totalResponses > 0 ? round((1 + (($avgLayanan - 1) / 4) * 3) * $wf3, 3) : 0,
-            ],
-            'u4' => [
-                'code'           => 'U4',
-                'name'           => 'Kualitas Materi, Pembelajaran & Transparansi',
-                'weight_pct'     => $wMateri,
-                'nrr'            => $avgMateri,
-                'nrr_4'          => $totalResponses > 0 ? round(1 + (($avgMateri - 1) / 4) * 3, 2) : 0,
-                'nrr_tertimbang' => $totalResponses > 0 ? round((1 + (($avgMateri - 1) / 4) * 3) * $wf4, 3) : 0,
-            ],
-        ];
-
-        // 5. Role distribution
-        $rolesCount = [];
-        foreach ($responses as $r) {
-            $role = $r['respondent_role'] ?: 'Lainnya';
-            $rolesCount[$role] = ($rolesCount[$role] ?? 0) + 1;
+        // 4. Server-Side Paginated Responses (eliminates O(N) full-table memory/DOM spike)
+        $listModel = new SatisfactionSurveyModel();
+        if ($yearArg !== null) {
+            $listModel->where('YEAR(created_at)', $yearArg);
         }
+        if ($quarterArg !== null) {
+            $listModel->where('QUARTER(created_at)', $quarterArg);
+        }
+        if ($filterRole !== '') {
+            $listModel->where('respondent_role', $filterRole);
+        }
+        if ($filterRating >= 1 && $filterRating <= 5) {
+            $listModel->where('rating_overall', $filterRating);
+        }
+        if ($keyword !== '') {
+            $listModel->groupStart()
+                ->like('ticket_number', $keyword)
+                ->orLike('respondent_name', $keyword)
+                ->orLike('respondent_institution', $keyword)
+                ->orLike('feedback', $keyword)
+                ->groupEnd();
+        }
+
+        $responses        = $listModel->orderBy('created_at', 'DESC')->orderBy('id', 'DESC')->paginate(15, 'survey_responses');
+        $pager            = $listModel->pager;
+        $filteredTotal    = (int) ($pager ? $pager->getTotal('survey_responses') : count($responses));
 
         return view('dashboard/survey/index', [
-            'title'            => 'Survei Kepuasan (IKM) | Dashboard BegawiPengadaan',
-            'pageTitle'        => 'Survei Kepuasan Masyarakat (IKM)',
-            'activeMenu'       => 'survey',
-            'activeSubmenu'    => 'index',
-            'responses'        => $responses,
-            'totalResponses'   => $totalResponses,
-            'avgTotal'         => $avgTotal,
-            'avgPersyaratan'   => $avgPersyaratan,
-            'avgSistem'        => $avgSistem,
-            'avgLayanan'       => $avgLayanan,
-            'avgMateri'        => $avgMateri,
-            'ikmScore'         => $ikmScore,
-            'ikmScale4'        => $ikmScale4,
-            'mutuKategori'     => $mutuKategori,
-            'kinerjaPelayanan' => $kinerjaPelayanan,
-            'mutuBadgeClass'   => $mutuBadgeClass,
-            'panrbElements'    => $panrbElements,
-            'aspects'          => $aspects,
-            'rolesCount'       => $rolesCount,
+            'title'             => 'Survei Kepuasan (IKM) | Dashboard BegawiPengadaan',
+            'pageTitle'         => 'Survei Kepuasan Masyarakat (IKM)',
+            'activeMenu'        => 'survey',
+            'activeSubmenu'     => 'index',
+            'responses'         => $responses,
+            'pager'             => $pager,
+            'filteredTotal'     => $filteredTotal,
+            'totalResponses'    => $totalResponses,
+            'avgTotal'          => $avgTotal,
+            'avgPersyaratan'    => $avgPersyaratan,
+            'avgSistem'         => $avgSistem,
+            'avgLayanan'        => $avgLayanan,
+            'avgMateri'         => $avgMateri,
+            'ikmScore'          => $ikmScore,
+            'ikmScale4'         => $ikmScale4,
+            'activeWeightTotal' => $activeWeightTotal,
+            'mutuKategori'      => $mutuKategori,
+            'kinerjaPelayanan'  => $kinerjaPelayanan,
+            'mutuBadgeClass'    => $mutuBadgeClass,
+            'panrbElements'     => $panrbElements,
+            'aspects'           => $aspects,
+            'rolesCount'        => $analytics['roles'] ?? [],
+            'availableYears'    => $availableYears,
+            'availableRoles'    => $availableRoles,
+            'filters'           => [
+                'tahun'    => $filterYear,
+                'triwulan' => $filterQuarter,
+                'peran'    => $filterRole,
+                'rating'   => $filterRating,
+                'q'        => $keyword,
+            ],
+            'canManageSurvey'   => $this->canManage(),
+            'canExportSurvey'   => $this->canExport(),
         ]);
+    }
+
+    /**
+     * Cegah CSV Formula Injection pada Excel / LibreOffice Calc.
+     */
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string) $value;
+        if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str)) {
+            return "'" . $str;
+        }
+        return $str;
     }
 
     public function exportCsv()
     {
-        $responses = $this->db->table('satisfaction_surveys')
-            ->orderBy('created_at', 'DESC')
-            ->get()->getResultArray();
+        if (! $this->canExport()) {
+            return $this->forbidResponse('Anda tidak memiliki izin mengekspor data responden survei (membutuhkan izin survey.manage atau reports.export).');
+        }
 
-        $filename = 'laporan_ikm_begawipbj_' . date('Ymd_His') . '.csv';
+        $req           = $this->request ?? service('request');
+        $filterYear    = (int) ($req->getGet('tahun') ?: 0);
+        $filterQuarter = (int) ($req->getGet('triwulan') ?: 0);
+        $filterRole    = trim((string) ($req->getGet('peran') ?? ''));
+        $filterRating  = (int) ($req->getGet('rating') ?: 0);
+        $keyword       = trim((string) ($req->getGet('q') ?? ''));
 
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Pragma: no-cache');
-        header('Expires: 0');
+        $builder = $this->db->table('satisfaction_surveys');
+        if ($filterYear > 0) {
+            $builder->where('YEAR(created_at)', $filterYear);
+        }
+        if ($filterQuarter >= 1 && $filterQuarter <= 4) {
+            $builder->where('QUARTER(created_at)', $filterQuarter);
+        }
+        if ($filterRole !== '') {
+            $builder->where('respondent_role', $filterRole);
+        }
+        if ($filterRating >= 1 && $filterRating <= 5) {
+            $builder->where('rating_overall', $filterRating);
+        }
+        if ($keyword !== '') {
+            $builder->groupStart()
+                ->like('ticket_number', $keyword)
+                ->orLike('respondent_name', $keyword)
+                ->orLike('respondent_institution', $keyword)
+                ->orLike('feedback', $keyword)
+                ->groupEnd();
+        }
 
-        $output = fopen('php://output', 'w');
-        // Add UTF-8 BOM for Microsoft Excel compatibility
-        fputs($output, "\xEF\xBB\xBF");
+        $responses = $builder->orderBy('created_at', 'DESC')->orderBy('id', 'DESC')->get()->getResultArray();
+        $filename  = 'laporan_ikm_begawipbj_' . date('Ymd_His') . '.csv';
 
-        fputcsv($output, [
+        $handle = fopen('php://temp', 'r+');
+        fputs($handle, "\xEF\xBB\xBF");
+        fputcsv($handle, [
             'ID',
             'No. Registrasi Tiket',
             'Rating Keseluruhan (1-5)',
@@ -194,30 +258,32 @@ class SatisfactionSurveyAdminController extends BaseController
         ]);
 
         foreach ($responses as $row) {
-            fputcsv($output, [
+            $isAnon = (int) ($row['is_anonymous'] ?? 1) === 1;
+            fputcsv($handle, [
                 $row['id'],
-                $row['ticket_number'] ?? '',
+                $this->sanitizeCsvCell($row['ticket_number'] ?? ''),
                 $row['rating_overall'] ?? 5,
-                $row['service_access_rating'] ?? $row['rating_overall'] ?? 5,
-                $row['service_regulation_rating'] ?? $row['rating_overall'] ?? 5,
-                $row['service_learning_rating'] ?? $row['rating_overall'] ?? 5,
-                $row['service_helpdesk_rating'] ?? $row['rating_overall'] ?? 5,
-                $row['respondent_role'] ?? '',
-                ($row['is_anonymous'] ?? 1) ? 'Ya (Anonim)' : 'Tidak',
-                ($row['is_anonymous'] ?? 1) ? 'Anonim' : ($row['respondent_name'] ?? ''),
-                ($row['is_anonymous'] ?? 1) ? '-' : ($row['respondent_institution'] ?? ''),
-                ($row['is_anonymous'] ?? 1) ? '-' : ($row['respondent_contact'] ?? ''),
-                $row['feedback'] ?? '',
-                $row['recommendation'] ?? '',
-                $row['ip_address'] ?? '',
-                $row['user_agent'] ?? '',
+                $row['service_access_rating'] ?? '',
+                $row['service_regulation_rating'] ?? '',
+                $row['service_learning_rating'] ?? '',
+                $row['service_helpdesk_rating'] ?? '',
+                $this->sanitizeCsvCell($row['respondent_role'] ?? ''),
+                $isAnon ? 'Ya (Anonim)' : 'Tidak',
+                $this->sanitizeCsvCell($isAnon ? 'Anonim' : ($row['respondent_name'] ?? '')),
+                $this->sanitizeCsvCell($isAnon ? '-' : ($row['respondent_institution'] ?? '')),
+                $this->sanitizeCsvCell($isAnon ? '-' : ($row['respondent_contact'] ?? '')),
+                $this->sanitizeCsvCell($row['feedback'] ?? ''),
+                $this->sanitizeCsvCell($row['recommendation'] ?? ''),
+                $this->sanitizeCsvCell($row['ip_address'] ?? ''),
+                $this->sanitizeCsvCell($row['user_agent'] ?? ''),
                 $row['created_at'] ?? '',
             ]);
         }
 
-        fclose($output);
+        rewind($handle);
+        $csvContent = stream_get_contents($handle);
+        fclose($handle);
 
-        // Audit Trail
         try {
             $actorId = (int) (session()->get('user_id') ?: 0);
             (new AuditService())->log(
@@ -231,27 +297,47 @@ class SatisfactionSurveyAdminController extends BaseController
         } catch (\Throwable) {
         }
 
-        exit;
+        return $this->response
+            ->setStatusCode(200)
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Pragma', 'no-cache')
+            ->setHeader('Expires', '0')
+            ->setBody((string) $csvContent);
     }
 
     public function updateAspect($id)
     {
-        $aspect = $this->db->table('survey_aspects')->where('id', $id)->get()->getRowArray();
+        if (! $this->canManage()) {
+            return $this->forbidResponse('Anda tidak memiliki izin mengelola dimensi aspek survei.');
+        }
+
+        $aspectId = (int) $id;
+        $aspect   = $aspectId > 0 ? $this->db->table('survey_aspects')->where('id', $aspectId)->get()->getRowArray() : null;
         if (! $aspect) {
             return redirect()->to('dashboard/survei-kepuasan')->with('error', 'Dimensi aspek tidak ditemukan.');
+        }
+
+        $rules = [
+            'title'       => 'required|min_length[3]|max_length[150]',
+            'description' => 'permit_empty|max_length[1000]',
+            'weight'      => 'required|numeric|greater_than_equal_to[0]|less_than_equal_to[100]',
+        ];
+        if (! $this->validate($rules)) {
+            return redirect()->to('dashboard/survei-kepuasan')
+                ->with('error', 'Gagal memperbarui dimensi aspek: ' . implode(' ', $this->validator->getErrors()));
         }
 
         $data = [
             'title'       => trim((string) $this->request->getPost('title')),
             'description' => trim((string) $this->request->getPost('description')),
-            'weight'      => (float) ($this->request->getPost('weight') ?: 25.00),
-            'is_active'   => $this->request->getPost('is_active') ? 1 : 0,
+            'weight'      => round((float) $this->request->getPost('weight'), 2),
+            'is_active'   => ((string) $this->request->getPost('is_active')) === '1' ? 1 : 0,
             'updated_at'  => date('Y-m-d H:i:s'),
         ];
 
-        $this->db->table('survey_aspects')->where('id', $id)->update($data);
+        $this->db->table('survey_aspects')->where('id', $aspectId)->update($data);
 
-        // Audit Trail
         try {
             $actorId = (int) (session()->get('user_id') ?: 0);
             (new AuditService())->log(
@@ -259,8 +345,20 @@ class SatisfactionSurveyAdminController extends BaseController
                 'survey.aspect_updated',
                 'survey',
                 'survey_aspects',
-                (int) $id,
-                ['aspect_key' => $aspect['aspect_key'], 'title' => $data['title'], 'weight' => $data['weight']]
+                $aspectId,
+                [
+                    'aspect_key' => $aspect['aspect_key'],
+                    'before'     => [
+                        'title'     => $aspect['title'],
+                        'weight'    => $aspect['weight'],
+                        'is_active' => $aspect['is_active'],
+                    ],
+                    'after'      => [
+                        'title'     => $data['title'],
+                        'weight'    => $data['weight'],
+                        'is_active' => $data['is_active'],
+                    ],
+                ]
             );
         } catch (\Throwable) {
         }
@@ -270,27 +368,103 @@ class SatisfactionSurveyAdminController extends BaseController
 
     public function deleteResponse($id)
     {
-        $survey = $this->db->table('satisfaction_surveys')->where('id', $id)->get()->getRowArray();
+        if (! $this->canManage()) {
+            return $this->forbidResponse('Anda tidak memiliki izin menghapus data responden survei.');
+        }
+
+        $surveyId = (int) $id;
+        $survey   = $surveyId > 0 ? $this->db->table('satisfaction_surveys')->where('id', $surveyId)->get()->getRowArray() : null;
         if (! $survey) {
             return redirect()->to('dashboard/survei-kepuasan')->with('error', 'Data responden tidak ditemukan.');
         }
 
-        $this->db->table('satisfaction_surveys')->where('id', $id)->delete();
-
-        // Audit Trail
+        $this->db->transStart();
         try {
+            $this->db->table('satisfaction_surveys')->where('id', $surveyId)->delete();
             $actorId = (int) (session()->get('user_id') ?: 0);
             (new AuditService())->log(
                 $actorId ?: null,
                 'survey.response_deleted',
                 'survey',
                 'satisfaction_surveys',
-                (int) $id,
+                $surveyId,
                 ['ticket_number' => $survey['ticket_number'] ?? '', 'respondent' => $survey['respondent_name'] ?? 'Anonim']
             );
-        } catch (\Throwable) {
+            $this->db->transComplete();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            log_message('error', 'Survey single delete failed: ' . $e->getMessage());
+            return redirect()->to('dashboard/survei-kepuasan')->with('error', 'Gagal menghapus data responden.');
         }
 
         return redirect()->to('dashboard/survei-kepuasan')->with('success', 'Data responden berhasil dihapus.');
+    }
+
+    /**
+     * Manajemen Hapus Massal (Bulk Delete) data responden survei secara atomik dan teraudit.
+     */
+    public function bulkDelete()
+    {
+        if (! $this->canManage()) {
+            return $this->forbidResponse('Anda tidak memiliki izin menghapus data responden survei secara massal.');
+        }
+
+        $rawIds = $this->request->getPost('ids');
+        if (! is_array($rawIds) || empty($rawIds)) {
+            return redirect()->back()->with('error', 'Pilih minimal satu data responden yang ingin dihapus.');
+        }
+
+        $validIds = array_values(array_unique(array_filter(array_map('intval', $rawIds), static fn(int $id): bool => $id > 0)));
+        if (empty($validIds)) {
+            return redirect()->back()->with('error', 'Daftar ID responden yang dipilih tidak valid.');
+        }
+
+        if (count($validIds) > 500) {
+            return redirect()->back()->with('error', 'Maksimal 500 data responden dapat dihapus dalam satu kali proses bulk.');
+        }
+
+        $existingRows = $this->db->table('satisfaction_surveys')
+            ->select('id, ticket_number')
+            ->whereIn('id', $validIds)
+            ->get()->getResultArray();
+
+        if (empty($existingRows)) {
+            return redirect()->back()->with('error', 'Data responden yang dipilih tidak ditemukan atau sudah terhapus.');
+        }
+
+        $foundIds = array_map(static fn($r) => (int) $r['id'], $existingRows);
+        $tickets  = array_column($existingRows, 'ticket_number');
+
+        $this->db->transStart();
+        try {
+            $this->db->table('satisfaction_surveys')->whereIn('id', $foundIds)->delete();
+            $affected = count($foundIds);
+
+            $actorId = (int) (session()->get('user_id') ?: 0);
+            (new AuditService())->log(
+                $actorId ?: null,
+                'survey.response_bulk_deleted',
+                'survey',
+                'satisfaction_surveys',
+                0,
+                [
+                    'deleted_count' => $affected,
+                    'deleted_ids'   => $foundIds,
+                    'tickets'       => array_slice($tickets, 0, 50),
+                ]
+            );
+            $this->db->transComplete();
+
+            if ($this->db->transStatus() === false) {
+                throw new \RuntimeException('Transaksi bulk delete gagal commit.');
+            }
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            log_message('error', 'Survey bulk delete failed: ' . $e->getMessage());
+            return redirect()->back()->with('error', 'Terjadi kesalahan sistem saat menghapus data survei secara massal.');
+        }
+
+        return redirect()->to('dashboard/survei-kepuasan')
+            ->with('success', count($foundIds) . ' data responden survei berhasil dihapus secara massal.');
     }
 }
