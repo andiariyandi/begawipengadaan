@@ -55,7 +55,7 @@ $badgeMap = [];
 if ($wsUserId > 0) {
     try {
         $wsNotifService = new \App\Services\NotificationService();
-        $wsUnreadCount = $wsNotifService->unreadCount($wsUserId);
+        $wsUnreadCount = $wsNotifService->unreadCount($wsUserId, (array) $roles);
     } catch (\Throwable) {
     }
 

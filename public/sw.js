@@ -19,24 +19,39 @@ self.addEventListener('notificationclick', function(event) {
     const notifData = event.notification.data || {};
     const targetUrl = notifData.url || '/workspace/notifikasi';
 
+    const markReadPromise = (notifData.markReadUrl && notifData.csrfName && notifData.csrfHash)
+        ? fetch(notifData.markReadUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: encodeURIComponent(notifData.csrfName) + '=' + encodeURIComponent(notifData.csrfHash)
+        }).catch(function() {})
+        : Promise.resolve();
+
     event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(clientList) {
-            // Jika ada tab yang sedang terbuka, bawa ke depan (focus) dan arahkan ke URL
-            for (let i = 0; i < clientList.length; i++) {
-                const client = clientList[i];
-                if (client.url && 'focus' in client) {
-                    client.focus();
-                    if ('navigate' in client && targetUrl) {
-                        client.navigate(targetUrl);
+        Promise.all([
+            markReadPromise,
+            clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(clientList) {
+                // Jika ada tab yang sedang terbuka, bawa ke depan (focus) dan arahkan ke URL
+                for (let i = 0; i < clientList.length; i++) {
+                    const client = clientList[i];
+                    if (client.url && 'focus' in client) {
+                        client.focus();
+                        if ('navigate' in client && targetUrl) {
+                            client.navigate(targetUrl);
+                        }
+                        return;
                     }
-                    return;
                 }
-            }
-            // Jika tidak ada jendela/tab yang terbuka, buka tab baru
-            if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
-            }
-        })
+                // Jika tidak ada jendela/tab yang terbuka, buka tab baru
+                if (clients.openWindow) {
+                    return clients.openWindow(targetUrl);
+                }
+            })
+        ])
     );
 });
 

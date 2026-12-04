@@ -91,6 +91,12 @@ class AuthenticationFilter implements FilterInterface
             return null;
         }
 
+        // Personal Header Bell Sync & Self-Read Endpoints: allowed for any authenticated Dashboard user
+        // (NotificationService strictly enforces per-user & role-channel ownership on these endpoints)
+        if (preg_match('#^dashboard/sistem/(notifikasi-api/feed|notifikasi/baca-semua|notifikasi/[0-9]+/baca)$#', $path)) {
+            return null;
+        }
+
         // Dynamic Zone-to-Permission Mapping across all Dashboard Modules
         $zoneMap = [
             // 1. Roles & Permissions (Super Admin or access.role.manage)

@@ -43,11 +43,17 @@ class NotificationRemediationTest extends BaseCommand
         $targetUserId = (int) $superAdmin['id'];
 
         // -------------------------------------------------------------
-        // SCENARIO 1: Prefix admin_{} Channel Visibility in CLI (No Session)
+        // SCENARIO 1: Isolasi Channel Modular 'admin_*' (Least Privilege) Tanpa Sesi
         // -------------------------------------------------------------
-        CLI::write("\n--- [SCENARIO 1] Uji Hak Akses Prefix Peran Dinamis 'admin_{}' Tanpa Sesi ---", 'yellow');
-        $channelsPrefix = $notifService->getVisibleChannelsForUser($targetUserId, ['admin_regulasi']);
-        $assert(in_array('shared:%', $channelsPrefix, true), "Role 'admin_regulasi' otomatis berhak memantau 'shared:%' meskipun tanpa sesi");
+        CLI::write("\n--- [SCENARIO 1] Uji Isolasi Kanal Peran Modular 'admin_*' Tanpa Sesi ---", 'yellow');
+        $channelsRegulasi = $notifService->getVisibleChannelsForUser($targetUserId, ['admin_regulasi']);
+        $assert(!in_array('shared:%', $channelsRegulasi, true), "Role 'admin_regulasi' terisolasi dari wildcard 'shared:%'");
+
+        $channelsBelajar = $notifService->getVisibleChannelsForUser($targetUserId, ['admin_arenabelajar']);
+        $assert(in_array('shared:class:%', $channelsBelajar, true), "Role 'admin_arenabelajar' mendapat kanal 'shared:class:%'");
+
+        $channelsEvent = $notifService->getVisibleChannelsForUser($targetUserId, ['admin_event']);
+        $assert(in_array('shared:event:%', $channelsEvent, true), "Role 'admin_event' mendapat kanal 'shared:event:%'");
 
         $channelsRegular = $notifService->getVisibleChannelsForUser($targetUserId, ['participant']);
         $assert(!in_array('shared:%', $channelsRegular, true), "Role 'participant' tetap terisolasi dan tidak melihat 'shared:%'");
@@ -188,6 +194,62 @@ class NotificationRemediationTest extends BaseCommand
 
         command('notification:prune --days=90 --dry-run');
         $assert(true, "Perintah CLI 'php spark notification:prune' berhasil dieksekusi tanpa galat");
+
+        // -------------------------------------------------------------
+        // SCENARIO 7: Edge-Case Security, Guest Fallback FK, Active Broadcast & Event Tab
+        // -------------------------------------------------------------
+        CLI::write("\n--- [SCENARIO 7] Uji Guest Fallback FK, Active Broadcast, Isolasi Baca, & Kategori Event ---", 'yellow');
+
+        // 7A. sendShared() dengan referenceUserId=1 (tidak ada di DB) tidak gagal FK
+        $guestNotifId = $notifService->sendShared('shared:helpdesk', 'contact_inquiry_received', 'Uji Tamu Non-User FK', 'Pesan publik tanpa user_id=1.', null, 1);
+        $assert($guestNotifId > 0, "sendShared() dengan referenceUserId=1 tetap sukses (fallback ke admin aktif ID #{$guestNotifId})");
+        if ($guestNotifId > 0) {
+            $notifService->delete($guestNotifId);
+        }
+
+        // 7B. broadcast('all') hanya menargetkan user berstatus account_status = 'active'
+        $tokAll = 'Uji Active Broadcast ' . bin2hex(random_bytes(4));
+        $activeCountExpected = (int) $db->table('users')->where('account_status', 'active')->where('deleted_at IS NULL', null, false)->countAllResults();
+        $broadcastCount = $notifService->broadcast('broadcast', $tokAll, 'Konten siaran uji', 'all');
+        $assert($broadcastCount === $activeCountExpected, "broadcast('all') tepat menyasar {$broadcastCount} user aktif (mengecualikan pending_verification/suspended)");
+        $db->table('notifications')->where('title', $tokAll)->delete();
+
+        // 7C. broadcast('role:trainer') menargetkan trainer dengan ur.status = 'active'
+        $tokRole = 'Uji Role Broadcast ' . bin2hex(random_bytes(4));
+        $activeTrainersExpected = (int) $db->table('users u')
+            ->join('user_roles ur', 'ur.user_id = u.id')
+            ->join('roles r', 'r.id = ur.role_id')
+            ->where('u.account_status', 'active')
+            ->where('u.deleted_at IS NULL', null, false)
+            ->where('ur.status', 'active')
+            ->where('r.key', 'trainer')
+            ->select('u.id')
+            ->distinct()
+            ->countAllResults();
+        $roleBroadcastCount = $notifService->broadcast('broadcast', $tokRole, 'Pesan khusus pengajar', 'role:trainer');
+        $assert($roleBroadcastCount === $activeTrainersExpected, "broadcast('role:trainer') tepat menyasar {$roleBroadcastCount} trainer aktif");
+        $db->table('notifications')->where('title', $tokRole)->delete();
+
+        // 7D. getNotificationStats() mengecualikan kanal email
+        $stats = $notifService->getNotificationStats();
+        $expectedInAppUnread = (int) $db->table('notifications')
+            ->groupStart()->where('channel !=', 'email')->orWhere('channel IS NULL', null, false)->groupEnd()
+            ->where('read_at IS NULL', null, false)
+            ->countAllResults();
+        $assert((int) $stats['unread'] === $expectedInAppUnread, "getNotificationStats()['unread'] ({$stats['unread']}) mengecualikan antrean kanal email");
+
+        // 7E. Isolasi markAsRead & markAllAsRead(null)
+        $personalTestId = $notifService->send($targetUserId, 'system', 'Uji Isolasi IDOR', 'Hanya pemilik yang boleh baca.');
+        $idorAttempt = $notifService->markAsRead($personalTestId, $targetUserId + 88888, ['peserta']);
+        $nullAllAttempt = $notifService->markAllAsRead(null);
+        $afterIdorRow = $db->table('notifications')->where('id', $personalTestId)->get()->getRowArray();
+        $assert($idorAttempt === false && empty($afterIdorRow['read_at']), "markAsRead() menolak user lain yang bukan pemilik notifikasi personal");
+        $assert($nullAllAttempt === false, "markAllAsRead(null) ditolak agar tidak menandai seluruh tabel secara global");
+        $notifService->delete($personalTestId);
+
+        // 7F. Kategori Event pada Workspace NotificationService
+        $eventTypes = NotificationService::categoryTypes('event');
+        $assert(in_array('event_registered', $eventTypes, true) && in_array('event_registration_approved', $eventTypes, true), "NotificationService::categoryTypes('event') memuat tipe notifikasi Event");
 
         // Bersihkan data uji coba
         $db->table('role_requests')->where('id', $req2Id)->delete();

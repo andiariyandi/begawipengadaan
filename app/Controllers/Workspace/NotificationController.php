@@ -28,21 +28,8 @@ class NotificationController extends BaseController
         $roles   = (array) session()->get('roles');
         $visibleChannels = $this->service->getVisibleChannelsForUser($userId, $roles);
 
-        $builder = db_connect()->table('notifications')->where('id', $notifId);
-        if (empty($visibleChannels)) {
-            $builder->where('user_id', $userId);
-        } else {
-            $builder->groupStart()
-                ->where('user_id', $userId);
-            foreach ($visibleChannels as $chan) {
-                if (str_ends_with($chan, '%')) {
-                    $builder->orLike('channel', substr($chan, 0, -1), 'after');
-                } else {
-                    $builder->orWhere('channel', $chan);
-                }
-            }
-            $builder->groupEnd();
-        }
+        $builder = db_connect()->table('notifications')->where('notifications.id', $notifId);
+        $this->service->applyUserScope($builder, $userId, $roles);
         $notif = $builder->get()->getRowArray();
 
         if (! $notif) {
@@ -50,7 +37,7 @@ class NotificationController extends BaseController
                 ->with('error', 'Notifikasi tidak ditemukan atau tidak dapat diakses.');
         }
 
-        $this->service->markAsRead($notifId, $userId);
+        $this->service->markAsRead($notifId, $userId, $roles);
 
         $data = !empty($notif['data']) ? (is_array($notif['data']) ? $notif['data'] : json_decode($notif['data'], true)) : [];
         if (!empty($data['url'])) {
@@ -71,7 +58,12 @@ class NotificationController extends BaseController
             return redirect()->to($targetUrl);
         }
 
-        return $this->render('Detail Notifikasi', 'Informasi rinci terkait notifikasi #' . esc($id) . '.');
+        $notif['is_read'] = true;
+        if (empty($notif['read_at'])) {
+            $notif['read_at'] = date('Y-m-d H:i:s');
+        }
+
+        return $this->render('Detail Notifikasi', 'Informasi rinci terkait notifikasi #' . esc($id) . '.', $notif);
     }
 
     public function markAsRead(string $id)
@@ -79,23 +71,9 @@ class NotificationController extends BaseController
         $userId  = $this->userId();
         $notifId = (int) $id;
         $roles   = (array) session()->get('roles');
-        $visibleChannels = $this->service->getVisibleChannelsForUser($userId, $roles);
 
-        $builder = db_connect()->table('notifications')->where('id', $notifId);
-        if (empty($visibleChannels)) {
-            $builder->where('user_id', $userId);
-        } else {
-            $builder->groupStart()
-                ->where('user_id', $userId);
-            foreach ($visibleChannels as $chan) {
-                if (str_ends_with($chan, '%')) {
-                    $builder->orLike('channel', substr($chan, 0, -1), 'after');
-                } else {
-                    $builder->orWhere('channel', $chan);
-                }
-            }
-            $builder->groupEnd();
-        }
+        $builder = db_connect()->table('notifications')->where('notifications.id', $notifId);
+        $this->service->applyUserScope($builder, $userId, $roles);
         $notif = $builder->get()->getRowArray();
 
         if (! $notif) {
@@ -105,7 +83,7 @@ class NotificationController extends BaseController
             return redirect()->back()->with('error', 'Notifikasi tidak ditemukan atau tidak dapat diakses.');
         }
 
-        $this->service->markAsRead($notifId, $userId);
+        $this->service->markAsRead($notifId, $userId, $roles);
 
         if (method_exists($this->request, 'isAJAX') && $this->request->isAJAX()) {
             return $this->response->setJSON(['success' => true, 'message' => 'Notifikasi telah ditandai dibaca.']);
@@ -153,11 +131,12 @@ class NotificationController extends BaseController
                 'body'       => (string) ($item['body'] ?? ''),
                 'type'       => (string) ($item['type'] ?? 'system'),
                 'channel'    => (string) ($item['channel'] ?? 'database'),
-                'is_read'    => !empty($item['read_at']),
+                'is_read'    => !empty($item['is_read']) || !empty($item['read_at']),
                 'read_at'    => $item['read_at'] ?? null,
                 'created_at' => $item['created_at'] ?? null,
-                'time_ago'   => $timeAgo,
-                'badge'      => $catInfo['badge'] ?? 'bg-primary-subtle text-primary',
+                'time_ago'       => $timeAgo,
+                'category_label' => $catInfo['label'] ?? 'Sistem',
+                'badge'          => $catInfo['badge'] ?? 'bg-primary-subtle text-primary',
                 'fa'         => $catInfo['fa'] ?? 'fas fa-bell text-primary',
                 'icon'       => $catInfo['icon'] ?? 'solar:bell-bing-bold',
                 'url'        => $targetUrl,
@@ -171,7 +150,7 @@ class NotificationController extends BaseController
         ]);
     }
 
-    private function render(string $title, string $description): string
+    private function render(string $title, string $description, ?array $detailItem = null): string
     {
         $userName = (string) (session()->get('name') ?: session()->get('username') ?: 'Pengguna');
         $userId   = $this->userId();
@@ -182,10 +161,14 @@ class NotificationController extends BaseController
 
         $category = trim((string) $this->request->getGet('category'));
         $status   = trim((string) $this->request->getGet('status'));
+        $perPage  = 20;
+        $page     = max(1, (int) ($this->request->getGet('page') ?: 1));
+        $offset   = ($page - 1) * $perPage;
 
         $notifications = [];
         $unread = 0;
         $totalUserNotifs = 0;
+        $totalFiltered = 0;
 
         if ($userId > 0) {
             $filters = [];
@@ -196,7 +179,14 @@ class NotificationController extends BaseController
                 $filters['status'] = $status;
             }
 
-            $notifications   = $this->service->getUserNotificationsFiltered($userId, $filters, 50, 0, $roles);
+            $totalFiltered   = $this->service->countUserNotificationsFiltered($userId, $filters, $roles);
+            $totalPages      = max(1, (int) ceil($totalFiltered / $perPage));
+            if ($page > $totalPages) {
+                $page = $totalPages;
+                $offset = ($page - 1) * $perPage;
+            }
+
+            $notifications   = $this->service->getUserNotificationsFiltered($userId, $filters, $perPage, $offset, $roles);
             $unread          = $this->service->unreadCount($userId, $roles);
 
             $countBuilder = db_connect()->table('notifications');
@@ -204,41 +194,22 @@ class NotificationController extends BaseController
             $totalUserNotifs = (int) $countBuilder->countAllResults();
         }
 
+        $totalPages = max(1, (int) ceil($totalFiltered / $perPage));
+
         $categoryCounts = [
             'all'          => $totalUserNotifs,
             'unread'       => $unread,
             'learning'     => 0,
             'consultation' => 0,
             'certificate'  => 0,
+            'event'        => 0,
             'system'       => 0,
         ];
 
         if ($userId > 0) {
-            $db = db_connect();
-
-            $bLearn = $db->table('notifications');
-            $this->service->applyUserScope($bLearn, $userId, $roles);
-            $categoryCounts['learning'] = (int) $bLearn
-                ->whereIn('notifications.type', ['class_enrolled', 'class_reminder', 'lesson_completed', 'assignment_graded', 'quiz_graded', 'class_enrollment_requested', 'assignment_submitted', 'class_material_added'])
-                ->countAllResults();
-
-            $bConsult = $db->table('notifications');
-            $this->service->applyUserScope($bConsult, $userId, $roles);
-            $categoryCounts['consultation'] = (int) $bConsult
-                ->whereIn('notifications.type', ['ticket_reply', 'ticket_created', 'ticket_closed', 'contact_inquiry_received'])
-                ->countAllResults();
-
-            $bCert = $db->table('notifications');
-            $this->service->applyUserScope($bCert, $userId, $roles);
-            $categoryCounts['certificate'] = (int) $bCert
-                ->whereIn('notifications.type', ['certificate_issued', 'certificate_eligible', 'certificate_revoked'])
-                ->countAllResults();
-
-            $bSys = $db->table('notifications');
-            $this->service->applyUserScope($bSys, $userId, $roles);
-            $categoryCounts['system'] = (int) $bSys
-                ->whereIn('notifications.type', ['broadcast', 'system', 'system_announcement', 'account_approved', 'account_rejected', 'account_registered', 'profile_change_request', 'profile_change_approved', 'profile_change_rejected', 'profile_change_revision', 'trainer_verification_request', 'role_upgrade_request'])
-                ->countAllResults();
+            foreach (['learning', 'consultation', 'certificate', 'event', 'system'] as $catKey) {
+                $categoryCounts[$catKey] = $this->service->countUserNotificationsFiltered($userId, ['category' => $catKey], $roles);
+            }
         }
 
         $sectionContent = [
@@ -265,6 +236,13 @@ class NotificationController extends BaseController
             'currentCategory' => $category,
             'currentStatus'   => $status,
             'categoryCounts'  => $categoryCounts,
+            'detailItem'      => $detailItem,
+            'pagination'      => [
+                'page'       => $page,
+                'perPage'    => $perPage,
+                'total'      => $totalFiltered,
+                'totalPages' => $totalPages,
+            ],
         ]);
     }
 

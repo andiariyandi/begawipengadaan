@@ -195,10 +195,17 @@
                             <?php endif; ?>
                         </div>
                         <div class="text-center py-12 px-16 border-top border-neutral-200">
-                            <a href="<?= site_url('dashboard/sistem/notifikasi') ?>" class="text-primary-600 fw-semibold text-md d-inline-flex align-items-center gap-2">
-                                <span>Lihat Semua Notifikasi</span>
-                                <iconify-icon icon="iconoir:arrow-right" class="text-base"></iconify-icon>
-                            </a>
+                            <?php if ($isAdmin || $authService->canAny(['notification.view', 'notification.send'])): ?>
+                                <a href="<?= site_url('dashboard/sistem/notifikasi') ?>" class="text-primary-600 fw-semibold text-md d-inline-flex align-items-center gap-2">
+                                    <span>Lihat Semua Notifikasi</span>
+                                    <iconify-icon icon="iconoir:arrow-right" class="text-base"></iconify-icon>
+                                </a>
+                            <?php else: ?>
+                                <a href="<?= route_to('workspace.notifications') ?>" class="text-primary-600 fw-semibold text-md d-inline-flex align-items-center gap-2">
+                                    <span>Lihat Semua Notifikasi di Workspace</span>
+                                    <iconify-icon icon="iconoir:arrow-right" class="text-base"></iconify-icon>
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -396,7 +403,10 @@
             timestamp: Date.now(),
             data: {
                 id: notifId,
-                url: targetUrl
+                url: targetUrl,
+                markReadUrl: item.id ? ('<?= site_url('dashboard/sistem/notifikasi') ?>/' + encodeURIComponent(notifId) + '/baca') : null,
+                csrfName: '<?= csrf_token() ?>',
+                csrfHash: '<?= csrf_hash() ?>'
             }
         };
 
@@ -407,24 +417,34 @@
                     return reg.showNotification(title, options);
                 }
                 if (!isMobile) {
-                    spawnAdminDesktopNotification(title, options, targetUrl);
+                    spawnAdminDesktopNotification(title, options, targetUrl, notifId);
                 }
             }).catch(function() {
                 if (!isMobile) {
-                    spawnAdminDesktopNotification(title, options, targetUrl);
+                    spawnAdminDesktopNotification(title, options, targetUrl, notifId);
                 }
             });
         } else if (!isMobile) {
-            spawnAdminDesktopNotification(title, options, targetUrl);
+            spawnAdminDesktopNotification(title, options, targetUrl, notifId);
         }
     }
 
-    function spawnAdminDesktopNotification(title, options, targetUrl) {
+    function spawnAdminDesktopNotification(title, options, targetUrl, notifId) {
         try {
             const n = new Notification(title, options);
             n.onclick = function(e) {
                 e.preventDefault();
                 window.focus();
+                if (notifId && parseInt(notifId, 10) > 0) {
+                    fetch('<?= site_url('dashboard/sistem/notifikasi') ?>/' + encodeURIComponent(notifId) + '/baca', {
+                        method: 'POST',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: '<?= csrf_token() ?>=' + encodeURIComponent('<?= csrf_hash() ?>')
+                    }).catch(() => {});
+                }
                 if (targetUrl) window.location.href = targetUrl;
                 this.close();
             };
@@ -519,10 +539,136 @@
         }, delaySeconds * 1000);
     };
 
-    let isDashPollerInitialized = <?= $initialTopNotifId > 0 ? 'true' : 'false' ?>;
+    const dashUserId = <?= (int) $headerUserId ?>;
+    const dashBc = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('bp_dash_notif_sync_' + dashUserId) : null;
+    let isDashPollerInitialized = true;
     window.__lastAdminTopNotifId = <?= (int) $initialTopNotifId ?>;
 
-    window.refreshNotificationBell = function() {
+    function safeAdminUrl(url, fallback) {
+        if (!url || typeof url !== 'string') return fallback;
+        const trimmed = url.trim();
+        if (trimmed.startsWith('/') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+            return trimmed;
+        }
+        return fallback;
+    }
+
+    function claimAdminToastLock(notifId) {
+        try {
+            const key = 'bp_dash_toasted_' + dashUserId + '_' + notifId;
+            if (localStorage.getItem(key)) return false;
+            localStorage.setItem(key, String(Date.now()));
+            return true;
+        } catch (e) {
+            return true;
+        }
+    }
+
+    function applyAdminBellPayload(data, fromBroadcast) {
+        if (!data || !data.success) return;
+
+        const count = parseInt(data.unread, 10) || 0;
+        const badge = document.getElementById('headerNotifBadge');
+        const countText = document.getElementById('headerNotifCountText');
+        const btn = document.getElementById('headerNotifBtn');
+        const readAllForm = document.getElementById('headerNotifReadAllForm');
+        const listContainer = document.getElementById('headerNotifList');
+
+        // Update badge
+        if (badge) {
+            badge.textContent = count > 99 ? '99+' : count;
+            if (count > 0) {
+                badge.classList.remove('d-none');
+                btn?.classList.add('has-indicator');
+            } else {
+                badge.classList.add('d-none');
+                btn?.classList.remove('has-indicator');
+            }
+        }
+
+        // Update text counter inside dropdown
+        if (countText) {
+            countText.textContent = count + ' baru';
+        }
+
+        // Update read all button
+        if (readAllForm) {
+            if (count > 0) {
+                readAllForm.classList.remove('d-none');
+            } else {
+                readAllForm.classList.add('d-none');
+            }
+        }
+
+        // Render newest items
+        if (listContainer && Array.isArray(data.items)) {
+            if (data.items.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-24 px-16 text-secondary-light empty-notif-msg">
+                        <iconify-icon icon="solar:bell-off-outline" class="text-3xl text-neutral-400 mb-8 d-block mx-auto"></iconify-icon>
+                        <p class="text-sm mb-0">Belum ada notifikasi baru.</p>
+                    </div>
+                `;
+            } else {
+                const newestItem = data.items[0];
+                const newestItemId = parseInt(newestItem.id, 10) || 0;
+
+                if (isDashPollerInitialized && newestItemId > (window.__lastAdminTopNotifId || 0) && !newestItem.is_read) {
+                    if (!fromBroadcast && claimAdminToastLock(newestItemId)) {
+                        playAdminChime();
+                        showAdminPushToast(newestItem);
+                        triggerAdminDesktopNotification(newestItem);
+                    }
+                }
+                isDashPollerInitialized = true;
+                window.__lastAdminTopNotifId = Math.max(window.__lastAdminTopNotifId || 0, newestItemId);
+
+                let html = '';
+                data.items.forEach(item => {
+                    const bgClass = item.is_read ? 'bg-neutral-50/50' : 'bg-primary-50/40';
+                    const safeTitle = String(item.title || 'Notifikasi').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const safeBody = String(item.body || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const safeIcon = String(item.icon || 'solar:bell-bing-outline').replace(/[<>"']/g, '');
+                    const safeTime = String(item.time_ago || '-').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const itemId = parseInt(item.id, 10) || 0;
+                    const targetUrl = String(safeAdminUrl(item.url || item.detail_url, '<?= site_url('dashboard/sistem/notifikasi') ?>')).replace(/"/g, '&quot;');
+                    html += `
+                        <a href="${targetUrl}" class="px-24 py-12 d-flex align-items-start gap-3 mb-2 justify-content-between notif-item-link ${bgClass} hover-bg-neutral-100 transition-2" data-notif-id="${itemId}" data-is-unread="${item.is_read ? '0' : '1'}">
+                            <span class="w-40-px h-40-px bg-primary-focus text-primary-600 rounded-circle d-flex justify-content-center align-items-center flex-shrink-0">
+                                <iconify-icon icon="${safeIcon}" class="text-xl"></iconify-icon>
+                            </span>
+                            <span class="flex-grow-1 overflow-hidden">
+                                <span class="d-block text-sm fw-semibold text-primary-light text-truncate mb-2">${safeTitle}</span>
+                                <span class="d-block text-xs text-secondary-light line-clamp-2">${safeBody}</span>
+                            </span>
+                            <span class="text-xs text-secondary-light flex-shrink-0 ms-2 text-nowrap">${safeTime}</span>
+                        </a>
+                    `;
+                });
+                listContainer.innerHTML = html;
+            }
+        }
+    }
+
+    if (dashBc) {
+        dashBc.onmessage = function(ev) {
+            if (ev && ev.data && ev.data.type === 'feed_update') {
+                applyAdminBellPayload(ev.data.payload, true);
+            }
+        };
+    }
+
+    window.refreshNotificationBell = function(force) {
+        try {
+            if (!force) {
+                const lastPoll = parseInt(localStorage.getItem('bp_dash_last_poll_' + dashUserId) || '0', 10);
+                if (Date.now() - lastPoll < 9500) {
+                    return;
+                }
+                localStorage.setItem('bp_dash_last_poll_' + dashUserId, String(Date.now()));
+            }
+        } catch (e) {}
+
         fetch('<?= site_url('dashboard/sistem/notifikasi-api/feed') ?>', {
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'
@@ -531,85 +677,9 @@
             .then(res => res.json())
             .then(data => {
                 if (!data || !data.success) return;
-
-                const count = parseInt(data.unread, 10) || 0;
-                const badge = document.getElementById('headerNotifBadge');
-                const countText = document.getElementById('headerNotifCountText');
-                const btn = document.getElementById('headerNotifBtn');
-                const readAllForm = document.getElementById('headerNotifReadAllForm');
-                const listContainer = document.getElementById('headerNotifList');
-
-                // Update badge
-                if (badge) {
-                    badge.textContent = count > 99 ? '99+' : count;
-                    if (count > 0) {
-                        badge.classList.remove('d-none');
-                        btn?.classList.add('has-indicator');
-                    } else {
-                        badge.classList.add('d-none');
-                        btn?.classList.remove('has-indicator');
-                    }
-                }
-
-                // Update text counter inside dropdown
-                if (countText) {
-                    countText.textContent = count + ' baru';
-                }
-
-                // Update read all button
-                if (readAllForm) {
-                    if (count > 0) {
-                        readAllForm.classList.remove('d-none');
-                    } else {
-                        readAllForm.classList.add('d-none');
-                    }
-                }
-
-                // Render newest items
-                if (listContainer && Array.isArray(data.items)) {
-                    if (data.items.length === 0) {
-                        listContainer.innerHTML = `
-                    <div class="text-center py-24 px-16 text-secondary-light empty-notif-msg">
-                        <iconify-icon icon="solar:bell-off-outline" class="text-3xl text-neutral-400 mb-8 d-block mx-auto"></iconify-icon>
-                        <p class="text-sm mb-0">Belum ada notifikasi baru.</p>
-                    </div>
-                `;
-                    } else {
-                        const newestItem = data.items[0];
-                        const newestItemId = parseInt(newestItem.id, 10) || 0;
-
-                        if (isDashPollerInitialized) {
-                            if (newestItemId > (window.__lastAdminTopNotifId || 0) && !newestItem.is_read) {
-                                playAdminChime();
-                                showAdminPushToast(newestItem);
-                                triggerAdminDesktopNotification(newestItem);
-                            }
-                        } else {
-                            isDashPollerInitialized = true;
-                        }
-                        window.__lastAdminTopNotifId = Math.max(window.__lastAdminTopNotifId || 0, newestItemId);
-
-                        let html = '';
-                        data.items.forEach(item => {
-                            const bgClass = item.is_read ? 'bg-neutral-50/50' : 'bg-primary-50/40';
-                            const safeTitle = (item.title || 'Notifikasi').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                            const safeBody = (item.body || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                            const targetUrl = item.url || item.detail_url;
-                            html += `
-                        <a href="${targetUrl}" class="px-24 py-12 d-flex align-items-start gap-3 mb-2 justify-content-between notif-item-link ${bgClass} hover-bg-neutral-100 transition-2" data-notif-id="${item.id}" data-is-unread="${item.is_read ? '0' : '1'}">
-                            <span class="w-40-px h-40-px bg-primary-focus text-primary-600 rounded-circle d-flex justify-content-center align-items-center flex-shrink-0">
-                                <iconify-icon icon="${item.icon || 'solar:bell-bing-outline'}" class="text-xl"></iconify-icon>
-                            </span>
-                            <span class="flex-grow-1 overflow-hidden">
-                                <span class="d-block text-sm fw-semibold text-primary-light text-truncate mb-2">${safeTitle}</span>
-                                <span class="d-block text-xs text-secondary-light line-clamp-2">${safeBody}</span>
-                            </span>
-                            <span class="text-xs text-secondary-light flex-shrink-0 ms-2 text-nowrap">${item.time_ago || '-'}</span>
-                        </a>
-                    `;
-                        });
-                        listContainer.innerHTML = html;
-                    }
+                applyAdminBellPayload(data, false);
+                if (dashBc) {
+                    dashBc.postMessage({ type: 'feed_update', payload: data });
                 }
             })
             .catch(err => console.error('Gagal memperbarui notifikasi bell:', err));
@@ -667,14 +737,14 @@
         const dropdownEl = document.getElementById('headerNotifDropdown');
         if (dropdownEl) {
             dropdownEl.addEventListener('show.bs.dropdown', function() {
-                window.refreshNotificationBell();
+                window.refreshNotificationBell(true);
             });
         }
 
         // Segera refresh feed saat tab kembali aktif/dibuka dari latar belakang
         document.addEventListener('visibilitychange', function() {
             if (!document.hidden) {
-                window.refreshNotificationBell();
+                window.refreshNotificationBell(true);
             }
         });
 
@@ -711,7 +781,7 @@
                     })
                     .then(res => res.json())
                     .then(() => {
-                        window.refreshNotificationBell();
+                        window.refreshNotificationBell(true);
                         // Jika sedang di halaman log notifikasi, refresh halaman agar tabel sinkron
                         if (window.location.pathname.includes('/notifikasi')) {
                             window.location.reload();

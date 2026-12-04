@@ -9,7 +9,9 @@ $backUrl       = $backUrl ?? site_url('dashboard/sistem/notifikasi');
 
 $catInfo = \App\Services\NotificationService::formatCategory($item['type'] ?? 'system');
 $timeAgo = \App\Services\NotificationService::timeAgo($item['created_at'] ?? null);
-$isRead  = !empty($item['read_at']);
+$currentAdminId = (int) (session()->get('user_id') ?: 0);
+$canSelfMarkRead = ((int) ($item['user_id'] ?? 0) === $currentAdminId) || str_starts_with((string) ($item['channel'] ?? ''), 'shared:');
+$isRead  = !empty($item['is_read']) || !empty($item['read_at']);
 
 $profileLabel = match ($item['user_profile_type'] ?? '') {
     'asn'      => ['label' => 'ASN Pemprov', 'badge' => 'bg-primary-50 text-primary-600 border border-primary-200'],
@@ -54,7 +56,7 @@ if (!empty($rawPayload)) {
             <span>Cetak Rincian</span>
         </button>
 
-        <?php if (!$isRead): ?>
+        <?php if (!$isRead && $canSelfMarkRead): ?>
             <form action="<?= site_url('dashboard/sistem/notifikasi/' . $notifId . '/baca') ?>" method="post" class="d-inline">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-outline-success-600 radius-8 px-16 py-9 d-inline-flex align-items-center gap-2">

@@ -254,17 +254,45 @@ class EmailQueueService
             return $recipients;
         }
 
-        // Target users by profile type or all
-        $builder = $this->db->table('users')
-            ->select('id as user_id, name, email')
-            ->where('account_status', 'active')
-            ->where('deleted_at IS NULL', null, false);
+        if ($targetGroup === 'user' && $targetId > 0) {
+            $row = $this->db->table('users')
+                ->select('id as user_id, name, email')
+                ->where('id', $targetId)
+                ->where('account_status', 'active')
+                ->where('deleted_at IS NULL', null, false)
+                ->get()->getRowArray();
 
-        if (in_array($targetGroup, ['asn', 'provider', 'academic', 'public'], true)) {
-            $builder->where('profile_type', $targetGroup);
+            if ($row && filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+                $recipients[] = [
+                    'user_id' => (int) $row['user_id'],
+                    'name'    => $row['name'],
+                    'email'   => strtolower(trim($row['email'])),
+                ];
+            }
+            return $recipients;
         }
 
-        $rows = $builder->orderBy('id', 'ASC')->get()->getResultArray();
+        // Target users by profile type, role:<key>, or all
+        $builder = $this->db->table('users')
+            ->select('users.id as user_id, users.name, users.email')
+            ->where('users.account_status', 'active')
+            ->where('users.deleted_at IS NULL', null, false);
+
+        if (in_array($targetGroup, ['asn', 'provider', 'academic', 'public'], true)) {
+            $builder->where('users.profile_type', $targetGroup);
+        } elseif (str_starts_with($targetGroup, 'role:')) {
+            $roleKey = trim(substr($targetGroup, 5));
+            if ($roleKey === '') {
+                return [];
+            }
+            $builder->join('user_roles ur', 'ur.user_id = users.id')
+                ->join('roles r', 'r.id = ur.role_id')
+                ->where('ur.status', 'active')
+                ->where('r.key', $roleKey)
+                ->groupBy('users.id');
+        }
+
+        $rows = $builder->orderBy('users.id', 'ASC')->get()->getResultArray();
 
         foreach ($rows as $r) {
             if (filter_var($r['email'], FILTER_VALIDATE_EMAIL)) {
@@ -306,9 +334,26 @@ class EmailQueueService
                 ->countAllResults();
         }
 
-        $b = $this->db->table('users')->where('account_status', 'active')->where('deleted_at IS NULL', null, false);
+        if ($targetGroup === 'user' && $targetId > 0) {
+            return (int) $this->db->table('users')
+                ->where('id', $targetId)
+                ->where('account_status', 'active')
+                ->where('deleted_at IS NULL', null, false)
+                ->countAllResults();
+        }
+
+        $b = $this->db->table('users')->where('users.account_status', 'active')->where('users.deleted_at IS NULL', null, false);
         if (in_array($targetGroup, ['asn', 'provider', 'academic', 'public'], true)) {
-            $b->where('profile_type', $targetGroup);
+            $b->where('users.profile_type', $targetGroup);
+        } elseif (str_starts_with($targetGroup, 'role:')) {
+            $roleKey = trim(substr($targetGroup, 5));
+            if ($roleKey === '') {
+                return 0;
+            }
+            $b->join('user_roles ur', 'ur.user_id = users.id')
+                ->join('roles r', 'r.id = ur.role_id')
+                ->where('ur.status', 'active')
+                ->where('r.key', $roleKey);
         }
         return (int) $b->countAllResults();
     }
@@ -596,6 +641,13 @@ class EmailQueueService
             'class'      => 'Peserta Kelas ID #' . ($targetId ?: '0'),
             'event'      => 'Peserta Event ID #' . ($targetId ?: '0'),
         ];
+
+        if ($group === 'user') {
+            return 'Pengguna Spesifik ID #' . ($targetId ?: '0');
+        }
+        if (str_starts_with($group, 'role:')) {
+            return 'Peran: ' . ucwords(str_replace('_', ' ', substr($group, 5)));
+        }
 
         return $labels[$group] ?? 'Kustom';
     }

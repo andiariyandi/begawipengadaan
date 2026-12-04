@@ -381,7 +381,7 @@ $heroMeta = $heroHeadings[$catalogType] ?? [
                             <!-- ==================== 1. COURSES SUB-MENU ==================== -->
                             <?php if ($catalogType === 'courses'): ?>
                                 <?php
-                                $imgIdx = ($index % 6) + 1;
+                                $imgIdx = ($index % 5) + 1;
                                 $defaultImg = "assets/main/images/resources/course-list-img-{$imgIdx}.jpg";
                                 $imgSrc = ! empty($item['cover_url'])
                                     ? (str_starts_with($item['cover_url'], 'http') ? $item['cover_url'] : base_url($item['cover_url']))
@@ -443,7 +443,7 @@ $heroMeta = $heroHeadings[$catalogType] ?? [
                                 <!-- ==================== 2. CLASSES SUB-MENU ==================== -->
                             <?php elseif ($catalogType === 'classes'): ?>
                                 <?php
-                                $imgIdx = ($index % 6) + 1;
+                                $imgIdx = ($index % 5) + 1;
                                 $defaultImg = "assets/main/images/resources/course-list-img-{$imgIdx}.jpg";
                                 $classCover = ! empty($item['cover_url']) ? $item['cover_url'] : ($item['course_cover_url'] ?? '');
                                 $imgSrc = ! empty($classCover)

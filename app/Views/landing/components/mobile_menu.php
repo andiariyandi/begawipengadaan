@@ -23,7 +23,7 @@ $mobileUserId = (int) (session()->get('user_id') ?: 0);
 $mobileUnreadNotifCount = 0;
 if ($isLoggedIn && $mobileUserId > 0) {
     $mobileNotifService = new \App\Services\NotificationService();
-    $mobileUnreadNotifCount = $mobileNotifService->unreadCount($mobileUserId);
+    $mobileUnreadNotifCount = $mobileNotifService->unreadCount($mobileUserId, (array) $roles);
 }
 ?>
 <div class="mobile-nav__wrapper">

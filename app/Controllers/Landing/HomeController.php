@@ -728,7 +728,7 @@ class HomeController extends BaseController
                             'sender_name'   => $senderName,
                             'url'           => site_url('dashboard/komunikasi/pesan-masuk/detail/' . $insertId),
                         ],
-                        $userId ?: 1
+                        $userId > 0 ? $userId : null
                     );
                 } catch (\Throwable) {
                 }

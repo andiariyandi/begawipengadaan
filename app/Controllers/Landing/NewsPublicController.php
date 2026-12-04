@@ -119,26 +119,27 @@ class NewsPublicController extends BaseController
 
         $rawItems = $builder->limit($perPage, $offset)->get()->getResultArray();
 
-        // Format items with reading time & date
+        // Format items with reading time & Indonesian date
         $items = array_map(function ($row) {
             $words = str_word_count(strip_tags((string) ($row['content'] ?? '')));
-            $readTime = max(1, (int) ceil($words / 180)) . ' menit';
+            $readTime = ! empty($row['reading_time']) ? $row['reading_time'] : (max(1, (int) ceil($words / 180)) . ' menit');
+            $pubTs = ! empty($row['published_at']) ? strtotime((string) $row['published_at']) : time();
 
             return [
-                'id'            => (int) $row['id'],
-                'title'         => $row['title'],
-                'slug'          => $row['slug'],
-                'summary'       => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['content']), 0, 160, '...'),
-                'content'       => $row['content'],
-                'category_name' => $row['category_name'] ?? 'Berita PBJ',
-                'category_slug' => $row['category_slug'] ?? 'umum',
-                'author_name'   => $row['author_name'] ?: 'Biro PBJ Setda Lampung',
-                'published_at'  => $row['published_at'] ?? $row['created_at'],
-                'date_formatted' => ! empty($row['published_at']) ? date('d M Y', strtotime($row['published_at'])) : date('d M Y'),
-                'view_count'    => (int) ($row['view_count'] ?? 0),
-                'read_time'     => $readTime,
-                'is_featured'   => (int) ($row['is_featured'] ?? 0),
-                'cover_url'     => ! empty($row['cover_file_id']) ? site_url('file/' . (int) $row['cover_file_id']) : (! empty($row['cover_path']) ? (str_starts_with($row['cover_path'], 'http') ? $row['cover_path'] : base_url($row['cover_path'])) : null),
+                'id'             => (int) $row['id'],
+                'title'          => $row['title'],
+                'slug'           => $row['slug'],
+                'summary'        => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['content']), 0, 160, '...'),
+                'content'        => $row['content'],
+                'category_name'  => $row['category_name'] ?? 'Berita PBJ',
+                'category_slug'  => $row['category_slug'] ?? 'umum',
+                'author_name'    => $row['author_name'] ?: 'Biro PBJ Setda Lampung',
+                'published_at'   => $row['published_at'] ?? $row['created_at'],
+                'date_formatted' => $this->formatShortDateId($pubTs),
+                'view_count'     => (int) ($row['view_count'] ?? 0),
+                'read_time'      => $readTime,
+                'is_featured'    => (int) ($row['is_featured'] ?? 0),
+                'cover_url'      => $this->resolveCoverUrl($row['cover_file_id'] ?? null, $row['cover_path'] ?? null),
             ];
         }, $rawItems);
 
@@ -214,35 +215,31 @@ class NewsPublicController extends BaseController
             $headlineArticles = array_map(function ($row) {
                 $words = str_word_count(strip_tags((string) ($row['content'] ?? '')));
                 $readTime = ! empty($row['reading_time']) ? $row['reading_time'] : (max(1, (int) ceil($words / 180)) . ' menit');
-
-                $coverUrl = null;
-                if (! empty($row['cover_file_id'])) {
-                    $coverUrl = site_url('file/' . (int) $row['cover_file_id']);
-                } elseif (! empty($row['cover_path'])) {
-                    $coverUrl = str_starts_with($row['cover_path'], 'http') ? $row['cover_path'] : base_url($row['cover_path']);
-                }
+                $pubTs = ! empty($row['published_at']) ? strtotime((string) $row['published_at']) : time();
 
                 return [
-                    'id'            => (int) $row['id'],
-                    'title'         => $row['title'],
-                    'slug'          => $row['slug'],
-                    'summary'       => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['content']), 0, 180, '...'),
-                    'content'       => $row['content'],
-                    'category_name' => $row['category_name'] ?? 'Berita PBJ',
-                    'category_slug' => $row['category_slug'] ?? 'umum',
-                    'published_at'  => $row['published_at'] ?? date('Y-m-d H:i:s'),
-                    'date_formatted' => ! empty($row['published_at']) ? date('d M Y', strtotime($row['published_at'])) : date('d M Y'),
-                    'view_count'    => (int) ($row['view_count'] ?? 0),
-                    'read_time'     => $readTime,
-                    'cover_url'     => $coverUrl,
+                    'id'             => (int) $row['id'],
+                    'title'          => $row['title'],
+                    'slug'           => $row['slug'],
+                    'summary'        => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['content']), 0, 180, '...'),
+                    'content'        => $row['content'],
+                    'category_name'  => $row['category_name'] ?? 'Berita PBJ',
+                    'category_slug'  => $row['category_slug'] ?? 'umum',
+                    'published_at'   => $row['published_at'] ?? date('Y-m-d H:i:s'),
+                    'date_formatted' => $this->formatShortDateId($pubTs),
+                    'view_count'     => (int) ($row['view_count'] ?? 0),
+                    'read_time'      => $readTime,
+                    'cover_url'      => $this->resolveCoverUrl($row['cover_file_id'] ?? null, $row['cover_path'] ?? null),
                 ];
             }, $rawHeadlines);
 
-            // Filter out headline items from regular grid so they don't duplicate on page 1
-            $items = array_filter($items, function ($item) use ($headlineIds) {
+            // Hindari duplikasi di halaman 1 hanya jika masih ada artikel grid tersisa
+            $filteredItems = array_values(array_filter($items, function ($item) use ($headlineIds) {
                 return ! in_array($item['id'], $headlineIds, true);
-            });
-            $items = array_values($items);
+            }));
+            if (! empty($filteredItems)) {
+                $items = $filteredItems;
+            }
         }
 
         $headlineArticle = ! empty($headlineArticles) ? $headlineArticles[0] : null;
@@ -259,15 +256,21 @@ class NewsPublicController extends BaseController
 
         // Popular / Trending News (top 4)
         $popularNews = $this->db->table('news n')
-            ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, nc.name AS category_name, fa.path AS cover_path')
+            ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, n.cover_file_id, nc.name AS category_name, fa.path AS cover_path')
             ->join('news_categories nc', 'nc.id = n.category_id', 'left')
             ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
             ->where('n.deleted_at', null)
             ->where('n.workflow_status', 'published')
+            ->where('n.visibility', 'public')
             ->orderBy('n.view_count', 'DESC')
             ->orderBy('n.published_at', 'DESC')
             ->limit(4)
             ->get()->getResultArray();
+        foreach ($popularNews as &$pn) {
+            $pn['cover_url']      = $this->resolveCoverUrl($pn['cover_file_id'] ?? null, $pn['cover_path'] ?? null);
+            $pn['date_formatted'] = $this->formatShortDateId(! empty($pn['published_at']) ? strtotime((string) $pn['published_at']) : time());
+        }
+        unset($pn);
 
         // Metrics ribbon (M-10: filter workflow_status dan visibility public)
         $stats = [
@@ -350,11 +353,12 @@ class NewsPublicController extends BaseController
 
         // Related news from same category or latest
         $relatedQuery = $this->db->table('news n')
-            ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, nc.name AS category_name, fa.path AS cover_path')
+            ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, n.cover_file_id, nc.name AS category_name, fa.path AS cover_path')
             ->join('news_categories nc', 'nc.id = n.category_id', 'left')
             ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
             ->where('n.deleted_at', null)
             ->where('n.workflow_status', 'published')
+            ->where('n.visibility', 'public')
             ->where('n.id !=', $news['id']);
 
         if (! empty($news['category_id'])) {
@@ -366,23 +370,30 @@ class NewsPublicController extends BaseController
         if (count($relatedNews) < 3) {
             $excludeIds = array_merge([(int) $news['id']], array_column($relatedNews, 'id'));
             $fillers = $this->db->table('news n')
-                ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, nc.name AS category_name, fa.path AS cover_path')
+                ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, n.cover_file_id, nc.name AS category_name, fa.path AS cover_path')
                 ->join('news_categories nc', 'nc.id = n.category_id', 'left')
                 ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
                 ->where('n.deleted_at', null)
                 ->where('n.workflow_status', 'published')
+                ->where('n.visibility', 'public')
                 ->whereNotIn('n.id', $excludeIds)
                 ->orderBy('n.published_at', 'DESC')
                 ->limit(3 - count($relatedNews))
                 ->get()->getResultArray();
             $relatedNews = array_merge($relatedNews, $fillers);
         }
+        foreach ($relatedNews as &$rn) {
+            $rn['cover_url']      = $this->resolveCoverUrl($rn['cover_file_id'] ?? null, $rn['cover_path'] ?? null);
+            $rn['date_formatted'] = $this->formatShortDateId(! empty($rn['published_at']) ? strtotime((string) $rn['published_at']) : time());
+        }
+        unset($rn);
 
         // Previous and Next news links
         $prevNews = $this->db->table('news')
             ->select('title, slug')
             ->where('deleted_at', null)
             ->where('workflow_status', 'published')
+            ->where('visibility', 'public')
             ->where('published_at <', $news['published_at'] ?? $news['created_at'])
             ->orderBy('published_at', 'DESC')
             ->limit(1)
@@ -392,6 +403,7 @@ class NewsPublicController extends BaseController
             ->select('title, slug')
             ->where('deleted_at', null)
             ->where('workflow_status', 'published')
+            ->where('visibility', 'public')
             ->where('published_at >', $news['published_at'] ?? $news['created_at'])
             ->orderBy('published_at', 'ASC')
             ->limit(1)
@@ -399,14 +411,20 @@ class NewsPublicController extends BaseController
 
         // Popular news for sidebar
         $popularNews = $this->db->table('news n')
-            ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, nc.name AS category_name, fa.path AS cover_path')
+            ->select('n.id, n.title, n.slug, n.summary, n.published_at, n.view_count, n.cover_file_id, nc.name AS category_name, fa.path AS cover_path')
             ->join('news_categories nc', 'nc.id = n.category_id', 'left')
             ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
             ->where('n.deleted_at', null)
             ->where('n.workflow_status', 'published')
+            ->where('n.visibility', 'public')
             ->orderBy('n.view_count', 'DESC')
             ->limit(4)
             ->get()->getResultArray();
+        foreach ($popularNews as &$pn) {
+            $pn['cover_url']      = $this->resolveCoverUrl($pn['cover_file_id'] ?? null, $pn['cover_path'] ?? null);
+            $pn['date_formatted'] = $this->formatShortDateId(! empty($pn['published_at']) ? strtotime((string) $pn['published_at']) : time());
+        }
+        unset($pn);
 
         // Categories list with counts
         $categoriesWithCount = $this->db->table('news_categories nc')
@@ -417,11 +435,15 @@ class NewsPublicController extends BaseController
             ->orderBy('nc.name', 'ASC')
             ->get()->getResultArray();
 
+        $pubTs = ! empty($news['published_at']) ? strtotime((string) $news['published_at']) : time();
+
         return view('landing/pages/news_detail', [
             'title'           => $news['title'] . ' | Berita PBJ Lampung',
             'metaDescription' => $news['summary'] ?: mb_strimwidth(strip_tags((string) $news['content']), 0, 160, '...'),
             'pageTitle'       => 'Detail Berita',
             'news'            => $news,
+            'coverUrl'        => $this->resolveCoverUrl($news['cover_file_id'] ?? null, $news['cover_path'] ?? null),
+            'dateLongId'      => $this->formatLongDateId($pubTs),
             'readTime'        => $readTime,
             'relatedNews'     => $relatedNews,
             'prevNews'        => $prevNews,
@@ -430,5 +452,34 @@ class NewsPublicController extends BaseController
             'categories'      => $categoriesWithCount,
             'shareUrl'        => site_url('berita/' . $news['slug']),
         ]);
+    }
+
+    private function resolveCoverUrl(mixed $fileId, ?string $coverPath): ?string
+    {
+        if (! empty($fileId)) {
+            return site_url('file/' . (int) $fileId);
+        }
+        if (! empty($coverPath)) {
+            return str_starts_with($coverPath, 'http') ? $coverPath : base_url($coverPath);
+        }
+        return null;
+    }
+
+    private function formatShortDateId(int $ts): string
+    {
+        $months = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+            7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+        return date('d', $ts) . ' ' . ($months[(int) date('n', $ts)] ?? date('M', $ts)) . ' ' . date('Y', $ts);
+    }
+
+    private function formatLongDateId(int $ts): string
+    {
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+            7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        return date('d', $ts) . ' ' . ($months[(int) date('n', $ts)] ?? date('F', $ts)) . ' ' . date('Y', $ts);
     }
 }

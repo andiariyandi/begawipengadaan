@@ -61,13 +61,13 @@ class NotificationController extends BaseController
         $pager->setPath('dashboard/sistem/notifikasi', 'notifications');
         $pager->store('notifications', $page, $perPage, $result['total'], 0);
 
-        // Ambil daftar pengguna aktif untuk opsi broadcast spesifik
+        // Ambil seluruh pengguna aktif untuk opsi broadcast spesifik (pencarian di modal)
         $userModel = new UserModel();
         $targetUsers = $userModel->select('id, name, email, username, profile_type')
             ->where('deleted_at IS NULL')
             ->where('account_status', 'active')
             ->orderBy('name', 'ASC')
-            ->findAll(500);
+            ->findAll(2500);
 
         // URL Ekspor CSV
         $exportParams = array_filter($filters, static fn($v) => $v !== null && $v !== '' && $v !== 'all');
@@ -124,7 +124,7 @@ class NotificationController extends BaseController
         $result = $this->service->getAdminNotifications($filters, 5000, 1);
         $items  = $result['items'] ?? [];
 
-        $actorId = (int) (session()->get('user_id') ?: 1);
+        $actorId = (int) (session()->get('user_id') ?: 0);
         try {
             $this->auditService->log(
                 $actorId,
@@ -174,13 +174,13 @@ class NotificationController extends BaseController
             fputcsv($output, [
                 $row['id'] ?? '',
                 $row['user_id'] ?? '',
-                $row['user_name'] ?? '',
-                $row['user_email'] ?? '',
-                $row['user_username'] ?? '',
+                $this->sanitizeCsvCell((string) ($row['user_name'] ?? '')),
+                $this->sanitizeCsvCell((string) ($row['user_email'] ?? '')),
+                $this->sanitizeCsvCell((string) ($row['user_username'] ?? '')),
                 strtoupper($row['user_profile_type'] ?? 'USER'),
-                $row['type'] ?? '',
-                $row['title'] ?? '',
-                $row['body'] ?? '',
+                $this->sanitizeCsvCell((string) ($row['type'] ?? '')),
+                $this->sanitizeCsvCell((string) ($row['title'] ?? '')),
+                $this->sanitizeCsvCell((string) ($row['body'] ?? '')),
                 ucfirst($row['channel'] ?? 'database'),
                 $isRead ? 'Sudah Dibaca' : 'Belum Dibaca',
                 $isRead ? date('Y-m-d H:i:s', strtotime($row['read_at'])) : '-',
@@ -215,10 +215,19 @@ class NotificationController extends BaseController
             return redirect()->to(site_url('dashboard/sistem/notifikasi'))->with('error', 'Notifikasi #' . $notifId . ' tidak ditemukan.');
         }
 
-        // Auto mark as read jika notifikasi dibuka / dilihat rinciannya
-        if (empty($item['read_at'])) {
-            $this->service->markAsRead($notifId);
-            $item['read_at'] = date('Y-m-d H:i:s');
+        $actorId = (int) (session()->get('user_id') ?: 0);
+        $roles   = (array) (session()->get('roles') ?? []);
+
+        // Tandai dibaca hanya jika notifikasi berada di cakupan milik admin ini sendiri (atau shared pool wewenangnya),
+        // sehingga audit terhadap notifikasi personal pengguna lain tidak merusak status belum-dibaca milik penerima asli.
+        if ($actorId > 0 && $this->service->canUserAccessNotification($item, $actorId, $roles) && ! NotificationService::isReadByUser($item, $actorId)) {
+            $this->service->markAsRead($notifId, $actorId, $roles);
+            $item['is_read'] = true;
+            if (! str_starts_with((string) ($item['channel'] ?? ''), 'shared:')) {
+                $item['read_at'] = date('Y-m-d H:i:s');
+            }
+        } else {
+            $item['is_read'] = NotificationService::isReadByUser($item, $actorId);
         }
 
         if ($this->request->isAJAX()) {
@@ -257,7 +266,7 @@ class NotificationController extends BaseController
             'title'        => 'required|min_length[3]|max_length[255]',
             'body'         => 'required|min_length[3]',
             'type'         => 'required',
-            'target_group' => 'required|in_list[all,asn,provider,academic,public,user]',
+            'target_group' => 'required|in_list[all,asn,provider,academic,public,user,role:trainer,role:operator,role:peserta,role:administrator]',
         ];
 
         if (!$this->validate($rules)) {
@@ -275,14 +284,18 @@ class NotificationController extends BaseController
             if (!$targetUserId || $targetUserId <= 0) {
                 return redirect()->back()->withInput()->with('error', 'Validasi gagal: Anda memilih sasaran spesifik, silakan tentukan pengguna penerima.');
             }
-            $targetUser = (new UserModel())->find($targetUserId);
+            $targetUser = (new UserModel())
+                ->where('id', $targetUserId)
+                ->where('deleted_at IS NULL')
+                ->first();
             if (!$targetUser) {
                 return redirect()->back()->withInput()->with('error', 'Pengguna target tidak ditemukan dalam sistem.');
             }
         }
 
-        $actorId = (int) (session()->get('user_id') ?: 1);
+        $actorId = (int) (session()->get('user_id') ?: 0);
 
+        // 1. Selalu kirim ke kanal In-App (database) agar notifikasi tampil di Lonceng & Workspace
         $sentCount = $this->service->broadcast(
             $type,
             $title,
@@ -290,8 +303,26 @@ class NotificationController extends BaseController
             $targetGroup,
             $targetUserId,
             ['sender_id' => $actorId, 'broadcast_at' => date('Y-m-d H:i:s')],
-            $channel
+            'database'
         );
+
+        // 2. Jika dipilih opsi Email & In-App, daftarkan pula ke antrean resmi EmailQueueService
+        $queuedEmailCount = 0;
+        if ($channel === 'email') {
+            try {
+                $emailResult = (new \App\Services\Email\EmailQueueService())->enqueueBroadcast(
+                    $title,
+                    nl2br(esc($body)),
+                    $targetGroup,
+                    $targetUserId,
+                    null,
+                    $actorId
+                );
+                $queuedEmailCount = (int) ($emailResult['count'] ?? 0);
+            } catch (\Throwable $e) {
+                log_message('warning', '[Admin Broadcast] Gagal mendaftarkan antrean email: ' . $e->getMessage());
+            }
+        }
 
         $this->auditService->log(
             $actorId,
@@ -300,49 +331,83 @@ class NotificationController extends BaseController
             $targetGroup,
             $targetUserId,
             [
-                'title'        => $title,
-                'type'         => $type,
-                'target_group' => $targetGroup,
-                'sent_count'   => $sentCount,
+                'title'              => $title,
+                'type'               => $type,
+                'channel'            => $channel,
+                'target_group'       => $targetGroup,
+                'sent_count'         => $sentCount,
+                'queued_email_count' => $queuedEmailCount,
             ]
         );
 
-        return redirect()->route('dashboard.system.notifications')->with('message', "Siaran notifikasi berhasil dibuat persisten dan dikirimkan kepada {$sentCount} penerima.");
+        $flashMsg = "Siaran notifikasi In-App berhasil dikirimkan kepada {$sentCount} penerima.";
+        if ($channel === 'email') {
+            $flashMsg .= " Sebanyak {$queuedEmailCount} salinan email masuk ke Antrean Email untuk pengiriman manual.";
+        }
+
+        return redirect()->route('dashboard.system.notifications')->with('message', $flashMsg);
     }
 
     /**
-     * Tandai sebuah notifikasi telah dibaca.
+     * Tandai sebuah notifikasi telah dibaca (aman terhadap isolasi kepemilikan & shared per-petugas).
      */
     public function markAsRead(string $id)
     {
         $notifId = (int) $id;
-        $this->service->markAsRead($notifId);
+        $actorId = (int) (session()->get('user_id') ?: 0);
+        $roles   = (array) (session()->get('roles') ?? []);
+
+        $marked = $this->service->markAsRead($notifId, $actorId, $roles);
 
         if ($this->request->isAJAX()) {
             return $this->response->setJSON([
-                'success' => true,
-                'message' => 'Notifikasi telah ditandai sebagai telah dibaca.',
+                'success' => $marked,
+                'message' => $marked
+                    ? 'Notifikasi telah ditandai sebagai telah dibaca.'
+                    : 'Notifikasi ini bukan milik akun Anda sehingga status bacanya tidak diubah.',
             ]);
+        }
+
+        if (! $marked) {
+            return redirect()->back()->with('error', 'Status baca notifikasi pribadi milik pengguna lain tidak dapat diubah secara paksa.');
         }
 
         return redirect()->back()->with('message', 'Notifikasi telah ditandai sebagai telah dibaca.');
     }
 
     /**
-     * Tandai seluruh notifikasi telah dibaca.
+     * Tandai seluruh notifikasi milik/wewenang administrator yang sedang masuk sebagai telah dibaca.
      */
     public function markAllAsRead()
     {
-        $this->service->markAllAsRead();
+        $actorId = (int) (session()->get('user_id') ?: 0);
+        $roles   = (array) (session()->get('roles') ?? []);
+
+        $ok = $actorId > 0 ? $this->service->markAllAsRead($actorId, $roles) : false;
 
         if ($this->request->isAJAX()) {
             return $this->response->setJSON([
-                'success' => true,
-                'message' => 'Semua notifikasi telah ditandai sebagai telah dibaca.',
+                'success' => $ok,
+                'message' => $ok
+                    ? 'Semua notifikasi Anda telah ditandai sebagai telah dibaca.'
+                    : 'Gagal menandai notifikasi: sesi pengguna tidak valid.',
             ]);
         }
 
-        return redirect()->back()->with('message', 'Semua notifikasi telah ditandai sebagai telah dibaca.');
+        return redirect()->back()->with($ok ? 'message' : 'error', $ok
+            ? 'Semua notifikasi Anda telah ditandai sebagai telah dibaca.'
+            : 'Gagal menandai notifikasi.');
+    }
+
+    /**
+     * Netralkan awalan formula spreadsheet pada ekspor CSV.
+     */
+    private function sanitizeCsvCell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
     }
 
     /**
@@ -351,7 +416,7 @@ class NotificationController extends BaseController
     public function delete(string $id)
     {
         $notifId = (int) $id;
-        $actorId = (int) (session()->get('user_id') ?: 1);
+        $actorId = (int) (session()->get('user_id') ?: 0);
 
         $this->service->delete($notifId);
 
@@ -407,11 +472,12 @@ class NotificationController extends BaseController
                 'body'       => (string) ($item['body'] ?? ''),
                 'type'       => (string) ($item['type'] ?? 'system'),
                 'channel'    => (string) ($item['channel'] ?? 'database'),
-                'is_read'    => !empty($item['read_at']),
+                'is_read'    => !empty($item['is_read']) || !empty($item['read_at']),
                 'read_at'    => $item['read_at'] ?? null,
                 'created_at' => $item['created_at'] ?? null,
-                'time_ago'   => $timeAgo,
-                'badge'      => $catInfo['badge'] ?? 'bg-primary-50 text-primary-600',
+                'time_ago'       => $timeAgo,
+                'category_label' => $catInfo['label'] ?? 'Sistem',
+                'badge'          => $catInfo['badge'] ?? 'bg-primary-50 text-primary-600',
                 'icon'       => $catInfo['icon'] ?? 'solar:bell-bing-outline',
                 'url'        => $targetUrl,
                 'detail_url' => site_url('dashboard/sistem/notifikasi/' . $item['id']),

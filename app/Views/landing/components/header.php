@@ -139,35 +139,29 @@ if ($isLoggedIn && $headerUserId > 0) {
                             <div class="main-menu__notif-box dropdown me-2">
                                 <button type="button" class="main-menu__notif-btn" id="headerNotifDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Pemberitahuan Sistem">
                                     <i class="fas fa-bell" aria-hidden="true"></i>
-                                    <?php if ($userUnreadNotifCount > 0): ?>
-                                        <span class="main-menu__notif-badge"><?= $userUnreadNotifCount > 99 ? '99+' : $userUnreadNotifCount ?></span>
-                                    <?php endif; ?>
+                                    <span class="main-menu__notif-badge" style="<?= $userUnreadNotifCount > 0 ? 'display:inline-block;' : 'display:none;' ?>"><?= $userUnreadNotifCount > 99 ? '99+' : $userUnreadNotifCount ?></span>
                                 </button>
                                 <div class="dropdown-menu dropdown-menu-end main-menu__notif-dropdown p-0 shadow-lg border-0" aria-labelledby="headerNotifDropdown">
                                     <div class="p-3 bg-light border-bottom d-flex align-items-center justify-content-between">
                                         <div class="d-flex align-items-center gap-2">
                                             <strong class="text-dark fs-6 mb-0">Notifikasi</strong>
-                                            <?php if ($userUnreadNotifCount > 0): ?>
-                                                <span class="badge bg-danger rounded-pill px-2 py-1" style="font-size: 11px;"><?= $userUnreadNotifCount ?> baru</span>
-                                            <?php endif; ?>
+                                            <span id="landingNotifCountText" class="badge bg-danger rounded-pill px-2 py-1 <?= $userUnreadNotifCount > 0 ? '' : 'd-none' ?>" style="font-size: 11px;"><?= $userUnreadNotifCount ?> baru</span>
                                         </div>
-                                        <?php if ($userUnreadNotifCount > 0): ?>
-                                            <form action="<?= route_to('workspace.notifications.read-all') ?>" method="post" class="m-0">
-                                                <?php if (! is_cli()): ?>
-                                                    <?= csrf_field() ?>
-                                                <?php else: ?>
-                                                    <input type="hidden" name="csrf_test_name" value="cli-test-token">
-                                                <?php endif; ?>
-                                                <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none text-primary" style="font-size: 11.5px;">Tandai semua dibaca</button>
-                                            </form>
-                                        <?php endif; ?>
+                                        <form id="landingNotifReadAllForm" action="<?= route_to('workspace.notifications.read-all') ?>" method="post" class="m-0 <?= $userUnreadNotifCount > 0 ? '' : 'd-none' ?>">
+                                            <?php if (! is_cli()): ?>
+                                                <?= csrf_field() ?>
+                                            <?php else: ?>
+                                                <input type="hidden" name="csrf_test_name" value="cli-test-token">
+                                            <?php endif; ?>
+                                            <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none text-primary" style="font-size: 11.5px;">Tandai semua dibaca</button>
+                                        </form>
                                     </div>
                                     <div id="bpBrowserPushBanner" class="p-2 px-3 bg-light border-bottom" style="font-size: 11.5px;">
                                         <div class="d-flex align-items-center justify-content-between gap-2" id="bpPushBannerContent">
                                             <span class="text-secondary"><i class="fas fa-spinner fa-spin me-1"></i> Memeriksa status notifikasi...</span>
                                         </div>
                                     </div>
-                                    <div class="notif-dropdown-body" style="max-height: 320px; overflow-y: auto;">
+                                    <div class="notif-dropdown-body" id="landingNotifBody" style="max-height: 320px; overflow-y: auto;">
                                         <?php if (empty($latestNotifs)): ?>
                                             <div class="text-center py-4 px-3 text-muted">
                                                 <i class="fas fa-bell-slash text-secondary opacity-50 fs-3 mb-2 d-block"></i>
@@ -176,7 +170,7 @@ if ($isLoggedIn && $headerUserId > 0) {
                                         <?php else: ?>
                                             <div class="list-group list-group-flush">
                                                 <?php foreach ($latestNotifs as $n):
-                                                    $isNUnread = empty($n['read_at']);
+                                                    $isNUnread = empty($n['is_read']) && empty($n['read_at']);
                                                     $nMeta = \App\Services\NotificationService::formatCategory($n['type'] ?? 'system');
                                                     $nTime = \App\Services\NotificationService::timeAgo($n['created_at'] ?? null);
                                                     $nData = !empty($n['data']) ? (is_array($n['data']) ? $n['data'] : json_decode($n['data'], true)) : [];
@@ -267,10 +261,32 @@ if ($isLoggedIn && $headerUserId > 0) {
 
     <script>
         (function() {
+            const currentUserId = <?= (int) $headerUserId ?>;
             let lastUnreadCount = <?= (int) $userUnreadNotifCount ?>;
             let lastTopNotifId = <?= !empty($latestNotifs[0]['id']) ? (int) $latestNotifs[0]['id'] : 0 ?>;
-            let isPollerInitialized = <?= !empty($latestNotifs[0]['id']) ? 'true' : 'false' ?>;
+            let isPollerInitialized = true;
             const originalDocumentTitle = document.title;
+            const bc = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('bp_notif_sync_' + currentUserId) : null;
+
+            function safeNotifUrl(url, fallback) {
+                if (!url || typeof url !== 'string') return fallback;
+                const trimmed = url.trim();
+                if (trimmed.startsWith('/') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+                    return trimmed;
+                }
+                return fallback;
+            }
+
+            function claimNotificationToastLock(notifId) {
+                try {
+                    const key = 'bp_ws_toasted_' + currentUserId + '_' + notifId;
+                    if (localStorage.getItem(key)) return false;
+                    localStorage.setItem(key, String(Date.now()));
+                    return true;
+                } catch (e) {
+                    return true;
+                }
+            }
 
             // Harmonized Chime Audio Synthesizer (Zero External Dependencies)
             function playNotificationChime() {
@@ -394,7 +410,10 @@ if ($isLoggedIn && $headerUserId > 0) {
                     timestamp: Date.now(),
                     data: {
                         id: notifId,
-                        url: targetUrl
+                        url: safeNotifUrl(targetUrl, origin + '/workspace/notifikasi'),
+                        markReadUrl: notif.id ? ('<?= site_url('workspace/notifikasi') ?>/' + encodeURIComponent(notifId) + '/baca') : null,
+                        csrfName: '<?= csrf_token() ?>',
+                        csrfHash: '<?= csrf_hash() ?>'
                     }
                 };
 
@@ -521,8 +540,126 @@ if ($isLoggedIn && $headerUserId > 0) {
                 }, delaySeconds * 1000);
             };
 
-            // Real-Time Poller Function
-            window.refreshLandingNotificationBell = function() {
+            function applyLandingFeedPayload(data, fromBroadcast) {
+                if (!data || !data.success) return;
+
+                const unread = parseInt(data.unread, 10) || 0;
+                const badgeEl = document.querySelector('.main-menu__notif-badge');
+                const notifBtn = document.querySelector('.main-menu__notif-btn');
+                const countTextEl = document.getElementById('landingNotifCountText');
+                const readAllForm = document.getElementById('landingNotifReadAllForm');
+                const listBody = document.getElementById('landingNotifBody');
+
+                if (unread > 0) {
+                    if (badgeEl) {
+                        badgeEl.textContent = unread > 99 ? '99+' : unread;
+                        badgeEl.style.display = 'inline-block';
+                    } else if (notifBtn) {
+                        const newBadge = document.createElement('span');
+                        newBadge.className = 'main-menu__notif-badge';
+                        newBadge.textContent = unread > 99 ? '99+' : unread;
+                        notifBtn.appendChild(newBadge);
+                    }
+                    if (countTextEl) {
+                        countTextEl.textContent = unread + ' baru';
+                        countTextEl.classList.remove('d-none');
+                    }
+                    if (readAllForm) {
+                        readAllForm.classList.remove('d-none');
+                    }
+                } else {
+                    if (badgeEl) badgeEl.style.display = 'none';
+                    if (countTextEl) countTextEl.classList.add('d-none');
+                    if (readAllForm) readAllForm.classList.add('d-none');
+                }
+
+                // Render ulang daftar notifikasi di dropdown secara live agar sinkron dengan angka badge
+                if (listBody && Array.isArray(data.items)) {
+                    if (data.items.length === 0) {
+                        listBody.innerHTML = `
+                            <div class="text-center py-4 px-3 text-muted">
+                                <i class="fas fa-bell-slash text-secondary opacity-50 fs-3 mb-2 d-block"></i>
+                                <p class="small mb-0">Belum ada notifikasi baru.</p>
+                            </div>
+                        `;
+                    } else {
+                        let listHtml = '<div class="list-group list-group-flush">';
+                        data.items.forEach(function(item) {
+                            const isUnread = !item.is_read;
+                            const targetUrl = escapeHtml(safeNotifUrl(item.url, '<?= route_to('workspace.notifications') ?>'));
+                            const itemId = parseInt(item.id, 10) || 0;
+                            const faClass = escapeHtml(item.fa || 'fas fa-bell text-primary');
+                            const badgeClass = escapeHtml(item.badge || 'bg-primary-subtle text-primary');
+                            const catLabel = escapeHtml(item.category_label || item.type || 'Sistem');
+                            listHtml += `
+                                <a href="${targetUrl}" class="list-group-item list-group-item-action notif-item landing-notif-link p-2 px-3 border-bottom ${isUnread ? 'is-unread bg-primary-subtle bg-opacity-10' : ''} d-flex gap-2 align-items-start" data-notif-id="${itemId}">
+                                    <span class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 mt-1" style="width: 30px; height: 30px; background: rgba(8, 47, 92, 0.08);">
+                                        <i class="${faClass}" style="font-size: 13px;"></i>
+                                    </span>
+                                    <div class="flex-grow-1 overflow-hidden" style="min-width: 0;">
+                                        <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+                                            <strong class="text-truncate text-navy small" style="font-size: 12px;">${escapeHtml(item.title || 'Notifikasi')}</strong>
+                                            <span class="text-muted text-nowrap" style="font-size: 10px;">${escapeHtml(item.time_ago || '-')}</span>
+                                        </div>
+                                        <p class="text-muted small mb-1 text-truncate" style="font-size: 11px;">${escapeHtml(item.body || '')}</p>
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <span class="badge ${badgeClass} rounded-pill" style="font-size: 9.5px; padding: 2px 7px;">${catLabel}</span>
+                                            ${isUnread ? '<span class="badge bg-primary rounded-pill small" style="font-size: 9px; padding: 1px 5px;">Baru</span>' : ''}
+                                        </div>
+                                    </div>
+                                </a>
+                            `;
+                        });
+                        listHtml += '</div>';
+                        listBody.innerHTML = listHtml;
+                    }
+                }
+
+                // Trigger toast, chime & desktop alert jika ada notifikasi baru (terkoordinasi lintas tab)
+                if (data.items && data.items.length > 0) {
+                    const newest = data.items[0];
+                    const newestId = parseInt(newest.id, 10) || 0;
+
+                    if (isPollerInitialized && newestId > lastTopNotifId && !newest.is_read) {
+                        if (!fromBroadcast && claimNotificationToastLock(newestId)) {
+                            playNotificationChime();
+                            showPushToast(newest);
+                            triggerNativeBrowserNotification(newest);
+                        }
+                    }
+                    isPollerInitialized = true;
+                    lastTopNotifId = Math.max(lastTopNotifId, newestId);
+                }
+
+                if (unread > 0 && document.hidden) {
+                    document.title = `(${unread}) Notifikasi Baru | BegawiPengadaan`;
+                } else if (!document.hidden) {
+                    document.title = originalDocumentTitle;
+                }
+
+                lastUnreadCount = unread;
+            }
+
+            if (bc) {
+                bc.onmessage = function(ev) {
+                    if (ev && ev.data && ev.data.type === 'feed_update') {
+                        applyLandingFeedPayload(ev.data.payload, true);
+                    }
+                };
+            }
+
+            // Real-Time Poller Function (dengan throttling multi-tab agar hemat request server)
+            window.refreshLandingNotificationBell = function(force) {
+                try {
+                    if (!force) {
+                        const lastPoll = parseInt(localStorage.getItem('bp_ws_last_poll_' + currentUserId) || '0', 10);
+                        if (Date.now() - lastPoll < 9500) {
+                            return;
+                        }
+                        localStorage.setItem('bp_ws_last_poll_' + currentUserId, String(Date.now()));
+                    }
+                } catch (e) {}
+
                 fetch('<?= site_url('workspace/notifikasi-api/feed') ?>', {
                         headers: {
                             'X-Requested-With': 'XMLHttpRequest'
@@ -531,50 +668,10 @@ if ($isLoggedIn && $headerUserId > 0) {
                     .then(res => res.json())
                     .then(data => {
                         if (!data || !data.success) return;
-
-                        const unread = parseInt(data.unread, 10) || 0;
-                        const badgeEl = document.querySelector('.main-menu__notif-badge');
-                        const notifBtn = document.querySelector('.main-menu__notif-btn');
-
-                        if (unread > 0) {
-                            if (badgeEl) {
-                                badgeEl.textContent = unread > 99 ? '99+' : unread;
-                                badgeEl.style.display = 'inline-block';
-                            } else if (notifBtn) {
-                                const newBadge = document.createElement('span');
-                                newBadge.className = 'main-menu__notif-badge';
-                                newBadge.textContent = unread > 99 ? '99+' : unread;
-                                notifBtn.appendChild(newBadge);
-                            }
-                        } else if (badgeEl) {
-                            badgeEl.style.display = 'none';
+                        applyLandingFeedPayload(data, false);
+                        if (bc) {
+                            bc.postMessage({ type: 'feed_update', payload: data });
                         }
-
-                        // Check if there is an incoming new notification
-                        if (data.items && data.items.length > 0) {
-                            const newest = data.items[0];
-                            const newestId = parseInt(newest.id, 10) || 0;
-
-                            if (isPollerInitialized) {
-                                if (newestId > lastTopNotifId && !newest.is_read) {
-                                    playNotificationChime();
-                                    showPushToast(newest);
-                                    triggerNativeBrowserNotification(newest);
-                                }
-                            } else {
-                                isPollerInitialized = true;
-                            }
-                            lastTopNotifId = Math.max(lastTopNotifId, newestId);
-                        }
-
-                        // Tab title flashing if document is hidden and has unread
-                        if (unread > 0 && document.hidden) {
-                            document.title = `(${unread}) Notifikasi Baru | BegawiPengadaan`;
-                        } else if (!document.hidden) {
-                            document.title = originalDocumentTitle;
-                        }
-
-                        lastUnreadCount = unread;
                     })
                     .catch(() => {});
             };
@@ -631,9 +728,42 @@ if ($isLoggedIn && $headerUserId > 0) {
                 document.addEventListener('visibilitychange', function() {
                     if (!document.hidden) {
                         document.title = originalDocumentTitle;
-                        window.refreshLandingNotificationBell();
+                        window.refreshLandingNotificationBell(true);
                     }
                 });
+
+                const headerDropdown = document.getElementById('headerNotifDropdown');
+                if (headerDropdown) {
+                    headerDropdown.addEventListener('show.bs.dropdown', function() {
+                        window.refreshLandingNotificationBell(true);
+                    });
+                }
+
+                // AJAX Tandai semua dibaca di dropdown header Landing/Workspace
+                const landingReadAllForm = document.getElementById('landingNotifReadAllForm');
+                if (landingReadAllForm) {
+                    landingReadAllForm.addEventListener('submit', function(e) {
+                        e.preventDefault();
+                        fetch(this.action, {
+                                method: 'POST',
+                                headers: {
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'Content-Type': 'application/x-www-form-urlencoded',
+                                },
+                                body: '<?= csrf_token() ?>=' + encodeURIComponent('<?= csrf_hash() ?>')
+                            })
+                            .then(res => res.json())
+                            .then(() => {
+                                window.refreshLandingNotificationBell(true);
+                                if (window.location.pathname.includes('/notifikasi')) {
+                                    window.location.reload();
+                                }
+                            })
+                            .catch(() => {
+                                landingReadAllForm.submit();
+                            });
+                    });
+                }
 
                 // Intercept click on notification items in dropdown to mark as read immediately
                 document.addEventListener('click', function(e) {

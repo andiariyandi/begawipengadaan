@@ -36,9 +36,12 @@
   }
 
 
-  // Preloader
-  $(window).on('load', function (event) {
-    $('.js-preloader').delay(700).fadeOut(500);
+  // Preloader (seamless, zero artificial blocking delay)
+  $(window).on('load', function () {
+    var $loader = $('.js-preloader');
+    if ($loader.length) {
+      $loader.fadeOut(150);
+    }
   });
 
 

@@ -253,7 +253,7 @@ class RegistrationService
                     'user_id'      => (int) $userId,
                     'name'         => $data['name'],
                     'profile_type' => $profileType,
-                    'url'          => route_to('workspace.operator.profile-verifications'),
+                    'url'          => route_to('dashboard.access.profile-verifications'),
                 ],
                 (int) $userId
             );

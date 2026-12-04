@@ -184,14 +184,25 @@ $buildSortLink = function (string $colKey, string $label, string $alignClass = '
                     <select name="type" class="form-select radius-8">
                         <option value="all" <?= ($filters['type'] ?? 'all') === 'all' ? 'selected' : '' ?>>Semua Kategori</option>
                         <option value="broadcast" <?= ($filters['type'] ?? '') === 'broadcast' ? 'selected' : '' ?>>Siaran Pengumuman</option>
+                        <option value="account_registered" <?= ($filters['type'] ?? '') === 'account_registered' ? 'selected' : '' ?>>Pendaftaran Akun Baru</option>
                         <option value="account_approved" <?= ($filters['type'] ?? '') === 'account_approved' ? 'selected' : '' ?>>Akun Disetujui</option>
                         <option value="account_rejected" <?= ($filters['type'] ?? '') === 'account_rejected' ? 'selected' : '' ?>>Akun Ditolak</option>
-                        <option value="assignment_graded" <?= ($filters['type'] ?? '') === 'assignment_graded' ? 'selected' : '' ?>>Penilaian Tugas</option>
-                        <option value="certificate_issued" <?= ($filters['type'] ?? '') === 'certificate_issued' ? 'selected' : '' ?>>Penerbitan Sertifikat</option>
+                        <option value="profile_change_request" <?= ($filters['type'] ?? '') === 'profile_change_request' ? 'selected' : '' ?>>Perubahan Profil</option>
+                        <option value="role_request_submitted" <?= ($filters['type'] ?? '') === 'role_request_submitted' ? 'selected' : '' ?>>Permohonan Peran</option>
+                        <option value="ticket_created" <?= ($filters['type'] ?? '') === 'ticket_created' ? 'selected' : '' ?>>Tiket Konsultasi Baru</option>
+                        <option value="ticket_reply" <?= ($filters['type'] ?? '') === 'ticket_reply' ? 'selected' : '' ?>>Balasan Tiket</option>
+                        <option value="contact_inquiry_received" <?= ($filters['type'] ?? '') === 'contact_inquiry_received' ? 'selected' : '' ?>>Pesan Masuk Publik</option>
                         <option value="class_enrolled" <?= ($filters['type'] ?? '') === 'class_enrolled' ? 'selected' : '' ?>>Pembelajaran Kelas</option>
-                        <option value="class_reminder" <?= ($filters['type'] ?? '') === 'class_reminder' ? 'selected' : '' ?>>Pengingat Kelas</option>
-                        <option value="event_info" <?= ($filters['type'] ?? '') === 'event_info' ? 'selected' : '' ?>>Event & Agenda PBJ</option>
-                        <option value="regulation_info" <?= ($filters['type'] ?? '') === 'regulation_info' ? 'selected' : '' ?>>Regulasi & Kebijakan</option>
+                        <option value="class_assigned" <?= ($filters['type'] ?? '') === 'class_assigned' ? 'selected' : '' ?>>Penugasan Kelas</option>
+                        <option value="assignment_submitted" <?= ($filters['type'] ?? '') === 'assignment_submitted' ? 'selected' : '' ?>>Pengumpulan Tugas</option>
+                        <option value="assignment_graded" <?= ($filters['type'] ?? '') === 'assignment_graded' ? 'selected' : '' ?>>Penilaian Tugas</option>
+                        <option value="quiz_graded" <?= ($filters['type'] ?? '') === 'quiz_graded' ? 'selected' : '' ?>>Penilaian Kuis</option>
+                        <option value="certificate_issued" <?= ($filters['type'] ?? '') === 'certificate_issued' ? 'selected' : '' ?>>Penerbitan Sertifikat</option>
+                        <option value="event_registered" <?= ($filters['type'] ?? '') === 'event_registered' ? 'selected' : '' ?>>Pendaftaran Event</option>
+                        <option value="event_registration_approved" <?= ($filters['type'] ?? '') === 'event_registration_approved' ? 'selected' : '' ?>>Event Disetujui</option>
+                        <option value="event_info" <?= ($filters['type'] ?? '') === 'event_info' ? 'selected' : '' ?>>Event &amp; Agenda PBJ</option>
+                        <option value="regulation_info" <?= ($filters['type'] ?? '') === 'regulation_info' ? 'selected' : '' ?>>Regulasi &amp; Kebijakan</option>
+                        <option value="password_reset_requested" <?= ($filters['type'] ?? '') === 'password_reset_requested' ? 'selected' : '' ?>>Keamanan Kata Sandi</option>
                         <option value="system" <?= ($filters['type'] ?? '') === 'system' ? 'selected' : '' ?>>Sistem Begawi</option>
                     </select>
                 </div>
@@ -296,8 +307,11 @@ $buildSortLink = function (string $colKey, string $label, string $alignClass = '
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($items as $item): 
+                        <?php
+                        $currentAdminId = (int) (session()->get('user_id') ?: 0);
+                        foreach ($items as $item): 
                             $isRead = !empty($item['read_at']);
+                            $canSelfMarkRead = ((int) ($item['user_id'] ?? 0) === $currentAdminId) || str_starts_with((string) ($item['channel'] ?? ''), 'shared:');
                             $catInfo = \App\Services\NotificationService::formatCategory($item['type'] ?? 'system');
                             $timeAgo = \App\Services\NotificationService::timeAgo($item['created_at'] ?? null);
                             $profileLabel = match ($item['user_profile_type'] ?? '') {
@@ -410,12 +424,13 @@ $buildSortLink = function (string $colKey, string $label, string $alignClass = '
                                             data-time="<?= !empty($item['created_at']) ? date('d F Y H:i:s', strtotime($item['created_at'])) : '-' ?>"
                                             data-read="<?= $isRead ? date('d F Y H:i:s', strtotime($item['read_at'])) : 'Belum dibaca' ?>"
                                             data-is-unread="<?= $isRead ? '0' : '1' ?>"
+                                            data-can-self-read="<?= $canSelfMarkRead ? '1' : '0' ?>"
                                             data-json="<?= esc($item['data'] ?? '') ?>">
                                         <iconify-icon icon="solar:magnifer-linear" class="text-md"></iconify-icon>
                                     </button>
 
-                                    <!-- Mark as Read Form (if unread) -->
-                                    <?php if (!$isRead): ?>
+                                    <!-- Mark as Read Form (hanya untuk notifikasi milik sendiri atau shared pool agar tidak merusak unread user lain) -->
+                                    <?php if (!$isRead && $canSelfMarkRead): ?>
                                     <form action="<?= site_url('dashboard/sistem/notifikasi/' . $item['id'] . '/baca') ?>" method="post" class="form-mark-read d-inline">
                                         <?= csrf_field() ?>
                                         <button type="submit" class="w-32-px h-32-px bg-success-50 text-success-600 rounded-circle d-flex justify-content-center align-items-center hover-bg-success-100 transition-2 border-0" title="Tandai Sudah Dibaca">
@@ -486,8 +501,12 @@ $buildSortLink = function (string $colKey, string $label, string $alignClass = '
                                 <option value="all">Semua Pengguna Aktif (Siaran Menyeluruh)</option>
                                 <option value="asn">Khusus ASN Pemprov Lampung</option>
                                 <option value="provider">Khusus Rekanan / Penyedia PBJ</option>
-                                <option value="academic">Khusus Akademisi & Perguruan Tinggi</option>
+                                <option value="academic">Khusus Akademisi &amp; Perguruan Tinggi</option>
                                 <option value="public">Khusus Masyarakat Umum</option>
+                                <option value="role:peserta">Berdasarkan Peran: Peserta</option>
+                                <option value="role:trainer">Berdasarkan Peran: Pengajar (Trainer)</option>
+                                <option value="role:operator">Berdasarkan Peran: Operator</option>
+                                <option value="role:administrator">Berdasarkan Peran: Administrator</option>
                                 <option value="user">Pengguna Tertentu (Satu Orang)</option>
                             </select>
                         </div>
@@ -500,16 +519,17 @@ $buildSortLink = function (string $colKey, string $label, string $alignClass = '
                                 <option value="broadcast">Siaran Pengumuman Umum</option>
                                 <option value="system">Pemberitahuan Sistem</option>
                                 <option value="class_reminder">Pengingat Pembelajaran / Kelas</option>
-                                <option value="event_info">Informasi Event & Agenda PBJ</option>
-                                <option value="regulation_info">Sosialisasi Regulasi & Kebijakan</option>
+                                <option value="event_info">Informasi Event &amp; Agenda PBJ</option>
+                                <option value="regulation_info">Sosialisasi Regulasi &amp; Kebijakan</option>
                             </select>
                         </div>
 
-                        <!-- User Select (conditional) -->
+                        <!-- User Select (conditional with quick filter) -->
                         <div class="col-12 d-none" id="userSelectWrapper">
                             <label class="form-label fw-semibold text-primary-light text-sm mb-6" for="target_user_id">
                                 Pilih Pengguna Spesifik <span class="text-danger-600">*</span>
                             </label>
+                            <input type="text" id="targetUserSearch" class="form-control form-control-sm radius-8 mb-8" placeholder="Ketik nama, email, atau username untuk menyaring daftar...">
                             <select name="target_user_id" id="target_user_id" class="form-select radius-8">
                                 <option value="">-- Pilih Pengguna Terdaftar --</option>
                                 <?php if (!empty($targetUsers)): ?>
@@ -686,36 +706,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 dataWrapper.classList.add('d-none');
             }
 
-            // AUTO MARK AS READ saat Tinjau Cepat diklik
+            // AUTO MARK AS READ saat Tinjau Cepat diklik (hanya untuk notifikasi milik admin sendiri / shared pool)
             const notifId = this.dataset.id;
             const isUnread = this.dataset.isUnread === '1';
+            const canSelfRead = this.dataset.canSelfRead === '1';
+            const modalBtn = this;
 
-            if (isUnread && notifId) {
-                // Update tampilan modal
-                document.getElementById('modalReadStatus').innerHTML = '<span class="text-success-main fw-semibold">Telah Dibaca (Baru saja)</span>';
-
-                // Update tampilan baris tabel
+            if (isUnread && canSelfRead && notifId) {
                 const row = this.closest('tr');
-                if (row) {
-                    row.classList.remove('bg-primary-50/20');
-                    const statusCell = row.querySelector('.status-col-cell');
-                    if (statusCell) {
-                        statusCell.innerHTML = `
-                            <span class="badge bg-success-focus text-success-main border-success px-8 py-3 radius-6 text-xxs d-inline-flex align-items-center gap-1">
-                                <iconify-icon icon="solar:check-circle-outline"></iconify-icon>
-                                Dibaca
-                            </span>
-                            <span class="d-block text-3xs text-secondary-light mt-1">Baru saja</span>
-                        `;
-                    }
-                    const readForm = row.querySelector('.form-mark-read');
-                    if (readForm) readForm.remove();
-                }
 
-                this.dataset.isUnread = '0';
-                this.dataset.read = 'Telah Dibaca (Baru saja)';
-
-                // Kirim request baca ke server
+                // Kirim request baca ke server terlebih dahulu
                 fetch('<?= site_url('dashboard/sistem/notifikasi') ?>/' + notifId + '/baca', {
                     method: 'POST',
                     headers: {
@@ -726,9 +726,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 })
                 .then(res => res.json())
                 .then(data => {
-                    // Segera update lonceng notifikasi header
-                    if (typeof window.refreshNotificationBell === 'function') {
-                        window.refreshNotificationBell();
+                    if (data && data.success) {
+                        document.getElementById('modalReadStatus').innerHTML = '<span class="text-success-main fw-semibold">Telah Dibaca (Baru saja)</span>';
+                        if (row) {
+                            row.classList.remove('bg-primary-50/20');
+                            const statusCell = row.querySelector('.status-col-cell');
+                            if (statusCell) {
+                                statusCell.innerHTML = `
+                                    <span class="badge bg-success-focus text-success-main border-success px-8 py-3 radius-6 text-xxs d-inline-flex align-items-center gap-1">
+                                        <iconify-icon icon="solar:check-circle-outline"></iconify-icon>
+                                        Dibaca
+                                    </span>
+                                    <span class="d-block text-3xs text-secondary-light mt-1">Baru saja</span>
+                                `;
+                            }
+                            const readForm = row.querySelector('.form-mark-read');
+                            if (readForm) readForm.remove();
+                        }
+                        modalBtn.dataset.isUnread = '0';
+                        modalBtn.dataset.read = 'Telah Dibaca (Baru saja)';
+                        if (typeof window.refreshNotificationBell === 'function') {
+                            window.refreshNotificationBell(true);
+                        }
                     }
                 })
                 .catch(err => {
@@ -737,6 +756,19 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+
+    // Pencarian cepat daftar pengguna pada Broadcast Modal
+    const userSearchInput = document.getElementById('targetUserSearch');
+    const userSelectEl = document.getElementById('target_user_id');
+    if (userSearchInput && userSelectEl) {
+        userSearchInput.addEventListener('input', function () {
+            const q = this.value.trim().toLowerCase();
+            Array.from(userSelectEl.options).forEach(function (opt, idx) {
+                if (idx === 0) return;
+                opt.hidden = q !== '' && !opt.text.toLowerCase().includes(q);
+            });
+        });
+    }
 
     const modalCopyBtn = document.getElementById('modalBtnCopyJson');
     if (modalCopyBtn) {

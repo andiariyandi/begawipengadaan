@@ -26,7 +26,7 @@ $bannerBg = ! empty($pageBanner['background_image'])
     <div class="page-header__bg" style="background-image: url(<?= esc($bannerBg) ?>);"></div>
     <div class="container">
         <div class="page-header__inner">
-            <h2><?= esc($pageBanner['hero_title'] ?? 'Survei Kepuasan Layanan Pengguna (IKM)') ?></h2>
+            <h1><?= esc($pageBanner['hero_title'] ?? 'Survei Kepuasan Layanan Pengguna (IKM)') ?></h1>
             <ul class="thm-breadcrumb list-unstyled">
                 <li><a href="<?= site_url('/') ?>">Beranda</a></li>
                 <li><span>/</span></li>
