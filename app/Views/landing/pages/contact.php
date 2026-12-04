@@ -459,24 +459,5 @@
             icon.classList.add('fa-chevron-down');
         }
     }
-
-    (function() {
-        // Bulletproof zero-jitter clamping at scroll extremities for ultra-smooth scrolling
-        var isClamping = false;
-        window.addEventListener('scroll', function() {
-            var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            if (window.scrollY > maxScroll) {
-                if (!isClamping) {
-                    isClamping = true;
-                    window.scrollTo(0, maxScroll);
-                    requestAnimationFrame(function() {
-                        isClamping = false;
-                    });
-                }
-            }
-        }, {
-            passive: true
-        });
-    })();
 </script>
 <?= $this->endSection() ?>

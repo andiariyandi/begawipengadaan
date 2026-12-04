@@ -59,9 +59,11 @@ $authorInit = newsAuthorInitials($authorName);
 $sourceName = $news['source_name'] ?? null;
 $sourceUrl  = $news['source_url']  ?? null;
 
-$coverUrl = ! empty($news['cover_path'])
-    ? base_url($news['cover_path'])
-    : base_url('assets/main/images/blog/blog-details-img-1.jpg');
+$coverFallbackHero = base_url('assets/main/images/blog/blog-details-img-1.jpg');
+$coverFallbackCard = base_url('assets/main/images/blog/blog-list-1-1.jpg');
+$coverUrl = ! empty($coverUrl)
+    ? $coverUrl
+    : (! empty($news['cover_path']) ? base_url($news['cover_path']) : $coverFallbackHero);
 
 $readTimeClean = trim((string) $readTime);
 if (is_numeric($readTimeClean)) {
@@ -71,8 +73,7 @@ if (is_numeric($readTimeClean)) {
 }
 
 $publishedAt = $news['published_at'] ?? $news['created_at'] ?? null;
-$dateLong    = $publishedAt ? date('d F Y', strtotime($publishedAt)) : date('d F Y');
-$dateShort   = $publishedAt ? date('d M Y', strtotime($publishedAt)) : date('d M Y');
+$dateLong    = ! empty($dateLongId) ? $dateLongId : ($publishedAt ? date('d F Y', strtotime($publishedAt)) : date('d F Y'));
 
 $catSlug = $news['category_slug'] ?? 'umum';
 [$catFg, $catBg] = newsCategoryColor($catSlug);
@@ -105,7 +106,7 @@ $catSlug = $news['category_slug'] ?? 'umum';
         <!-- TOP NEWS COVER IMAGE — "yang paling atas adalah gambar dari berita" -->
         <div class="news-detail-cover mb-4">
             <div class="news-detail-cover__media">
-                <img src="<?= $coverUrl ?>" alt="<?= esc($news['title']) ?>" loading="eager">
+                <img src="<?= esc($coverUrl, 'attr') ?>" alt="<?= esc($news['title']) ?>" loading="eager" onerror="this.onerror=null;this.src='<?= esc($coverFallbackHero, 'js') ?>';">
                 <div class="news-detail-cover__badges">
                     <span class="news-detail-cover__badge">
                         <span class="dot"></span> Berita Resmi PBJ
@@ -147,25 +148,18 @@ $catSlug = $news['category_slug'] ?? 'umum';
                     <!-- Article Title H1 -->
                     <h1 class="news-detail-title-clean"><?= esc($news['title']) ?></h1>
 
-                    <!-- Lead / Summary Box -->
+                    <!-- Lead / Ringkasan Artikel -->
                     <?php if (! empty($news['summary'])): ?>
                         <div class="news-lead-summary-box mb-4">
+                            <div class="d-flex align-items-center gap-2 mb-1 text-primary fw-bold" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;">
+                                <i class="fas fa-align-left"></i>
+                                <span>Intisari Berita</span>
+                            </div>
                             <p class="news-detail-excerpt mb-0">
                                 <?= esc($news['summary']) ?>
                             </p>
                         </div>
                     <?php endif; ?>
-
-                    <!-- Key Takeaways for Stakeholders -->
-                    <div class="news-key-takeaways p-3 p-md-4 radius-14 mb-4 border" style="background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border-color: #bfdbfe !important;">
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <i class="fas fa-lightbulb text-warning fs-5"></i>
-                            <h4 class="fw-bold mb-0 text-dark" style="font-size: 16.5px;">Poin Penting untuk Pemangku Kepentingan</h4>
-                        </div>
-                        <p class="text-secondary mb-0" style="font-size: 14.5px; line-height: 1.65;">
-                            <?= esc($news['summary'] ?: 'Publikasi resmi ini merangkum arahan kebijakan dan tata kelola pengadaan barang/jasa di lingkungan Pemerintah Provinsi Lampung untuk transparansi, akuntabilitas, dan efisiensi belanja publik.') ?>
-                        </p>
-                    </div>
 
                     <!-- Article Body Content -->
                     <div class="news-article-body" id="articleBodyContent">
@@ -316,20 +310,20 @@ $catSlug = $news['category_slug'] ?? 'umum';
                         <?php else: ?>
                             <div class="detail-related-list">
                                 <?php foreach (array_slice($relatedNews, 0, 4) as $rn):
-                                    $rnThumb = ! empty($rn['cover_path'])
-                                        ? base_url($rn['cover_path'])
-                                        : base_url('assets/main/images/blog/blog-list-1-1.jpg');
+                                    $rnThumb = ! empty($rn['cover_url'])
+                                        ? $rn['cover_url']
+                                        : (! empty($rn['cover_path']) ? base_url($rn['cover_path']) : $coverFallbackCard);
                                 ?>
                                     <div class="detail-related-item">
                                         <a href="<?= site_url('berita/' . $rn['slug']) ?>" class="detail-related-thumb">
-                                            <img src="<?= $rnThumb ?>" alt="<?= esc($rn['title']) ?>" loading="lazy">
+                                            <img src="<?= esc($rnThumb, 'attr') ?>" alt="<?= esc($rn['title']) ?>" loading="lazy" onerror="this.onerror=null;this.src='<?= esc($coverFallbackCard, 'js') ?>';">
                                         </a>
                                         <div style="min-width: 0; flex: 1;">
                                             <h5 class="detail-related-title">
                                                 <a href="<?= site_url('berita/' . $rn['slug']) ?>"><?= esc($rn['title']) ?></a>
                                             </h5>
                                             <div class="detail-related-meta">
-                                                <i class="far fa-calendar-alt"></i> <?= date('d M Y', strtotime($rn['published_at'])) ?>
+                                                <i class="far fa-calendar-alt"></i> <?= esc($rn['date_formatted'] ?? date('d M Y', strtotime($rn['published_at']))) ?>
                                             </div>
                                         </div>
                                     </div>
@@ -349,13 +343,13 @@ $catSlug = $news['category_slug'] ?? 'umum';
                         <?php else: ?>
                             <div class="detail-related-list">
                                 <?php foreach (array_slice($popularNews, 0, 4) as $pop):
-                                    $popThumb = ! empty($pop['cover_path'])
-                                        ? base_url($pop['cover_path'])
-                                        : base_url('assets/main/images/blog/blog-list-1-1.jpg');
+                                    $popThumb = ! empty($pop['cover_url'])
+                                        ? $pop['cover_url']
+                                        : (! empty($pop['cover_path']) ? base_url($pop['cover_path']) : $coverFallbackCard);
                                 ?>
                                     <div class="detail-related-item">
                                         <a href="<?= site_url('berita/' . $pop['slug']) ?>" class="detail-related-thumb">
-                                            <img src="<?= $popThumb ?>" alt="<?= esc($pop['title']) ?>" loading="lazy">
+                                            <img src="<?= esc($popThumb, 'attr') ?>" alt="<?= esc($pop['title']) ?>" loading="lazy" onerror="this.onerror=null;this.src='<?= esc($coverFallbackCard, 'js') ?>';">
                                         </a>
                                         <div style="min-width: 0; flex: 1;">
                                             <h5 class="detail-related-title">
@@ -378,7 +372,7 @@ $catSlug = $news['category_slug'] ?? 'umum';
                         <p class="detail-newsletter__lead">
                             Dapatkan rangkuman mingguan kabar &amp; kebijakan pengadaan langsung ke email Anda.
                         </p>
-                        <form class="detail-newsletter__form" onsubmit="event.preventDefault(); this.querySelector('button').innerHTML='<i class=\'fas fa-check\'></i> OK';">
+                        <form class="detail-newsletter__form" onsubmit="event.preventDefault(); var b=this.querySelector('button'); if(b){b.innerHTML='<i class=\'fas fa-check\'></i> Terdaftar!'; b.disabled=true;}">
                             <input type="email" placeholder="Email Anda" aria-label="Email">
                             <button type="submit" title="Daftar">
                                 <i class="fas fa-paper-plane"></i>
@@ -399,19 +393,19 @@ $catSlug = $news['category_slug'] ?? 'umum';
                 </h2>
                 <div class="row g-4">
                     <?php foreach (array_slice($relatedNews, 0, 3) as $rn):
-                        $rnThumb = ! empty($rn['cover_path'])
-                            ? base_url($rn['cover_path'])
-                            : base_url('assets/main/images/blog/blog-list-1-1.jpg');
+                        $rnThumb = ! empty($rn['cover_url'])
+                            ? $rn['cover_url']
+                            : (! empty($rn['cover_path']) ? base_url($rn['cover_path']) : $coverFallbackCard);
                     ?>
                         <div class="col-md-4">
                             <article class="news-related__card">
                                 <a href="<?= site_url('berita/' . $rn['slug']) ?>" class="news-related__media d-block text-decoration-none">
-                                    <img src="<?= $rnThumb ?>" alt="<?= esc($rn['title']) ?>" loading="lazy">
+                                    <img src="<?= esc($rnThumb, 'attr') ?>" alt="<?= esc($rn['title']) ?>" loading="lazy" onerror="this.onerror=null;this.src='<?= esc($coverFallbackCard, 'js') ?>';">
                                     <span class="news-related__cat"><?= esc($rn['category_name'] ?? 'Berita') ?></span>
                                 </a>
                                 <div class="news-related__body">
                                     <div class="news-related__meta">
-                                        <i class="far fa-calendar-alt"></i> <?= date('d M Y', strtotime($rn['published_at'])) ?>
+                                        <i class="far fa-calendar-alt"></i> <?= esc($rn['date_formatted'] ?? date('d M Y', strtotime($rn['published_at']))) ?>
                                         &middot; <i class="far fa-eye"></i> <?= number_format($rn['view_count'] ?? 0) ?>
                                     </div>
                                     <h3 class="news-related__heading">
@@ -465,11 +459,12 @@ $catSlug = $news['category_slug'] ?? 'umum';
 <script>
 (function () {
     var body = document.getElementById('articleBodyContent');
+    var tocWidget = document.getElementById('detailTocWidget');
     var tocList = document.getElementById('detailTocList');
     if (body && tocList) {
         var headings = body.querySelectorAll('h2, h3');
         if (headings.length === 0) {
-            tocList.innerHTML = '<li class="h3"><p class="detail-toc-empty">Artikel ini belum memiliki sub-bagian.</p></li>';
+            if (tocWidget) tocWidget.style.display = 'none';
         } else {
             var html = '';
             headings.forEach(function (h, i) {

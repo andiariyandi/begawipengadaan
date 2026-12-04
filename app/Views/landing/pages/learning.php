@@ -35,10 +35,10 @@ $spotlightLimit   = (int) ($spotlightLimit ?? 6);
 
 $sliderItems      = $sliderItems ?? [];
 $bgSliderCovers = [
-    base_url('assets/main/images/course/course-details-img-1.jpg'),
-    base_url('assets/main/images/course/course-list-img-1.jpg'),
-    base_url('assets/main/images/course/course-list-img-2.jpg'),
-    base_url('assets/main/images/course/course-list-img-3.jpg'),
+    base_url('assets/main/images/resources/course-details-img-1.jpg'),
+    base_url('assets/main/images/resources/course-list-img-1.jpg'),
+    base_url('assets/main/images/resources/course-list-img-2.jpg'),
+    base_url('assets/main/images/resources/course-list-img-3.jpg'),
 ];
 
 if (empty($sliderItems)) {
@@ -274,7 +274,7 @@ if ($spotlightMode === 'program') {
                         <div class="row g-3">
                             <?php foreach (array_slice($activeClasses, 0, 4) as $index => $class): ?>
                                 <?php
-                                $imgIndex = (($index + 2) % 6) + 1;
+                                $imgIndex = (($index + 2) % 5) + 1;
                                 $defaultImg = "assets/main/images/resources/course-list-img-{$imgIndex}.jpg";
                                 $effectiveClassCover = ! empty($class['cover_url']) ? $class['cover_url'] : ($class['course_cover_url'] ?? '');
                                 $coverImg = ! empty($effectiveClassCover)
@@ -512,7 +512,7 @@ if ($spotlightMode === 'program') {
                         <div class="row g-3" id="courseCardsGrid">
                             <?php foreach (array_slice($popularCourses, 0, 4) as $index => $course): ?>
                                 <?php
-                                $imgIndex = ($index % 6) + 1;
+                                $imgIndex = ($index % 5) + 1;
                                 $defaultImg = "assets/main/images/resources/course-list-img-{$imgIndex}.jpg";
                                 $coverImg = ! empty($course['cover_url'])
                                     ? (str_starts_with($course['cover_url'], 'http') ? $course['cover_url'] : base_url($course['cover_url']))

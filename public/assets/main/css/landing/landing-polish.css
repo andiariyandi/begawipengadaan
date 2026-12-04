@@ -1,0 +1,235 @@
+/* ============================================================================
+ * BEGAWIPENGADAAN — PUBLIC LANDING VISUAL ENHANCEMENT LAYER
+ * Strictly scoped to `body.landing-public` and loaded ONLY by `landing/layouts/public.php`.
+ * Zero impact on Workspace (`body.workspace-body`) or Dashboard.
+ * ============================================================================ */
+
+body.landing-public {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+body.landing-public :is(a, button, input, select, textarea):focus-visible {
+    outline: 2.5px solid #0c5aa6;
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+/* ---------------------------------------------------------
+ * 0. Minimalist Seamless Top Navigation Progress Bar
+ * --------------------------------------------------------- */
+body.landing-public .lp-nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2.5px;
+    z-index: 20050;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+}
+
+body.landing-public .lp-nav-progress span {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0c5aa6 0%, #38bdf8 55%, #f59e0b 100%);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+    border-radius: 0 999px 999px 0;
+    transform-origin: left center;
+    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.landing-public .lp-nav-progress.is-loading {
+    opacity: 1;
+}
+
+body.landing-public .lp-nav-progress.is-loading span {
+    width: 72%;
+    animation: lp-progress-crawl 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+body.landing-public .lp-nav-progress.is-done {
+    opacity: 0;
+    transition: opacity 0.28s ease 0.14s;
+}
+
+body.landing-public .lp-nav-progress.is-done span {
+    width: 100%;
+    animation: none;
+    transition: width 0.16s ease-out;
+}
+
+@keyframes lp-progress-crawl {
+    0%   { width: 12%; }
+    45%  { width: 64%; }
+    100% { width: 88%; }
+}
+
+/* ---------------------------------------------------------
+ * 1. Navbar Glassmorphism & Crisp Nav Indicator
+ * --------------------------------------------------------- */
+body.landing-public.landing-home .main-header.is-scrolled .main-menu__wrapper,
+body.landing-public.landing-internal .main-header .main-menu__wrapper {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+@media (min-width: 1200px) {
+    body.landing-public .main-menu .main-menu__list > li > a {
+        position: relative;
+        transition: color 0.22s ease;
+    }
+
+    body.landing-public .main-menu .main-menu__list > li > a::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -6px;
+        height: 2.5px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #0c5aa6 0%, #f59e0b 100%);
+        transform: scaleX(0);
+        transform-origin: center;
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.landing-public.landing-home .main-header:not(.is-scrolled) .main-menu .main-menu__list > li > a::before {
+        background: linear-gradient(90deg, #fbbf24 0%, #38bdf8 100%);
+    }
+
+    body.landing-public .main-menu .main-menu__list > li.current > a::before,
+    body.landing-public .main-menu .main-menu__list > li:hover > a::before {
+        transform: scaleX(1);
+    }
+}
+
+/* ---------------------------------------------------------
+ * 2. Compact Editorial Header Bar (Berita, Event, Subpages)
+ * --------------------------------------------------------- */
+body.landing-public .lp-compact-intro {
+    background: linear-gradient(135deg, #ffffff 0%, #f8fbff 60%, #fefce8 100%);
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #0c5aa6;
+    border-radius: 16px;
+    padding: 18px 22px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 16px rgba(8, 47, 92, 0.04);
+}
+
+body.landing-public .lp-compact-intro__title {
+    font-size: clamp(1.38rem, 2.2vw, 1.88rem);
+    font-weight: 800;
+    color: #082f5c;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    margin: 0;
+}
+
+body.landing-public .lp-compact-intro__title span {
+    color: #0c5aa6;
+}
+
+body.landing-public .lp-compact-intro__desc {
+    color: #475569;
+    font-size: 14px;
+    line-height: 1.55;
+    margin: 6px 0 0;
+    max-width: 720px;
+}
+
+/* ---------------------------------------------------------
+ * 3. Card Elevation, Image Zoom & Overlay Scrim Contrast
+ * --------------------------------------------------------- */
+body.landing-public :is(.arena-card, .berita-card, .evt-card, .reg-card, .stat-kpi-card, .contact-info-card, .abt-pillar-card, .knowledge-catalog-card) {
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.26s ease;
+}
+
+body.landing-public :is(.arena-card, .berita-card, .evt-card, .reg-card, .stat-kpi-card, .contact-info-card, .abt-pillar-card, .knowledge-catalog-card):hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 30px -10px rgba(8, 47, 92, 0.14) !important;
+    border-color: rgba(12, 90, 166, 0.28) !important;
+}
+
+body.landing-public .berita-card__media img,
+body.landing-public .arena-card__thumb img,
+body.landing-public .evt-card__media img {
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.landing-public .berita-card:hover .berita-card__media img,
+body.landing-public .arena-card:hover .arena-card__thumb img,
+body.landing-public .evt-card:hover .evt-card__media img {
+    transform: scale(1.04);
+}
+
+/* Legibility scrim on headline carousel captions */
+body.landing-public .berita-headline__caption {
+    background: linear-gradient(180deg, rgba(5, 34, 68, 0) 0%, rgba(5, 34, 68, 0.72) 40%, rgba(5, 34, 68, 0.94) 100%) !important;
+}
+
+body.landing-public .berita-widget {
+    border-radius: 16px;
+    border-color: #e2e8f0;
+    box-shadow: 0 4px 16px rgba(8, 47, 92, 0.04);
+}
+
+/* Smooth CTA hover polish */
+body.landing-public .thm-btn {
+    transition: transform 0.2s ease, box-shadow 0.22s ease, background-color 0.2s ease;
+}
+
+body.landing-public .thm-btn:hover {
+    box-shadow: 0 8px 20px rgba(12, 90, 166, 0.22);
+}
+
+/* ---------------------------------------------------------
+ * 4. Page Header & Breadcrumb Consistency
+ * --------------------------------------------------------- */
+body.landing-public .page-header h1 {
+    font-size: clamp(1.85rem, 3vw, 2.75rem);
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+}
+
+/* ---------------------------------------------------------
+ * 5. Footer & Floating Widgets Anti-Overlap
+ * --------------------------------------------------------- */
+body.landing-public .site-footer__social-box-inner a {
+    transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+body.landing-public .site-footer__social-box-inner a:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(245, 158, 11, 0.28);
+}
+
+@media (max-width: 991.98px) {
+    body.landing-public .home-promo-reopen-btn {
+        right: 14px !important;
+        bottom: 68px !important;
+    }
+
+    body.landing-public .lp-compact-intro {
+        padding: 14px 16px;
+        border-radius: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.landing-public *,
+    body.landing-public *::before,
+    body.landing-public *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}

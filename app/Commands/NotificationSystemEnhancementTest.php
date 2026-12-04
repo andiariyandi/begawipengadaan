@@ -26,14 +26,6 @@ class NotificationSystemEnhancementTest extends BaseCommand
         $passed = 0;
         $failed = 0;
 
-        session()->set([
-            'is_logged_in'     => true,
-            'user_id'          => 1,
-            'roles'            => ['super_administrator'],
-            'profile_type'     => 'asn',
-            'dashboard_access' => true,
-        ]);
-
         $db = db_connect();
         $service = new NotificationService();
         $notifModel = new NotificationModel();
@@ -47,6 +39,15 @@ class NotificationSystemEnhancementTest extends BaseCommand
         }
         $testUserId = (int) $testUser['id'];
         CLI::write("Target Pengguna Uji: #{$testUserId} - {$testUser['name']} ({$testUser['email']})", 'yellow');
+
+        session()->set([
+            'isLoggedIn'       => true,
+            'is_logged_in'     => true,
+            'user_id'          => $testUserId,
+            'roles'            => ['super_administrator'],
+            'profile_type'     => $testUser['profile_type'] ?? 'asn',
+            'dashboard_access' => true,
+        ]);
 
         // =========================================================================
         // SCENARIO 1: Persistent Creation & Delivery ke Target Pengguna
@@ -198,7 +199,7 @@ class NotificationSystemEnhancementTest extends BaseCommand
         }
 
         // 3. Tandai sudah dibaca lalu filter 'read'
-        $service->markAsRead($notifId);
+        $service->markAsRead($notifId, $testUserId);
         $filterRead = $service->getAdminNotifications(['status' => 'read', 'q' => $uniqueToken], 10, 1);
         if ($filterRead['total'] >= 1) {
             CLI::write(" [PASS] Setelah dibaca, filter status 'read' mendeteksi notifikasi tersebut", 'green');
@@ -254,22 +255,37 @@ class NotificationSystemEnhancementTest extends BaseCommand
             $failed++;
         }
 
-        // Uji Auto Read saat detail notifikasi dibuka
+        // Uji Auto Read saat detail notifikasi milik sendiri dibuka, dan proteksi saat audit milik user lain
         $unreadAutoId = $service->send(
             $testUserId,
             'system',
             'Uji Auto Read Saat Detail Dibuka',
-            'Pesan ini harus otomatis ditandai dibaca saat halaman detail diakses.'
+            'Pesan ini harus otomatis ditandai dibaca saat halaman detail diakses oleh pemiliknya.'
         );
+
+        // Uji 1: Audit oleh actor berbeda tidak mengubah status baca milik pemilik asli
+        session()->set('user_id', $testUserId + 99999);
+        $ctrlNotif->detail((string) $unreadAutoId);
+        $afterAuditOther = $db->table('notifications')->where('id', $unreadAutoId)->get()->getRowArray();
+        if (empty($afterAuditOther['read_at'])) {
+            CLI::write(" [PASS] Isolasi Audit: Melihat detail notifikasi pengguna lain tidak merusak status unread penerima", 'green');
+            $passed++;
+        } else {
+            CLI::error(" [FAIL] Detail audit mengubah status unread milik pengguna lain.");
+            $failed++;
+        }
+
+        // Uji 2: Dibuka oleh pemiliknya sendiri otomatis menandai dibaca
+        session()->set('user_id', $testUserId);
         $beforeView = $db->table('notifications')->where('id', $unreadAutoId)->get()->getRowArray();
         $ctrlNotif->detail((string) $unreadAutoId);
         $afterView = $db->table('notifications')->where('id', $unreadAutoId)->get()->getRowArray();
 
         if (empty($beforeView['read_at']) && !empty($afterView['read_at'])) {
-            CLI::write(" [PASS] Auto Read Berfungsi: Notifikasi otomatis ditandai dibaca saat detail diakses", 'green');
+            CLI::write(" [PASS] Auto Read Berfungsi: Notifikasi pemilik sendiri otomatis ditandai dibaca saat detail diakses", 'green');
             $passed++;
         } else {
-            CLI::error(" [FAIL] Notifikasi tidak otomatis ditandai dibaca saat detail diakses.");
+            CLI::error(" [FAIL] Notifikasi milik sendiri tidak otomatis ditandai dibaca saat detail diakses.");
             $failed++;
         }
         $service->delete($unreadAutoId);
@@ -375,8 +391,8 @@ class NotificationSystemEnhancementTest extends BaseCommand
             'Notifikasi Uji Bar Baca Hilang',
             'Pesan ini harus hilang dari feed bar setelah ditandai dibaca.'
         );
-        // Tandai dibaca
-        $service->markAsRead($readBarNotifId);
+        // Tandai dibaca oleh pemilik notifikasi
+        $service->markAsRead($readBarNotifId, $testUserId);
 
         $feedAfterRead = $feedCtrl->feed();
         $feedAfterData = json_decode((string)$feedAfterRead->getBody(), true);

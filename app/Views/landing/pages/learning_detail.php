@@ -556,7 +556,7 @@ $err          = session()->getFlashdata('error');
                                     <?php
                                     $rcImg = ! empty($rc['cover_url'])
                                         ? (str_starts_with($rc['cover_url'], 'http') ? $rc['cover_url'] : base_url($rc['cover_url']))
-                                        : base_url("assets/main/images/resources/course-list-img-" . (($rcIdx % 6) + 1) . ".jpg");
+                                        : base_url("assets/main/images/resources/course-list-img-" . (($rcIdx % 5) + 1) . ".jpg");
                                     ?>
                                     <div class="col-md-4">
                                         <div class="card h-100 border radius-12 overflow-hidden shadow-2xs hover-border-primary transition">
@@ -987,7 +987,7 @@ $err          = session()->getFlashdata('error');
                                     <?php
                                     $coverCourse = ! empty($course['cover_url'])
                                         ? (str_starts_with($course['cover_url'], 'http') ? $course['cover_url'] : base_url($course['cover_url']))
-                                        : base_url("assets/main/images/resources/course-list-img-" . (($index % 6) + 1) . ".jpg");
+                                        : base_url("assets/main/images/resources/course-list-img-" . (($index % 5) + 1) . ".jpg");
                                     ?>
                                     <div class="col-12">
                                         <article class="p-3 radius-14 border bg-white shadow-2xs hover-border-primary transition-all d-flex flex-column flex-md-row gap-3 align-items-md-center">

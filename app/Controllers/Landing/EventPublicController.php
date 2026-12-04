@@ -71,7 +71,7 @@ class EventPublicController extends BaseController
         $mode     = trim((string) ($this->request->getGet('mode') ?: ''));
         $timeline = trim((string) ($this->request->getGet('timeline') ?: ''));
         $page     = max(1, (int) ($this->request->getGet('page') ?: 1));
-        $perPage  = 6;
+        $perPage  = 16;
 
         if ($viewMode === 'upcoming' && empty($timeline)) {
             $timeline = 'upcoming';
@@ -85,33 +85,7 @@ class EventPublicController extends BaseController
             ->join('users u', 'u.id = e.created_by', 'left')
             ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left');
         PublicVisibilityGuard::applyPublicEvents($builder, 'e');
-
-        // Type filter
-        if (! empty($type)) {
-            $builder->where('e.type', $type);
-        }
-
-        // Mode filter (online, offline, hybrid)
-        if (! empty($mode)) {
-            $builder->where('e.mode', $mode);
-        }
-
-        // Timeline filter
-        if ($timeline === 'upcoming') {
-            $builder->where('e.end_at >=', $now);
-        } elseif ($timeline === 'past') {
-            $builder->where('e.end_at <', $now);
-        }
-
-        // Keyword filter
-        if (! empty($keyword)) {
-            $builder->groupStart()
-                ->like('e.title', $keyword)
-                ->orLike('e.summary', $keyword)
-                ->orLike('e.description', $keyword)
-                ->orLike('e.location', $keyword)
-                ->groupEnd();
-        }
+        $this->applyCatalogFilters($builder, $type, $mode, $timeline, $keyword, $now);
 
         // Count total matching items
         $countBuilder = clone $builder;
@@ -146,52 +120,56 @@ class EventPublicController extends BaseController
             }
         }
 
+        $selfPacedMap = $this->resolveSelfPacedActiveMap($rawItems);
+
         // Format event items
-        $items = array_map(function ($row) use ($now, $regCountMap) {
+        $items = array_map(function ($row) use ($now, $regCountMap, $selfPacedMap) {
             $start = ! empty($row['start_at']) ? strtotime($row['start_at']) : time();
             $end   = ! empty($row['end_at']) ? strtotime($row['end_at']) : $start;
 
             $regCount = $regCountMap[(int) $row['id']] ?? 0;
 
-            $capacity    = (int) ($row['capacity'] ?? 0);
-            $isUnlimited = ($capacity <= 0);
-            $remaining   = $isUnlimited ? null : max(0, $capacity - $regCount);
-            $isPast      = strtotime($row['end_at']) < strtotime($now);
-            [$isRegOpen] = $this->computeRegistrationWindowState($row, false);
+            $capacity     = (int) ($row['capacity'] ?? 0);
+            $isUnlimited  = ($capacity <= 0);
+            $remaining    = $isUnlimited ? null : max(0, $capacity - $regCount);
+            $isPast       = strtotime($row['end_at']) < strtotime($now);
+            $isSelfPaced  = ! empty($selfPacedMap[(int) $row['id']]);
+            [$isRegOpen]  = $this->computeRegistrationWindowState($row, $isSelfPaced);
 
             return [
-                'id'                   => (int) $row['id'],
-                'title'                => $row['title'],
-                'slug'                 => $row['slug'],
-                'type'                 => $row['type'],
-                'type_label'           => $this->formatTypeLabel($row['type']),
-                'mode'                 => $row['mode'],
-                'mode_label'           => $this->formatModeLabel($row['mode']),
-                'status'               => $row['status'],
-                'status_label'         => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen),
-                'summary'              => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
-                'description'          => $row['description'],
-                'start_at'             => $row['start_at'],
-                'end_at'               => $row['end_at'],
-                'start_date'           => date('d M Y', $start),
-                'start_day'            => date('d', $start),
-                'start_month'          => date('M', $start),
-                'start_year'           => date('Y', $start),
-                'time_range'           => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
-                'location'             => $row['location'] ?: ($row['mode'] === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
-                'meeting_url'          => $row['meeting_url'] ?? '',
-                'capacity'             => $capacity,
-                'is_unlimited'         => $isUnlimited,
-                'registered'           => $regCount,
-                'remaining'            => $remaining,
-                'is_past'              => $isPast,
-                'is_reg_open'          => $isRegOpen,
-                'waitlist_enabled'     => (int) ($row['waitlist_enabled'] ?? 0),
-                'certificate_enabled'  => (int) ($row['certificate_enabled'] ?? 0),
-                'registration_open_at' => $row['registration_open_at'],
+                'id'                    => (int) $row['id'],
+                'title'                 => $row['title'],
+                'slug'                  => $row['slug'],
+                'type'                  => $row['type'],
+                'type_label'            => $this->formatTypeLabel($row['type']),
+                'mode'                  => $row['mode'],
+                'mode_label'            => $this->formatModeLabel($row['mode']),
+                'status'                => $row['status'],
+                'status_label'          => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen, $isSelfPaced),
+                'summary'               => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
+                'description'           => $row['description'],
+                'start_at'              => $row['start_at'],
+                'end_at'                => $row['end_at'],
+                'start_date'            => $this->formatShortDateId($start),
+                'start_day'             => date('d', $start),
+                'start_month'           => $this->formatShortMonthId($start),
+                'start_year'            => date('Y', $start),
+                'time_range'            => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
+                'location'              => $row['location'] ?: ($row['mode'] === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
+                'meeting_url'           => $row['meeting_url'] ?? '',
+                'capacity'              => $capacity,
+                'is_unlimited'          => $isUnlimited,
+                'registered'            => $regCount,
+                'remaining'             => $remaining,
+                'is_past'               => $isPast,
+                'is_self_paced'         => $isSelfPaced,
+                'is_reg_open'           => $isRegOpen,
+                'waitlist_enabled'      => (int) ($row['waitlist_enabled'] ?? 0),
+                'certificate_enabled'   => (int) ($row['certificate_enabled'] ?? 0),
+                'registration_open_at'  => $row['registration_open_at'],
                 'registration_close_at' => $row['registration_close_at'],
-                'is_featured'          => (int) ($row['is_featured'] ?? 0),
-                'cover_url'            => ! empty($row['cover_file_id']) ? site_url('file/' . (int) $row['cover_file_id']) : (! empty($row['cover_path']) ? (str_starts_with($row['cover_path'], 'http') ? $row['cover_path'] : base_url($row['cover_path'])) : null),
+                'is_featured'           => (int) ($row['is_featured'] ?? 0),
+                'cover_url'             => ! empty($row['cover_file_id']) ? site_url('file/' . (int) $row['cover_file_id']) : (! empty($row['cover_path']) ? (str_starts_with($row['cover_path'], 'http') ? $row['cover_path'] : base_url($row['cover_path'])) : null),
             ];
         }, $rawItems);
 
@@ -280,16 +258,20 @@ class EventPublicController extends BaseController
                 }
             }
 
-            $sliderEvents = array_map(function ($row) use ($now, $sliderRegMap) {
+            $sliderSelfPacedMap = $this->resolveSelfPacedActiveMap($sliderRaw);
+
+            $sliderEvents = array_map(function ($row) use ($now, $sliderRegMap, $sliderSelfPacedMap) {
                 $start = ! empty($row['start_at']) ? strtotime($row['start_at']) : time();
                 $end   = ! empty($row['end_at']) ? strtotime($row['end_at']) : $start;
 
                 $regCount = $sliderRegMap[(int) $row['id']] ?? 0;
 
-                $capacity    = (int) ($row['capacity'] ?? 0);
-                $isUnlimited = ($capacity <= 0);
-                $remaining   = $isUnlimited ? null : max(0, $capacity - $regCount);
-                $isPast      = strtotime($row['end_at']) < strtotime($now);
+                $capacity     = (int) ($row['capacity'] ?? 0);
+                $isUnlimited  = ($capacity <= 0);
+                $remaining    = $isUnlimited ? null : max(0, $capacity - $regCount);
+                $isPast       = strtotime($row['end_at']) < strtotime($now);
+                $isSelfPaced  = ! empty($sliderSelfPacedMap[(int) $row['id']]);
+                [$isRegOpen]  = $this->computeRegistrationWindowState($row, $isSelfPaced);
 
                 $coverUrl = null;
                 if (! empty($row['cover_file_id'])) {
@@ -299,36 +281,38 @@ class EventPublicController extends BaseController
                 }
 
                 return [
-                    'id'                   => (int) $row['id'],
-                    'title'                => $row['title'],
-                    'slug'                 => $row['slug'],
-                    'type'                 => $row['type'],
-                    'type_label'           => $this->formatTypeLabel($row['type']),
-                    'mode'                 => $row['mode'],
-                    'mode_label'           => $this->formatModeLabel($row['mode']),
-                    'status'               => $row['status'],
-                    'status_label'         => $this->formatStatusLabel($row['status'], $isPast),
-                    'summary'              => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
-                    'description'          => $row['description'],
-                    'start_at'             => $row['start_at'],
-                    'end_at'               => $row['end_at'],
-                    'start_date'           => date('d M Y', $start),
-                    'start_day'            => date('d', $start),
-                    'start_month'          => date('M', $start),
-                    'start_year'           => date('Y', $start),
-                    'time_range'           => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
-                    'location'             => $row['location'] ?: ($row['mode'] === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
-                    'meeting_url'          => $row['meeting_url'] ?? '',
-                    'capacity'             => $capacity,
-                    'is_unlimited'         => $isUnlimited,
-                    'registered'           => $regCount,
-                    'remaining'            => $remaining,
-                    'is_past'              => $isPast,
-                    'waitlist_enabled'     => (int) ($row['waitlist_enabled'] ?? 0),
-                    'certificate_enabled'  => (int) ($row['certificate_enabled'] ?? 0),
-                    'registration_open_at' => $row['registration_open_at'],
+                    'id'                    => (int) $row['id'],
+                    'title'                 => $row['title'],
+                    'slug'                  => $row['slug'],
+                    'type'                  => $row['type'],
+                    'type_label'            => $this->formatTypeLabel($row['type']),
+                    'mode'                  => $row['mode'],
+                    'mode_label'            => $this->formatModeLabel($row['mode']),
+                    'status'                => $row['status'],
+                    'status_label'          => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen, $isSelfPaced),
+                    'summary'               => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
+                    'description'           => $row['description'],
+                    'start_at'              => $row['start_at'],
+                    'end_at'                => $row['end_at'],
+                    'start_date'            => $this->formatShortDateId($start),
+                    'start_day'             => date('d', $start),
+                    'start_month'           => $this->formatShortMonthId($start),
+                    'start_year'            => date('Y', $start),
+                    'time_range'            => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
+                    'location'              => $row['location'] ?: ($row['mode'] === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
+                    'meeting_url'           => $row['meeting_url'] ?? '',
+                    'capacity'              => $capacity,
+                    'is_unlimited'          => $isUnlimited,
+                    'registered'            => $regCount,
+                    'remaining'             => $remaining,
+                    'is_past'               => $isPast,
+                    'is_self_paced'         => $isSelfPaced,
+                    'is_reg_open'           => $isRegOpen,
+                    'waitlist_enabled'      => (int) ($row['waitlist_enabled'] ?? 0),
+                    'certificate_enabled'   => (int) ($row['certificate_enabled'] ?? 0),
+                    'registration_open_at'  => $row['registration_open_at'],
                     'registration_close_at' => $row['registration_close_at'],
-                    'cover_url'            => $coverUrl,
+                    'cover_url'             => $coverUrl,
                 ];
             }, $sliderRaw);
         }
@@ -390,16 +374,18 @@ class EventPublicController extends BaseController
             ->limit(3)
             ->get()->getResultArray();
 
-        // Calendar grouped events for calendar tab view
+        // Calendar grouped events for calendar tab view (respecting active filters)
         $calendarGrouped = [];
         if ($viewMode === 'calendar') {
-            $allCalendarEvents = $this->db->table('events e')
-                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.status, e.certificate_enabled')
-                ->where('e.deleted_at', null)
-                ->where('e.visibility', 'public')
-                ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            $calBuilder = $this->db->table('events e')
+                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.status, e.capacity, e.waitlist_enabled, e.certificate_enabled, e.registration_open_at, e.registration_close_at');
+            PublicVisibilityGuard::applyPublicEvents($calBuilder, 'e');
+            $this->applyCatalogFilters($calBuilder, $type, $mode, $timeline, $keyword, $now);
+            $allCalendarEvents = $calBuilder
                 ->orderBy('e.start_at', 'ASC')
                 ->get()->getResultArray();
+
+            $calSelfPacedMap = $this->resolveSelfPacedActiveMap($allCalendarEvents);
 
             $idMonths = [
                 'January' => 'Januari', 'February' => 'Februari', 'March' => 'Maret', 'April' => 'April',
@@ -407,8 +393,20 @@ class EventPublicController extends BaseController
                 'September' => 'September', 'October' => 'Oktober', 'November' => 'November', 'December' => 'Desember',
             ];
             foreach ($allCalendarEvents as $ce) {
-                $engMonth = date('F', strtotime($ce['start_at']));
-                $monthKey = ($idMonths[$engMonth] ?? $engMonth) . ' ' . date('Y', strtotime($ce['start_at']));
+                $ceStartTs   = strtotime($ce['start_at']);
+                $ceIsPast    = strtotime($ce['end_at']) < strtotime($now);
+                $ceSelfPaced = ! empty($calSelfPacedMap[(int) $ce['id']]);
+                [$ceRegOpen] = $this->computeRegistrationWindowState($ce, $ceSelfPaced);
+                $ce['month_short']   = $this->formatShortMonthId($ceStartTs);
+                $ce['type_label']    = $this->formatTypeLabel((string) $ce['type']);
+                $ce['mode_label']    = $this->formatModeLabel((string) $ce['mode']);
+                $ce['is_past']       = $ceIsPast;
+                $ce['is_reg_open']   = $ceRegOpen;
+                $ce['is_self_paced'] = $ceSelfPaced;
+                $ce['status_label']  = $this->formatStatusLabel((string) $ce['status'], $ceIsPast, $ceRegOpen, $ceSelfPaced);
+
+                $engMonth = date('F', $ceStartTs);
+                $monthKey = ($idMonths[$engMonth] ?? $engMonth) . ' ' . date('Y', $ceStartTs);
                 $calendarGrouped[$monthKey][] = $ce;
             }
         }
@@ -535,9 +533,9 @@ class EventPublicController extends BaseController
             }
         }
 
-        // Related upcoming events (strictly enforce PublicVisibilityGuard)
+        // Related upcoming events + fallback recent public events (strictly enforce PublicVisibilityGuard)
         $relatedBuilder = $this->db->table('events e')
-            ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.certificate_enabled, fa.path AS cover_path')
+            ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.cover_file_id, e.certificate_enabled, fa.path AS cover_path')
             ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
             ->where('e.id !=', $event['id'])
             ->where('e.end_at >=', date('Y-m-d H:i:s'))
@@ -545,6 +543,29 @@ class EventPublicController extends BaseController
             ->limit(3);
         PublicVisibilityGuard::applyPublicEvents($relatedBuilder, 'e', false);
         $relatedEvents = $relatedBuilder->get()->getResultArray();
+
+        if (count($relatedEvents) < 3) {
+            $excludeIds = array_merge([(int) $event['id']], array_column($relatedEvents, 'id'));
+            $fallbackBuilder = $this->db->table('events e')
+                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.cover_file_id, e.certificate_enabled, fa.path AS cover_path')
+                ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
+                ->whereNotIn('e.id', $excludeIds)
+                ->orderBy('e.start_at', 'DESC')
+                ->limit(3 - count($relatedEvents));
+            PublicVisibilityGuard::applyPublicEvents($fallbackBuilder, 'e', false);
+            $relatedEvents = array_merge($relatedEvents, $fallbackBuilder->get()->getResultArray());
+        }
+
+        foreach ($relatedEvents as &$relItem) {
+            $relTs = ! empty($relItem['start_at']) ? strtotime((string) $relItem['start_at']) : time();
+            $relItem['type_label'] = $this->formatTypeLabel((string) ($relItem['type'] ?? ''));
+            $relItem['mode_label'] = $this->formatModeLabel((string) ($relItem['mode'] ?? ''));
+            $relItem['start_date'] = $this->formatShortDateId($relTs);
+            $relItem['cover_url']  = ! empty($relItem['cover_file_id'])
+                ? site_url('file/' . (int) $relItem['cover_file_id'])
+                : (! empty($relItem['cover_path']) ? (str_starts_with($relItem['cover_path'], 'http') ? $relItem['cover_path'] : base_url($relItem['cover_path'])) : null);
+        }
+        unset($relItem);
 
         // Safe resolution of event cover image
         $coverUrl = null;
@@ -562,7 +583,7 @@ class EventPublicController extends BaseController
             'coverUrl'        => $coverUrl,
             'typeLabel'       => $this->formatTypeLabel($event['type']),
             'modeLabel'       => $this->formatModeLabel($event['mode']),
-            'statusLabel'     => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen),
+            'statusLabel'     => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen, $isSelfPacedOpen),
             'startTime'       => $startTime,
             'endTime'         => $endTime,
             'isPast'          => $isPast,
@@ -908,9 +929,12 @@ class EventPublicController extends BaseController
         };
     }
 
-    private function formatStatusLabel(string $status, bool $isPast, bool $isRegOpen = false): string
+    private function formatStatusLabel(string $status, bool $isPast, bool $isRegOpen = false, bool $isSelfPaced = false): string
     {
         if ($isPast) {
+            if ($isSelfPaced) {
+                return 'Pembelajaran Mandiri';
+            }
             return $isRegOpen ? 'Acara Selesai · Pendaftaran Buka' : 'Selesai';
         }
         return match (strtolower($status)) {
@@ -923,5 +947,135 @@ class EventPublicController extends BaseController
             'draft'             => 'Draf (Belum Dibuka)',
             default             => 'Terjadwal',
         };
+    }
+
+    /**
+     * Terapkan filter katalog event publik (dipakai bersama oleh mode Katalog & Kalender).
+     */
+    private function applyCatalogFilters($builder, string $type, string $mode, string $timeline, string $keyword, string $now): void
+    {
+        if ($type !== '') {
+            $builder->where('e.type', $type);
+        }
+
+        if ($mode !== '') {
+            $builder->where('e.mode', $mode);
+        }
+
+        if ($timeline === 'upcoming') {
+            $builder->where('e.end_at >=', $now);
+        } elseif ($timeline === 'past') {
+            $builder->where('e.end_at <', $now);
+        } elseif ($timeline === 'open') {
+            $builder->groupStart()
+                ->where('e.status', 'open_registration')
+                ->orGroupStart()
+                    ->whereIn('e.status', ['coming_soon', 'finished'])
+                    ->where('e.registration_close_at IS NOT NULL', null, false)
+                    ->where('e.registration_close_at >=', $now)
+                ->groupEnd()
+            ->groupEnd()
+            ->groupStart()
+                ->where('e.registration_open_at IS NULL', null, false)
+                ->orWhere('e.registration_open_at <=', $now)
+            ->groupEnd()
+            ->groupStart()
+                ->where('e.registration_close_at IS NULL', null, false)
+                ->orWhere('e.registration_close_at >=', $now)
+            ->groupEnd();
+        }
+
+        if ($keyword !== '') {
+            $builder->groupStart()
+                ->like('e.title', $keyword)
+                ->orLike('e.summary', $keyword)
+                ->orLike('e.description', $keyword)
+                ->orLike('e.location', $keyword)
+                ->groupEnd();
+        }
+    }
+
+    /**
+     * Deteksi batch status Pembelajaran Mandiri aktif pada kumpulan event lampau (tanpa query N+1).
+     *
+     * @return array<int, bool>
+     */
+    private function resolveSelfPacedActiveMap(array $rows): array
+    {
+        $now = time();
+        $pastIds = [];
+        foreach ($rows as $r) {
+            $id = (int) ($r['id'] ?? 0);
+            $endTs = ! empty($r['end_at']) ? strtotime((string) $r['end_at']) : 0;
+            if ($id > 0 && $endTs > 0 && $endTs < $now) {
+                $pastIds[] = $id;
+            }
+        }
+        if ($pastIds === []) {
+            return [];
+        }
+
+        $activeMap = [];
+        $assetRows = $this->db->table('file_assets')
+            ->select('resource_id, metadata')
+            ->where('resource_type', 'event_assessment')
+            ->whereIn('resource_id', $pastIds)
+            ->where('deleted_at IS NULL')
+            ->orderBy('id', 'DESC')
+            ->get()->getResultArray();
+
+        $seenIds = [];
+        foreach ($assetRows as $ar) {
+            $eid = (int) ($ar['resource_id'] ?? 0);
+            if ($eid <= 0 || isset($seenIds[$eid])) {
+                continue;
+            }
+            $seenIds[$eid] = true;
+            $parsed = is_string($ar['metadata']) ? json_decode($ar['metadata'], true) : $ar['metadata'];
+            $sp = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
+            if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $now)) {
+                $activeMap[$eid] = true;
+            }
+        }
+
+        foreach ($pastIds as $eid) {
+            if (isset($seenIds[$eid])) {
+                continue;
+            }
+            $filePath = WRITEPATH . 'uploads/events/assessments/assessment_' . $eid . '.json';
+            if (is_file($filePath)) {
+                $parsed = json_decode((string) @file_get_contents($filePath), true);
+                $sp = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
+                if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $now)) {
+                    $activeMap[$eid] = true;
+                }
+            }
+        }
+
+        return $activeMap;
+    }
+
+    private function formatShortMonthId(int $ts): string
+    {
+        return match ((int) date('n', $ts)) {
+            1  => 'Jan',
+            2  => 'Feb',
+            3  => 'Mar',
+            4  => 'Apr',
+            5  => 'Mei',
+            6  => 'Jun',
+            7  => 'Jul',
+            8  => 'Agu',
+            9  => 'Sep',
+            10 => 'Okt',
+            11 => 'Nov',
+            12 => 'Des',
+            default => date('M', $ts),
+        };
+    }
+
+    private function formatShortDateId(int $ts): string
+    {
+        return date('d', $ts) . ' ' . $this->formatShortMonthId($ts) . ' ' . date('Y', $ts);
     }
 }

@@ -292,7 +292,7 @@ class ProfileController extends BaseController
                 [
                     'request_id' => $requestId,
                     'user_id'    => $userId,
-                    'url'        => site_url('workspace/operator/perubahan-profil/' . $requestId),
+                    'url'        => route_to('dashboard.access.profile-change-requests.detail', (string) $requestId),
                 ],
                 $userId
             );

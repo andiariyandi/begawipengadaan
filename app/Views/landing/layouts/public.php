@@ -41,29 +41,42 @@
     <link rel="stylesheet" href="<?= base_url('assets/main/css/jquery-ui.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/aos.css') ?>" />
 
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/banner.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/slider.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/footer.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/sliding-text.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/category.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/about.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/courses.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/why-choose.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/live-class.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/video-one.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/blog.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/counter.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/team.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/newsletter.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/testimonial.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/contact.css') ?>" />
+<?php
+$currentPath = ltrim(preg_replace('#^index\.php/?#', '', trim(service('uri')->getPath(), '/')) ?? '', '/');
+$isLandingHome = !empty($isHome) || $currentPath === '';
 
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/page-header.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/courses-search.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/event.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/faq.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/gallery.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/error.css') ?>" />
+// Muat CSS modul template secara selektif per rute untuk mempercepat render tanpa mengganggu Workspace/Dashboard.
+$moduleCssFiles = ['footer.css'];
+if ($isLandingHome) {
+    $moduleCssFiles = array_merge($moduleCssFiles, [
+        'banner.css', 'slider.css', 'category.css', 'about.css', 'courses.css',
+        'why-choose.css', 'live-class.css', 'blog.css', 'team.css',
+        'newsletter.css', 'testimonial.css', 'courses-search.css', 'event.css',
+    ]);
+} else {
+    $routeCssRules = [
+        'tentang'               => ['about.css'],
+        'kontak'                => ['about.css'],
+        'survei-kepuasan'       => ['page-header.css'],
+        'arena-belajar'         => ['courses.css', 'courses-search.css', 'about.css', 'blog.css', 'page-header.css'],
+        'bunga-rampai'          => ['blog.css', 'courses.css', 'gallery.css'],
+        'regulasi'              => ['courses.css', 'about.css', 'blog.css', 'courses-search.css'],
+        'berita'                => ['blog.css', 'event.css'],
+        'event'                 => ['event.css', 'blog.css', 'courses.css'],
+        'statistik'             => ['about.css', 'courses.css'],
+        'verifikasi-sertifikat' => ['about.css'],
+    ];
+    foreach ($routeCssRules as $prefix => $cssList) {
+        if ($currentPath === $prefix || str_starts_with($currentPath, $prefix . '/')) {
+            $moduleCssFiles = array_merge($moduleCssFiles, $cssList);
+        }
+    }
+}
+$moduleCssFiles = array_values(array_unique($moduleCssFiles));
+?>
+    <?php foreach ($moduleCssFiles as $modCss): ?>
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/' . $modCss) ?>" />
+    <?php endforeach; ?>
 
     <link rel="stylesheet" href="<?= base_url('assets/main/css/style.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/responsive.css') ?>" />
@@ -72,22 +85,16 @@
     <link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-core.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-core.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-core.css') : '2.0' ?>" />
 
     <?= $this->renderSection('pageStyles') ?>
+
+    <!-- Isolated Public Landing Enhancement Stylesheet (Not loaded in Workspace or Dashboard) -->
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-polish.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-polish.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-polish.css') : '1.0' ?>" />
 </head>
 
-<?php $currentPath = trim(service('uri')->getPath(), '/'); ?>
-<?php $isLandingHome = !empty($isHome) || $currentPath === '' || $currentPath === 'index.php'; ?>
+<body class="custom-cursor landing-public <?= $isLandingHome ? 'landing-home' : 'landing-internal' ?>">
+    <div class="lp-nav-progress is-loading" id="lpNavProgress" aria-hidden="true"><span></span></div>
 
-<body class="custom-cursor <?= $isLandingHome ? 'landing-home' : 'landing-internal' ?>">
     <div class="custom-cursor__cursor"></div>
     <div class="custom-cursor__cursor-two"></div>
-
-    <?php if (! $isLandingHome): ?>
-    <div class="loader js-preloader">
-        <div></div>
-        <div></div>
-        <div></div>
-    </div>
-    <?php endif; ?>
 
     <div class="page-wrapper">
         <?= $this->include('landing/components/header') ?>
@@ -151,6 +158,52 @@
                     if (wrapper) wrapper.classList.remove('expanded');
                     document.body.classList.remove('locked');
                 });
+            }
+
+            // Minimalist seamless top progress bar (0ms blocking delay)
+            var navProgress = document.getElementById('lpNavProgress');
+            if (navProgress) {
+                var finishProgress = function() {
+                    navProgress.classList.remove('is-loading');
+                    navProgress.classList.add('is-done');
+                };
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', function() {
+                        requestAnimationFrame(finishProgress);
+                    }, { once: true });
+                } else {
+                    requestAnimationFrame(finishProgress);
+                }
+
+                window.addEventListener('pageshow', function(evt) {
+                    if (evt.persisted) {
+                        navProgress.classList.remove('is-loading');
+                        navProgress.classList.add('is-done');
+                    }
+                });
+
+                document.addEventListener('click', function(evt) {
+                    var link = evt.target && evt.target.closest ? evt.target.closest('a[href]') : null;
+                    if (!link) return;
+                    if (evt.defaultPrevented || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+                    if (link.target && link.target !== '_self') return;
+                    if (link.hasAttribute('download') || link.getAttribute('data-bs-toggle')) return;
+
+                    var href = link.getAttribute('href') || '';
+                    if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0) return;
+
+                    try {
+                        var url = new URL(link.href, window.location.href);
+                        if (url.origin !== window.location.origin) return;
+                        if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
+                    } catch (e) {
+                        return;
+                    }
+
+                    navProgress.classList.remove('is-done');
+                    navProgress.classList.add('is-loading');
+                }, true);
             }
         })();
     </script>

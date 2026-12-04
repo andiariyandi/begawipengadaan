@@ -1,114 +1,37 @@
-<?php $landingParts = APPPATH . 'Views' . DIRECTORY_SEPARATOR . 'landing' . DIRECTORY_SEPARATOR . 'parts' . DIRECTORY_SEPARATOR; ?>
-<?php $head_title = "404 Error || Begawipbj || Begawipbj PHP Template" ?>
-<?php require_once($landingParts . 'layout/top-layout.php'); ?>
-<!-- header -->
-<?php require_once($landingParts . 'header/header.php'); ?>
-<?php
-$page_title = "404 Error";
-require_once($landingParts . 'page_header.php');
+<?= $this->extend('landing/layouts/public') ?>
 
-?>
-
-<!--Start Error Page-->
-<section class="error-page">
+<?= $this->section('content') ?>
+<section class="py-5" style="background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); min-height: 70vh; padding-top: 120px !important;">
     <div class="container">
-        <div class="error-page__inner text-center">
-            <div class="error-page__img float-bob-y">
-                <img src="<?= base_url('assets/landing/') ?>images/resources/error-page-img1.png" alt="">
-            </div>
-
-            <div class="error-page__content">
-                <h2>Oops! Page Not Found!</h2>
-                <p>The page you are looking for does not exist. It might have been moved or deleted.</p>
-                <div class="btn-box">
-                    <a class="thm-btn" href="index.php"> <span class="icon-angles-right"></span> Back To
-                        Home</a>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-<!--End Error Page-->
-
-<!--Newsletter Two Start -->
-<section class="newsletter-two">
-    <div class="container">
-        <div class="newsletter-two__inner">
-            <div class="newsletter-two__img">
-                <img src="<?= base_url('assets/landing/') ?>images/resources/newsletter-two-img-1.png" alt="">
-            </div>
-            <div class="newsletter-two__inner-content">
-                <div class="newsletter-two__shape-bg"
-                    style="background-image: url(<?= base_url('assets/landing/') ?>images/shapes/newsletter-two-shape-bg.png);"></div>
-                <div class="newsletter-two__like">
-                    <img src="<?= base_url('assets/landing/') ?>images/shapes/newsletter-two-like.png" alt="">
-                </div>
-                <div class="newsletter-two__title-box">
-                    <h3 class="newsletter-two__title">Subscribe our <span>Newsletter</span></h3>
-                    <p class="newsletter-two__text">Explore a diverse selection of courses all in one platform,
-                        <br>
-                        designed to cater to various learning
+        <div class="row justify-content-center">
+            <div class="col-lg-8 text-center">
+                <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white">
+                    <div class="mx-auto mb-3 rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 84px; height: 84px; background: rgba(12, 90, 166, 0.08); color: #0c5aa6;">
+                        <i class="fas fa-compass fs-1"></i>
+                    </div>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill fw-bold mb-3 align-self-center">
+                        Galat 404 &bull; Halaman Tidak Ditemukan
+                    </span>
+                    <h1 class="fw-bold mb-2" style="color: #082f5c; font-size: clamp(1.6rem, 2.8vw, 2.25rem);">
+                        Maaf, Halaman yang Anda Cari Tidak Tersedia
+                    </h1>
+                    <p class="text-muted mx-auto mb-4" style="max-width: 540px; line-height: 1.65;">
+                        Tautan mungkin telah berubah, dipindahkan, atau alamat URL yang Anda masukkan kurang tepat. Silakan kembali ke beranda atau telusuri layanan BegawiPengadaan berikut.
                     </p>
-                </div>
-                <div class="newsletter-two__form-box">
-                    <form class="newsletter-two__form">
-                        <div class="newsletter-two__input">
-                            <input type="email" placeholder="Enter Your Email">
-                        </div>
-                        <button type="submit" class="newsletter-two__btn"> <span
-                                class="icon-arrow-circle"></span>
-                            Subscribe</button>
-                    </form>
+                    <div class="d-flex flex-wrap justify-content-center gap-2 mb-3">
+                        <a href="<?= site_url('/') ?>" class="thm-btn">
+                            <i class="fas fa-home me-2"></i> Kembali ke Beranda
+                        </a>
+                        <a href="<?= site_url('arena-belajar') ?>" class="btn btn-outline-primary rounded-pill px-4 py-2 fw-semibold">
+                            <i class="fas fa-graduation-cap me-1"></i> Arena Belajar
+                        </a>
+                        <a href="<?= site_url('regulasi') ?>" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold">
+                            <i class="fas fa-balance-scale me-1"></i> Regulasi PBJ
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </section>
-<!--Newsletter Two End -->
-
-<!--Contact Info One Start -->
-<section class="contact-info-one">
-    <div class="container">
-        <ul class="list-unstyled contact-info-one__list">
-            <li>
-                <div class="contact-info-one__single">
-                    <div class="contact-info-one__icon">
-                        <span class="icon-envelope"></span>
-                    </div>
-                    <div class="contact-info-one__content">
-                        <p class="contact-info-one__sub-title">Email Address:</p>
-                        <h5 class="contact-info-one__email"><a
-                                href="mailto:info@example.com">info@example.com</a></h5>
-                    </div>
-                </div>
-            </li>
-            <li>
-                <div class="contact-info-one__single">
-                    <div class="contact-info-one__icon">
-                        <span class="icon-phone"></span>
-                    </div>
-                    <div class="contact-info-one__content">
-                        <p class="contact-info-one__sub-title">Phone Number</p>
-                        <h5 class="contact-info-one__email"><a href="tel:001239957689">+00 123 (99) 57689</a>
-                        </h5>
-                    </div>
-                </div>
-            </li>
-            <li>
-                <div class="contact-info-one__single">
-                    <div class="contact-info-one__icon">
-                        <span class="icon-location"></span>
-                    </div>
-                    <div class="contact-info-one__content">
-                        <p class="contact-info-one__sub-title">Our Address</p>
-                        <h5 class="contact-info-one__email">1234 Elm Street Springfield,</h5>
-                    </div>
-                </div>
-            </li>
-        </ul>
-    </div>
-</section>
-<!--Contact Info One End -->
-
-<?php require_once($landingParts . 'footer/footer_two.php'); ?>
-<?php require_once($landingParts . 'layout/bottom-layout.php'); ?>
+<?= $this->endSection() ?>

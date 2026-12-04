@@ -89,6 +89,34 @@
     </div>
 </div>
 
+<?php if (! empty($detailItem)): ?>
+    <?php
+    $detailMeta = \App\Services\NotificationService::formatCategory($detailItem['type'] ?? 'system');
+    $detailTime = \App\Services\NotificationService::timeAgo($detailItem['created_at'] ?? null);
+    ?>
+    <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden mb-4 border-start border-4 border-primary">
+        <div class="card-header bg-light border-bottom p-3 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge rounded-pill px-2.5 py-1 text-xs <?= esc($detailMeta['badge']) ?>"><?= esc($detailMeta['label']) ?></span>
+                <span class="text-muted small">#<?= (int) ($detailItem['id'] ?? 0) ?></span>
+            </div>
+            <a href="<?= route_to('workspace.notifications') ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                <i class="fas fa-arrow-left me-1"></i> Kembali ke Daftar
+            </a>
+        </div>
+        <div class="card-body p-3 p-md-4">
+            <h2 class="h5 fw-bold mb-2" style="color: #082f5c;"><?= esc($detailItem['title'] ?? '-') ?></h2>
+            <p class="text-muted small mb-3">
+                <i class="far fa-clock me-1"></i> Dikirim <?= esc($detailTime) ?>
+                <?php if (! empty($detailItem['created_at'])): ?>
+                    (<?= esc($detailItem['created_at']) ?>)
+                <?php endif; ?>
+            </p>
+            <div class="p-3 rounded-3 bg-light text-secondary" style="white-space: pre-wrap;"><?= esc($detailItem['body'] ?? '-') ?></div>
+        </div>
+    </div>
+<?php endif; ?>
+
 <!-- Filter Tabs Navigation -->
 <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden mb-4">
     <div class="card-body p-2 p-md-3">
@@ -100,6 +128,7 @@
                 $isLearningActive = ($currentCategory === 'learning');
                 $isConsultActive = ($currentCategory === 'consultation');
                 $isCertActive = ($currentCategory === 'certificate');
+                $isEventActive = ($currentCategory === 'event');
                 $isSystemActive = ($currentCategory === 'system');
                 ?>
                 <li class="nav-item">
@@ -120,6 +149,12 @@
                     <a href="<?= route_to('workspace.notifications') ?>?category=learning" class="nav-link rounded-pill px-3 py-1.5 fs-sm d-flex align-items-center gap-2 <?= $isLearningActive ? 'active bg-primary text-white' : 'text-secondary hover-primary' ?>">
                         <span><i class="fas fa-graduation-cap"></i> Pembelajaran</span>
                         <span class="badge rounded-pill <?= $isLearningActive ? 'bg-white text-primary' : 'bg-light text-secondary' ?>"><?= $categoryCounts['learning'] ?? 0 ?></span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="<?= route_to('workspace.notifications') ?>?category=event" class="nav-link rounded-pill px-3 py-1.5 fs-sm d-flex align-items-center gap-2 <?= $isEventActive ? 'active bg-warning text-dark' : 'text-secondary hover-primary' ?>">
+                        <span><i class="fas fa-calendar-alt"></i> Event &amp; Agenda</span>
+                        <span class="badge rounded-pill <?= $isEventActive ? 'bg-white text-warning-emphasis' : 'bg-light text-secondary' ?>"><?= $categoryCounts['event'] ?? 0 ?></span>
                     </a>
                 </li>
                 <li class="nav-item">
@@ -177,7 +212,7 @@
             <div class="list-group list-group-flush">
                 <?php foreach ($sectionContent['notifications'] as $item): ?>
                     <?php
-                    $isUnread = empty($item['read_at']);
+                    $isUnread = empty($item['is_read']) && empty($item['read_at']);
                     $catMeta = \App\Services\NotificationService::formatCategory($item['type'] ?? 'system');
                     $timeAgo = \App\Services\NotificationService::timeAgo($item['created_at'] ?? null);
                     $itemData = !empty($item['data']) ? (is_array($item['data']) ? $item['data'] : json_decode($item['data'], true)) : [];
@@ -246,6 +281,40 @@
             </div>
         <?php endif; ?>
     </div>
+    <?php
+    $pgPage       = (int) ($pagination['page'] ?? 1);
+    $pgTotalPages = (int) ($pagination['totalPages'] ?? 1);
+    $pgTotal      = (int) ($pagination['total'] ?? count($sectionContent['notifications'] ?? []));
+    $buildWsPageUrl = static function (int $targetPage) use ($currentCategory, $currentStatus): string {
+        $params = array_filter([
+            'category' => $currentCategory ?: null,
+            'status'   => $currentStatus ?: null,
+            'page'     => $targetPage > 1 ? $targetPage : null,
+        ]);
+        $q = http_build_query($params);
+        return route_to('workspace.notifications') . ($q !== '' ? '?' . $q : '');
+    };
+    ?>
+    <?php if ($pgTotalPages > 1): ?>
+        <div class="card-footer bg-white border-top p-3 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="text-muted small">Halaman <?= $pgPage ?> dari <?= $pgTotalPages ?> (<?= number_format($pgTotal, 0, ',', '.') ?> total)</span>
+            <nav aria-label="Paginasi Notifikasi">
+                <ul class="pagination pagination-sm mb-0 gap-1">
+                    <li class="page-item <?= $pgPage <= 1 ? 'disabled' : '' ?>">
+                        <a class="page-link rounded-pill px-3" href="<?= esc($buildWsPageUrl(max(1, $pgPage - 1))) ?>">&laquo; Sebelumnya</a>
+                    </li>
+                    <?php for ($p = max(1, $pgPage - 2); $p <= min($pgTotalPages, $pgPage + 2); $p++): ?>
+                        <li class="page-item <?= $p === $pgPage ? 'active' : '' ?>">
+                            <a class="page-link rounded-pill" href="<?= esc($buildWsPageUrl($p)) ?>"><?= $p ?></a>
+                        </li>
+                    <?php endfor; ?>
+                    <li class="page-item <?= $pgPage >= $pgTotalPages ? 'disabled' : '' ?>">
+                        <a class="page-link rounded-pill px-3" href="<?= esc($buildWsPageUrl(min($pgTotalPages, $pgPage + 1))) ?>">Berikutnya &raquo;</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?= $this->endSection() ?>

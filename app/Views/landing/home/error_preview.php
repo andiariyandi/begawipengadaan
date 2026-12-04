@@ -1,4 +1,4 @@
-<?= $this->extend('landing/layouts/main') ?>
+<?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('content') ?>
 <section class="py-5 my-5">

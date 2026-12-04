@@ -17,10 +17,28 @@ class NotificationService
     }
 
     /**
+     * Periksa apakah kanal notifikasi In-App aktif di Pengaturan Sistem.
+     */
+    public function isInAppEnabled(): bool
+    {
+        if (function_exists('setting')) {
+            return (string) setting('notification.in_app_enabled', '1') !== '0';
+        }
+        return true;
+    }
+
+    /**
      * Kirim notifikasi internal berbasis database.
      */
     public function send(int $userId, string $type, string $title, ?string $body = null, ?array $data = null, string $channel = 'database'): int
     {
+        if ($channel !== 'email' && ! $this->isInAppEnabled()) {
+            return 0;
+        }
+        if ($userId <= 0) {
+            return 0;
+        }
+
         $now = date('Y-m-d H:i:s');
 
         $this->db->table('notifications')->insert([
@@ -41,14 +59,15 @@ class NotificationService
     /**
      * Kirim notifikasi berbagi pakai (shared pool) tanpa duplikasi baris database.
      * Satu baris digunakan bersama oleh seluruh anggota grup wewenang (Super Admin, Admin, Operator, Trainer, dll).
-     * Jika salah satu membaca/mengeksekusi, otomatis status terbaca untuk seluruh anggota pool.
+     * Status baca dicatat per petugas di JSON data.read_by_user_ids tanpa menghilangkan tanda belum dibaca rekan pool lain,
+     * sedangkan penandaan selesai global (read_at) terjadi saat kasus/permohonan ditindaklanjuti.
      *
      * @param string $channel Contoh: 'shared:admin_operator', 'shared:class:12', 'shared:helpdesk', 'shared:event:3'
      * @param string $type
      * @param string $title
      * @param string|null $body
      * @param array|null $data
-     * @param int|null $referenceUserId ID user referensi (pemohon / pendaftar / target). Jika null, default ke root user ID 1.
+     * @param int|null $referenceUserId ID user referensi (pemohon / pendaftar / target). Jika null/tidak valid, fallback ke Admin aktif.
      * @return int ID notifikasi yang tersimpan
      */
     public function sendShared(
@@ -59,13 +78,52 @@ class NotificationService
         ?array $data = null,
         ?int $referenceUserId = null
     ): int {
+        if (! $this->isInAppEnabled()) {
+            return 0;
+        }
+
         $now = date('Y-m-d H:i:s');
         $userId = ($referenceUserId !== null && $referenceUserId > 0) ? $referenceUserId : 0;
 
-        // Pastikan user_id valid terhadap tabel users untuk memenuhi FK constraint
+        // Pastikan user_id eksis pada tabel users untuk memenuhi FK constraint notifications_user_id_fk
+        $validUser = false;
+        if ($userId > 0) {
+            $validUser = $this->db->table('users')
+                ->select('id')
+                ->where('id', $userId)
+                ->where('deleted_at IS NULL', null, false)
+                ->limit(1)
+                ->get()->getRowArray() !== null;
+        }
+
+        if (! $validUser) {
+            $adminUser = $this->db->table('user_roles ur')
+                ->join('roles r', 'r.id = ur.role_id')
+                ->join('users u', 'u.id = ur.user_id')
+                ->whereIn('r.key', ['super_administrator', 'administrator'])
+                ->where('ur.status', 'active')
+                ->where('u.account_status', 'active')
+                ->where('u.deleted_at IS NULL', null, false)
+                ->orderBy('u.id', 'ASC')
+                ->select('u.id')
+                ->limit(1)
+                ->get()->getRowArray();
+
+            if ($adminUser) {
+                $userId = (int) $adminUser['id'];
+            } else {
+                $firstUser = $this->db->table('users')
+                    ->select('id')
+                    ->where('deleted_at IS NULL', null, false)
+                    ->orderBy('id', 'ASC')
+                    ->limit(1)
+                    ->get()->getRowArray();
+                $userId = $firstUser ? (int) $firstUser['id'] : 0;
+            }
+        }
+
         if ($userId <= 0) {
-            $firstUser = $this->db->table('users')->select('id')->orderBy('id', 'ASC')->limit(1)->get()->getRowArray();
-            $userId = $firstUser ? (int) $firstUser['id'] : 13;
+            return 0;
         }
 
         $encodedData = $data ? json_encode($data, JSON_UNESCAPED_UNICODE) : null;
@@ -86,12 +144,12 @@ class NotificationService
     }
 
     /**
-     * Broadcast notifikasi ke seluruh pengguna atau berdasarkan profil / segmen tertentu.
+     * Broadcast notifikasi ke seluruh pengguna aktif atau berdasarkan profil / role / individu.
      *
      * @param string $type
      * @param string $title
      * @param string|null $body
-     * @param string $targetGroup 'all', 'asn', 'provider', 'academic', 'public', or 'user'
+     * @param string $targetGroup 'all', 'asn', 'provider', 'academic', 'public', 'role:<key>', or 'user'
      * @param int|null $targetUserId
      * @param array|null $data
      * @param string $channel
@@ -106,6 +164,10 @@ class NotificationService
         ?array $data = null,
         string $channel = 'database'
     ): int {
+        if ($channel !== 'email' && ! $this->isInAppEnabled()) {
+            return 0;
+        }
+
         $now = date('Y-m-d H:i:s');
 
         // Jika target adalah spesifik satu pengguna
@@ -114,13 +176,24 @@ class NotificationService
             return 1;
         }
 
-        // Tentukan query target pengguna
+        // Tentukan query target pengguna aktif saja
         $builder = $this->db->table('users')
-            ->select('id')
-            ->where('deleted_at IS NULL');
+            ->select('users.id')
+            ->where('users.account_status', 'active')
+            ->where('users.deleted_at IS NULL', null, false);
 
         if (in_array($targetGroup, ['asn', 'provider', 'academic', 'public'], true)) {
-            $builder->where('profile_type', $targetGroup);
+            $builder->where('users.profile_type', $targetGroup);
+        } elseif (str_starts_with($targetGroup, 'role:')) {
+            $roleKey = trim(substr($targetGroup, 5));
+            if ($roleKey === '') {
+                return 0;
+            }
+            $builder->join('user_roles ur', 'ur.user_id = users.id')
+                ->join('roles r', 'r.id = ur.role_id')
+                ->where('ur.status', 'active')
+                ->where('r.key', $roleKey)
+                ->groupBy('users.id');
         }
 
         $users = $builder->get()->getResultArray();
@@ -176,25 +249,26 @@ class NotificationService
                 $rows = $this->db->table('user_roles ur')
                     ->join('roles r', 'r.id = ur.role_id')
                     ->where('ur.user_id', $userId)
+                    ->where('ur.status', 'active')
                     ->select('r.key')
                     ->get()->getResultArray();
                 $roles = array_column($rows, 'key');
             }
         }
 
+        $roles = array_values(array_unique(array_filter(array_map(
+            static fn($r) => strtolower(trim((string) $r)),
+            $roles
+        ))));
+
         $isAdminFull = in_array('super_administrator', $roles, true)
             || in_array('administrator', $roles, true);
 
-        $isAdminPembelajaran = in_array('admin_arenabelajar', $roles, true);
+        $isAdminPembelajaran = in_array('admin_arenabelajar', $roles, true)
+            || in_array('admin_pembelajaran', $roles, true);
         $isAdminEvent        = in_array('admin_event', $roles, true);
-
-        $hasPrefixAdmin = false;
-        foreach ($roles as $r) {
-            if (str_starts_with((string) $r, 'admin_')) {
-                $hasPrefixAdmin = true;
-                break;
-            }
-        }
+        $isAdminHelpdesk     = in_array('admin_komunikasi', $roles, true)
+            || in_array('admin_helpdesk', $roles, true);
 
         $isOperator = in_array('operator', $roles, true);
         $isTrainer  = in_array('trainer', $roles, true);
@@ -213,9 +287,9 @@ class NotificationService
                 // Admin Event berwenang memantau seluruh kanal agenda & event
                 $channels[] = 'shared:event:%';
             }
-            if ($hasPrefixAdmin && ! $isAdminPembelajaran && ! $isAdminEvent) {
-                // Admin modular lainnya memiliki hak kanal dashboard modular
-                $channels[] = 'shared:%';
+            if ($isAdminHelpdesk) {
+                // Admin Komunikasi/Helpdesk berwenang memantau kanal konsultasi publik & helpdesk
+                $channels[] = 'shared:helpdesk';
             }
 
             // Cakupan Penugasan untuk Operator (Assigned Classes & Assigned Events Only)
@@ -283,7 +357,10 @@ class NotificationService
     public function applyUserScope(\CodeIgniter\Database\BaseBuilder $builder, int $userId, ?array $roles = null): \CodeIgniter\Database\BaseBuilder
     {
         // 1. Kecualikan seluruh antrean email dari notifikasi in-app
-        $builder->where('notifications.channel !=', 'email');
+        $builder->groupStart()
+            ->where('notifications.channel !=', 'email')
+            ->orWhere('notifications.channel IS NULL', null, false)
+            ->groupEnd();
 
         $channels = $this->getVisibleChannelsForUser($userId, $roles);
 
@@ -292,7 +369,7 @@ class NotificationService
             $builder->where('notifications.user_id', $userId)
                 ->groupStart()
                 ->where('notifications.channel NOT LIKE', 'shared:%')
-                ->orWhere('notifications.channel IS NULL')
+                ->orWhere('notifications.channel IS NULL', null, false)
                 ->groupEnd();
         } else {
             // Pengguna dengan hak akses khusus (Admin, Operator, Trainer)
@@ -306,7 +383,7 @@ class NotificationService
                 ->where('notifications.user_id', $userId)
                 ->groupStart()
                 ->where('notifications.channel NOT LIKE', 'shared:%')
-                ->orWhere('notifications.channel IS NULL')
+                ->orWhere('notifications.channel IS NULL', null, false)
                 ->groupEnd()
                 ->groupEnd();
 
@@ -325,6 +402,107 @@ class NotificationService
     }
 
     /**
+     * Terapkan kondisi "belum dibaca" yang akurat per pengguna (termasuk status baca individual pada kanal shared:*).
+     */
+    protected function applyUnreadFilter(\CodeIgniter\Database\BaseBuilder $builder, int $userId): \CodeIgniter\Database\BaseBuilder
+    {
+        $uid = max(0, $userId);
+        $builder->where('notifications.read_at IS NULL', null, false);
+
+        if ($uid > 0) {
+            $builder->groupStart()
+                ->where('notifications.channel IS NULL', null, false)
+                ->orWhere('notifications.channel NOT LIKE', 'shared:%')
+                ->orGroupStart()
+                    ->where("JSON_EXTRACT(notifications.data, '$.read_by_user_ids') IS NULL", null, false)
+                    ->orWhere("NOT JSON_CONTAINS(JSON_EXTRACT(notifications.data, '$.read_by_user_ids'), CAST({$uid} AS JSON))", null, false)
+                ->groupEnd()
+                ->groupEnd();
+        }
+
+        return $builder;
+    }
+
+    /**
+     * Cek apakah sebuah baris notifikasi sudah berstatus dibaca bagi userId tertentu.
+     */
+    public static function isReadByUser(array $notif, int $userId): bool
+    {
+        if (! empty($notif['read_at'])) {
+            return true;
+        }
+
+        $channel = (string) ($notif['channel'] ?? '');
+        if ($userId > 0 && str_starts_with($channel, 'shared:')) {
+            $data = ! empty($notif['data'])
+                ? (is_array($notif['data']) ? $notif['data'] : json_decode((string) $notif['data'], true))
+                : [];
+            if (is_array($data)) {
+                $readIds = array_map('intval', (array) ($data['read_by_user_ids'] ?? []));
+                if (in_array($userId, $readIds, true)) {
+                    return true;
+                }
+                if (isset($data['read_by_users'][(string) $userId])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Periksa apakah pengguna berhak mengakses notifikasi tertentu (personal miliknya atau shared pool wewenangnya).
+     */
+    public function canUserAccessNotification(array $notif, int $userId, ?array $roles = null): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+
+        $channel = (string) ($notif['channel'] ?? 'database');
+        if ($channel === 'email') {
+            return false;
+        }
+
+        if (str_starts_with($channel, 'shared:')) {
+            $visible = $this->getVisibleChannelsForUser($userId, $roles);
+            foreach ($visible as $chan) {
+                if (str_ends_with($chan, '%')) {
+                    if (str_starts_with($channel, substr($chan, 0, -1))) {
+                        return true;
+                    }
+                } elseif ($channel === $chan) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        return (int) ($notif['user_id'] ?? 0) === $userId;
+    }
+
+    /**
+     * Hidrasi flag per-user read state pada daftar notifikasi tanpa memodifikasi database.
+     */
+    protected function hydrateReadState(array $rows, int $userId): array
+    {
+        foreach ($rows as &$row) {
+            $isRead = self::isReadByUser($row, $userId);
+            $row['is_read'] = $isRead;
+            if (empty($row['read_at']) && $isRead) {
+                $data = ! empty($row['data'])
+                    ? (is_array($row['data']) ? $row['data'] : json_decode((string) $row['data'], true))
+                    : [];
+                $row['read_at'] = $data['read_by_users'][(string) $userId] ?? ($data['read_at_timestamp'] ?? date('Y-m-d H:i:s'));
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
      * Ambil daftar notifikasi milik pengguna tertentu (termasuk kanal berbagi pakai jika berhak).
      *
      * @param int $userId
@@ -338,13 +516,15 @@ class NotificationService
         $this->applyUserScope($builder, $userId, $roles);
 
         if ($onlyUnread) {
-            $builder->where('notifications.read_at IS NULL', null, false);
+            $this->applyUnreadFilter($builder, $userId);
         }
 
-        return $builder->orderBy('notifications.created_at', 'DESC')
+        $rows = $builder->orderBy('notifications.created_at', 'DESC')
             ->orderBy('notifications.id', 'DESC')
             ->limit($limit)
             ->get()->getResultArray();
+
+        return $this->hydrateReadState($rows, $userId);
     }
 
     /**
@@ -479,16 +659,22 @@ class NotificationService
     }
 
     /**
-     * Ambil metrik statistik notifikasi sistem secara riil.
+     * Ambil metrik statistik notifikasi in-app sistem secara riil (tidak mencampur antrean email).
      */
     public function getNotificationStats(): array
     {
         $today = date('Y-m-d 00:00:00');
+        $inAppOnly = static function (\CodeIgniter\Database\BaseBuilder $b): \CodeIgniter\Database\BaseBuilder {
+            return $b->groupStart()
+                ->where('channel !=', 'email')
+                ->orWhere('channel IS NULL', null, false)
+                ->groupEnd();
+        };
 
-        $total = (int) $this->db->table('notifications')->countAllResults();
-        $unread = (int) $this->db->table('notifications')->where('read_at IS NULL', null, false)->countAllResults();
-        $todayCount = (int) $this->db->table('notifications')->where('created_at >=', $today)->countAllResults();
-        $broadcast = (int) $this->db->table('notifications')->whereIn('type', ['broadcast', 'system', 'system_announcement'])->countAllResults();
+        $total = (int) $inAppOnly($this->db->table('notifications'))->countAllResults();
+        $unread = (int) $inAppOnly($this->db->table('notifications'))->where('read_at IS NULL', null, false)->countAllResults();
+        $todayCount = (int) $inAppOnly($this->db->table('notifications'))->where('created_at >=', $today)->countAllResults();
+        $broadcast = (int) $inAppOnly($this->db->table('notifications'))->whereIn('type', ['broadcast', 'system', 'system_announcement'])->countAllResults();
 
         return [
             'total'     => $total,
@@ -512,8 +698,9 @@ class NotificationService
             return 0;
         }
 
-        $builder = $this->db->table('notifications')->where('notifications.read_at IS NULL', null, false);
+        $builder = $this->db->table('notifications');
         $this->applyUserScope($builder, $userId, $roles);
+        $this->applyUnreadFilter($builder, $userId);
 
         return (int) $builder->countAllResults();
     }
@@ -530,43 +717,122 @@ class NotificationService
     }
 
     /**
-     * Tandai satu notifikasi sebagai telah dibaca.
-     * Jika notifikasi bertipe shared, otomatis tercatat ID pembaca pada payload data dan berstatus terbaca untuk semua anggota pool.
+     * Catat status baca per pengguna pada baris shared:* tanpa mengosongkan unread rekan pool lain.
      */
-    public function markAsRead(int $notificationId, ?int $userId = null): bool
+    protected function recordSharedReadForUser(array $notif, int $userId, ?string $now = null): bool
     {
+        $now ??= date('Y-m-d H:i:s');
+        $data = ! empty($notif['data'])
+            ? (is_array($notif['data']) ? $notif['data'] : json_decode((string) $notif['data'], true))
+            : [];
+        if (! is_array($data)) {
+            $data = [];
+        }
+
+        $readIds = array_map('intval', (array) ($data['read_by_user_ids'] ?? []));
+        if (! in_array($userId, $readIds, true)) {
+            $readIds[] = $userId;
+        }
+        $data['read_by_user_ids'] = array_values(array_unique($readIds));
+
+        if (! isset($data['read_by_users']) || ! is_array($data['read_by_users'])) {
+            $data['read_by_users'] = [];
+        }
+        $data['read_by_users'][(string) $userId] = $now;
+        $data['read_by'] = $userId;
+        $data['read_by_name'] = (string) (session()->get('name') ?: session()->get('username') ?: 'Petugas');
+        $data['read_at_timestamp'] = $now;
+
+        return (bool) $this->db->table('notifications')
+            ->where('id', (int) $notif['id'])
+            ->update(['data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /**
+     * Tandai satu notifikasi sebagai telah dibaca dengan validasi kepemilikan & isolasi read per pengguna pada kanal shared:*.
+     */
+    public function markAsRead(int $notificationId, ?int $userId = null, ?array $roles = null): bool
+    {
+        if ($userId === null || $userId <= 0) {
+            return false;
+        }
+
         $notif = $this->db->table('notifications')->where('id', $notificationId)->get()->getRowArray();
         if (! $notif) {
             return false;
         }
 
-        $now = date('Y-m-d H:i:s');
-        $data = ! empty($notif['data']) ? (is_array($notif['data']) ? $notif['data'] : json_decode($notif['data'], true)) : [];
-        $updateData = ['read_at' => $now];
+        if (! $this->canUserAccessNotification($notif, $userId, $roles)) {
+            return false;
+        }
 
-        if ($userId !== null && $userId > 0) {
-            $data['read_by'] = $userId;
-            $data['read_by_name'] = (string) (session()->get('name') ?: session()->get('username') ?: 'Petugas');
-            $data['read_at_timestamp'] = $now;
-            $updateData['data'] = json_encode($data, JSON_UNESCAPED_UNICODE);
+        $now = date('Y-m-d H:i:s');
+        $channel = (string) ($notif['channel'] ?? 'database');
+
+        if (str_starts_with($channel, 'shared:')) {
+            return $this->recordSharedReadForUser($notif, $userId, $now);
+        }
+
+        if (! empty($notif['read_at'])) {
+            return true;
         }
 
         return (bool) $this->db->table('notifications')
             ->where('id', $notificationId)
-            ->update($updateData);
+            ->where('user_id', $userId)
+            ->update(['read_at' => $now]);
     }
 
     /**
-     * Tandai seluruh notifikasi yang dapat diakses pengguna sebagai telah dibaca.
+     * Tandai seluruh notifikasi yang dapat diakses pengguna tertentu sebagai telah dibaca.
+     * Wajib memiliki userId yang valid agar tidak mengubah status baca akun lain maupun antrean email.
      */
     public function markAllAsRead(?int $userId = null, ?array $roles = null): bool
     {
-        $builder = $this->db->table('notifications')->where('notifications.read_at IS NULL', null, false);
-        if ($userId !== null && $userId > 0) {
-            $this->applyUserScope($builder, $userId, $roles);
+        if ($userId === null || $userId <= 0) {
+            return false;
         }
 
-        return (bool) $builder->update(['read_at' => date('Y-m-d H:i:s')]);
+        $now = date('Y-m-d H:i:s');
+
+        // 1. Tandai seluruh notifikasi personal milik pengguna ini
+        $personalUpdated = (bool) $this->db->table('notifications')
+            ->where('user_id', $userId)
+            ->where('read_at IS NULL', null, false)
+            ->groupStart()
+                ->where('channel IS NULL', null, false)
+                ->orGroupStart()
+                    ->where('channel !=', 'email')
+                    ->where('channel NOT LIKE', 'shared:%')
+                ->groupEnd()
+            ->groupEnd()
+            ->update(['read_at' => $now]);
+
+        // 2. Tandai per-user untuk notifikasi shared:* dalam wewenang pengguna ini (tanpa menutup unread rekan pool lain)
+        $channels = $this->getVisibleChannelsForUser($userId, $roles);
+        if (! empty($channels)) {
+            $sb = $this->db->table('notifications')
+                ->where('notifications.channel LIKE', 'shared:%')
+                ->where('notifications.read_at IS NULL', null, false);
+            $sb->groupStart();
+            foreach ($channels as $chan) {
+                if (str_ends_with($chan, '%')) {
+                    $sb->orLike('notifications.channel', substr($chan, 0, -1), 'after');
+                } else {
+                    $sb->orWhere('notifications.channel', $chan);
+                }
+            }
+            $sb->groupEnd();
+
+            $sharedRows = $sb->get()->getResultArray();
+            foreach ($sharedRows as $sr) {
+                if (! self::isReadByUser($sr, $userId)) {
+                    $this->recordSharedReadForUser($sr, $userId, $now);
+                }
+            }
+        }
+
+        return $personalUpdated;
     }
 
     /**
@@ -630,33 +896,24 @@ class NotificationService
     }
 
     /**
-     * Kirim notifikasi penting kepada seluruh Administrator / Super Administrator.
+     * Kirim notifikasi penting kepada seluruh Administrator / Super Administrator yang aktif.
      */
     public function notifyAdmins(string $type, string $title, ?string $body = null, ?array $data = null): int
     {
         $adminUsers = $this->db->table('user_roles ur')
             ->join('roles r', 'r.id = ur.role_id')
+            ->join('users u', 'u.id = ur.user_id')
             ->whereIn('r.key', ['administrator', 'super_administrator'])
+            ->where('ur.status', 'active')
+            ->where('u.account_status', 'active')
+            ->where('u.deleted_at IS NULL', null, false)
             ->select('DISTINCT(ur.user_id) AS uid', false)
             ->get()->getResultArray();
 
         $count = 0;
         foreach ($adminUsers as $adm) {
-            $this->send((int) $adm['uid'], $type, $title, $body, $data);
-            $count++;
-        }
-
-        // Fallback jika belum ada relasi user_roles
-        if ($count === 0) {
-            $admins = $this->db->table('users')
-                ->select('id')
-                ->where('account_status', 'active')
-                ->where('deleted_at IS NULL')
-                ->limit(5)
-                ->get()->getResultArray();
-
-            foreach ($admins as $adm) {
-                $this->send((int) $adm['id'], $type, $title, $body, $data);
+            $sentId = $this->send((int) $adm['uid'], $type, $title, $body, $data);
+            if ($sentId > 0) {
                 $count++;
             }
         }
@@ -665,35 +922,99 @@ class NotificationService
     }
 
     /**
+     * Pemetaan tunggal tipe notifikasi per kategori untuk konsistensi filter dan KPI counter.
+     */
+    public static function categoryTypes(string $category): array
+    {
+        return match ($category) {
+            'learning' => [
+                'class_enrolled', 'class_reminder', 'lesson_completed', 'assignment_graded',
+                'quiz_graded', 'class_enrollment_requested', 'assignment_submitted',
+                'class_material_added', 'class_assigned',
+            ],
+            'consultation' => [
+                'ticket_reply', 'ticket_created', 'ticket_closed',
+                'ticket_resolved_by_user', 'contact_inquiry_received',
+            ],
+            'certificate' => [
+                'certificate_issued', 'certificate_eligible', 'certificate_revoked',
+            ],
+            'event' => [
+                'event_registered', 'event_registration_submitted', 'event_registration_approved',
+                'event_registration_rejected', 'event_registration_promoted', 'event_attendance_present',
+                'event_attendance_confirmed', 'event_registration_cancelled', 'event_registration_waitlisted',
+                'event_info', 'event_reminder',
+            ],
+            'system' => [
+                'broadcast', 'system', 'system_announcement', 'regulation_info',
+                'account_approved', 'account_rejected', 'account_registered', 'account_revision_required',
+                'profile_verified', 'profile_change_request', 'profile_change_approved',
+                'profile_change_rejected', 'profile_change_revision', 'trainer_verification_request',
+                'role_upgrade_request', 'role_request_submitted', 'role_request_approved',
+                'role_request_rejected', 'role_request_revision', 'password_reset_requested', 'password_reset',
+            ],
+            default => [],
+        };
+    }
+
+    /**
+     * Hitung total notifikasi pengguna dengan filter opsional (untuk pagination Workspace).
+     */
+    public function countUserNotificationsFiltered(int $userId, array $filters = [], ?array $roles = null): int
+    {
+        $builder = $this->db->table('notifications');
+        $this->applyFilteredUserQuery($builder, $userId, $filters, $roles);
+
+        return (int) $builder->countAllResults();
+    }
+
+    /**
+     * Terapkan filter status & kategori untuk query notifikasi pengguna.
+     */
+    protected function applyFilteredUserQuery(\CodeIgniter\Database\BaseBuilder $builder, int $userId, array $filters, ?array $roles): void
+    {
+        $this->applyUserScope($builder, $userId, $roles);
+
+        if (! empty($filters['status'])) {
+            if ($filters['status'] === 'unread') {
+                $this->applyUnreadFilter($builder, $userId);
+            } elseif ($filters['status'] === 'read') {
+                $uid = max(0, $userId);
+                $builder->groupStart()
+                    ->where('notifications.read_at IS NOT NULL', null, false);
+                if ($uid > 0) {
+                    $builder->orGroupStart()
+                        ->where('notifications.channel LIKE', 'shared:%')
+                        ->where("JSON_EXTRACT(notifications.data, '$.read_by_user_ids') IS NOT NULL", null, false)
+                        ->where("JSON_CONTAINS(JSON_EXTRACT(notifications.data, '$.read_by_user_ids'), CAST({$uid} AS JSON))", null, false)
+                    ->groupEnd();
+                }
+                $builder->groupEnd();
+            }
+        }
+
+        if (! empty($filters['category'])) {
+            $types = self::categoryTypes((string) $filters['category']);
+            if (! empty($types)) {
+                $builder->whereIn('notifications.type', $types);
+            }
+        }
+    }
+
+    /**
      * Ambil notifikasi pengguna dengan filter kategori / status (termasuk kanal berbagi pakai jika berhak).
      */
     public function getUserNotificationsFiltered(int $userId, array $filters = [], int $limit = 30, int $offset = 0, ?array $roles = null): array
     {
         $builder = $this->db->table('notifications');
-        $this->applyUserScope($builder, $userId, $roles);
+        $this->applyFilteredUserQuery($builder, $userId, $filters, $roles);
 
-        if (! empty($filters['status'])) {
-            if ($filters['status'] === 'unread') {
-                $builder->where('notifications.read_at IS NULL', null, false);
-            } elseif ($filters['status'] === 'read') {
-                $builder->where('notifications.read_at IS NOT NULL', null, false);
-            }
-        }
-
-        if (! empty($filters['category'])) {
-            match ($filters['category']) {
-                'learning'     => $builder->whereIn('notifications.type', ['class_enrolled', 'class_reminder', 'lesson_completed', 'assignment_graded', 'quiz_graded', 'class_enrollment_requested', 'assignment_submitted', 'class_material_added']),
-                'consultation' => $builder->whereIn('notifications.type', ['ticket_reply', 'ticket_created', 'ticket_closed', 'contact_inquiry_received']),
-                'certificate'  => $builder->whereIn('notifications.type', ['certificate_issued', 'certificate_eligible', 'certificate_revoked']),
-                'system'       => $builder->whereIn('notifications.type', ['broadcast', 'system', 'system_announcement', 'account_approved', 'account_rejected', 'account_registered', 'profile_change_request', 'profile_change_approved', 'profile_change_rejected', 'profile_change_revision', 'trainer_verification_request', 'role_upgrade_request', 'role_request_submitted', 'role_request_approved', 'role_request_rejected', 'role_request_revision', 'event_attendance_confirmed']),
-                default        => null,
-            };
-        }
-
-        return $builder->orderBy('notifications.created_at', 'DESC')
+        $rows = $builder->orderBy('notifications.created_at', 'DESC')
             ->orderBy('notifications.id', 'DESC')
             ->limit($limit, $offset)
             ->get()->getResultArray();
+
+        return $this->hydrateReadState($rows, $userId);
     }
 
     /**
@@ -702,7 +1023,7 @@ class NotificationService
     public static function formatCategory(string $type): array
     {
         return match ($type) {
-            'ticket_reply', 'ticket_created', 'ticket_closed' => [
+            'ticket_reply', 'ticket_created', 'ticket_closed', 'ticket_resolved_by_user' => [
                 'label' => 'Konsultasi & Tiket',
                 'badge' => 'bg-info-subtle text-info border border-info-subtle',
                 'icon'  => 'solar:chat-round-line-bold',
@@ -714,7 +1035,7 @@ class NotificationService
                 'icon'  => 'solar:letter-bold',
                 'fa'    => 'fas fa-envelope text-info',
             ],
-            'class_enrolled', 'class_reminder', 'lesson_completed' => [
+            'class_enrolled', 'class_reminder', 'lesson_completed', 'class_material_added', 'class_assigned' => [
                 'label' => 'Pembelajaran',
                 'badge' => 'bg-primary-subtle text-primary border border-primary-subtle',
                 'icon'  => 'solar:book-bookmark-bold',
@@ -756,8 +1077,8 @@ class NotificationService
                 'icon'  => 'solar:shield-cross-bold',
                 'fa'    => 'fas fa-user-shield text-danger',
             ],
-            'role_request_revision' => [
-                'label' => 'Revisi Peran',
+            'role_request_revision', 'account_revision_required' => [
+                'label' => 'Revisi Data',
                 'badge' => 'bg-warning-subtle text-warning-main border border-warning-subtle',
                 'icon'  => 'solar:shield-warning-bold',
                 'fa'    => 'fas fa-user-edit text-warning',
@@ -798,29 +1119,41 @@ class NotificationService
                 'icon'  => 'solar:user-speak-bold',
                 'fa'    => 'fas fa-chalkboard-teacher text-info',
             ],
-            'role_upgrade_request' => [
+            'role_upgrade_request', 'role_request_submitted' => [
                 'label' => 'Permohonan Peran',
                 'badge' => 'bg-warning-subtle text-warning-main border border-warning-subtle',
                 'icon'  => 'solar:shield-warning-bold',
                 'fa'    => 'fas fa-user-shield text-warning',
             ],
-            'event_registration_approved', 'event_attendance_confirmed' => [
+            'event_registration_approved', 'event_attendance_confirmed', 'event_registration_promoted', 'event_attendance_present' => [
                 'label' => 'Event Terkonfirmasi',
                 'badge' => 'bg-success-subtle text-success border border-success-subtle',
                 'icon'  => 'solar:calendar-mark-bold',
                 'fa'    => 'fas fa-calendar-check text-success',
             ],
-            'event_registration_rejected' => [
+            'event_registration_rejected', 'event_registration_cancelled' => [
                 'label' => 'Pendaftaran Event Ditolak',
                 'badge' => 'bg-danger-subtle text-danger-main border border-danger-subtle',
                 'icon'  => 'solar:calendar-cross-bold',
                 'fa'    => 'fas fa-calendar-times text-danger',
             ],
-            'event_info', 'event_reminder', 'event_registered', 'event_registration_submitted' => [
+            'event_info', 'event_reminder', 'event_registered', 'event_registration_submitted', 'event_registration_waitlisted' => [
                 'label' => 'Event & Agenda',
                 'badge' => 'bg-warning-subtle text-warning-main border border-warning-subtle',
                 'icon'  => 'solar:calendar-bold',
                 'fa'    => 'fas fa-calendar-alt text-warning',
+            ],
+            'password_reset_requested', 'password_reset' => [
+                'label' => 'Keamanan Akun',
+                'badge' => 'bg-warning-subtle text-warning-main border border-warning-subtle',
+                'icon'  => 'solar:lock-password-bold',
+                'fa'    => 'fas fa-key text-warning',
+            ],
+            'regulation_info' => [
+                'label' => 'Regulasi PBJ',
+                'badge' => 'bg-info-subtle text-info border border-info-subtle',
+                'icon'  => 'solar:document-text-bold',
+                'fa'    => 'fas fa-gavel text-info',
             ],
             'broadcast' => [
                 'label' => 'Siaran Pengumuman',

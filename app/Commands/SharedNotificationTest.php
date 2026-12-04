@@ -120,29 +120,40 @@ class SharedNotificationTest extends BaseCommand
         $this->assert(!$foundInRegular, "Peserta reguler terisolasi (tidak melihat notifikasi internal verifikator)");
 
         // =========================================================================
-        // SCENARIO 3: Uji 'Satu Membaca, Terbaca Semua' (One Reads, All Read)
+        // SCENARIO 3: Uji Per-User Read Isolation pada Shared Pool
         // =========================================================================
-        CLI::write("\n--- [SCENARIO 3] Uji 'Satu Membaca, Terbaca Semua' ---", "yellow");
+        CLI::write("\n--- [SCENARIO 3] Uji Isolasi Status Baca Per-Petugas pada Shared Pool ---", "yellow");
 
         // Catat unread count awal untuk admin
         $adminUnreadBefore = $service->unreadCount($adminId, ['administrator']);
 
-        // Admin menandai notifikasi shared sebagai telah dibaca
-        $marked = $service->markAsRead($notifId, $adminId);
+        // Admin menandai notifikasi shared sebagai telah dibaca bagi dirinya
+        $marked = $service->markAsRead($notifId, $adminId, ['administrator']);
         $this->assert($marked, "Admin berhasil menandai notifikasi bersama sebagai dibaca");
 
-        // Verifikasi di database: read_at terisi dan read_by tercatat
+        // Verifikasi di database: read_at global TETAP NULL, namun data.read_by_user_ids memuat $adminId
         $updatedRow = $db->table('notifications')->where('id', $notifId)->get()->getRowArray();
-        $this->assert(!empty($updatedRow['read_at']), "Timestamp read_at terisi: {$updatedRow['read_at']}");
+        $this->assert(empty($updatedRow['read_at']), "Timestamp read_at global tetap NULL selama kasus belum ditutup (tidak menghapus unread rekan lain)");
 
         $updatedData = !empty($updatedRow['data']) ? json_decode($updatedRow['data'], true) : [];
-        $this->assert(isset($updatedData['read_by']) && (int)$updatedData['read_by'] === $adminId, "ID pembaca tercatat akurat (read_by: #{$adminId})");
+        $readIds = array_map('intval', (array) ($updatedData['read_by_user_ids'] ?? []));
+        $this->assert(in_array($adminId, $readIds, true), "ID pembaca tercatat per pengguna di data.read_by_user_ids (#{$adminId})");
 
-        // Verifikasi unread count untuk Admin: otomatis berkurang atau tidak lagi unread!
+        // Rekan admin lain (#99999 / super_administrator) tetap melihat notifikasi belum dibaca
+        $peerUnreadList = $service->getUserNotifications(99999, 20, true, ['super_administrator']);
+        $foundInPeerUnread = false;
+        foreach ($peerUnreadList as $un) {
+            if ((int)$un['id'] === $notifId) {
+                $foundInPeerUnread = true;
+                break;
+            }
+        }
+        $this->assert($foundInPeerUnread, "Rekan administrator lain masih melihat notifikasi sebagai Belum Dibaca");
+
+        // Verifikasi unread count untuk Admin ini berkurang & notifikasi lenyap dari daftar 'Belum Dibaca' miliknya
         $adminUnreadAfter = $service->unreadCount($adminId, ['administrator']);
-        $this->assert($adminUnreadAfter <= $adminUnreadBefore, "Unread count Admin otomatis sinkron berkurang setelah dibaca");
+        $this->assert($adminUnreadAfter < $adminUnreadBefore || $adminUnreadAfter === 0, "Unread count Admin berkurang untuk dirinya sendiri");
 
-        // Notifikasi tidak lagi muncul di filter onlyUnread
         $adminUnreadList = $service->getUserNotifications($adminId, 20, true, ['administrator']);
         $foundUnread = false;
         foreach ($adminUnreadList as $un) {
@@ -151,7 +162,7 @@ class SharedNotificationTest extends BaseCommand
                 break;
             }
         }
-        $this->assert(!$foundUnread, "Notifikasi otomatis lenyap dari daftar 'Belum Dibaca' milik Admin");
+        $this->assert(!$foundUnread, "Notifikasi otomatis lenyap dari daftar 'Belum Dibaca' milik Admin tersebut");
 
         // =========================================================================
         // SCENARIO 4: Uji Kanal Kelas (shared:class:X) untuk Penugasan Riil

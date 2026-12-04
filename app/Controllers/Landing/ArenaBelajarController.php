@@ -193,10 +193,10 @@ class ArenaBelajarController extends BaseController
     {
         $db = db_connect();
         $bgSliderCovers = [
-            base_url('assets/main/images/course/course-details-img-1.jpg'),
-            base_url('assets/main/images/course/course-list-img-1.jpg'),
-            base_url('assets/main/images/course/course-list-img-2.jpg'),
-            base_url('assets/main/images/course/course-list-img-3.jpg'),
+            base_url('assets/main/images/resources/course-details-img-1.jpg'),
+            base_url('assets/main/images/resources/course-list-img-1.jpg'),
+            base_url('assets/main/images/resources/course-list-img-2.jpg'),
+            base_url('assets/main/images/resources/course-list-img-3.jpg'),
         ];
 
         $formatProgSlide = function (array $fProg, int $idx) use ($bgSliderCovers): array {
