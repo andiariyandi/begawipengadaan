@@ -288,8 +288,17 @@ $personalGroup = [
 ];
 $menuGroups[] = $personalGroup;
 ?>
-<aside class="col-lg-3 col-xl-3 workspace-sidebar-wrap">
+<aside class="col-lg-3 col-xl-3 workspace-sidebar-wrap" id="wsSidebarDrawerAside">
     <div class="workspace-sidebar">
+        <div class="d-flex d-lg-none align-items-center justify-content-between pb-2 mb-2 border-bottom">
+            <span class="fw-bold text-navy small text-uppercase" style="letter-spacing: 0.4px;">
+                <i class="fas fa-th-large me-1 text-primary"></i> Menu Workspace
+            </span>
+            <button type="button" class="btn btn-sm btn-light rounded-circle border" id="wsMobDrawerClose" aria-label="Tutup Menu Workspace" style="width: 32px; height: 32px; padding: 0;">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
         <a href="<?= esc(route_to('workspace.profile.index')) ?>" class="workspace-sidebar__identity text-decoration-none" title="Lihat dan kelola profil">
             <span class="avatar"><?= esc($initials ?: 'U') ?></span>
             <div>
@@ -298,21 +307,7 @@ $menuGroups[] = $personalGroup;
             </div>
         </a>
 
-        <!-- Mobile Toggle Button (Visible only on screens < lg) -->
-        <button class="btn btn-outline-primary btn-sm w-100 d-lg-none mt-3 mb-2 rounded-pill d-flex align-items-center justify-content-between px-3"
-            type="button"
-            data-bs-toggle="collapse"
-            data-bs-target="#wsSidebarMenuCollapse"
-            aria-expanded="false"
-            aria-controls="wsSidebarMenuCollapse">
-            <span class="fw-semibold"><i class="fas fa-bars me-2"></i> Menu Navigasi Workspace</span>
-            <?php if ($wsUnreadCount > 0): ?>
-                <span class="badge bg-danger rounded-pill me-2"><?= $wsUnreadCount ?></span>
-            <?php endif; ?>
-            <i class="fas fa-chevron-down small"></i>
-        </button>
-
-        <div class="collapse d-lg-block" id="wsSidebarMenuCollapse">
+        <div class="collapse show d-lg-block" id="wsSidebarMenuCollapse">
             <nav aria-label="Menu Workspace">
                 <?php foreach ($menuGroups as $group): ?>
                     <section class="workspace-sidebar__group">
