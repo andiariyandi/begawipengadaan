@@ -105,6 +105,7 @@ $moduleCssFiles = array_values(array_unique($moduleCssFiles));
     </div>
 
     <?= $this->include('landing/components/mobile_menu') ?>
+    <?= $this->include('landing/components/mobile_bottom_nav') ?>
     <?= $this->include('landing/components/search_popup') ?>
     <?= $this->include('landing/components/whatsapp_chat') ?>
     <?= $this->include('landing/components/satisfaction_survey_modal') ?>

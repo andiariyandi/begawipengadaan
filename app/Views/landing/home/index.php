@@ -204,6 +204,34 @@ $bulanIndo = [
                 <a href="<?= site_url('verifikasi-sertifikat') ?>" class="quick-tag-pill">Verifikasi Sertifikat</a>
             </div>
 
+            <!-- Mobile Quick App Grid (< 768px Only) -->
+            <div class="lp-mob-quickapps d-md-none" aria-label="Menu Cepat Portal">
+                <a href="<?= site_url('regulasi') ?>" class="lp-mob-quickapp">
+                    <span class="lp-mob-quickapp__ico" style="background: #fef3c7; color: #b45309;"><iconify-icon icon="solar:diploma-verified-bold"></iconify-icon></span>
+                    <span>Regulasi</span>
+                </a>
+                <a href="<?= site_url('arena-belajar') ?>" class="lp-mob-quickapp">
+                    <span class="lp-mob-quickapp__ico" style="background: #dbeafe; color: #0c5aa6;"><iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon></span>
+                    <span>Arena Belajar</span>
+                </a>
+                <a href="<?= site_url('event') ?>" class="lp-mob-quickapp">
+                    <span class="lp-mob-quickapp__ico" style="background: #dcfce7; color: #047857;"><iconify-icon icon="solar:calendar-mark-bold"></iconify-icon></span>
+                    <span>Event PBJ</span>
+                </a>
+                <a href="<?= site_url('berita') ?>" class="lp-mob-quickapp">
+                    <span class="lp-mob-quickapp__ico" style="background: #e0e7ff; color: #4338ca;"><iconify-icon icon="solar:document-text-bold"></iconify-icon></span>
+                    <span>Berita PBJ</span>
+                </a>
+                <a href="<?= site_url('bunga-rampai') ?>" class="lp-mob-quickapp">
+                    <span class="lp-mob-quickapp__ico" style="background: #fce7f3; color: #be185d;"><iconify-icon icon="solar:book-bookmark-bold"></iconify-icon></span>
+                    <span>Bunga Rampai</span>
+                </a>
+                <a href="<?= site_url('verifikasi-sertifikat') ?>" class="lp-mob-quickapp">
+                    <span class="lp-mob-quickapp__ico" style="background: #f1f5f9; color: #0f172a;"><iconify-icon icon="solar:shield-check-bold"></iconify-icon></span>
+                    <span>Cek Sertifikat</span>
+                </a>
+            </div>
+
             <!-- Live KPI Counter Ribbon (4 Cards) -->
             <div class="row g-3 pt-3 border-top gateway-kpi-grid">
                 <div class="col-lg-3 col-6">

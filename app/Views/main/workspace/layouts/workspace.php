@@ -163,6 +163,7 @@
 
     <!-- FiStudy Mobile Navigation & Search Popup Modals -->
     <?= $this->include('landing/components/mobile_menu') ?>
+    <?= $this->include('main/workspace/components/mobile_bottom_nav', ['hideSidebar' => $hideSidebar]) ?>
     <?= $this->include('landing/components/search_popup') ?>
     <?= $this->include('landing/components/satisfaction_survey_modal') ?>
     <?= $this->include('main/workspace/components/spotlight_modal') ?>
@@ -205,6 +206,34 @@
                         toggleWorkspaceSidebar();
                     }
                 }
+            });
+
+            // Progressive Enhancement: annotate Workspace data tables for Mobile App Card Stack (< 768px)
+            document.querySelectorAll('.workspace-shell .table-responsive:not(.ws-table-keep) > table:not(.transcript-table):not(.table-roster):not(.table-sm)').forEach(function (tbl) {
+                if (tbl.closest('.modal')) return;
+                var thead = tbl.querySelector('thead');
+                var tbody = tbl.querySelector('tbody');
+                if (!thead || !tbody) return;
+
+                var headers = Array.prototype.map.call(thead.querySelectorAll('th'), function (th) {
+                    return (th.textContent || '').replace(/\s+/g, ' ').trim();
+                });
+                if (!headers.length) return;
+
+                tbl.classList.add('ws-mob-card-table');
+                tbody.querySelectorAll('tr').forEach(function (tr) {
+                    var cells = tr.querySelectorAll('td');
+                    if (cells.length === 1 && cells[0].hasAttribute('colspan')) return;
+                    cells.forEach(function (td, idx) {
+                        var lbl = headers[idx] || '';
+                        var normLbl = lbl.toLowerCase();
+                        if (normLbl === 'aksi' || normLbl === 'action' || normLbl === 'opsi' || (td.classList.contains('text-end') && td.querySelector('a, button'))) {
+                            td.classList.add('ws-mob-cell-actions');
+                        } else if (lbl && lbl !== '#') {
+                            td.setAttribute('data-label', lbl);
+                        }
+                    });
+                });
             });
         });
     </script>

@@ -402,6 +402,32 @@ class NotificationService
     }
 
     /**
+     * Terapkan kondisi status baca untuk baris notifikasi kanal shared:* secara kompatibel lintas MySQL & MariaDB (tanpa CAST AS JSON).
+     */
+    protected function applySharedReadCondition(\CodeIgniter\Database\BaseBuilder $builder, int $uid, bool $expectRead): \CodeIgniter\Database\BaseBuilder
+    {
+        $validJsonCond = "notifications.data IS NOT NULL AND TRIM(notifications.data) <> '' AND JSON_VALID(notifications.data) = 1";
+        $extractPath   = "JSON_EXTRACT(notifications.data, '$.read_by_user_ids')";
+        $containsCond  = "JSON_CONTAINS({$extractPath}, '{$uid}')";
+
+        if ($expectRead) {
+            return $builder->groupStart()
+                ->where($validJsonCond, null, false)
+                ->where("{$extractPath} IS NOT NULL", null, false)
+                ->where($containsCond, null, false)
+                ->groupEnd();
+        }
+
+        return $builder->groupStart()
+            ->where('notifications.data IS NULL', null, false)
+            ->orWhere("TRIM(notifications.data) = ''", null, false)
+            ->orWhere("JSON_VALID(notifications.data) = 0", null, false)
+            ->orWhere("{$extractPath} IS NULL", null, false)
+            ->orWhere("NOT ({$containsCond})", null, false)
+            ->groupEnd();
+    }
+
+    /**
      * Terapkan kondisi "belum dibaca" yang akurat per pengguna (termasuk status baca individual pada kanal shared:*).
      */
     protected function applyUnreadFilter(\CodeIgniter\Database\BaseBuilder $builder, int $userId): \CodeIgniter\Database\BaseBuilder
@@ -412,12 +438,11 @@ class NotificationService
         if ($uid > 0) {
             $builder->groupStart()
                 ->where('notifications.channel IS NULL', null, false)
-                ->orWhere('notifications.channel NOT LIKE', 'shared:%')
-                ->orGroupStart()
-                    ->where("JSON_EXTRACT(notifications.data, '$.read_by_user_ids') IS NULL", null, false)
-                    ->orWhere("NOT JSON_CONTAINS(JSON_EXTRACT(notifications.data, '$.read_by_user_ids'), CAST({$uid} AS JSON))", null, false)
-                ->groupEnd()
-                ->groupEnd();
+                ->orWhere('notifications.channel NOT LIKE', 'shared:%');
+            $builder->orGroupStart();
+            $this->applySharedReadCondition($builder, $uid, false);
+            $builder->groupEnd();
+            $builder->groupEnd();
         }
 
         return $builder;
@@ -984,10 +1009,9 @@ class NotificationService
                     ->where('notifications.read_at IS NOT NULL', null, false);
                 if ($uid > 0) {
                     $builder->orGroupStart()
-                        ->where('notifications.channel LIKE', 'shared:%')
-                        ->where("JSON_EXTRACT(notifications.data, '$.read_by_user_ids') IS NOT NULL", null, false)
-                        ->where("JSON_CONTAINS(JSON_EXTRACT(notifications.data, '$.read_by_user_ids'), CAST({$uid} AS JSON))", null, false)
-                    ->groupEnd();
+                        ->where('notifications.channel LIKE', 'shared:%');
+                    $this->applySharedReadCondition($builder, $uid, true);
+                    $builder->groupEnd();
                 }
                 $builder->groupEnd();
             }

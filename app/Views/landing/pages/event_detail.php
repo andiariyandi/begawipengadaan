@@ -600,20 +600,109 @@ if (! empty($rundownItems)) {
     <span>Tautan acara berhasil disalin</span>
 </div>
 
+<!-- Mobile Fixed Bottom Menu & Action Bar (< 992px Only) delegated to shared bottom nav -->
+<?php ob_start(); ?>
+<nav class="evt-mob-bottombar evt-mob-bottombar--detail lp-mob-bottombar d-lg-none" aria-label="Menu &amp; Aksi Event Mobile">
+    <div class="evt-mob-detailbar__nav">
+        <a href="<?= site_url('event') ?>" class="evt-mob-iconbtn" title="Galeri Event">
+            <i class="fas fa-th-large"></i>
+            <span>Galeri</span>
+        </a>
+        <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode($event['title']) ?>&dates=<?= date('Ymd\THis', $startTime) ?>/<?= date('Ymd\THis', $endTime) ?>&details=<?= urlencode($event['summary'] ?: $event['title']) ?>&location=<?= urlencode($event['location'] ?: 'Lampung') ?>"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="evt-mob-iconbtn"
+            title="Simpan Kalender">
+            <i class="far fa-calendar-plus"></i>
+            <span>Kalender</span>
+        </a>
+        <button type="button" class="evt-mob-iconbtn" id="btnMobShareEvent" title="Bagikan Event">
+            <i class="fas fa-share-alt"></i>
+            <span>Bagikan</span>
+        </button>
+    </div>
+
+    <div class="evt-mob-detailbar__cta">
+        <?php if ($isRegistered): ?>
+            <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-mob-ctabtn evt-mob-ctabtn--workspace">
+                <i class="fas fa-rocket"></i>
+                <span><?= $isPresensiOpen && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present') ? 'Isi Presensi' : 'Buka Workspace' ?></span>
+            </a>
+        <?php elseif (! empty($isWaitlisted)): ?>
+            <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-mob-ctabtn evt-mob-ctabtn--amber">
+                <i class="fas fa-hourglass-half"></i>
+                <span>Status Waitlist</span>
+            </a>
+        <?php elseif ($isPast && ! empty($isSelfPacedOpen)): ?>
+            <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post" class="w-100">
+                <?= csrf_field() ?>
+                <button type="submit" class="evt-mob-ctabtn evt-mob-ctabtn--primary">
+                    <i class="fas fa-play-circle"></i>
+                    <span>Daftar Mandiri</span>
+                </button>
+            </form>
+        <?php elseif ($isRegOpen && ($isUnlimited || $remainingSeats > 0)): ?>
+            <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post" class="w-100">
+                <?= csrf_field() ?>
+                <button type="submit" class="evt-mob-ctabtn evt-mob-ctabtn--primary">
+                    <i class="fas fa-ticket-alt"></i>
+                    <span>Daftar Sekarang</span>
+                </button>
+            </form>
+        <?php elseif ($isRegOpen && ! empty($event['waitlist_enabled'])): ?>
+            <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post" class="w-100">
+                <?= csrf_field() ?>
+                <button type="submit" class="evt-mob-ctabtn evt-mob-ctabtn--amber">
+                    <i class="fas fa-clock"></i>
+                    <span>Daftar Waitlist</span>
+                </button>
+            </form>
+        <?php else: ?>
+            <a href="<?= site_url('event?timeline=open') ?>" class="evt-mob-ctabtn evt-mob-ctabtn--outline">
+                <i class="far fa-calendar-check"></i>
+                <span>Agenda Dibuka</span>
+            </a>
+        <?php endif; ?>
+    </div>
+</nav>
+<?php
+$GLOBALS['lp_mob_nav_config'] = [
+    'mode' => 'detail',
+    'html' => ob_get_clean(),
+];
+?>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('pageScripts') ?>
 <script>
+    document.body.classList.add('has-evt-bottombar');
+
     document.addEventListener('DOMContentLoaded', function() {
         var btnCopy = document.getElementById('btnCopyLink');
+        var btnMobShare = document.getElementById('btnMobShareEvent');
         var toast = document.getElementById('copyToast');
+        var shareUrl = <?= json_encode($shareUrl ?? current_url()) ?>;
+        var shareTitle = <?= json_encode($event['title'] ?? 'Event BegawiPengadaan') ?>;
+
         if (btnCopy) {
             btnCopy.addEventListener('click', function() {
-                var url = <?= json_encode($shareUrl ?? current_url()) ?>;
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(url).then(showToast).catch(function() { fallbackCopy(url); });
+                    navigator.clipboard.writeText(shareUrl).then(showToast).catch(function() { fallbackCopy(shareUrl); });
                 } else {
-                    fallbackCopy(url);
+                    fallbackCopy(shareUrl);
+                }
+            });
+        }
+
+        if (btnMobShare) {
+            btnMobShare.addEventListener('click', function() {
+                if (navigator.share) {
+                    navigator.share({ title: shareTitle, url: shareUrl }).catch(function() {});
+                } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(shareUrl).then(showToast).catch(function() { fallbackCopy(shareUrl); });
+                } else {
+                    fallbackCopy(shareUrl);
                 }
             });
         }

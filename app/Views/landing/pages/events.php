@@ -451,6 +451,11 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                             <i class="fas fa-map-marker-alt text-danger"></i>
                                             <span class="text-truncate"><?= esc(ucfirst($item['mode'])) ?> &middot; <?= esc($item['location']) ?></span>
                                         </div>
+                                        <?php if (! empty($item['summary'])): ?>
+                                            <p class="evt-gal-card__mobsummary d-md-none mb-0">
+                                                <?= esc($item['summary']) ?>
+                                            </p>
+                                        <?php endif; ?>
                                     </div>
 
                                     <?php if (! $item['is_unlimited'] && $cap > 0 && (! $item['is_past'] || ! empty($item['is_reg_open']))): ?>
