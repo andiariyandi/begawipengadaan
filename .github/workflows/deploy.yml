@@ -1,3 +1,4 @@
+
 name: Deploy Begawi Pengadaan
 
 on:
@@ -12,32 +13,71 @@ jobs:
     steps:
       - name: Setup SSH
         run: |
+          set -e
+
           mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/begawi_deploy
+
+          printf '%s\n' "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
-          ssh-keyscan -p "${{ secrets.SERVER_PORT }}" "${{ secrets.SERVER_HOST }}" >> ~/.ssh/known_hosts
+
+          ssh-keyscan -H -p "${{ secrets.SERVER_PORT }}" "${{ secrets.SERVER_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Deploy to server
         run: |
-          ssh \
-            -i ~/.ssh/begawi_deploy \
-            -p "${{ secrets.SERVER_PORT }}" \
-            "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" << 'EOF'
+          set -e
+
+          SSH="ssh -i ~/.ssh/begawi_deploy \
+            -p ${{ secrets.SERVER_PORT }} \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=3 \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}"
+
+          echo "=== Checking SSH Connection ==="
+
+          for attempt in 1 2 3 4 5; do
+            echo "SSH attempt $attempt/5"
+
+            if $SSH "true"; then
+              echo "SSH connection successful!"
+              break
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "SSH connection failed after 5 attempts."
+              exit 1
+            fi
+
+            echo "Connection failed. Retrying in 15 seconds..."
+            sleep 15
+          done
+
+          echo "=== Starting Deployment ==="
+
+          $SSH 'bash -se' << 'EOF'
+          set -e
 
           cd /opt/docker/apps/begawi-pengadaan
 
+          echo "=== Git Pull ==="
           git pull origin main
 
+          echo "=== Composer Install ==="
           docker compose run --rm app \
             composer install \
             --no-dev \
             --optimize-autoloader \
             --no-interaction
 
+          echo "=== Fix Permissions ==="
           chown -R www-data:www-data writable
           chmod -R 775 writable
 
+          echo "=== Docker Build & Deploy ==="
           docker compose up -d --build
 
+          echo "=== Container Status ==="
           docker compose ps
+
           EOF
