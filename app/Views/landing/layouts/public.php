@@ -25,26 +25,28 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Serif:ital,opsz,wght@0,8..144,100..900;1,8..144,100..900&display=swap" rel="stylesheet">
 
+<?php
+$currentPath = ltrim(preg_replace('#^index\.php/?#', '', trim(service('uri')->getPath(), '/')) ?? '', '/');
+$isLandingHome = !empty($isHome) || $currentPath === '';
+?>
     <link rel="stylesheet" href="<?= base_url('assets/main/css/bootstrap.min.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/animate.min.css') ?>" />
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/font-awesome-all.css') ?>" />
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/flaticon.css') ?>" />
+    <script src="<?= base_url('assets/main/js/lib/iconify-icon.min.js') ?>"></script>
+<?php if ($isLandingHome): ?>
     <link rel="stylesheet" href="<?= base_url('assets/main/css/custom-animate.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/swiper.min.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/font-awesome-all.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/jarallax.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/jquery.magnific-popup.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/odometer.min.css') ?>" />
-    <link rel="stylesheet" href="<?= base_url('assets/main/css/flaticon.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/owl.carousel.min.css') ?>" />
-    <script src="<?= base_url('assets/main/js/lib/iconify-icon.min.js') ?>"></script>
     <link rel="stylesheet" href="<?= base_url('assets/main/css/owl.theme.default.min.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/nice-select.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/jquery-ui.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/aos.css') ?>" />
-
+<?php endif; ?>
 <?php
-$currentPath = ltrim(preg_replace('#^index\.php/?#', '', trim(service('uri')->getPath(), '/')) ?? '', '/');
-$isLandingHome = !empty($isHome) || $currentPath === '';
-
 // Muat CSS modul template secara selektif per rute untuk mempercepat render tanpa mengganggu Workspace/Dashboard.
 $moduleCssFiles = ['footer.css'];
 if ($isLandingHome) {
@@ -88,13 +90,13 @@ $moduleCssFiles = array_values(array_unique($moduleCssFiles));
 
     <!-- Isolated Public Landing Enhancement Stylesheet (Not loaded in Workspace or Dashboard) -->
     <link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-polish.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-polish.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-polish.css') : '1.0' ?>" />
+
+    <!-- Unified Shared Chrome Stylesheet (Header, Footer, Floating WA, Pengumuman, Scroll-to-Top) -->
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/shared-chrome.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/shared-chrome.css') ? filemtime(FCPATH . 'assets/main/css/shared-chrome.css') : '1.0' ?>" />
 </head>
 
-<body class="custom-cursor landing-public <?= $isLandingHome ? 'landing-home' : 'landing-internal' ?>">
+<body class="landing-public <?= $isLandingHome ? 'landing-home' : 'landing-internal' ?>">
     <div class="lp-nav-progress is-loading" id="lpNavProgress" aria-hidden="true"><span></span></div>
-
-    <div class="custom-cursor__cursor"></div>
-    <div class="custom-cursor__cursor-two"></div>
 
     <div class="page-wrapper">
         <?= $this->include('landing/components/header') ?>
@@ -104,19 +106,14 @@ $moduleCssFiles = array_values(array_unique($moduleCssFiles));
         <?= $this->include('landing/components/footer') ?>
     </div>
 
-    <?= $this->include('landing/components/mobile_menu') ?>
+    <?= $this->include('landing/components/mobile_menu', ['drawerContext' => 'landing']) ?>
     <?= $this->include('landing/components/mobile_bottom_nav') ?>
     <?= $this->include('landing/components/search_popup') ?>
-    <?= $this->include('landing/components/whatsapp_chat') ?>
     <?= $this->include('landing/components/satisfaction_survey_modal') ?>
-
-    <a href="#" data-target="html" class="scroll-to-target scroll-to-top">
-        <span class="scroll-to-top__wrapper"><span class="scroll-to-top__inner"></span></span>
-        <span class="scroll-to-top__text">Kembali ke Atas</span>
-    </a>
 
     <script src="<?= base_url('assets/main/js/jquery-3.6.0.min.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/bootstrap.bundle.min.js') ?>"></script>
+<?php if ($isLandingHome): ?>
     <script src="<?= base_url('assets/main/js/jarallax.min.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/jquery.ajaxchimp.min.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/jquery.appear.min.js') ?>"></script>
@@ -135,79 +132,10 @@ $moduleCssFiles = array_values(array_unique($moduleCssFiles));
     <script src="<?= base_url('assets/main/js/gsap/gsap.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/gsap/ScrollTrigger.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/gsap/SplitText.js') ?>"></script>
+<?php endif; ?>
     <script src="<?= base_url('assets/main/js/script.js') ?>"></script>
 
-    <script>
-        (function() {
-            var header = document.querySelector('.main-header');
-            if (header) {
-                var onScroll = function() {
-                    if (window.scrollY > 30) {
-                        header.classList.add('is-scrolled');
-                    } else {
-                        header.classList.remove('is-scrolled');
-                    }
-                };
-                window.addEventListener('scroll', onScroll, { passive: true });
-                onScroll();
-            }
-            
-            var mobileSurveyBtn = document.querySelector('.mobile-survey-btn');
-            if (mobileSurveyBtn) {
-                mobileSurveyBtn.addEventListener('click', function() {
-                    var wrapper = document.querySelector('.mobile-nav__wrapper');
-                    if (wrapper) wrapper.classList.remove('expanded');
-                    document.body.classList.remove('locked');
-                });
-            }
-
-            // Minimalist seamless top progress bar (0ms blocking delay)
-            var navProgress = document.getElementById('lpNavProgress');
-            if (navProgress) {
-                var finishProgress = function() {
-                    navProgress.classList.remove('is-loading');
-                    navProgress.classList.add('is-done');
-                };
-
-                if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', function() {
-                        requestAnimationFrame(finishProgress);
-                    }, { once: true });
-                } else {
-                    requestAnimationFrame(finishProgress);
-                }
-
-                window.addEventListener('pageshow', function(evt) {
-                    if (evt.persisted) {
-                        navProgress.classList.remove('is-loading');
-                        navProgress.classList.add('is-done');
-                    }
-                });
-
-                document.addEventListener('click', function(evt) {
-                    var link = evt.target && evt.target.closest ? evt.target.closest('a[href]') : null;
-                    if (!link) return;
-                    if (evt.defaultPrevented || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
-                    if (link.target && link.target !== '_self') return;
-                    if (link.hasAttribute('download') || link.getAttribute('data-bs-toggle')) return;
-
-                    var href = link.getAttribute('href') || '';
-                    if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0) return;
-
-                    try {
-                        var url = new URL(link.href, window.location.href);
-                        if (url.origin !== window.location.origin) return;
-                        if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
-                    } catch (e) {
-                        return;
-                    }
-
-                    navProgress.classList.remove('is-done');
-                    navProgress.classList.add('is-loading');
-                }, true);
-            }
-        })();
-    </script>
+    <?= $this->include('landing/components/floating_chrome') ?>
 
     <?= $this->renderSection('pageScripts') ?>
 </body>

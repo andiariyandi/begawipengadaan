@@ -44,9 +44,11 @@ class NewsPublicController extends BaseController
         $keyword      = trim((string) ($this->request->getGet('q') ?: ''));
         $categorySlug = trim((string) ($this->request->getGet('kategori') ?: $this->request->getGet('category') ?: ''));
         $sort         = trim((string) ($this->request->getGet('sort') ?: 'newest'));
+        $perPageRaw   = (int) ($this->request->getGet('per_page') ?: 6);
+        $perPage      = in_array($perPageRaw, [6, 9, 12], true) ? $perPageRaw : 6;
         $page         = max(1, (int) ($this->request->getGet('page') ?: 1));
 
-        return $this->renderCatalog($keyword, $categorySlug, $sort, $page);
+        return $this->renderCatalog($keyword, $categorySlug, $sort, $page, null, $perPage);
     }
 
     /**
@@ -60,19 +62,21 @@ class NewsPublicController extends BaseController
             throw PageNotFoundException::forPageNotFound('Kategori berita tidak ditemukan: ' . esc($slug));
         }
 
-        $keyword = trim((string) ($this->request->getGet('q') ?: ''));
-        $sort    = trim((string) ($this->request->getGet('sort') ?: 'newest'));
-        $page    = max(1, (int) ($this->request->getGet('page') ?: 1));
+        $keyword    = trim((string) ($this->request->getGet('q') ?: ''));
+        $sort       = trim((string) ($this->request->getGet('sort') ?: 'newest'));
+        $perPageRaw = (int) ($this->request->getGet('per_page') ?: 6);
+        $perPage    = in_array($perPageRaw, [6, 9, 12], true) ? $perPageRaw : 6;
+        $page       = max(1, (int) ($this->request->getGet('page') ?: 1));
 
-        return $this->renderCatalog($keyword, $slug, $sort, $page, $category);
+        return $this->renderCatalog($keyword, $slug, $sort, $page, $category, $perPage);
     }
 
     /**
      * Shared catalog renderer with pagination, metrics, filters, and sidebar data
      */
-    private function renderCatalog(string $keyword, string $categorySlug, string $sort, int $page, ?array $currentCategory = null): string
+    private function renderCatalog(string $keyword, string $categorySlug, string $sort, int $page, ?array $currentCategory = null, int $perPage = 6): string
     {
-        $perPage = 6;
+        $perPage = in_array($perPage, [6, 9, 12], true) ? $perPage : 6;
 
         // Base builder for published public news
         $builder = $this->db->table('news n')
@@ -86,7 +90,8 @@ class NewsPublicController extends BaseController
             ->join('users u', 'u.id = n.author_id', 'left')
             ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
             ->where('n.deleted_at', null)
-            ->where('n.workflow_status', 'published');
+            ->where('n.workflow_status', 'published')
+            ->where('n.visibility', 'public');
 
         // Filter by category
         if (! empty($categorySlug)) {
@@ -110,11 +115,15 @@ class NewsPublicController extends BaseController
         $currentPage  = min($page, $totalPages);
         $offset       = ($currentPage - 1) * $perPage;
 
-        // Apply sorting
+        // Apply sorting: default berita unggulan No. 1 lalu tanggal terbit terbaru
         match ($sort) {
             'popular' => $builder->orderBy('n.view_count', 'DESC')->orderBy('n.published_at', 'DESC'),
             'oldest'  => $builder->orderBy('n.published_at', 'ASC')->orderBy('n.id', 'ASC'),
-            default   => $builder->orderBy('n.published_at', 'DESC')->orderBy('n.id', 'DESC'),
+            default   => $builder
+                ->orderBy('n.is_featured', 'DESC')
+                ->orderBy('CASE WHEN n.is_featured = 1 THEN COALESCE(n.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(n.published_at, n.created_at)', 'DESC', false)
+                ->orderBy('n.id', 'DESC'),
         };
 
         $rawItems = $builder->limit($perPage, $offset)->get()->getResultArray();
@@ -155,29 +164,37 @@ class NewsPublicController extends BaseController
         if ($currentPage === 1 && empty($keyword) && empty($categorySlug)) {
             $selectCols = 'n.id, n.title, n.slug, n.summary, n.content, n.published_at, n.view_count, n.reading_time, n.cover_file_id, n.carousel_enabled, n.carousel_order, n.is_featured, nc.name AS category_name, nc.slug AS category_slug, fa.path AS cover_path';
 
-            // 1. Priority 1: Manual active slider news (carousel_enabled = 1)
+            // 1. Priority 1: Manual active slider news (carousel_enabled = 1) or Featured mode
             $manualBuilder = $this->db->table('news n')
                 ->select($selectCols)
                 ->join('news_categories nc', 'nc.id = n.category_id', 'left')
                 ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
                 ->where('n.deleted_at', null)
                 ->where('n.workflow_status', 'published')
-                ->where('n.carousel_enabled', 1);
+                ->where('n.visibility', 'public');
 
-            if ($spotlightMode !== 'all' && ! empty($spotlightMode) && $spotlightMode !== 'featured') {
+            if ($spotlightMode === 'featured_only' || $spotlightMode === 'featured') {
+                $manualBuilder->where('n.is_featured', 1);
+            } else {
+                $manualBuilder->where('n.carousel_enabled', 1);
+            }
+
+            if ($spotlightMode !== 'all' && ! empty($spotlightMode) && ! in_array($spotlightMode, ['featured', 'featured_only', 'carousel_only'], true)) {
                 $manualBuilder->where('nc.slug', $spotlightMode);
             }
 
             $manualHeadlines = $manualBuilder
-                ->orderBy('CASE WHEN n.carousel_order IS NULL THEN 9999 ELSE n.carousel_order END', 'ASC', false)
+                ->orderBy('CASE WHEN n.carousel_order IS NULL THEN 999999 ELSE n.carousel_order END', 'ASC', false)
+                ->orderBy('COALESCE(n.published_at, n.created_at)', 'DESC', false)
                 ->orderBy('n.id', 'DESC')
                 ->limit($spotlightLimit)
                 ->get()->getResultArray();
 
             $rawHeadlines = $manualHeadlines;
 
-            // 2. Priority 2: Fill remaining quota with newest published news
-            if (count($rawHeadlines) < $spotlightLimit) {
+            // 2. Priority 2: Fill remaining quota (skip jika carousel_only/featured_only sudah punya isi)
+            $strictOnly = in_array($spotlightMode, ['carousel_only', 'featured_only'], true) && ! empty($rawHeadlines);
+            if (! $strictOnly && count($rawHeadlines) < $spotlightLimit) {
                 $remaining = $spotlightLimit - count($rawHeadlines);
                 $usedIds   = array_column($rawHeadlines, 'id');
 
@@ -186,18 +203,20 @@ class NewsPublicController extends BaseController
                     ->join('news_categories nc', 'nc.id = n.category_id', 'left')
                     ->join('file_assets fa', 'fa.id = n.cover_file_id', 'left')
                     ->where('n.deleted_at', null)
-                    ->where('n.workflow_status', 'published');
+                    ->where('n.workflow_status', 'published')
+                    ->where('n.visibility', 'public');
 
                 if (! empty($usedIds)) {
                     $fillerBuilder->whereNotIn('n.id', $usedIds);
                 }
 
-                if ($spotlightMode !== 'all' && ! empty($spotlightMode) && $spotlightMode !== 'featured') {
+                if ($spotlightMode !== 'all' && ! empty($spotlightMode) && ! in_array($spotlightMode, ['featured', 'featured_only', 'carousel_only'], true)) {
                     $fillerBuilder->where('nc.slug', $spotlightMode);
                 }
 
                 $fillerHeadlines = $fillerBuilder
-                    ->orderBy('n.published_at', 'DESC')
+                    ->orderBy('n.is_featured', 'DESC')
+                    ->orderBy('COALESCE(n.published_at, n.created_at)', 'DESC', false)
                     ->orderBy('n.id', 'DESC')
                     ->limit($remaining)
                     ->get()->getResultArray();
@@ -247,7 +266,7 @@ class NewsPublicController extends BaseController
         // Active Categories with item counts
         $categoriesWithCount = $this->db->table('news_categories nc')
             ->select('nc.id, nc.name, nc.slug, nc.description, COUNT(n.id) AS news_count')
-            ->join('news n', 'n.category_id = nc.id AND n.deleted_at IS NULL AND n.workflow_status = "published"', 'left')
+            ->join('news n', 'n.category_id = nc.id AND n.deleted_at IS NULL AND n.workflow_status = "published" AND n.visibility = "public"', 'left')
             ->where('nc.is_active', 1)
             ->groupBy('nc.id')
             ->orderBy('news_count', 'DESC')
@@ -429,7 +448,7 @@ class NewsPublicController extends BaseController
         // Categories list with counts
         $categoriesWithCount = $this->db->table('news_categories nc')
             ->select('nc.id, nc.name, nc.slug, COUNT(n.id) AS news_count')
-            ->join('news n', 'n.category_id = nc.id AND n.deleted_at IS NULL AND n.workflow_status = "published"', 'left')
+            ->join('news n', 'n.category_id = nc.id AND n.deleted_at IS NULL AND n.workflow_status = "published" AND n.visibility = "public"', 'left')
             ->where('nc.is_active', 1)
             ->groupBy('nc.id')
             ->orderBy('nc.name', 'ASC')

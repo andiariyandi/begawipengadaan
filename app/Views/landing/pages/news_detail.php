@@ -88,12 +88,12 @@ $catSlug = $news['category_slug'] ?? 'umum';
 <!-- Reading Progress Bar -->
 <div id="readingProgressBar" aria-hidden="true"></div>
 
-<!-- MAIN SECTION — Following Landing News UI Benchmark -->
-<section class="berita-main-section news-detail-section">
+<!-- MAIN SECTION — Seamless Compact Editorial Benchmark -->
+<section class="berita-main-section news-detail-section news-detail-section--compact">
     <div class="container">
 
         <!-- Breadcrumb Navigation (Clean & Minimalist) -->
-        <nav class="news-detail-breadcrumb-clean" aria-label="Breadcrumb">
+        <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
             <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
             <span class="sep">/</span>
             <a href="<?= site_url('berita') ?>">Berita PBJ</a>
@@ -103,77 +103,62 @@ $catSlug = $news['category_slug'] ?? 'umum';
             <span class="current text-truncate"><?= esc(mb_strimwidth($news['title'] ?? '', 0, 52, '...')) ?></span>
         </nav>
 
-        <!-- TOP NEWS COVER IMAGE — "yang paling atas adalah gambar dari berita" -->
-        <div class="news-detail-cover mb-4">
-            <div class="news-detail-cover__media">
-                <img src="<?= esc($coverUrl, 'attr') ?>" alt="<?= esc($news['title']) ?>" loading="eager" onerror="this.onerror=null;this.src='<?= esc($coverFallbackHero, 'js') ?>';">
-                <div class="news-detail-cover__badges">
-                    <span class="news-detail-cover__badge">
-                        <span class="dot"></span> Berita Resmi PBJ
-                    </span>
-                    <?php if (! empty($news['category_name'])): ?>
-                        <a href="<?= site_url('berita/kategori/' . urlencode($catSlug)) ?>" class="news-detail-cover__cat">
-                            <i class="fas fa-folder-open"></i> <?= esc($news['category_name']) ?>
-                        </a>
-                    <?php endif; ?>
-                </div>
-                <?php if (! empty($news['cover_caption'])): ?>
-                    <div class="news-detail-cover__caption">
-                        <i class="fas fa-camera"></i>
-                        <span><?= esc($news['cover_caption']) ?></span>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <!-- 2-COLUMN MAIN CONTENT GRID -->
-        <div class="row g-4">
-            <!-- Left: Article Column -->
+        <!-- 2-COLUMN COMPACT EDITORIAL READER GRID -->
+        <?php
+        $newsWaUrl = 'https://wa.me/?text=' . urlencode($news['title'] . ' - ' . ($shareUrl ?? site_url('berita/' . $news['slug'])));
+        $newsTgUrl = 'https://telegram.me/share/url?url=' . urlencode($shareUrl ?? current_url()) . '&text=' . urlencode($news['title']);
+        ?>
+        <div class="row g-3 align-items-start">
+            <!-- Left: Seamless Reader Sheet (Image 16:9 -> Small Detail -> Title -> Summary -> Article Body Immediately) -->
             <div class="col-lg-8">
-                <article class="news-article">
-                    <!-- Clean Article Meta Bar -->
-                    <div class="news-detail-meta-clean">
-                        <div class="author-chip">
-                            <span class="avatar"><?= esc($authorInit) ?></span>
-                            <span>Oleh <strong><?= esc($authorName) ?></strong></span>
-                        </div>
-                        <span class="meta-divider d-none d-sm-inline">&middot;</span>
-                        <div class="meta-item"><i class="far fa-calendar-alt text-primary"></i> <time datetime="<?= esc($publishedAt) ?>"><?= esc($dateLong) ?></time></div>
-                        <span class="meta-divider d-none d-sm-inline">&middot;</span>
-                        <div class="meta-item"><i class="far fa-clock text-warning"></i> <?= esc($readTimeClean) ?></div>
-                        <span class="meta-divider d-none d-sm-inline">&middot;</span>
-                        <div class="meta-item"><i class="far fa-eye text-info"></i> <?= number_format($news['view_count'] ?? 0) ?> views</div>
+                <article class="news-reader-sheet" style="--cat-accent: <?= $catFg ?>">
+                    <!-- 1. Seamless 16:9 Cover Image (Top-most, Zero Overlay Badges) -->
+                    <div class="news-reader__media">
+                        <img src="<?= esc($coverUrl, 'attr') ?>" alt="<?= esc($news['title']) ?>" loading="eager" onerror="this.onerror=null;this.src='<?= esc($coverFallbackHero, 'js') ?>';">
                     </div>
 
-                    <!-- Article Title H1 -->
-                    <h1 class="news-detail-title-clean"><?= esc($news['title']) ?></h1>
-
-                    <!-- Lead / Ringkasan Artikel -->
-                    <?php if (! empty($news['summary'])): ?>
-                        <div class="news-lead-summary-box mb-4">
-                            <div class="d-flex align-items-center gap-2 mb-1 text-primary fw-bold" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;">
-                                <i class="fas fa-align-left"></i>
-                                <span>Intisari Berita</span>
-                            </div>
-                            <p class="news-detail-excerpt mb-0">
-                                <?= esc($news['summary']) ?>
-                            </p>
+                    <?php if (! empty($news['cover_caption'])): ?>
+                        <div class="news-reader__photocap">
+                            <i class="fas fa-camera"></i>
+                            <span><?= esc($news['cover_caption']) ?></span>
                         </div>
                     <?php endif; ?>
 
-                    <!-- Article Body Content -->
-                    <div class="news-article-body" id="articleBodyContent">
+                    <!-- 2. Small Detail Row + H1 Title + Concise Summary -->
+                    <header class="news-reader__head">
+                        <div class="news-reader__microbar">
+                            <div class="news-reader__microdetail">
+                                <span class="news-dot" style="background: <?= $catFg ?>"></span>
+                                <a href="<?= site_url('berita/kategori/' . urlencode($catSlug)) ?>" class="nr-cat"><?= esc($news['category_name'] ?? 'Berita') ?></a>
+                                <span class="sep">&middot;</span>
+                                <time datetime="<?= esc($publishedAt) ?>"><?= esc($dateLong) ?></time>
+                                <span class="sep">&middot;</span>
+                                <span><?= esc($readTimeClean) ?></span>
+                                <span class="sep">&middot;</span>
+                                <span><?= number_format((int) ($news['view_count'] ?? 0)) ?> views</span>
+                                <span class="sep d-none d-sm-inline">&middot;</span>
+                                <span class="d-none d-sm-inline"><?= esc($authorName) ?></span>
+                            </div>
+                            <div class="news-reader__microtools d-none d-sm-flex">
+                                <a href="<?= $newsWaUrl ?>" target="_blank" rel="noopener noreferrer" class="news-tool-ico news-share-btn--wa" title="Bagikan WhatsApp" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>
+                                <a href="<?= $newsTgUrl ?>" target="_blank" rel="noopener noreferrer" class="news-tool-ico news-share-btn--tg" title="Bagikan Telegram" aria-label="Telegram"><i class="fab fa-telegram-plane"></i></a>
+                                <button type="button" class="news-tool-ico news-share-btn--copy" id="btnNewsStageCopy" title="Salin Tautan" aria-label="Salin Tautan"><i class="fas fa-link"></i></button>
+                            </div>
+                        </div>
+
+                        <h1 class="news-reader__title"><?= esc($news['title']) ?></h1>
+
+                        <?php if (! empty($news['summary'])): ?>
+                            <p class="news-reader__summary mb-0"><?= esc($news['summary']) ?></p>
+                        <?php endif; ?>
+                    </header>
+
+                    <!-- 3. Immediate Article Body Content (Visible Without Scrolling Far) -->
+                    <div class="news-article-body news-reader__body" id="articleBodyContent">
                         <?php
-                        // C-2: Anti Stored-XSS Sanitization
-                        $rawContent = (string) ($news['content'] ?? '');
-                        $safeHtml = strip_tags($rawContent, '<p><br><b><strong><i><em><u><a><ul><ol><li><h1><h2><h3><h4><h5><h6><blockquote><code><pre><hr>');
-                        $safeHtml = preg_replace('/\s+on[a-z]+\s*=\s*(["\'][^"\']*["\']|[^\s>]+)/i', '', $safeHtml);
-                        $safeHtml = preg_replace('/\b(href)\s*=\s*["\']\s*(javascript|data):[^"\']*["\']/i', '$1="#"', $safeHtml);
-                        if ($safeHtml === strip_tags($safeHtml)) {
-                            echo nl2br(esc($safeHtml));
-                        } else {
-                            echo $safeHtml;
-                        }
+                        // C-2: Anti Stored-XSS Sanitization via central LandingChromeService
+                        $preStrippedContent = strip_tags((string) ($news['content'] ?? ''), '<p><br><b><strong><i><em><u><a><ul><ol><li><h1><h2><h3><h4><h5><h6><blockquote><code><pre><hr>');
+                        echo \App\Services\Landing\LandingChromeService::sanitizeRichHtml($preStrippedContent);
                         ?>
 
                         <?php if (! empty($sourceName) || ! empty($sourceUrl)): ?>
@@ -384,35 +369,42 @@ $catSlug = $news['category_slug'] ?? 'umum';
             </div>
         </div>
 
-        <!-- Related News Grid -->
+        <!-- Related News Grid (Clean 16:9 Image, Zero Badge Overlay) -->
         <?php if (! empty($relatedNews)): ?>
-            <div class="news-related">
+            <div class="news-related news-related--compact" id="newsRelatedSection">
                 <h2 class="news-related__title">
                     <i class="fas fa-book-open"></i>
-                    <span>Rekomendasi Berita untuk Anda</span>
+                    <span>Rekomendasi Berita Lainnya</span>
                 </h2>
-                <div class="row g-4">
+                <div class="row g-3">
                     <?php foreach (array_slice($relatedNews, 0, 3) as $rn):
+                        [$rnFg, $rnBg] = newsCategoryColor($rn['category_slug'] ?? 'umum');
                         $rnThumb = ! empty($rn['cover_url'])
                             ? $rn['cover_url']
                             : (! empty($rn['cover_path']) ? base_url($rn['cover_path']) : $coverFallbackCard);
                     ?>
                         <div class="col-md-4">
-                            <article class="news-related__card">
+                            <article class="news-related__card news-related__card--compact" style="--cat-accent: <?= $rnFg ?>">
                                 <a href="<?= site_url('berita/' . $rn['slug']) ?>" class="news-related__media d-block text-decoration-none">
                                     <img src="<?= esc($rnThumb, 'attr') ?>" alt="<?= esc($rn['title']) ?>" loading="lazy" onerror="this.onerror=null;this.src='<?= esc($coverFallbackCard, 'js') ?>';">
-                                    <span class="news-related__cat"><?= esc($rn['category_name'] ?? 'Berita') ?></span>
                                 </a>
                                 <div class="news-related__body">
-                                    <div class="news-related__meta">
-                                        <i class="far fa-calendar-alt"></i> <?= esc($rn['date_formatted'] ?? date('d M Y', strtotime($rn['published_at']))) ?>
-                                        &middot; <i class="far fa-eye"></i> <?= number_format($rn['view_count'] ?? 0) ?>
+                                    <div class="news-card-eyebrow mb-1">
+                                        <span class="news-card-eyebrow__cat">
+                                            <span class="news-dot" style="background: <?= $rnFg ?>"></span>
+                                            <span><?= esc($rn['category_name'] ?? 'Berita') ?></span>
+                                        </span>
                                     </div>
                                     <h3 class="news-related__heading">
                                         <a href="<?= site_url('berita/' . $rn['slug']) ?>"><?= esc($rn['title']) ?></a>
                                     </h3>
-                                    <a href="<?= site_url('berita/' . $rn['slug']) ?>" class="news-related__cta">
-                                        <span>Baca Selengkapnya</span> <i class="fas fa-arrow-right"></i>
+                                    <div class="news-related__meta mb-2">
+                                        <span><i class="far fa-calendar-alt"></i> <?= esc($rn['date_formatted'] ?? date('d M Y', strtotime($rn['published_at']))) ?></span>
+                                        <span>&middot;</span>
+                                        <span><i class="far fa-eye"></i> <?= number_format($rn['view_count'] ?? 0) ?></span>
+                                    </div>
+                                    <a href="<?= site_url('berita/' . $rn['slug']) ?>" class="news-gal-cta">
+                                        <span>Baca</span> <i class="fas fa-arrow-right"></i>
                                     </a>
                                 </div>
                             </article>
@@ -423,8 +415,8 @@ $catSlug = $news['category_slug'] ?? 'umum';
         <?php endif; ?>
 
         <!-- Closing CTA -->
-        <div class="detail-cta">
-            <div class="row align-items-center g-4">
+        <div class="detail-cta detail-cta--compact">
+            <div class="row align-items-center g-3">
                 <div class="col-lg-8">
                     <span class="detail-cta__eyebrow">
                         <i class="fas fa-bullhorn"></i> Keterbukaan Informasi Publik
@@ -523,33 +515,58 @@ $catSlug = $news['category_slug'] ?? 'umum';
     }
 
     var copyBtn = document.getElementById('copyLinkBtn');
+    var stageCopyBtn = document.getElementById('btnNewsStageCopy');
+    var mobShareBtn = document.getElementById('btnMobShareNews');
+    var newsShareUrl = <?= json_encode($shareUrl ?? current_url()) ?>;
+    var newsShareTitle = <?= json_encode($news['title'] ?? 'Berita BegawiPengadaan') ?>;
+
+    function triggerNewsCopyToast() {
+        if (typeof window.lpShowToast === 'function') {
+            window.lpShowToast('Tautan berita berhasil disalin ke papan klip!', 'success');
+        }
+    }
+
+    function copyNewsUrl(btn) {
+        var onDone = function () {
+            if (btn) {
+                btn.classList.add('is-copied');
+                var old = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-check"></i>';
+                setTimeout(function () {
+                    btn.classList.remove('is-copied');
+                    btn.innerHTML = old;
+                }, 1800);
+            }
+            triggerNewsCopyToast();
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(newsShareUrl).then(onDone);
+        } else {
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = newsShareUrl;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                onDone();
+            } catch (e) {}
+        }
+    }
+
     if (copyBtn) {
-        copyBtn.addEventListener('click', function () {
-            var url = <?= json_encode($shareUrl ?? current_url()) ?>;
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(url).then(function () {
-                    copyBtn.classList.add('is-copied');
-                    copyBtn.innerHTML = '<i class="fas fa-check"></i>';
-                    setTimeout(function () {
-                        copyBtn.classList.remove('is-copied');
-                        copyBtn.innerHTML = '<i class="fas fa-link"></i>';
-                    }, 1800);
-                });
+        copyBtn.addEventListener('click', function () { copyNewsUrl(copyBtn); });
+    }
+    if (stageCopyBtn) {
+        stageCopyBtn.addEventListener('click', function () { copyNewsUrl(stageCopyBtn); });
+    }
+    if (mobShareBtn) {
+        mobShareBtn.addEventListener('click', function () {
+            if (navigator.share) {
+                navigator.share({ title: newsShareTitle, url: newsShareUrl }).catch(function () {});
             } else {
-                try {
-                    var ta = document.createElement('textarea');
-                    ta.value = url;
-                    document.body.appendChild(ta);
-                    ta.select();
-                    document.execCommand('copy');
-                    document.body.removeChild(ta);
-                    copyBtn.classList.add('is-copied');
-                    copyBtn.innerHTML = '<i class="fas fa-check"></i>';
-                    setTimeout(function () {
-                        copyBtn.classList.remove('is-copied');
-                        copyBtn.innerHTML = '<i class="fas fa-link"></i>';
-                    }, 1800);
-                } catch (e) {}
+                copyNewsUrl(null);
             }
         });
     }

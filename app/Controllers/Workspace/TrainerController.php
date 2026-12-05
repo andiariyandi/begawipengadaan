@@ -103,7 +103,7 @@ class TrainerController extends BaseController
 
         // Submisi tugas menunggu evaluasi (Mendukung client-side pagination)
         $pendingSubmissionsList = $db->table('assignment_submissions s')
-            ->select('s.id AS submission_id, s.submitted_at, s.status, u.name AS student_name, a.title AS assignment_title, a.class_id, lc.name AS class_name')
+            ->select('s.id AS submission_id, s.submitted_at, s.status, u.id AS student_user_id, u.name AS student_name, a.title AS assignment_title, a.class_id, lc.name AS class_name')
             ->join('assignments a', 'a.id = s.assignment_id')
             ->join('enrollments e', 'e.id = s.enrollment_id')
             ->join('users u', 'u.id = e.user_id')
@@ -2135,7 +2135,7 @@ class TrainerController extends BaseController
         $statusFilter    = (string) $this->request->getGet('status');
 
         $query = $db->table('assignment_submissions s')
-            ->select('s.*, a.title AS assignment_title, lc.name AS class_name, u.name AS user_name, u.email AS user_email')
+            ->select('s.*, a.title AS assignment_title, lc.name AS class_name, u.id AS user_id, u.name AS user_name, u.email AS user_email')
             ->join('assignments a', 'a.id = s.assignment_id')
             ->join('learning_classes lc', 'lc.id = a.class_id')
             ->join('enrollments e', 'e.id = s.enrollment_id')
@@ -2171,7 +2171,7 @@ class TrainerController extends BaseController
         }
 
         $submissions = $db->table('assignment_submissions s')
-            ->select('s.*, u.name AS user_name, u.email AS user_email')
+            ->select('s.*, u.id AS user_id, u.name AS user_name, u.email AS user_email')
             ->join('enrollments e', 'e.id = s.enrollment_id')
             ->join('users u', 'u.id = e.user_id')
             ->where('s.assignment_id', (int) $assignmentId)

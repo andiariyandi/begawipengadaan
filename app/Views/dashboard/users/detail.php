@@ -263,23 +263,23 @@
 
                     <div class="col-md-12">
                         <p class="text-secondary-light mb-4">
-                            Wilayah
+                            Wilayah &amp; Alamat Domisili
                         </p>
 
-                        <h6 class="text-md mb-0">
-                            <?= esc($user['province_name'] ?? '-') ?>
-                            <?php if (!empty($user['regency_name'])): ?>
-                                <br><?= esc($user['regency_name']) ?>
-                            <?php endif; ?>
-
-                            <?php if (!empty($user['district_name'])): ?>
-                                <br><?= esc($user['district_name']) ?>
-                            <?php endif; ?>
-
-                            <?php if (!empty($user['village_name'])): ?>
-                                <br><?= esc($user['village_name']) ?>
-                            <?php endif; ?>
+                        <?php
+                        $wilayahParts = array_filter([
+                            $profile['village_name'] ?? $user['village_name'] ?? null,
+                            $profile['district_name'] ?? $user['district_name'] ?? null,
+                            $profile['regency_name'] ?? $user['regency_name'] ?? null,
+                            $profile['province_name'] ?? $user['province_name'] ?? null,
+                        ]);
+                        ?>
+                        <h6 class="text-md mb-1">
+                            <?= ! empty($wilayahParts) ? esc(implode(', ', $wilayahParts)) : '-' ?>
                         </h6>
+                        <?php if (! empty($profile['address_line'])): ?>
+                            <p class="text-secondary-light text-sm mb-0"><?= esc($profile['address_line']) ?></p>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -288,6 +288,38 @@
         </div>
 
         <?php if (! empty($typeProfile)): ?>
+            <?php
+            $specLabels = [
+                'organization_unit_id'    => 'ID OPD Pemprov',
+                'employee_identifier'     => 'NIP / NIPPPK',
+                'employment_status'       => 'Status Kepegawaian',
+                'origin_type'             => 'Asal Instansi',
+                'institution_name'        => 'Nama Instansi / Institusi',
+                'unit_name'               => 'Unit Kerja / OPD',
+                'position_name'           => 'Jabatan',
+                'rank_grade'              => 'Pangkat / Golongan',
+                'official_email'          => 'Email Kedinasan',
+                'business_name'           => 'Nama Badan Usaha',
+                'business_form'           => 'Bentuk Badan Usaha',
+                'business_field'          => 'Bidang Usaha',
+                'business_identifier'     => 'NIB / NPWP',
+                'registrant_position'     => 'Jabatan Pendaftar',
+                'responsible_person'      => 'Penanggung Jawab',
+                'business_email'          => 'Email Perusahaan',
+                'business_address'        => 'Alamat Kantor',
+                'institution_type'        => 'Jenis Institusi',
+                'role_name'               => 'Peran Akademik',
+                'expertise'               => 'Bidang Keahlian',
+                'institution_email'       => 'Email Institusi',
+                'professional_identifier' => 'NIDN / NIP / NIM',
+                'portfolio_url'           => 'Tautan Portofolio',
+                'national_identifier'     => 'NIK',
+                'occupation_status'       => 'Status Pekerjaan',
+                'organization_name'       => 'Organisasi / Komunitas',
+                'interest_areas'          => 'Bidang Minat PBJ',
+                'usage_purpose'           => 'Tujuan Penggunaan',
+            ];
+            ?>
             <div class="card mt-24">
                 <div class="card-body p-24">
                     <div class="d-flex align-items-center justify-content-between mb-20">
@@ -300,10 +332,31 @@
                     </div>
                     <div class="row gy-20">
                         <?php foreach ($typeProfile as $key => $value): ?>
-                            <?php if (in_array($key, ['id', 'user_id', 'created_at', 'updated_at'], true)) continue; ?>
+                            <?php
+                            if (in_array($key, ['id', 'user_id', 'created_at', 'updated_at'], true)) {
+                                continue;
+                            }
+                            $displayVal = $value;
+                            if (is_string($displayVal) && str_starts_with(trim($displayVal), '[')) {
+                                $decoded = json_decode($displayVal, true);
+                                if (is_array($decoded)) {
+                                    $displayVal = implode(', ', $decoded);
+                                }
+                            } elseif (is_array($displayVal)) {
+                                $displayVal = implode(', ', $displayVal);
+                            }
+                            if ($key === 'employment_status' && is_string($displayVal) && $displayVal !== '') {
+                                $displayVal = match (strtolower($displayVal)) {
+                                    'pns' => 'PNS',
+                                    'p3k', 'pppk' => 'PPPK',
+                                    'non_asn', 'non-asn' => 'Non-ASN',
+                                    default => $displayVal,
+                                };
+                            }
+                            ?>
                             <div class="col-md-6">
-                                <p class="text-secondary-light mb-4"><?= esc(ucwords(str_replace('_', ' ', $key))) ?></p>
-                                <h6 class="text-md mb-0"><?= esc((is_array($value) ? implode(', ', $value) : (string) $value) ?: '-') ?></h6>
+                                <p class="text-secondary-light mb-4"><?= esc($specLabels[$key] ?? ucwords(str_replace('_', ' ', $key))) ?></p>
+                                <h6 class="text-md mb-0"><?= esc(((string) $displayVal) ?: '-') ?></h6>
                             </div>
                         <?php endforeach; ?>
                     </div>

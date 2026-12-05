@@ -1,71 +1,15 @@
 <?php
-$isUserLoggedIn  = session()->get('isLoggedIn') === true;
-$loggedUserId    = (int) (session()->get('user_id') ?: 0);
-$loggedUserName  = trim((string) (session()->get('name') ?: session()->get('username') ?: ''));
-$loggedUserEmail = trim((string) (session()->get('email') ?: ''));
-$loggedUserPhone = trim((string) (session()->get('phone') ?: ''));
-$loggedUserAgency = '';
-$loggedUserRoles = (array) session()->get('roles');
-
-$defaultRoleVal = '';
-if ($isUserLoggedIn && $loggedUserId > 0) {
-    try {
-        $dbModal = \Config\Database::connect();
-        $uRow = $dbModal->table('users')
-            ->select('profile_type')
-            ->where('id', $loggedUserId)
-            ->get()->getRowArray();
-        $profileType = (string) ($uRow['profile_type'] ?? '');
-
-        if ($profileType === 'provider') {
-            $pRow = $dbModal->table('provider_profiles')->select('business_name')->where('user_id', $loggedUserId)->get()->getRowArray();
-            $loggedUserAgency = trim((string) ($pRow['business_name'] ?? ''));
-            $defaultRoleVal   = 'Penyedia Barang / Jasa (Vendor / Rekanan / UMKM)';
-        } elseif ($profileType === 'academic') {
-            $aRow = $dbModal->table('academic_profiles')->select('institution_name')->where('user_id', $loggedUserId)->get()->getRowArray();
-            $loggedUserAgency = trim((string) ($aRow['institution_name'] ?? ''));
-            $defaultRoleVal   = 'Akademisi / Mahasiswa / Peneliti';
-        } elseif ($profileType === 'asn') {
-            $asnRow = $dbModal->table('asn_profiles ap')
-                ->select('ap.unit_name, ou.name AS org_name')
-                ->join('organization_units ou', 'ou.id = ap.organization_unit_id', 'left')
-                ->where('ap.user_id', $loggedUserId)
-                ->get()->getRowArray();
-            $loggedUserAgency = trim((string) (($asnRow['org_name'] ?? '') ?: ($asnRow['unit_name'] ?? '')));
-
-            $procRoles = $dbModal->table('user_procurement_roles upr')
-                ->select('pr.key')
-                ->join('procurement_roles pr', 'pr.id = upr.procurement_role_id', 'left')
-                ->where('upr.user_id', $loggedUserId)
-                ->get()->getResultArray();
-            $procKeys = array_map(static fn($r) => strtolower((string) ($r['key'] ?? '')), $procRoles);
-
-            if (in_array('ppk', $procKeys, true) || in_array('pejabat_pengadaan', $procKeys, true)) {
-                $defaultRoleVal = 'Pejabat Pembuat Komitmen (PPK) / Pejabat Pengadaan';
-            } elseif (in_array('pokja', $procKeys, true) || in_array('pokja_pemilihan', $procKeys, true)) {
-                $defaultRoleVal = 'Pokja Pemilihan / Biro Pengadaan UKPBJ';
-            } elseif (in_array('apip', $procKeys, true) || in_array('auditor', $loggedUserRoles, true)) {
-                $defaultRoleVal = 'Pengawas / APIP / Inspektorat / Auditor';
-            } else {
-                $defaultRoleVal = 'ASN OPD Perangkat Daerah Pemprov Lampung';
-            }
-        } elseif ($profileType === 'public') {
-            $pubRow = $dbModal->table('public_profiles')->select('occupation')->where('user_id', $loggedUserId)->get()->getRowArray();
-            $loggedUserAgency = trim((string) ($pubRow['occupation'] ?? ''));
-            $defaultRoleVal   = 'Masyarakat Umum / Pengguna Lainnya';
-        }
-
-        if ($defaultRoleVal === '') {
-            if (in_array('auditor', $loggedUserRoles, true) || in_array('apip', $loggedUserRoles, true)) {
-                $defaultRoleVal = 'Pengawas / APIP / Inspektorat / Auditor';
-            } elseif (in_array('super_administrator', $loggedUserRoles, true) || in_array('administrator', $loggedUserRoles, true) || in_array('operator', $loggedUserRoles, true)) {
-                $defaultRoleVal = 'Pokja Pemilihan / Biro Pengadaan UKPBJ';
-            }
-        }
-    } catch (\Throwable) {
-        // Fallback aman di lingkungan tanpa DB aktif
-    }
-}
+use App\Services\Landing\LandingChromeService;
+$chrome = LandingChromeService::resolveUserChrome();
+$isUserLoggedIn   = $chrome['isLoggedIn'];
+$loggedUserId     = $chrome['userId'];
+$loggedUserName   = trim((string) (session()->get('name') ?: session()->get('username') ?: ''));
+$loggedUserEmail  = trim((string) (session()->get('email') ?: ''));
+$loggedUserPhone  = trim((string) (session()->get('phone') ?: ''));
+$loggedUserRoles  = $chrome['roles'];
+$surveyProfileCtx = LandingChromeService::getSurveyProfileContext($loggedUserId, $loggedUserRoles);
+$loggedUserAgency = $surveyProfileCtx['agency'];
+$defaultRoleVal   = $surveyProfileCtx['defaultRole'];
 
 $surveyModelForModal = new \App\Models\SatisfactionSurveyModel();
 $modalAspects = $surveyModelForModal->getSurveyAspects(true);
@@ -75,7 +19,11 @@ if (empty($modalAspects)) {
 }
 
 $roleOptions = \App\Models\SatisfactionSurveyModel::ROLE_OPTIONS;
-$surveyCaptcha = \App\Controllers\Landing\HomeController::generateSurveyCaptchaChallenge();
+$lockedRoleVal = $defaultRoleVal !== '' && in_array($defaultRoleVal, $roleOptions, true)
+    ? $defaultRoleVal
+    : ($roleOptions[count($roleOptions) - 1] ?? 'Masyarakat Umum / Pengguna Lainnya');
+$lockedContactVal = $loggedUserEmail ?: $loggedUserPhone;
+$surveyCaptcha = \App\Controllers\Landing\HomeController::generateSurveyCaptchaChallenge(false);
 $surveyCaptchaQuestion = $surveyCaptcha['question'];
 $surveyCaptchaToken    = $surveyCaptcha['token'];
 ?>
@@ -86,19 +34,16 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
 
             <!-- Modal Header -->
             <div class="survey-modal-header">
-                <div class="survey-modal-header__badge">
-                    <i class="fas fa-award me-1"></i> Indeks Kepuasan Masyarakat (IKM) &bull; PermenPAN-RB No. 14/2017
-                </div>
-                <div class="d-flex align-items-start justify-content-between">
-                    <div>
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                    <div class="min-w-0">
                         <h4 class="survey-modal-title" id="modalSurveyKepuasanLabel">
-                            <i class="fas fa-clipboard-check text-warning me-2"></i>Survei Kepuasan Layanan Pengguna
+                            <i class="fas fa-clipboard-check text-warning me-2"></i><span>Survei Kepuasan Layanan</span>
                         </h4>
                         <p class="survey-modal-subtitle mb-0">
-                            Bantu Biro Pengadaan Barang dan Jasa Provinsi Lampung mewujudkan tata kelola PBJ yang transparan, akuntabel, dan prima.
+                            Bantu Biro PBJ Provinsi Lampung mewujudkan tata kelola pengadaan yang transparan dan prima.
                         </p>
                     </div>
-                    <button type="button" class="btn-close btn-close-white survey-close-btn" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    <button type="button" class="btn-close btn-close-white survey-close-btn flex-shrink-0" data-bs-dismiss="modal" aria-label="Tutup"></button>
                 </div>
             </div>
 
@@ -115,7 +60,7 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
 
                 <!-- STATE 1: BEFORE SUBMIT (FORM STATE) -->
                 <div id="surveyFormBeforeSubmit" class="survey-state survey-state--active">
-                    <form id="surveyKepuasanForm" action="<?= site_url('survei-kepuasan') ?>" method="post">
+                    <form id="surveyKepuasanForm" action="<?= site_url('survei-kepuasan') ?>" method="post" novalidate>
                         <?= csrf_field() ?>
                         <input type="hidden" name="captcha_token" id="surveyCaptchaToken" value="<?= esc($surveyCaptchaToken) ?>">
 
@@ -164,8 +109,8 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                                 </button>
                             </div>
                             <div class="survey-rating-feedback text-center mt-2" id="surveyRatingFeedback">
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1">
-                                    <i class="fas fa-check-circle me-1"></i> Penilaian Dipilih: <strong>5 - Sangat Puas</strong>
+                                <span class="survey-feedback-inline text-success">
+                                    <i class="fas fa-check-circle me-1"></i> Dipilih: <strong>5 - Sangat Puas</strong>
                                 </span>
                             </div>
                         </div>
@@ -205,52 +150,109 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                             <div class="survey-step-header">
                                 <span class="survey-step-num">3</span>
                                 <div>
-                                    <h5 class="survey-step-title">Profil & Kategori Responden</h5>
-                                    <p class="survey-step-desc">Identitas dapat dirahasiakan (anonim) sesuai preferensi Anda.</p>
+                                    <h5 class="survey-step-title">Profil &amp; Kategori Responden</h5>
+                                    <p class="survey-step-desc">
+                                        <?= $isUserLoggedIn
+                                            ? 'Identitas akun Anda terkunci otomatis; Anda dapat memilih mengirim sebagai anonim.'
+                                            : 'Pilih kategori pengguna atau aktifkan mode anonim sesuai preferensi Anda.' ?>
+                                    </p>
                                 </div>
                             </div>
 
-                            <div class="row g-3">
-                                <div class="col-12">
-                                    <label class="form-label survey-field-label">Kategori / Peran Pengguna <span class="text-danger">*</span></label>
-                                    <select class="form-select survey-select ignore" name="respondent_role" id="surveyRespondentRole" required>
-                                        <option value="" <?= empty($defaultRoleVal) ? 'selected' : '' ?> disabled>-- Pilih Kategori / Peran Anda --</option>
-                                        <?php foreach ($roleOptions as $rOpt): ?>
-                                            <option value="<?= esc($rOpt) ?>" <?= ($defaultRoleVal === $rOpt) ? 'selected' : '' ?>><?= esc($rOpt) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <div class="invalid-feedback">Silakan pilih kategori / peran Anda terlebih dahulu.</div>
-                                </div>
+                            <div class="row g-2">
+                                <?php if ($isUserLoggedIn): ?>
+                                    <!-- User Login: Semua detail pengguna terkunci (readonly summary + hidden values) -->
+                                    <input type="hidden" name="respondent_role" id="surveyRespondentRole" value="<?= esc($lockedRoleVal) ?>">
+                                    <input type="hidden" name="respondent_name" value="<?= esc($loggedUserName) ?>">
+                                    <input type="hidden" name="respondent_institution" value="<?= esc($loggedUserAgency) ?>">
+                                    <input type="hidden" name="respondent_contact" value="<?= esc($lockedContactVal) ?>">
 
-                                <div class="col-12">
-                                    <div class="survey-anonymous-toggle">
-                                        <div class="form-check form-switch mb-0">
-                                            <input type="hidden" name="is_anonymous" value="0">
-                                            <input class="form-check-input" type="checkbox" id="surveyIsAnonymous" name="is_anonymous" value="1" <?= $isUserLoggedIn ? '' : 'checked' ?>>
-                                            <label class="form-check-label fw-semibold" for="surveyIsAnonymous">
-                                                <i class="fas fa-user-secret text-secondary me-1"></i> Kirim survei secara Anonim (Identitas dirahasiakan)
-                                            </label>
+                                    <div class="col-12">
+                                        <div id="surveyLockedProfileBox" class="p-2 p-md-3 rounded-3 bg-light border">
+                                            <div class="d-flex align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
+                                                <span class="text-xs fw-bold text-dark">
+                                                    <i class="fas fa-lock text-primary me-1"></i> Identitas Akun Terdaftar
+                                                </span>
+                                                <span id="surveyLockedModeNote" class="text-2xs fw-semibold text-primary">Tampil sesuai akun</span>
+                                            </div>
+                                            <div class="row g-2 text-xs">
+                                                <div class="col-12 col-sm-6">
+                                                    <div class="text-muted">Nama Lengkap</div>
+                                                    <div class="fw-bold text-dark text-truncate"><?= esc($loggedUserName ?: '-') ?></div>
+                                                </div>
+                                                <div class="col-12 col-sm-6">
+                                                    <div class="text-muted">Kategori / Peran</div>
+                                                    <div class="fw-bold text-dark text-truncate"><?= esc($lockedRoleVal) ?></div>
+                                                </div>
+                                                <div class="col-12 col-sm-6">
+                                                    <div class="text-muted">Instansi / Perusahaan</div>
+                                                    <div class="fw-semibold text-dark text-truncate"><?= esc($loggedUserAgency ?: '-') ?></div>
+                                                </div>
+                                                <div class="col-12 col-sm-6">
+                                                    <div class="text-muted">Email / Kontak</div>
+                                                    <div class="fw-semibold text-dark text-truncate"><?= esc($lockedContactVal ?: '-') ?></div>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
 
-                                <!-- Field Identitas (Collapsible when not anonymous) -->
-                                <div id="surveyIdentityFields" class="col-12 survey-identity-collapse <?= $isUserLoggedIn ? '' : 'd-none' ?>">
-                                    <div class="row g-3 p-3 rounded-3 bg-light border border-dashed">
-                                        <div class="col-md-6">
-                                            <label class="form-label survey-field-label">Nama Lengkap</label>
-                                            <input type="text" class="form-control" name="respondent_name" value="<?= esc($loggedUserName) ?>" maxlength="150" placeholder="Contoh: Budi Prasetyo, S.T.">
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label survey-field-label">Instansi / Perusahaan</label>
-                                            <input type="text" class="form-control" name="respondent_institution" value="<?= esc($loggedUserAgency) ?>" maxlength="150" placeholder="Contoh: PT Lampung Konstruksi Utama">
-                                        </div>
-                                        <div class="col-12">
-                                            <label class="form-label survey-field-label">No. WhatsApp / Email (Opsional)</label>
-                                            <input type="text" class="form-control" name="respondent_contact" value="<?= esc($loggedUserEmail ?: $loggedUserPhone) ?>" maxlength="100" placeholder="Untuk konfirmasi tindak lanjut konsultasi jika berkenan">
+                                    <div class="col-12">
+                                        <div class="survey-anonymous-toggle">
+                                            <div class="form-check form-switch mb-0">
+                                                <input type="hidden" name="is_anonymous" value="0">
+                                                <input class="form-check-input" type="checkbox" id="surveyIsAnonymous" name="is_anonymous" value="1">
+                                                <label class="form-check-label fw-semibold" for="surveyIsAnonymous">
+                                                    <i class="fas fa-user-secret text-secondary me-1"></i> Kirim survei secara Anonim (Identitas dirahasiakan)
+                                                </label>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
+                                <?php else: ?>
+                                    <!-- Tamu (Tidak Login): Default tidak anonim, wajib isi detail kecuali saat memilih anonim -->
+                                    <div class="col-12">
+                                        <label class="form-label survey-field-label" for="surveyRespondentRole">Kategori / Peran Pengguna <span class="text-danger">*</span></label>
+                                        <select class="form-select survey-select ignore" name="respondent_role" id="surveyRespondentRole" required>
+                                            <option value="" selected disabled>-- Pilih Kategori / Peran Anda --</option>
+                                            <?php foreach ($roleOptions as $rOpt): ?>
+                                                <option value="<?= esc($rOpt) ?>"><?= esc($rOpt) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <div class="invalid-feedback">Silakan pilih kategori / peran Anda terlebih dahulu.</div>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <div class="survey-anonymous-toggle">
+                                            <div class="form-check form-switch mb-0">
+                                                <input type="hidden" name="is_anonymous" value="0">
+                                                <input class="form-check-input" type="checkbox" id="surveyIsAnonymous" name="is_anonymous" value="1">
+                                                <label class="form-check-label fw-semibold" for="surveyIsAnonymous">
+                                                    <i class="fas fa-user-secret text-secondary me-1"></i> Kirim survei secara Anonim (Identitas dirahasiakan)
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Field Identitas (Wajib saat tidak login & tidak memilih anonim) -->
+                                    <div id="surveyIdentityFields" class="col-12 survey-identity-collapse">
+                                        <div class="row g-2 p-2 rounded-3 bg-light border mx-0">
+                                            <div class="col-md-6">
+                                                <label class="form-label survey-field-label" for="surveyRespondentName">Nama Lengkap <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control survey-guest-detail" id="surveyRespondentName" name="respondent_name" value="" maxlength="150" placeholder="Contoh: Budi Prasetyo, S.T." required>
+                                                <div class="invalid-feedback">Silakan isi nama lengkap Anda.</div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label survey-field-label" for="surveyRespondentInstitution">Instansi / Perusahaan <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control survey-guest-detail" id="surveyRespondentInstitution" name="respondent_institution" value="" maxlength="150" placeholder="Contoh: PT Lampung Konstruksi Utama" required>
+                                                <div class="invalid-feedback">Silakan isi nama instansi / perusahaan Anda.</div>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label survey-field-label" for="surveyRespondentContact">No. WhatsApp / Email <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control survey-guest-detail" id="surveyRespondentContact" name="respondent_contact" value="" maxlength="100" placeholder="Contoh: 0812xxxx atau email@instansi.go.id" required>
+                                                <div class="invalid-feedback">Silakan isi No. WhatsApp atau email Anda.</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -301,19 +303,19 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                             </div>
 
                             <!-- Verifikasi Keamanan Anti-Spam (Simple Math Captcha) -->
-                            <div class="survey-captcha-box p-3 rounded-3 bg-light border border-primary-subtle mt-3">
+                            <div class="survey-captcha-box p-2 p-md-3 rounded-3 bg-light border mt-2">
                                 <div class="row align-items-center g-2">
                                     <div class="col-md-7">
                                         <label class="form-label survey-field-label d-flex align-items-center gap-2 mb-1" for="surveyCaptchaAnswer">
-                                            <i class="fas fa-shield-alt text-primary fs-5"></i>
-                                            <span class="fw-bold text-dark">Verifikasi Keamanan (Captcha Matematika) <span class="text-danger">*</span></span>
+                                            <i class="fas fa-shield-alt text-primary"></i>
+                                            <span class="fw-bold text-dark">Verifikasi Keamanan <span class="text-danger">*</span></span>
                                         </label>
                                         <div class="d-flex align-items-center gap-2 flex-wrap">
                                             <small class="text-muted">
-                                                Berapa hasil penjumlahan:
-                                                <strong class="badge bg-primary text-white font-monospace fs-6 px-2 py-1 ms-1" id="surveyCaptchaQuestion"><?= esc($surveyCaptchaQuestion) ?> = ?</strong>
+                                                Hitung:
+                                                <strong class="survey-captcha-q font-monospace ms-1" id="surveyCaptchaQuestion"><?= esc($surveyCaptchaQuestion) ?> = ?</strong>
                                             </small>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="surveyRefreshCaptchaBtn" title="Ganti soal captcha baru" style="font-size: 11px;">
+                                            <button type="button" class="btn btn-xs btn-outline-secondary" id="surveyRefreshCaptchaBtn" title="Ganti soal captcha baru">
                                                 <i class="fas fa-sync-alt"></i>
                                             </button>
                                         </div>
@@ -321,7 +323,7 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                                     <div class="col-md-5">
                                         <div class="input-group">
                                             <span class="input-group-text bg-white text-primary border-end-0"><i class="fas fa-calculator"></i></span>
-                                            <input type="number" class="form-control font-monospace border-start-0" name="captcha_answer" id="surveyCaptchaAnswer" placeholder="Ketik hasil angka..." required autocomplete="off">
+                                            <input type="number" class="form-control font-monospace border-start-0" name="captcha_answer" id="surveyCaptchaAnswer" placeholder="Hasil angka..." required autocomplete="off">
                                             <div class="invalid-feedback">Silakan isi jawaban captcha dengan benar.</div>
                                         </div>
                                     </div>
@@ -334,9 +336,9 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                             <button type="button" class="btn btn-outline-secondary survey-btn-cancel" data-bs-dismiss="modal">
                                 Batal
                             </button>
-                            <button type="submit" class="thm-btn survey-btn-submit" id="surveyBtnSubmit">
-                                <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true" id="surveySubmitSpinner"></span>
-                                <i class="fas fa-paper-plane me-2" id="surveySubmitIcon"></i>
+                            <button type="submit" class="btn btn-primary survey-btn-submit" id="surveyBtnSubmit">
+                                <span class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true" id="surveySubmitSpinner"></span>
+                                <i class="fas fa-paper-plane" id="surveySubmitIcon"></i>
                                 <span>Kirim Penilaian &amp; Survei</span>
                             </button>
                         </div>
@@ -355,10 +357,6 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                             </div>
                         </div>
 
-                        <span class="survey-success-badge">
-                            <i class="fas fa-shield-check me-1"></i> Survei Berhasil Dicatat
-                        </span>
-
                         <h3 class="survey-success-title">Terima Kasih Atas Partisipasi Anda!</h3>
                         <p class="survey-success-subtitle">
                             Aspirasi dan penilaian Anda sangat berharga bagi peningkatan mutu pelayanan pengadaan barang dan jasa Pemerintah Provinsi Lampung.
@@ -367,17 +365,17 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
                         <!-- Receipt Summary Card -->
                         <div class="survey-receipt-card">
                             <div class="survey-receipt-header">
-                                <div class="d-flex align-items-center">
-                                    <div class="survey-receipt-logo-wrap d-flex align-items-center justify-content-center bg-primary text-white rounded-3 me-2" style="width: 40px; height: 40px; min-width: 40px;">
-                                        <i class="fas fa-award fs-5"></i>
+                                <div class="d-flex align-items-center min-w-0">
+                                    <div class="survey-receipt-logo-wrap d-flex align-items-center justify-content-center bg-primary text-white rounded-3 me-2 flex-shrink-0" style="width: 36px; height: 36px; min-width: 36px;">
+                                        <i class="fas fa-award"></i>
                                     </div>
-                                    <div class="text-start">
-                                        <div class="fw-bold text-dark">Bukti Survei Kepuasan (IKM)</div>
-                                        <small class="text-muted">Biro Pengadaan Barang & Jasa Provinsi Lampung</small>
+                                    <div class="text-start min-w-0">
+                                        <div class="fw-bold text-dark text-sm">Bukti Survei Kepuasan (IKM)</div>
+                                        <small class="text-muted d-block text-truncate">Biro Pengadaan Barang &amp; Jasa Provinsi Lampung</small>
                                     </div>
                                 </div>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                    Status: Terverifikasi
+                                <span class="text-success fw-bold text-xs flex-shrink-0">
+                                    <i class="fas fa-check-circle me-1"></i>Tercatat
                                 </span>
                             </div>
 
@@ -412,13 +410,13 @@ $surveyCaptchaToken    = $surveyCaptcha['token'];
 
                         <!-- Action Buttons After Submit -->
                         <div class="survey-success-actions">
-                            <button type="button" class="btn btn-outline-primary survey-btn-reset me-2" id="surveyBtnFillAgain">
-                                <i class="fas fa-redo-alt me-1"></i> Isi Survei Baru
+                            <button type="button" class="btn btn-outline-primary survey-btn-reset" id="surveyBtnFillAgain">
+                                <i class="fas fa-redo-alt"></i> Isi Survei Baru
                             </button>
-                            <a href="<?= site_url('statistik/survei-kepuasan') ?>" class="btn btn-outline-secondary me-2">
-                                <i class="fas fa-chart-bar me-1"></i> Lihat Hasil IKM Publik
+                            <a href="<?= site_url('statistik/survei-kepuasan') ?>" class="btn btn-outline-secondary">
+                                <i class="fas fa-chart-bar"></i> Lihat Hasil IKM
                             </a>
-                            <button type="button" class="thm-btn" data-bs-dismiss="modal">
+                            <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
                                 <span>Selesai &amp; Tutup</span>
                             </button>
                         </div>
@@ -458,11 +456,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const captchaEndpoint = '<?= site_url('survei-kepuasan/captcha') ?>';
 
     const ratingLabels = {
-        1: { text: '1 - Sangat Buruk', stars: '★☆☆☆☆', badge: 'bg-danger-subtle text-danger border-danger-subtle' },
-        2: { text: '2 - Kurang Baik', stars: '★★☆☆☆', badge: 'bg-warning-subtle text-warning border-warning-subtle' },
-        3: { text: '3 - Cukup Baik', stars: '★★★☆☆', badge: 'bg-info-subtle text-info border-info-subtle' },
-        4: { text: '4 - Baik / Puas', stars: '★★★★☆', badge: 'bg-primary-subtle text-primary border-primary-subtle' },
-        5: { text: '5 - Sangat Puas', stars: '★★★★★', badge: 'bg-success-subtle text-success border-success-subtle' }
+        1: { text: '1 - Sangat Buruk', stars: '★☆☆☆☆', cls: 'text-danger' },
+        2: { text: '2 - Kurang Baik', stars: '★★☆☆☆', cls: 'text-warning' },
+        3: { text: '3 - Cukup Baik', stars: '★★★☆☆', cls: 'text-primary' },
+        4: { text: '4 - Baik / Puas', stars: '★★★★☆', cls: 'text-primary' },
+        5: { text: '5 - Sangat Puas', stars: '★★★★★', cls: 'text-success' }
     };
 
     function syncAllAspectStars(rating) {
@@ -508,7 +506,7 @@ document.addEventListener('DOMContentLoaded', function () {
             syncAllAspectStars(rating);
 
             const info = ratingLabels[rating] || ratingLabels[5];
-            ratingFeedback.innerHTML = `<span class="badge ${info.badge} border px-3 py-1"><i class="fas fa-check-circle me-1"></i> Penilaian Dipilih: <strong>${info.text}</strong></span>`;
+            ratingFeedback.innerHTML = `<span class="survey-feedback-inline ${info.cls}"><i class="fas fa-check-circle me-1"></i> Dipilih: <strong>${info.text}</strong></span>`;
         });
     });
 
@@ -528,17 +526,34 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // 3. Anonymous Toggle
+    // 3. Anonymous Toggle (Guest hides fields & drops required; unchecked = required; Logged-in dims locked box)
+    const lockedProfileBox = document.getElementById('surveyLockedProfileBox');
+    const lockedModeNote = document.getElementById('surveyLockedModeNote');
+    const guestDetailInputs = Array.from(document.querySelectorAll('#surveyIdentityFields .survey-guest-detail'));
     function syncIdentityFieldsVisibility() {
-        if (!isAnonymousCheck || !identityFields) return;
-        if (isAnonymousCheck.checked) {
-            identityFields.classList.add('d-none');
-        } else {
-            identityFields.classList.remove('d-none');
+        if (!isAnonymousCheck) return;
+        const isAnon = isAnonymousCheck.checked;
+        if (identityFields) {
+            identityFields.classList.toggle('d-none', isAnon);
+            guestDetailInputs.forEach(inp => {
+                if (isAnon) {
+                    inp.removeAttribute('required');
+                    inp.classList.remove('is-invalid');
+                } else {
+                    inp.setAttribute('required', 'required');
+                }
+            });
+        }
+        if (lockedProfileBox && lockedModeNote) {
+            lockedProfileBox.classList.toggle('opacity-75', isAnon);
+            lockedModeNote.textContent = isAnon ? 'Dikirim sebagai Anonim' : 'Tampil sesuai akun';
+            lockedModeNote.classList.toggle('text-muted', isAnon);
+            lockedModeNote.classList.toggle('text-primary', !isAnon);
         }
     }
-    if (isAnonymousCheck && identityFields) {
+    if (isAnonymousCheck) {
         isAnonymousCheck.addEventListener('change', syncIdentityFieldsVisibility);
+        syncIdentityFieldsVisibility();
     }
 
     // 4. Quick Tags Appending
@@ -570,13 +585,19 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 5.5 Role Select & Captcha Validation Helpers
+    // 5.5 Role Select, Guest Detail Inputs & Captcha Validation Helpers
     const roleSelect = surveyForm ? surveyForm.querySelector('[name="respondent_role"]') : null;
     if (roleSelect) {
         roleSelect.addEventListener('change', function () {
             if (this.value.trim()) this.classList.remove('is-invalid');
         });
     }
+
+    guestDetailInputs.forEach(inp => {
+        inp.addEventListener('input', function () {
+            if (this.value.trim()) this.classList.remove('is-invalid');
+        });
+    });
 
     const captchaInput = surveyForm ? surveyForm.querySelector('[name="captcha_answer"]') : null;
     if (captchaInput) {
@@ -590,17 +611,31 @@ document.addEventListener('DOMContentLoaded', function () {
         surveyForm.addEventListener('submit', function (e) {
             e.preventDefault();
 
+            let firstInvalid = null;
+
             if (roleSelect && !roleSelect.value.trim()) {
                 roleSelect.classList.add('is-invalid');
-                roleSelect.focus();
-                roleSelect.reportValidity();
-                return;
+                if (!firstInvalid) firstInvalid = roleSelect;
+            }
+
+            if (guestDetailInputs.length && (!isAnonymousCheck || !isAnonymousCheck.checked)) {
+                guestDetailInputs.forEach(inp => {
+                    if (!inp.value.trim()) {
+                        inp.classList.add('is-invalid');
+                        if (!firstInvalid) firstInvalid = inp;
+                    }
+                });
             }
 
             if (captchaInput && !captchaInput.value.trim()) {
                 captchaInput.classList.add('is-invalid');
-                captchaInput.focus();
-                captchaInput.reportValidity();
+                if (!firstInvalid) firstInvalid = captchaInput;
+            }
+
+            if (firstInvalid) {
+                firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                firstInvalid.focus();
+                if (typeof firstInvalid.reportValidity === 'function') firstInvalid.reportValidity();
                 return;
             }
 
@@ -657,10 +692,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function showErrorAlert(msg) {
+        const cleanMsg = msg || 'Terjadi kesalahan pada formulir survei.';
+        if (typeof window.lpShowToast === 'function') {
+            window.lpShowToast(cleanMsg, 'error');
+        }
         const alertBox = document.getElementById('surveyAlertError');
         const alertMsg = document.getElementById('surveyAlertErrorMessage');
         if (alertBox && alertMsg) {
-            alertMsg.textContent = msg || 'Terjadi kesalahan pada formulir survei.';
+            alertMsg.textContent = cleanMsg;
             alertBox.classList.remove('d-none');
             if (modalBodyScroll) {
                 modalBodyScroll.scrollTo({ top: 0, behavior: 'smooth' });
@@ -714,7 +753,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const info5 = ratingLabels[5];
             if (ratingFeedback) {
-                ratingFeedback.innerHTML = `<span class="badge ${info5.badge} border px-3 py-1"><i class="fas fa-check-circle me-1"></i> Penilaian Dipilih: <strong>${info5.text}</strong></span>`;
+                ratingFeedback.innerHTML = `<span class="survey-feedback-inline ${info5.cls}"><i class="fas fa-check-circle me-1"></i> Dipilih: <strong>${info5.text}</strong></span>`;
             }
 
             syncIdentityFieldsVisibility();
@@ -741,8 +780,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // 8. Auto-open modal if URL hash is #survei, #modalSurveyKepuasan, or #survei-kepuasan
-    if (surveyModal && (window.location.hash === '#survei' || window.location.hash === '#modalSurveyKepuasan' || window.location.hash === '#survei-kepuasan')) {
-        const bootstrapModal = bootstrap.Modal.getOrCreateInstance(surveyModal);
+    if (surveyModal && typeof bootstrap !== 'undefined' && bootstrap.Modal && (window.location.hash === '#survei' || window.location.hash === '#modalSurveyKepuasan' || window.location.hash === '#survei-kepuasan')) {
+        const bootstrapModal = (typeof bootstrap.Modal.getInstance === 'function' ? bootstrap.Modal.getInstance(surveyModal) : null)
+            || new bootstrap.Modal(surveyModal);
         if (bootstrapModal) bootstrapModal.show();
     }
 });

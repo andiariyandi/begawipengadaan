@@ -39,11 +39,13 @@ class CommunicationService
 
     public function createNews(array $data, ?int $actorId = null): int
     {
-        $now = date('Y-m-d H:i:s');
-        $payload = [
+        $now        = date('Y-m-d H:i:s');
+        $title      = trim((string) ($data['title'] ?? ''));
+        $customSlug = trim((string) ($data['slug'] ?? ''));
+        $payload    = [
             'category_id'     => ! empty($data['category_id']) ? (int) $data['category_id'] : null,
-            'title'           => trim((string) ($data['title'] ?? '')),
-            'slug'            => $this->news->generateUniqueSlug(trim((string) ($data['title'] ?? 'berita'))),
+            'title'           => $title,
+            'slug'            => $this->news->generateUniqueSlug($customSlug !== '' ? $customSlug : ($title !== '' ? $title : 'berita')),
             'summary'         => (string) ($data['summary'] ?? ''),
             'reading_time'    => ! empty($data['reading_time']) ? trim((string) $data['reading_time']) : null,
             'tags'            => ! empty($data['tags']) ? trim((string) $data['tags']) : null,
@@ -83,10 +85,19 @@ class CommunicationService
         if (! $current) {
             return false;
         }
+        $title      = trim((string) ($data['title'] ?? ''));
+        $customSlug = trim((string) ($data['slug'] ?? ''));
+        $newSlug    = (string) ($current['slug'] ?? '');
+        if ($customSlug !== '' && $customSlug !== $newSlug) {
+            $newSlug = $this->news->generateUniqueSlug($customSlug, $id);
+        } elseif ($title !== '' && $title !== ($current['title'] ?? '')) {
+            $newSlug = $this->news->generateUniqueSlug($title, $id);
+        }
+
         $payload = [
             'category_id'     => ! empty($data['category_id']) ? (int) $data['category_id'] : null,
-            'title'           => trim((string) ($data['title'] ?? '')),
-            'slug'            => $this->news->generateUniqueSlug(trim((string) ($data['title'] ?? 'berita')), $id),
+            'title'           => $title,
+            'slug'            => $newSlug,
             'summary'         => (string) ($data['summary'] ?? ''),
             'reading_time'    => ! empty($data['reading_time']) ? trim((string) $data['reading_time']) : null,
             'tags'            => ! empty($data['tags']) ? trim((string) $data['tags']) : null,
@@ -102,6 +113,9 @@ class CommunicationService
             'scheduled_at'    => $this->parseDateTime($data['scheduled_at'] ?? null),
             'updated_at'      => date('Y-m-d H:i:s'),
         ];
+        if (! empty($data['remove_cover'])) {
+            $payload['cover_file_id'] = null;
+        }
         if (! empty($data['cover_file'])) {
             $fileId = $this->storeFile($data['cover_file'], 'news_cover', $actorId);
             if ($fileId) {
@@ -169,6 +183,10 @@ class CommunicationService
 
     public function deleteCategory(int $id, ?int $actorId = null): bool
     {
+        $usedCount = (int) $this->news->where('category_id', $id)->countAllResults();
+        if ($usedCount > 0) {
+            throw new \RuntimeException("Kategori tidak dapat dihapus karena masih digunakan oleh {$usedCount} berita.");
+        }
         $ok = (bool) $this->newsCategories->delete($id);
         if ($ok) {
             $this->audit->log($actorId, 'news_category.delete', 'news_categories', 'news_category', $id);
@@ -178,46 +196,52 @@ class CommunicationService
 
     // ============== EVENTS ==============
 
-    public function createEvent(array $data, ?int $actorId = null): int
+    private function prepareEventPayload(array $data, ?array $current, ?int $actorId): array
     {
-        $title = trim((string) ($data['title'] ?? ''));
-        $now = date('Y-m-d H:i:s');
+        $now  = date('Y-m-d H:i:s');
+        $mode = strtolower(trim((string) ($data['mode'] ?? ($current['mode'] ?? 'online'))));
+        $type = strtolower(trim((string) ($data['type'] ?? ($current['type'] ?? 'webinar'))));
 
-        // Normalisasi mode ('online', 'offline', 'hybrid') dan type
-        $mode = strtolower(trim((string) ($data['mode'] ?? 'online')));
-        $type = strtolower(trim((string) ($data['type'] ?? 'webinar')));
-
-        // Tangani kasus jika nilai mode dan type tertukar dari form
         if (in_array($type, ['online', 'offline', 'hybrid'], true) && ! in_array($mode, ['online', 'offline', 'hybrid'], true)) {
             $temp = $mode;
             $mode = $type;
-            $type = in_array($temp, ['open', 'invitation', 'closed'], true) ? 'webinar' : $temp;
+            $type = in_array($temp, ['open', 'invitation', 'closed'], true) ? ($current['type'] ?? 'webinar') : $temp;
         }
-
         if (! in_array($mode, ['online', 'offline', 'hybrid'], true)) {
-            $mode = 'online';
+            $mode = $current['mode'] ?? 'online';
         }
 
         $validStatuses = ['draft', 'coming_soon', 'open_registration', 'full', 'finished', 'cancelled'];
-        $status = strtolower(trim((string) ($data['status'] ?? 'draft')));
-        if ($status === 'publish' || $status === 'published' || $status === 'ongoing') {
+        $status        = strtolower(trim((string) ($data['status'] ?? ($current['status'] ?? 'draft'))));
+        if (in_array($status, ['publish', 'published', 'ongoing'], true)) {
             $status = 'open_registration';
         }
         if (! in_array($status, $validStatuses, true)) {
-            $status = 'draft';
+            $status = $current['status'] ?? 'draft';
         }
 
         $validVisibilities = ['public', 'internal', 'restricted'];
-        $visibility = strtolower(trim((string) ($data['visibility'] ?? 'public')));
+        $visibility        = strtolower(trim((string) ($data['visibility'] ?? ($current['visibility'] ?? 'public'))));
         if (! in_array($visibility, $validVisibilities, true)) {
-            $visibility = 'public';
+            $visibility = $current['visibility'] ?? 'public';
         }
         if ($status === 'draft') {
             $visibility = 'internal';
         }
 
-        $startAt = $this->parseDateTime($data['start_at'] ?? null);
-        $endAt   = $this->parseDateTime($data['end_at'] ?? null);
+        $title = isset($data['title']) && trim((string) $data['title']) !== ''
+            ? trim((string) $data['title'])
+            : (string) ($current['title'] ?? '');
+        if ($title === '') {
+            throw new \InvalidArgumentException('Judul event wajib diisi.');
+        }
+
+        $startAt = ($current === null || (array_key_exists('start_at', $data) && $data['start_at'] !== ''))
+            ? $this->parseDateTime($data['start_at'] ?? null)
+            : ($current['start_at'] ?? null);
+        $endAt   = ($current === null || (array_key_exists('end_at', $data) && $data['end_at'] !== ''))
+            ? $this->parseDateTime($data['end_at'] ?? null)
+            : ($current['end_at'] ?? null);
         if ($startAt === null || $endAt === null) {
             throw new \InvalidArgumentException('Waktu mulai dan waktu selesai acara wajib diisi.');
         }
@@ -225,55 +249,98 @@ class CommunicationService
             throw new \InvalidArgumentException('Waktu selesai acara tidak boleh lebih awal dari waktu mulai.');
         }
 
-        $regOpenAt  = $this->parseDateTime($data['registration_open_at'] ?? null);
-        $regCloseAt = $this->parseDateTime($data['registration_close_at'] ?? null);
+        $regOpenAt  = ($current === null || array_key_exists('registration_open_at', $data))
+            ? $this->parseDateTime($data['registration_open_at'] ?? null)
+            : ($current['registration_open_at'] ?? null);
+        $regCloseAt = ($current === null || array_key_exists('registration_close_at', $data))
+            ? $this->parseDateTime($data['registration_close_at'] ?? null)
+            : ($current['registration_close_at'] ?? null);
         if ($regOpenAt !== null && $regCloseAt !== null && strtotime($regCloseAt) < strtotime($regOpenAt)) {
             throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.');
         }
+        if ($regCloseAt !== null && strtotime($regCloseAt) > strtotime($endAt)) {
+            throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh melewati waktu berakhirnya acara.');
+        }
 
-        $capacity = isset($data['capacity']) && $data['capacity'] !== '' ? max(0, (int) $data['capacity']) : null;
+        $certEnabled = array_key_exists('certificate_enabled', $data)
+            ? (! empty($data['certificate_enabled']) ? 1 : 0)
+            : (int) ($current['certificate_enabled'] ?? 0);
+
+        $slug = $current === null
+            ? $this->events->generateUniqueSlug($title)
+            : (($title !== $current['title']) ? $this->events->generateUniqueSlug($title, (int) $current['id']) : $current['slug']);
 
         $payload = [
             'title'                 => $title,
-            'slug'                  => $this->events->generateUniqueSlug($title),
-            'type'                  => $type !== '' ? $type : 'webinar',
+            'slug'                  => $slug,
+            'type'                  => $type !== '' ? $type : ($current['type'] ?? 'webinar'),
             'mode'                  => $mode,
             'status'                => $status,
             'visibility'            => $visibility,
-            'summary'               => (string) ($data['summary'] ?? ''),
-            'description'           => (string) ($data['description'] ?? ''),
+            'summary'               => array_key_exists('summary', $data) ? (string) $data['summary'] : (string) ($current['summary'] ?? ''),
+            'description'           => array_key_exists('description', $data) ? (string) $data['description'] : (string) ($current['description'] ?? ''),
             'start_at'              => $startAt,
             'end_at'                => $endAt,
-            'location'              => (string) ($data['location'] ?? ''),
-            'meeting_url'           => (string) ($data['meeting_url'] ?? ''),
+            'location'              => array_key_exists('location', $data) ? (string) $data['location'] : (string) ($current['location'] ?? ''),
+            'meeting_url'           => array_key_exists('meeting_url', $data) ? (string) $data['meeting_url'] : (string) ($current['meeting_url'] ?? ''),
             'registration_open_at'  => $regOpenAt,
             'registration_close_at' => $regCloseAt,
-            'capacity'              => $capacity,
-            'waitlist_enabled'      => ! empty($data['waitlist_enabled']) ? 1 : 0,
-            'certificate_enabled'   => ! empty($data['certificate_enabled']) ? 1 : 0,
-            'is_featured'           => ! empty($data['is_featured']) ? 1 : 0,
-            'carousel_enabled'      => ! empty($data['carousel_enabled']) ? 1 : 0,
-            'carousel_order'        => ! empty($data['carousel_order']) ? (int) $data['carousel_order'] : null,
-            'created_by'            => ($actorId && $actorId > 0) ? $actorId : null,
-            'updated_by'            => ($actorId && $actorId > 0) ? $actorId : null,
-            'created_at'            => $now,
+            'capacity'              => array_key_exists('capacity', $data) ? (($data['capacity'] !== '' && $data['capacity'] !== null) ? max(0, (int) $data['capacity']) : null) : ($current['capacity'] ?? null),
+            'waitlist_enabled'      => array_key_exists('waitlist_enabled', $data) ? (! empty($data['waitlist_enabled']) ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
+            'certificate_enabled'   => $certEnabled,
+            'is_featured'           => array_key_exists('is_featured', $data) ? (! empty($data['is_featured']) ? 1 : 0) : (int) ($current['is_featured'] ?? 0),
+            'updated_by'            => ($actorId && $actorId > 0) ? $actorId : ($current['updated_by'] ?? null),
             'updated_at'            => $now,
         ];
+
+        if ($current === null) {
+            $payload['created_by'] = ($actorId && $actorId > 0) ? $actorId : null;
+            $payload['created_at'] = $now;
+        }
+
+        if ($certEnabled === 1 && empty($current['attendance_code'])) {
+            $rawCode                        = strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
+            $payload['attendance_code']      = $rawCode;
+            $payload['attendance_code_hash'] = hash('sha256', $rawCode);
+        }
+
+        if ($status === 'cancelled' && (($current['status'] ?? '') !== 'cancelled')) {
+            $payload['cancelled_by']        = ($actorId && $actorId > 0) ? $actorId : null;
+            $payload['cancelled_at']        = $now;
+            $payload['cancellation_reason'] = trim((string) ($data['cancellation_reason'] ?? 'Dibatalkan oleh Administrator'));
+        } elseif ($status !== 'cancelled' && (($current['status'] ?? '') === 'cancelled')) {
+            $payload['cancelled_by']        = null;
+            $payload['cancelled_at']        = null;
+            $payload['cancellation_reason'] = null;
+        }
+
         if (! empty($data['cover_file'])) {
             $fileId = $this->storeFile($data['cover_file'], 'event_cover', $actorId);
             if ($fileId) {
                 $payload['cover_file_id'] = $fileId;
             }
         }
-        $id = (int) $this->events->insert($payload, true);
+
+        return $payload;
+    }
+
+    private function syncEventRundownFromInput(int $eventId, array $data, ?int $actorId): void
+    {
         if (isset($data['rundown']) && is_array($data['rundown'])) {
-            (new \App\Services\EventRundownService())->saveRundown($id, $data['rundown'], $actorId);
+            (new \App\Services\EventRundownService())->saveRundown($eventId, $data['rundown'], $actorId);
         } elseif (! empty($data['rundown_data'])) {
             $rundownParsed = is_string($data['rundown_data']) ? json_decode($data['rundown_data'], true) : $data['rundown_data'];
             if (is_array($rundownParsed)) {
-                (new \App\Services\EventRundownService())->saveRundown($id, $rundownParsed, $actorId);
+                (new \App\Services\EventRundownService())->saveRundown($eventId, $rundownParsed, $actorId);
             }
         }
+    }
+
+    public function createEvent(array $data, ?int $actorId = null): int
+    {
+        $payload = $this->prepareEventPayload($data, null, $actorId);
+        $id      = (int) $this->events->insert($payload, true);
+        $this->syncEventRundownFromInput($id, $data, $actorId);
         $this->audit->log($actorId, 'event.create', 'events', 'event', $id);
         return $id;
     }
@@ -284,96 +351,10 @@ class CommunicationService
         if (! $current) {
             return false;
         }
-
-        $mode = strtolower(trim((string) ($data['mode'] ?? $current['mode'] ?? 'online')));
-        $type = strtolower(trim((string) ($data['type'] ?? $current['type'] ?? 'webinar')));
-
-        if (in_array($type, ['online', 'offline', 'hybrid'], true) && ! in_array($mode, ['online', 'offline', 'hybrid'], true)) {
-            $temp = $mode;
-            $mode = $type;
-            $type = in_array($temp, ['open', 'invitation', 'closed'], true) ? ($current['type'] ?? 'webinar') : $temp;
-        }
-
-        if (! in_array($mode, ['online', 'offline', 'hybrid'], true)) {
-            $mode = $current['mode'] ?? 'online';
-        }
-
-        $validStatuses = ['draft', 'coming_soon', 'open_registration', 'full', 'finished', 'cancelled'];
-        $status = strtolower(trim((string) ($data['status'] ?? $current['status'] ?? 'draft')));
-        if ($status === 'publish' || $status === 'published' || $status === 'ongoing') {
-            $status = 'open_registration';
-        }
-        if (! in_array($status, $validStatuses, true)) {
-            $status = $current['status'] ?? 'draft';
-        }
-
-        $validVisibilities = ['public', 'internal', 'restricted'];
-        $visibility = strtolower(trim((string) ($data['visibility'] ?? $current['visibility'] ?? 'public')));
-        if (! in_array($visibility, $validVisibilities, true)) {
-            $visibility = $current['visibility'] ?? 'public';
-        }
-        if ($status === 'draft') {
-            $visibility = 'internal';
-        }
-
-        $title = isset($data['title']) && trim($data['title']) !== '' ? trim((string) $data['title']) : $current['title'];
-        $slug = ($title !== $current['title']) ? $this->events->generateUniqueSlug($title, $id) : $current['slug'];
-
-        $startAt = array_key_exists('start_at', $data) && $data['start_at'] !== '' ? $this->parseDateTime($data['start_at']) : $current['start_at'];
-        $endAt   = array_key_exists('end_at', $data) && $data['end_at'] !== '' ? $this->parseDateTime($data['end_at']) : $current['end_at'];
-        if ($startAt === null || $endAt === null) {
-            throw new \InvalidArgumentException('Waktu mulai dan waktu selesai acara wajib diisi.');
-        }
-        if (strtotime($endAt) < strtotime($startAt)) {
-            throw new \InvalidArgumentException('Waktu selesai acara tidak boleh lebih awal dari waktu mulai.');
-        }
-
-        $regOpenAt  = array_key_exists('registration_open_at', $data) ? $this->parseDateTime($data['registration_open_at']) : $current['registration_open_at'];
-        $regCloseAt = array_key_exists('registration_close_at', $data) ? $this->parseDateTime($data['registration_close_at']) : $current['registration_close_at'];
-        if ($regOpenAt !== null && $regCloseAt !== null && strtotime($regCloseAt) < strtotime($regOpenAt)) {
-            throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.');
-        }
-
-        $payload = [
-            'title'                 => $title,
-            'slug'                  => $slug,
-            'type'                  => $type !== '' ? $type : ($current['type'] ?? 'webinar'),
-            'mode'                  => $mode,
-            'status'                => $status,
-            'visibility'            => $visibility,
-            'summary'               => array_key_exists('summary', $data) ? (string) $data['summary'] : ($current['summary'] ?? ''),
-            'description'           => array_key_exists('description', $data) ? (string) $data['description'] : ($current['description'] ?? ''),
-            'start_at'              => $startAt,
-            'end_at'                => $endAt,
-            'location'              => array_key_exists('location', $data) ? (string) $data['location'] : ($current['location'] ?? ''),
-            'meeting_url'           => array_key_exists('meeting_url', $data) ? (string) $data['meeting_url'] : ($current['meeting_url'] ?? ''),
-            'registration_open_at'  => $regOpenAt,
-            'registration_close_at' => $regCloseAt,
-            'capacity'              => array_key_exists('capacity', $data) ? ($data['capacity'] !== '' && $data['capacity'] !== null ? max(0, (int) $data['capacity']) : null) : $current['capacity'],
-            'waitlist_enabled'      => array_key_exists('waitlist_enabled', $data) ? (! empty($data['waitlist_enabled']) ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
-            'certificate_enabled'   => array_key_exists('certificate_enabled', $data) ? (! empty($data['certificate_enabled']) ? 1 : 0) : (int) ($current['certificate_enabled'] ?? 0),
-            'is_featured'           => array_key_exists('is_featured', $data) ? (! empty($data['is_featured']) ? 1 : 0) : (int) ($current['is_featured'] ?? 0),
-            'carousel_enabled'      => array_key_exists('carousel_enabled', $data) ? (! empty($data['carousel_enabled']) ? 1 : 0) : (int) ($current['carousel_enabled'] ?? 0),
-            'carousel_order'        => array_key_exists('carousel_order', $data) ? (! empty($data['carousel_order']) ? (int) $data['carousel_order'] : null) : ($current['carousel_order'] ?? null),
-            'updated_by'            => ($actorId && $actorId > 0) ? $actorId : ($current['updated_by'] ?? null),
-            'updated_at'            => date('Y-m-d H:i:s'),
-        ];
-        if (! empty($data['cover_file'])) {
-            $fileId = $this->storeFile($data['cover_file'], 'event_cover', $actorId);
-            if ($fileId) {
-                $payload['cover_file_id'] = $fileId;
-            }
-        }
-        $ok = (bool) $this->events->update($id, $payload);
+        $payload = $this->prepareEventPayload($data, $current, $actorId);
+        $ok      = (bool) $this->events->update($id, $payload);
         if ($ok) {
-            if (isset($data['rundown']) && is_array($data['rundown'])) {
-                (new \App\Services\EventRundownService())->saveRundown($id, $data['rundown'], $actorId);
-            } elseif (! empty($data['rundown_data'])) {
-                $rundownParsed = is_string($data['rundown_data']) ? json_decode($data['rundown_data'], true) : $data['rundown_data'];
-                if (is_array($rundownParsed)) {
-                    (new \App\Services\EventRundownService())->saveRundown($id, $rundownParsed, $actorId);
-                }
-            }
+            $this->syncEventRundownFromInput($id, $data, $actorId);
             $this->audit->log($actorId, 'event.update', 'events', 'event', $id);
         }
         return $ok;

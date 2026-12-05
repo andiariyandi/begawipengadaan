@@ -1,5 +1,5 @@
-/* ============================================================================
- * BEGAWIPENGADAAN — PUBLIC LANDING VISUAL ENHANCEMENT LAYER
+﻿/* ============================================================================
+ * BEGAWIPENGADAAN â€” PUBLIC LANDING VISUAL ENHANCEMENT LAYER
  * Strictly scoped to `body.landing-public` and loaded ONLY by `landing/layouts/public.php`.
  * Zero impact on Workspace (`body.workspace-body`) or Dashboard.
  * ============================================================================ */
@@ -16,98 +16,7 @@ body.landing-public :is(a, button, input, select, textarea):focus-visible {
     border-radius: 6px;
 }
 
-/* ---------------------------------------------------------
- * 0. Minimalist Seamless Top Navigation Progress Bar
- * --------------------------------------------------------- */
-body.landing-public .lp-nav-progress {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2.5px;
-    z-index: 20050;
-    pointer-events: none;
-    overflow: hidden;
-    opacity: 0;
-    transition: opacity 0.22s ease;
-}
-
-body.landing-public .lp-nav-progress span {
-    display: block;
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #0c5aa6 0%, #38bdf8 55%, #f59e0b 100%);
-    box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
-    border-radius: 0 999px 999px 0;
-    transform-origin: left center;
-    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-body.landing-public .lp-nav-progress.is-loading {
-    opacity: 1;
-}
-
-body.landing-public .lp-nav-progress.is-loading span {
-    width: 72%;
-    animation: lp-progress-crawl 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-body.landing-public .lp-nav-progress.is-done {
-    opacity: 0;
-    transition: opacity 0.28s ease 0.14s;
-}
-
-body.landing-public .lp-nav-progress.is-done span {
-    width: 100%;
-    animation: none;
-    transition: width 0.16s ease-out;
-}
-
-@keyframes lp-progress-crawl {
-    0%   { width: 12%; }
-    45%  { width: 64%; }
-    100% { width: 88%; }
-}
-
-/* ---------------------------------------------------------
- * 1. Navbar Glassmorphism & Crisp Nav Indicator
- * --------------------------------------------------------- */
-body.landing-public.landing-home .main-header.is-scrolled .main-menu__wrapper,
-body.landing-public.landing-internal .main-header .main-menu__wrapper {
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-}
-
-@media (min-width: 1200px) {
-    body.landing-public .main-menu .main-menu__list > li > a {
-        position: relative;
-        transition: color 0.22s ease;
-    }
-
-    body.landing-public .main-menu .main-menu__list > li > a::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: -6px;
-        height: 2.5px;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #0c5aa6 0%, #f59e0b 100%);
-        transform: scaleX(0);
-        transform-origin: center;
-        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    body.landing-public.landing-home .main-header:not(.is-scrolled) .main-menu .main-menu__list > li > a::before {
-        background: linear-gradient(90deg, #fbbf24 0%, #38bdf8 100%);
-    }
-
-    body.landing-public .main-menu .main-menu__list > li.current > a::before,
-    body.landing-public .main-menu .main-menu__list > li:hover > a::before {
-        transform: scaleX(1);
-    }
-}
+/* Sections 0 & 1 (Top Nav Progress & Topbar) centralized in public/assets/main/css/shared-chrome.css */
 
 /* ---------------------------------------------------------
  * 2. Compact Editorial Header Bar (Berita, Event, Subpages)
@@ -191,6 +100,461 @@ body.landing-public .thm-btn:hover {
 }
 
 /* ---------------------------------------------------------
+ * 3B. Global Unified Event-Theme UI Tokens
+ * Eliminates Bootstrap #0d6efd / legacy style.css #687EFF / nice-select leaks
+ * Uses :where(body.landing-public) so Workspace is untouched & page overrides work naturally
+ * --------------------------------------------------------- */
+body.landing-public {
+    --bp-navy: #082f5c;
+    --bp-navy-deep: #052244;
+    --bp-blue: #0c5aa6;
+    --bp-blue-soft: #eff6ff;
+    --bp-gold: #f59e0b;
+    --bp-gold-bright: #fbbf24;
+    --bp-border: #e2e8f0;
+    --bp-border-strong: #cbd5e1;
+    --bs-primary: #0c5aa6;
+    --bs-primary-rgb: 12, 90, 166;
+    --bs-link-color: #0c5aa6;
+    --bs-link-hover-color: #082f5c;
+    --bs-border-color: #e2e8f0;
+    --fistudy-base: #0c5aa6;
+    --fistudy-black: #082f5c;
+}
+
+:where(body.landing-public) a {
+    transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+/* Unified Buttons (.btn & legacy .thm-btn outside slider/header) */
+:where(body.landing-public) .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.3;
+    border-radius: 9px;
+    padding: 8px 16px;
+    box-shadow: none;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+:where(body.landing-public) .btn-sm {
+    font-size: 12px;
+    padding: 6px 12px;
+    border-radius: 8px;
+}
+
+:where(body.landing-public) .btn-xs {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 7px;
+}
+
+:where(body.landing-public) .btn-lg {
+    font-size: 14px;
+    padding: 10px 22px;
+    border-radius: 10px;
+}
+
+:where(body.landing-public) .btn-primary {
+    --bs-btn-color: #ffffff;
+    --bs-btn-bg: #0c5aa6;
+    --bs-btn-border-color: #0c5aa6;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #082f5c;
+    --bs-btn-hover-border-color: #082f5c;
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: #052244;
+    --bs-btn-active-border-color: #052244;
+    background-color: #0c5aa6;
+    border-color: #0c5aa6;
+    color: #ffffff;
+}
+
+:where(body.landing-public) .btn-primary:hover,
+:where(body.landing-public) .btn-primary:focus-visible {
+    background-color: #082f5c;
+    border-color: #082f5c;
+    color: #ffffff;
+    box-shadow: 0 6px 14px -6px rgba(8, 47, 92, 0.35);
+}
+
+:where(body.landing-public) .btn-outline-primary {
+    --bs-btn-color: #082f5c;
+    --bs-btn-border-color: #cbd5e1;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #0c5aa6;
+    --bs-btn-hover-border-color: #0c5aa6;
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: #082f5c;
+    --bs-btn-active-border-color: #082f5c;
+    background-color: #ffffff;
+    border-color: #cbd5e1;
+    color: #082f5c;
+}
+
+:where(body.landing-public) .btn-outline-primary:hover,
+:where(body.landing-public) .btn-outline-primary:focus-visible {
+    background-color: #0c5aa6;
+    border-color: #0c5aa6;
+    color: #ffffff;
+}
+
+:where(body.landing-public) .btn-secondary {
+    --bs-btn-color: #334155;
+    --bs-btn-bg: #f1f5f9;
+    --bs-btn-border-color: #cbd5e1;
+    --bs-btn-hover-color: #082f5c;
+    --bs-btn-hover-bg: #e2e8f0;
+    --bs-btn-hover-border-color: #94a3b8;
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+:where(body.landing-public) .btn-outline-secondary {
+    --bs-btn-color: #475569;
+    --bs-btn-border-color: #cbd5e1;
+    --bs-btn-hover-color: #082f5c;
+    --bs-btn-hover-bg: #f8fafc;
+    --bs-btn-hover-border-color: #94a3b8;
+    background-color: #ffffff;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+:where(body.landing-public) .btn-warning {
+    --bs-btn-color: #052244;
+    --bs-btn-bg: #fbbf24;
+    --bs-btn-border-color: #fbbf24;
+    --bs-btn-hover-color: #052244;
+    --bs-btn-hover-bg: #f59e0b;
+    --bs-btn-hover-border-color: #f59e0b;
+    background-color: #fbbf24;
+    border-color: #fbbf24;
+    color: #052244;
+}
+
+:where(body.landing-public) .btn-success {
+    --bs-btn-bg: #059669;
+    --bs-btn-border-color: #059669;
+    --bs-btn-hover-bg: #047857;
+    --bs-btn-hover-border-color: #047857;
+    background-color: #059669;
+    border-color: #059669;
+    color: #ffffff;
+}
+
+:where(body.landing-public) .btn-danger {
+    --bs-btn-bg: #dc2626;
+    --bs-btn-border-color: #dc2626;
+    --bs-btn-hover-bg: #b91c1c;
+    --bs-btn-hover-border-color: #b91c1c;
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+
+:where(body.landing-public) .btn-light {
+    --bs-btn-color: #082f5c;
+    --bs-btn-bg: #ffffff;
+    --bs-btn-border-color: #e2e8f0;
+    --bs-btn-hover-color: #0c5aa6;
+    --bs-btn-hover-bg: #eff6ff;
+    --bs-btn-hover-border-color: #bfdbfe;
+    background-color: #ffffff;
+    border-color: #e2e8f0;
+    color: #082f5c;
+}
+
+:where(body.landing-public) .btn-link {
+    background-color: transparent;
+    border-color: transparent;
+    color: #0c5aa6;
+    font-weight: 700;
+}
+
+/* Override style.css legacy purple round .thm-btn on body sections (keep slider & header intact) */
+:where(body.landing-public) section:not(.main-slider) .thm-btn {
+    padding: 9px 18px;
+    border-radius: 9px;
+    background-color: #0c5aa6;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    gap: 6px;
+}
+
+:where(body.landing-public) section:not(.main-slider) .thm-btn::before {
+    content: none;
+    display: none;
+}
+
+:where(body.landing-public) section:not(.main-slider) .thm-btn:hover {
+    background-color: #082f5c;
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -6px rgba(8, 47, 92, 0.35);
+}
+
+/* Global fallback for Event action pills (.evt-gal-cta, .evt-view-tabs) across all landing pages */
+:where(body.landing-public) .evt-gal-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #475569;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.16s ease;
+}
+
+:where(body.landing-public) .evt-gal-cta.is-primary {
+    color: #0c5aa6;
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+:where(body.landing-public) .evt-gal-cta.is-primary:hover {
+    background: #0c5aa6;
+    border-color: #0c5aa6;
+    color: #ffffff;
+}
+
+/* Unified Dropdowns (.dropdown-menu, .evt-dd-*, .nice-select) & Form Controls */
+:where(body.landing-public) .dropdown-menu {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 6px;
+    background: #ffffff;
+    box-shadow: 0 12px 30px rgba(5, 34, 68, 0.14);
+}
+
+:where(body.landing-public) .dropdown-item {
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+:where(body.landing-public) .dropdown-item:hover,
+:where(body.landing-public) .dropdown-item:focus {
+    background: #eff6ff;
+    color: #0c5aa6;
+}
+
+:where(body.landing-public) .dropdown-item.active,
+:where(body.landing-public) .dropdown-item:active {
+    background: #082f5c;
+    color: #ffffff;
+}
+
+:where(body.landing-public) .evt-dd-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 13px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 1px 3px rgba(8, 47, 92, 0.04);
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+:where(body.landing-public) .evt-dd-btn:hover,
+:where(body.landing-public) .evt-dd-btn[aria-expanded="true"] {
+    background: #f8fbff;
+    color: #082f5c;
+    border-color: #93c5fd;
+}
+
+:where(body.landing-public) .form-control,
+:where(body.landing-public) .form-select {
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    font-size: 13px;
+    color: #0f172a;
+    background-color: #ffffff;
+    padding: 8px 12px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+:where(body.landing-public) .form-select {
+    padding-right: 34px;
+    font-weight: 600;
+    color: #082f5c;
+}
+
+:where(body.landing-public) .form-control:focus,
+:where(body.landing-public) .form-select:focus {
+    border-color: #0c5aa6;
+    box-shadow: 0 0 0 3px rgba(12, 90, 166, 0.12);
+    outline: none;
+}
+
+:where(body.landing-public) .nice-select {
+    height: 39px;
+    line-height: 37px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #082f5c;
+    background: #ffffff;
+    padding: 0 32px 0 12px;
+}
+
+:where(body.landing-public) .nice-select:hover,
+:where(body.landing-public) .nice-select.open,
+:where(body.landing-public) .nice-select:focus {
+    border-color: #0c5aa6;
+}
+
+:where(body.landing-public) .nice-select .list {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 6px;
+    background: #ffffff;
+    box-shadow: 0 12px 30px rgba(5, 34, 68, 0.14);
+    margin-top: 6px;
+}
+
+:where(body.landing-public) .nice-select .option {
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    line-height: 34px;
+    min-height: 34px;
+    padding: 0 11px;
+}
+
+:where(body.landing-public) .nice-select .option:hover,
+:where(body.landing-public) .nice-select .option.focus {
+    background: #eff6ff;
+    color: #0c5aa6;
+}
+
+:where(body.landing-public) .nice-select .option.selected {
+    background: #082f5c;
+    color: #ffffff;
+    font-weight: 700;
+}
+
+/* Unified Boxes (.card), Accordions, Modals & Tabs */
+:where(body.landing-public) .card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    box-shadow: 0 3px 12px rgba(8, 47, 92, 0.04);
+}
+
+:where(body.landing-public) .card-header {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    font-weight: 700;
+    color: #082f5c;
+    padding: 12px 16px;
+}
+
+:where(body.landing-public) .card-footer {
+    background: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    padding: 11px 16px;
+}
+
+:where(body.landing-public) .modal-content {
+    border: 1px solid #e2e8f0;
+    border-radius: 15px;
+    box-shadow: 0 20px 50px rgba(5, 34, 68, 0.18);
+}
+
+:where(body.landing-public) .modal-header {
+    border-bottom-color: #f1f5f9;
+}
+
+:where(body.landing-public) .modal-footer {
+    border-top-color: #f1f5f9;
+}
+
+:where(body.landing-public) .accordion-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+:where(body.landing-public) .accordion-button {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #082f5c;
+    background: #ffffff;
+    box-shadow: none;
+}
+
+:where(body.landing-public) .accordion-button:not(.collapsed) {
+    background: #f8fafc;
+    color: #0c5aa6;
+}
+
+:where(body.landing-public) .evt-view-tabs {
+    display: inline-flex;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 11px;
+    gap: 4px;
+    border: 1px solid #e2e8f0;
+}
+
+:where(body.landing-public) .evt-view-tab {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #475569;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+:where(body.landing-public) .evt-view-tab:hover {
+    color: #0c5aa6;
+}
+
+:where(body.landing-public) .evt-view-tab.active {
+    background: #ffffff;
+    color: #082f5c;
+    box-shadow: 0 2px 6px rgba(8, 47, 92, 0.08);
+}
+
+:where(body.landing-public) .nav-pills .nav-link.active {
+    background-color: #0c5aa6;
+    color: #ffffff;
+}
+
+/* ---------------------------------------------------------
  * 4. Page Header & Breadcrumb Consistency
  * --------------------------------------------------------- */
 body.landing-public .page-header h1 {
@@ -202,21 +566,15 @@ body.landing-public .page-header h1 {
 }
 
 /* ---------------------------------------------------------
- * 5. Footer & Floating Widgets Anti-Overlap
+ * 5. Landing Mobile Bottom Nav & Compact Top Spacing
  * --------------------------------------------------------- */
-body.landing-public .site-footer__social-box-inner a {
-    transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
-
-body.landing-public .site-footer__social-box-inner a:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 14px rgba(245, 158, 11, 0.28);
-}
-
 @media (max-width: 991.98px) {
-    body.landing-public .home-promo-reopen-btn {
-        right: 14px !important;
-        bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    body.landing-public.landing-internal .landing-internal-main,
+    body.landing-public .evt-gallery-section--compact,
+    body.landing-public .evt-d-section--compact,
+    body.landing-public .news-main-section--compact,
+    body.landing-public .news-detail-section--compact {
+        padding-top: 12px !important;
     }
 
     body.landing-public .lp-compact-intro {
@@ -241,6 +599,32 @@ body.landing-public .site-footer__social-box-inner a:hover {
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
         align-items: center;
+    }
+
+    body.landing-public .lp-mob-ico-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    body.landing-public .lp-mob-badge {
+        position: absolute;
+        top: -5px;
+        right: -9px;
+        min-width: 15px;
+        height: 15px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1.5px solid #ffffff;
+        line-height: 1;
     }
 
     body.landing-public .lp-mob-navitem,
@@ -297,6 +681,47 @@ body.landing-public .site-footer__social-box-inner a:hover {
         justify-content: space-between;
         gap: 10px;
         padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    body.landing-public .evt-mob-detailbar__nav {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    body.landing-public .evt-mob-iconbtn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-width: 50px;
+        padding: 5px 6px;
+        border: 0;
+        background: transparent;
+        color: #475569;
+        font-size: 10px;
+        font-weight: 700;
+        border-radius: 9px;
+        text-decoration: none;
+        cursor: pointer;
+        line-height: 1.15;
+    }
+
+    body.landing-public .evt-mob-iconbtn i {
+        font-size: 15px;
+    }
+
+    body.landing-public .evt-mob-iconbtn:hover,
+    body.landing-public .evt-mob-iconbtn:active {
+        background: #f1f5f9;
+        color: #0c5aa6;
+    }
+
+    body.landing-public .evt-mob-detailbar__cta {
+        flex: 1;
+        min-width: 0;
     }
 
     /* Safe Padding & Anti-Overlap for Floating Widgets */
@@ -500,45 +925,59 @@ body.landing-public .site-footer__social-box-inner a:hover {
         font-size: 16px;
     }
 
-    /* App-like Cards across Landing Modules */
+    /* App-like Cards across Landing Modules + Turn Off Custom Cursor Defensively */
+    .custom-cursor__cursor,
+    .custom-cursor__cursor-two {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+
     body.landing-public :is(.arena-card, .berita-card, .reg-card, .knowledge-catalog-card, .course-card-modern, .contact-info-card, .stat-kpi-card) {
-        border-radius: 15px !important;
+        border-radius: 14px !important;
         box-shadow: 0 4px 16px rgba(8, 47, 92, 0.06) !important;
     }
 
-    /* News Horizontal Compact List Cards on Mobile */
-    body.landing-public .berita-grid .berita-card {
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: stretch !important;
-        padding: 10px !important;
-        gap: 12px !important;
+    /* Clean Compact Vertical 16:9 News App Cards on Mobile (No Horizontal Cramping/Bleeding) */
+    body.landing-public .berita-main-section,
+    body.landing-public .berita-grid {
+        overflow-x: clip;
     }
 
-    body.landing-public .berita-grid .berita-card__media {
-        width: 104px !important;
-        min-width: 104px !important;
-        height: 92px !important;
-        border-radius: 11px !important;
-        margin: 0 !important;
+    body.landing-public .berita-grid > [class*="col-"],
+    body.landing-public .berita-card__body,
+    body.landing-public .berita-card__footer,
+    body.landing-public .berita-card__author {
+        min-width: 0 !important;
     }
 
-    body.landing-public .berita-grid .berita-card__body {
-        padding: 0 !important;
-        min-width: 0;
-        flex: 1;
-        justify-content: center;
+    body.landing-public .berita-grid .berita-card--compact .berita-card__media {
+        aspect-ratio: 16 / 9 !important;
+        width: 100% !important;
+        height: auto !important;
+        border-radius: 0 !important;
     }
 
-    body.landing-public .berita-grid .berita-card__title {
-        font-size: 14px !important;
+    body.landing-public .berita-grid .berita-card--compact .berita-card__body {
+        padding: 11px 13px 12px !important;
+    }
+
+    body.landing-public .berita-grid .berita-card--compact .berita-card__title {
+        font-size: 14.5px !important;
         line-height: 1.35 !important;
-        -webkit-line-clamp: 2 !important;
-        margin-bottom: 4px !important;
+        margin-bottom: 5px !important;
     }
 
-    body.landing-public .berita-grid .berita-card__excerpt {
-        display: none !important;
+    body.landing-public .berita-grid .berita-card--compact .berita-card__summary {
+        font-size: 12.5px !important;
+        line-height: 1.45 !important;
+        margin-bottom: 8px !important;
+        -webkit-line-clamp: 2 !important;
+    }
+
+    body.landing-public .berita-grid .berita-card--compact .berita-card__footer {
+        padding-top: 8px !important;
+        gap: 8px !important;
     }
 }
 
@@ -548,5 +987,141 @@ body.landing-public .site-footer__social-box-inner a:hover {
     body.landing-public *::after {
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
+    }
+}
+
+/* Sections 7 (Footer .bp-min-footer) & Survey Modal (#modalSurveyKepuasan) centralized in public/assets/main/css/shared-chrome.css */
+
+/* Sections 10 & 11 (Floating BTT, WA Helpdesk, & Info/Pengumuman) centralized in public/assets/main/css/shared-chrome.css */
+
+/* ---------------------------------------------------------
+ * 12. Unified Editorial Eyebrow UI & Title Badge Cleanup
+ * --------------------------------------------------------- */
+body.landing-public .lp-eyebrow {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    line-height: 1.3;
+    color: #0c5aa6;
+    margin-bottom: 8px;
+    position: relative;
+    padding-left: 10px;
+}
+
+body.landing-public .lp-eyebrow::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 12px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #082f5c 0%, #0c5aa6 100%);
+}
+
+body.landing-public .lp-eyebrow--emerald {
+    color: #059669;
+}
+body.landing-public .lp-eyebrow--emerald::before {
+    background: linear-gradient(180deg, #059669 0%, #10b981 100%);
+}
+
+body.landing-public .lp-eyebrow--amber {
+    color: #b45309;
+}
+body.landing-public .lp-eyebrow--amber::before {
+    background: linear-gradient(180deg, #d97706 0%, #f59e0b 100%);
+}
+
+body.landing-public .lp-eyebrow--slate {
+    color: #475569;
+}
+body.landing-public .lp-eyebrow--slate::before {
+    background: linear-gradient(180deg, #475569 0%, #94a3b8 100%);
+}
+
+body.landing-public .lp-eyebrow__meta {
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: #475569;
+}
+
+body.landing-public .lp-eyebrow__tag {
+    color: #059669;
+    font-weight: 700;
+}
+
+body.landing-public .lp-eyebrow a.lp-eyebrow__link {
+    color: #082f5c;
+    text-decoration: none;
+    font-weight: 700;
+}
+body.landing-public .lp-eyebrow a.lp-eyebrow__link:hover {
+    color: #0c5aa6;
+    text-decoration: underline;
+}
+
+body.landing-public .lp-eyebrow .sep {
+    color: #cbd5e1;
+    font-weight: 600;
+}
+
+/* Uniform Dark-Surface Eyebrow for All Landing CTA Banners */
+body.landing-public :is(.berita-cta__badge, .berita-cta__eyebrow, .detail-cta__eyebrow) {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 7px;
+    background: transparent !important;
+    border: 0 !important;
+    border-left: 3px solid #fbbf24 !important;
+    border-radius: 0 !important;
+    padding: 1px 0 1px 10px !important;
+    margin-bottom: 10px !important;
+    color: #fde68a !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    line-height: 1.3;
+    box-shadow: none !important;
+}
+
+/* Understated Editorial Flags & Micro-Count Cleanup */
+body.landing-public .news-card-eyebrow__flag {
+    border: 0 !important;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+}
+
+body.landing-public :is(.lrn-sec-head__count, .kr-sec-head__count) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: #64748b;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+/* Remove floating corner stage cover badge clutter above detail hero images on mobile */
+@media (max-width: 767.98px) {
+    body.landing-public .lp-eyebrow {
+        font-size: 10.5px;
+        gap: 4px 6px;
+        margin-bottom: 6px;
+    }
+
+    body.landing-public :is(.berita-cta__badge, .berita-cta__eyebrow, .detail-cta__eyebrow) {
+        font-size: 10px !important;
+        margin-bottom: 8px !important;
     }
 }

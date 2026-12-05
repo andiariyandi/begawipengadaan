@@ -1,7 +1,6 @@
 <?php
 /**
- * Trainer - Rincian Progres & Feedback Peserta
- * FiStudy UI DNA
+ * Workspace Trainer - Rincian Progres & Feedback Peserta
  */
 $enrollment            = $enrollment ?? [];
 $lessonsProgress       = $lessonsProgress ?? [];
@@ -9,81 +8,80 @@ $quizAttempts          = $quizAttempts ?? [];
 $assignmentSubmissions = $assignmentSubmissions ?? [];
 $classId               = $classId ?? 0;
 $className             = $className ?? 'Kelas';
+
+$doneLessons = count(array_filter($lessonsProgress, static fn($lp) => ($lp['status'] ?? '') === 'completed'));
 ?>
 
-<div class="trainer-participant-detail-wrapper">
-    <!-- Header Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="avatar-circle bg-primary text-white fw-bold fs-4" style="width: 56px; height: 56px;">
-                    <?= strtoupper(substr($enrollment['name'] ?? 'U', 0, 1)) ?>
-                </div>
-                <div>
-                    <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill small fw-semibold mb-1">
-                        Profil & Riwayat Belajar Peserta
-                    </span>
-                    <h1 class="h3 fw-bold text-navy mb-0"><?= esc($enrollment['name'] ?? 'Peserta') ?></h1>
-                    <p class="text-muted small mb-0">
-                        Email: <?= esc($enrollment['email'] ?? '-') ?> &middot; Username: @<?= esc($enrollment['username'] ?? '-') ?> &middot; Kelas: <strong><?= esc($className) ?></strong>
-                    </p>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title"><?= esc($enrollment['name'] ?? 'Peserta') ?></h1>
+                <p class="wsp-hero__desc">
+                    Kelas: <strong><?= esc($className) ?></strong> &bull; <?= esc($enrollment['email'] ?? '-') ?> (@<?= esc($enrollment['username'] ?? '-') ?>)
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Materi Selesai <strong><?= $doneLessons ?>/<?= count($lessonsProgress) ?></strong></span>
+                    <span class="wsp-hero__metric">Percobaan Quiz <strong><?= count($quizAttempts) ?></strong></span>
+                    <span class="wsp-hero__metric">Tugas Masuk <strong><?= count($assignmentSubmissions) ?></strong></span>
+                    <span class="wsp-hero__metric">Status <strong><?= ! empty($enrollment['passed_at']) ? 'Lulus' : ucfirst((string) ($enrollment['status'] ?? 'Aktif')) ?></strong></span>
                 </div>
             </div>
-            <div>
-                <a href="<?= route_to('workspace.trainer.class.detail', (string) $classId) ?>?tab=peserta" class="btn btn-outline-secondary rounded-pill px-3">
-                    <i class="fas fa-arrow-left me-1"></i> Kembali ke Peserta
+            <div class="wsp-hero__aside">
+                <a href="<?= route_to('workspace.trainer.class.detail', (string) $classId) ?>?tab=peserta" class="wsp-hero__btn wsp-hero__btn--accent">
+                    <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                    <span>Kembali ke Peserta</span>
                 </a>
             </div>
         </div>
-    </div>
+    </section>
 
-    <div class="row g-4">
-        <!-- Kolom Kiri: Checklist Lesson & Hasil Kuis -->
-        <div class="col-12 col-lg-8">
-            <!-- 1. Lesson Completion Checklist -->
-            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
-                <h2 class="h5 fw-bold text-navy mb-3"><i class="fas fa-check-square text-primary me-2"></i>Status Penyelesaian Materi Pembelajaran</h2>
+    <!-- 2. Content Grid -->
+    <div class="row g-3">
+        <!-- Left Details -->
+        <div class="col-12 col-lg-8 d-flex flex-column gap-3">
+            <!-- Lesson Progress -->
+            <section class="wsp-panel">
+                <div class="wsp-panel__head">
+                    <h2 class="wsp-panel__title"><i class="fas fa-check-square text-primary me-2"></i>Penyelesaian Materi</h2>
+                    <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= $doneLessons ?>/<?= count($lessonsProgress) ?> Selesai</span>
+                </div>
                 <?php if (empty($lessonsProgress)): ?>
                     <p class="text-muted small mb-0">Belum ada materi terdaftar pada kelas ini.</p>
                 <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 ws-mob-card-table">
                             <thead class="table-light small text-muted">
                                 <tr>
-                                    <th>Modul & Materi</th>
+                                    <th>Modul &amp; Materi</th>
                                     <th>Tipe</th>
-                                    <th>Status Peserta</th>
-                                    <th>Waktu Selesai</th>
+                                    <th>Status</th>
+                                    <th>Selesai</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($lessonsProgress as $lp): ?>
                                     <tr>
-                                        <td>
-                                            <small class="text-muted d-block">Modul <?= esc($lp['module_order']) ?>: <?= esc($lp['module_title']) ?></small>
+                                        <td data-label="Materi">
+                                            <small class="text-muted d-block" style="font-size: 11px;">Modul <?= esc($lp['module_order']) ?>: <?= esc($lp['module_title']) ?></small>
                                             <strong class="text-navy small"><?= esc($lp['lesson_title']) ?></strong>
                                         </td>
-                                        <td>
-                                            <span class="badge bg-light text-muted border rounded-pill px-2 py-0" style="font-size: 0.72rem;">
-                                                <?= esc(strtoupper($lp['content_type'])) ?>
+                                        <td data-label="Tipe">
+                                            <span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 11px;">
+                                                <?= esc(strtoupper((string) $lp['content_type'])) ?>
                                             </span>
                                         </td>
-                                        <td>
-                                            <?php if ($lp['status'] === 'completed'): ?>
-                                                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 small fw-semibold">
-                                                    <i class="fas fa-check me-1"></i> Selesai
-                                                </span>
-                                            <?php elseif ($lp['status'] === 'in_progress'): ?>
-                                                <span class="badge bg-warning-subtle text-warning rounded-pill px-2 py-1 small fw-semibold">
-                                                    Sedang Belajar
-                                                </span>
+                                        <td data-label="Status">
+                                            <?php if (($lp['status'] ?? '') === 'completed'): ?>
+                                                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1" style="font-size: 11px;">Selesai</span>
+                                            <?php elseif (($lp['status'] ?? '') === 'in_progress'): ?>
+                                                <span class="badge bg-warning-subtle text-warning rounded-pill px-2 py-1" style="font-size: 11px;">Sedang Belajar</span>
                                             <?php else: ?>
-                                                <span class="badge bg-light text-muted border rounded-pill px-2 py-1 small">
-                                                    Belum Mulai
-                                                </span>
+                                                <span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 11px;">Belum Mulai</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="small text-muted">
+                                        <td data-label="Waktu" class="small text-muted">
                                             <?= esc(! empty($lp['completed_at']) ? date('d M Y, H:i', strtotime($lp['completed_at'])) : '-') ?>
                                         </td>
                                     </tr>
@@ -92,49 +90,46 @@ $className             = $className ?? 'Kelas';
                         </table>
                     </div>
                 <?php endif; ?>
-            </div>
+            </section>
 
-            <!-- 2. Hasil Ujian & Kuis -->
-            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
-                <h2 class="h5 fw-bold text-navy mb-3"><i class="fas fa-clipboard-check text-warning me-2"></i>Hasil Percobaan Kuis & Ujian</h2>
+            <!-- Quiz Attempts -->
+            <section class="wsp-panel">
+                <div class="wsp-panel__head">
+                    <h2 class="wsp-panel__title"><i class="fas fa-clipboard-check text-warning me-2"></i>Hasil Kuis &amp; Ujian</h2>
+                    <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($quizAttempts) ?> Percobaan</span>
+                </div>
                 <?php if (empty($quizAttempts)): ?>
                     <p class="text-muted small mb-0">Peserta belum pernah mengerjakan kuis atau ujian.</p>
                 <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 ws-mob-card-table">
                             <thead class="table-light small text-muted">
                                 <tr>
                                     <th>Kuis</th>
                                     <th>Tipe</th>
-                                    <th>Percobaan</th>
-                                    <th>Skor Nilai</th>
+                                    <th>Ke-</th>
+                                    <th>Nilai</th>
                                     <th>Status</th>
-                                    <th>Tanggal Submit</th>
+                                    <th>Tanggal</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($quizAttempts as $qa): ?>
                                     <tr>
-                                        <td>
-                                            <strong class="text-navy small"><?= esc($qa['quiz_title']) ?></strong>
-                                        </td>
-                                        <td>
-                                            <span class="badge bg-light text-muted border rounded-pill px-2 py-1 small">
+                                        <td data-label="Kuis"><strong class="text-navy small"><?= esc($qa['quiz_title']) ?></strong></td>
+                                        <td data-label="Tipe">
+                                            <span class="badge bg-light text-muted border rounded-pill px-2 py-1" style="font-size: 11px;">
                                                 <?= esc(str_replace('_', ' ', (string) $qa['quiz_type'])) ?>
                                             </span>
                                         </td>
-                                        <td class="small text-muted">
-                                            Ke-<?= (int) ($qa['attempt_number'] ?? 1) ?>
-                                        </td>
-                                        <td>
-                                            <strong class="text-success"><?= esc($qa['score'] ?? '-') ?></strong>
-                                        </td>
-                                        <td>
-                                            <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 small">
-                                                <?= esc(ucfirst($qa['status'])) ?>
+                                        <td data-label="Attempt" class="small text-muted">#<?= (int) ($qa['attempt_number'] ?? 1) ?></td>
+                                        <td data-label="Nilai"><strong class="text-success"><?= esc($qa['score'] ?? '-') ?></strong></td>
+                                        <td data-label="Status">
+                                            <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1" style="font-size: 11px;">
+                                                <?= esc(ucfirst($qa['status'] ?? '')) ?>
                                             </span>
                                         </td>
-                                        <td class="small text-muted">
+                                        <td data-label="Tanggal" class="small text-muted">
                                             <?= esc(! empty($qa['submitted_at']) ? date('d M Y, H:i', strtotime($qa['submitted_at'])) : '-') ?>
                                         </td>
                                     </tr>
@@ -143,45 +138,44 @@ $className             = $className ?? 'Kelas';
                         </table>
                     </div>
                 <?php endif; ?>
-            </div>
+            </section>
 
-            <!-- 3. Riwayat Tugas Praktik -->
-            <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-                <h2 class="h5 fw-bold text-navy mb-3"><i class="fas fa-tasks text-info me-2"></i>Penugasan & Praktik yang Dikumpulkan</h2>
+            <!-- Assignment Submissions -->
+            <section class="wsp-panel">
+                <div class="wsp-panel__head">
+                    <h2 class="wsp-panel__title"><i class="fas fa-tasks text-info me-2"></i>Penugasan &amp; Praktik</h2>
+                    <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($assignmentSubmissions) ?> Tugas</span>
+                </div>
                 <?php if (empty($assignmentSubmissions)): ?>
-                    <p class="text-muted small mb-0">Peserta belum mengumpulkan tugas apapun.</p>
+                    <p class="text-muted small mb-0">Peserta belum mengumpulkan tugas apa pun.</p>
                 <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 ws-mob-card-table">
                             <thead class="table-light small text-muted">
                                 <tr>
                                     <th>Tugas</th>
                                     <th>Status</th>
                                     <th>Nilai</th>
-                                    <th>Feedback Pengajar</th>
+                                    <th>Feedback</th>
                                     <th class="text-end">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($assignmentSubmissions as $as): ?>
                                     <tr>
-                                        <td>
+                                        <td data-label="Tugas">
                                             <strong class="text-navy small d-block"><?= esc($as['assignment_title']) ?></strong>
                                             <small class="text-muted">Percobaan ke-<?= (int) ($as['attempt_number'] ?? 1) ?></small>
                                         </td>
-                                        <td>
-                                            <span class="badge <?= $as['status'] === 'graded' ? 'bg-success' : 'bg-warning text-dark' ?> rounded-pill px-2 py-1 small">
-                                                <?= esc(ucfirst($as['status'])) ?>
+                                        <td data-label="Status">
+                                            <span class="badge <?= ($as['status'] ?? '') === 'graded' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?> rounded-pill px-2 py-1" style="font-size: 11px;">
+                                                <?= esc(ucfirst($as['status'] ?? '')) ?>
                                             </span>
                                         </td>
-                                        <td>
-                                            <strong class="text-success"><?= esc($as['score'] ?? '-') ?></strong>
-                                        </td>
-                                        <td class="small text-muted" style="max-width: 200px;">
-                                            <?= esc($as['feedback'] ?? '-') ?>
-                                        </td>
-                                        <td class="text-end">
-                                            <a href="<?= route_to('workspace.trainer.submission.review', (string) $as['id']) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                        <td data-label="Nilai"><strong class="text-success"><?= esc($as['score'] ?? '-') ?></strong></td>
+                                        <td data-label="Feedback" class="small text-muted"><?= esc($as['feedback'] ?? '-') ?></td>
+                                        <td data-label="Aksi" class="text-end ws-mob-cell-actions">
+                                            <a href="<?= route_to('workspace.trainer.submission.review', (string) $as['id']) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
                                                 Review
                                             </a>
                                         </td>
@@ -191,50 +185,51 @@ $className             = $className ?? 'Kelas';
                         </table>
                     </div>
                 <?php endif; ?>
-            </div>
+            </section>
         </div>
 
-        <!-- Kolom Kanan: Catatan Pengajar untuk Peserta -->
-        <div class="col-12 col-lg-4">
-            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
-                <h2 class="h6 fw-bold text-navy mb-3"><i class="fas fa-comment-dots text-primary me-2"></i>Catatan Evaluasi Pengajar</h2>
+        <!-- Right Sidebar: Feedback Note & Info -->
+        <div class="col-12 col-lg-4 d-flex flex-column gap-3">
+            <section class="wsp-panel">
+                <div class="wsp-prof-form-head">
+                    <span><i class="fas fa-comment-dots text-primary me-2"></i>Catatan Evaluasi Pengajar</span>
+                </div>
                 <p class="text-muted small mb-3">Tuliskan catatan kemajuan belajar atau evaluasi kompetensi khusus untuk peserta ini.</p>
 
                 <form method="POST" action="<?= route_to('workspace.trainer.participant.feedback', (string) $classId, (string) $enrollment['id']) ?>">
                     <?= csrf_field() ?>
                     <div class="mb-3">
-                        <textarea name="trainer_note" class="form-control rounded-3" rows="5" placeholder="Contoh: Peserta menunjukkan pemahaman yang sangat baik pada Modul 1 dan 2. Disarankan memperdalam analisis HPS pada studi kasus..."></textarea>
+                        <textarea name="trainer_note" class="form-control rounded-3" rows="5" placeholder="Contoh: Peserta menunjukkan pemahaman yang baik pada Modul 1 dan 2..."></textarea>
                     </div>
                     <button type="submit" class="btn btn-primary rounded-pill w-100 fw-semibold">
                         <i class="fas fa-save me-1"></i> Simpan Catatan Evaluasi
                     </button>
                 </form>
-            </div>
+            </section>
 
-            <!-- Enrollment Status Card -->
-            <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-                <h2 class="h6 fw-bold text-navy mb-3"><i class="fas fa-id-card text-primary me-2"></i>Informasi Enrollment</h2>
-                <div class="d-flex flex-column gap-2 text-muted small">
-                    <div class="d-flex justify-content-between border-bottom pb-2">
-                        <span>Status Pendaftaran:</span>
-                        <strong class="text-navy"><?= esc(ucfirst($enrollment['status'] ?? '-')) ?></strong>
-                    </div>
-                    <div class="d-flex justify-content-between border-bottom pb-2">
-                        <span>Tanggal Terdaftar:</span>
-                        <span><?= esc(! empty($enrollment['enrolled_at']) ? date('d M Y', strtotime($enrollment['enrolled_at'])) : '-') ?></span>
-                    </div>
-                    <div class="d-flex justify-content-between border-bottom pb-2">
-                        <span>Tanggal Diaktifkan:</span>
-                        <span><?= esc(! empty($enrollment['activated_at']) ? date('d M Y', strtotime($enrollment['activated_at'])) : '-') ?></span>
-                    </div>
-                    <div class="d-flex justify-content-between">
-                        <span>Kelulusan:</span>
-                        <strong class="<?= ! empty($enrollment['passed_at']) ? 'text-success' : 'text-muted' ?>">
-                            <?= ! empty($enrollment['passed_at']) ? 'Lulus (' . date('d M Y', strtotime($enrollment['passed_at'])) . ')' : 'Belum Selesai' ?>
-                        </strong>
-                    </div>
+            <section class="wsp-panel">
+                <div class="wsp-prof-form-head">
+                    <span><i class="fas fa-id-card text-primary me-2"></i>Informasi Enrollment</span>
                 </div>
-            </div>
+                <div class="wsp-prof-kv">
+                    <span>Status Pendaftaran</span>
+                    <strong><?= esc(ucfirst($enrollment['status'] ?? '-')) ?></strong>
+                </div>
+                <div class="wsp-prof-kv">
+                    <span>Tanggal Terdaftar</span>
+                    <strong><?= esc(! empty($enrollment['enrolled_at']) ? date('d M Y', strtotime($enrollment['enrolled_at'])) : '-') ?></strong>
+                </div>
+                <div class="wsp-prof-kv">
+                    <span>Tanggal Diaktifkan</span>
+                    <strong><?= esc(! empty($enrollment['activated_at']) ? date('d M Y', strtotime($enrollment['activated_at'])) : '-') ?></strong>
+                </div>
+                <div class="wsp-prof-kv">
+                    <span>Kelulusan</span>
+                    <strong class="<?= ! empty($enrollment['passed_at']) ? 'text-success' : 'text-muted' ?>">
+                        <?= ! empty($enrollment['passed_at']) ? 'Lulus (' . date('d M Y', strtotime($enrollment['passed_at'])) . ')' : 'Belum Selesai' ?>
+                    </strong>
+                </div>
+            </section>
         </div>
     </div>
 </div>

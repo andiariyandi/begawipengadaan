@@ -9,844 +9,832 @@
 <?= $this->section('content') ?>
 
 <?php
-$detailRoute = [
-    'programs' => 'public.learning.program.detail',
-    'courses'  => 'public.learning.course.detail',
-    'classes'  => 'public.learning.class.detail',
-    'trainers' => 'public.learning.trainer.detail',
-][$catalogType] ?? null;
-
-$pager = $pager ?? service('pager');
-$q     = $q ?? '';
-$stats = $stats ?? [
+$catalogType = (string) ($catalogType ?? 'classes');
+$items       = $items ?? [];
+$pager       = $pager ?? null;
+$q           = (string) ($q ?? '');
+$stats       = $stats ?? [
     'total_programs' => 0,
     'total_courses'  => 0,
     'total_classes'  => 0,
     'total_trainers' => 0,
 ];
-$topPrograms = $topPrograms ?? [];
-$topCourses  = $topCourses ?? [];
-$topClasses  = $topClasses ?? [];
 $isLoggedIn  = session()->get('isLoggedIn') === true;
 
-// Contextual Hero Text per Sub-Menu
+$detailRoute = [
+    'programs' => 'public.learning.program.detail',
+    'courses'  => 'public.learning.course.detail',
+    'classes'  => 'public.learning.class.detail',
+    'trainers' => 'public.learning.trainer.detail',
+][$catalogType] ?? 'public.learning.class.detail';
+
 $heroHeadings = [
+    'classes' => [
+        'title'             => 'Kelas &amp; Batch <span>PBJ</span>',
+        'shortTitle'        => 'Kelas & Batch',
+        'desc'              => 'Daftar kelas pembelajaran aktif dan terjadwal dengan fasilitator tersertifikasi serta kuota peserta real-time.',
+        'searchPlaceholder' => 'Cari nama kelas, kode batch, atau course...',
+        'basePath'          => 'arena-belajar/kelas',
+        'unit'              => 'kelas',
+    ],
     'programs' => [
-        'tag'   => 'Kurikulum Terstruktur Berjenjang',
-        'title' => 'Program Pembelajaran PBJ',
-        'desc'  => 'Jalur kurikulum terpadu untuk sarana kegiatan belajar dan memperdalam pemahaman Pengadaan Barang/Jasa Pemerintah dari tingkat dasar hingga lanjutan.',
+        'title'             => 'Program Kurikulum <span>PBJ</span>',
+        'shortTitle'        => 'Program',
+        'desc'              => 'Jalur kurikulum terpadu untuk mengembangkan kompetensi Pengadaan Barang/Jasa Pemerintah secara berjenjang.',
         'searchPlaceholder' => 'Cari nama program kurikulum PBJ...',
-        'searchUrl' => site_url('arena-belajar/program'),
+        'basePath'          => 'arena-belajar/program',
+        'unit'              => 'program',
     ],
     'courses' => [
-        'tag'   => 'Materi Mandiri & Fleksibel',
-        'title' => 'Katalog Course PBJ',
-        'desc'  => 'Pelajari regulasi, perencanaan, penyusunan HPS, pemilihan penyedia, kontrak kerja, dan evaluasi PBJ kapan saja secara mandiri.',
+        'title'             => 'Katalog Course <span>PBJ</span>',
+        'shortTitle'        => 'Course',
+        'desc'              => 'Pelajari regulasi, perencanaan, penyusunan HPS, pemilihan penyedia, kontrak kerja, dan e-purchasing PBJ.',
         'searchPlaceholder' => 'Cari course, topik regulasi, atau modul...',
-        'searchUrl' => site_url('arena-belajar/course'),
-    ],
-    'classes' => [
-        'tag'   => 'Jadwal Pelatihan & Diskusi Interaktif',
-        'title' => 'Kelas &amp; Batch PBJ',
-        'desc'  => 'Daftar kelas pembelajaran aktif dengan pendampingan fasilitator tersertifikasi, forum diskusi, penugasan studi kasus, dan evaluasi kelulusan.',
-        'searchPlaceholder' => 'Cari kelas atau kode pelatihan PBJ...',
-        'searchUrl' => site_url('arena-belajar/kelas'),
+        'basePath'          => 'arena-belajar/course',
+        'unit'              => 'course',
     ],
     'trainers' => [
-        'tag'   => 'Tenaga Pengajar & Praktisi Tersertifikasi',
-        'title' => 'Instruktur &amp; Pengajar PBJ',
-        'desc'  => 'Direktori widyaiswara, pejabat fungsional pengadaan, dan praktisi ahli yang memandu kelas pembelajaran di Pemerintah Provinsi Lampung.',
+        'title'             => 'Instruktur &amp; Pengajar <span>PBJ</span>',
+        'shortTitle'        => 'Pengajar',
+        'desc'              => 'Direktori widyaiswara, pejabat fungsional pengadaan, dan praktisi yang memandu kelas pembelajaran PBJ Lampung.',
         'searchPlaceholder' => 'Cari nama instruktur atau pengajar...',
-        'searchUrl' => site_url('arena-belajar/pengajar'),
+        'basePath'          => 'arena-belajar/pengajar',
+        'unit'              => 'pengajar',
     ],
 ];
 
-$heroMeta = $heroHeadings[$catalogType] ?? [
-    'tag'   => 'Pusat Pembelajaran PBJ Lampung',
-    'title' => esc($pageTitle),
-    'desc'  => esc($description),
-    'searchPlaceholder' => 'Cari pembelajaran PBJ...',
-    'searchUrl' => current_url(),
+$heroMeta = $heroHeadings[$catalogType] ?? $heroHeadings['classes'];
+
+$idMonths = [
+    1 => 'JAN', 2 => 'FEB', 3 => 'MAR', 4 => 'APR', 5 => 'MEI', 6 => 'JUN',
+    7 => 'JUL', 8 => 'AGU', 9 => 'SEP', 10 => 'OKT', 11 => 'NOV', 12 => 'DES',
 ];
+
+$resolveMediaUrl = static function (?string $raw): ?string {
+    $raw = trim((string) $raw);
+    if ($raw === '') {
+        return null;
+    }
+    return str_starts_with($raw, 'http') ? $raw : base_url(ltrim($raw, '/'));
+};
+
+$formatDuration = static function ($mins): string {
+    $m = (int) $mins;
+    if ($m <= 0) {
+        return 'Mandiri';
+    }
+    if ($m >= 60) {
+        $jp = (int) round($m / 45);
+        return $jp . ' JP';
+    }
+    return $m . ' Menit';
+};
+
+// Build filter URLs per catalogType
+$hasActiveFilter = $q !== ''
+    || ! empty($featuredFilter)
+    || ! empty($selectedProgram)
+    || ! empty($selectedLevel)
+    || ! empty($selectedStatus)
+    || ! empty($selectedCourse)
+    || ! empty($selectedProfile);
+
+$pagerGroup = match ($catalogType) {
+    'courses'  => 'courses',
+    'classes'  => 'classes',
+    'trainers' => 'trainers',
+    default    => 'default',
+};
+if ($pager && $pager->getPageCount($pagerGroup) <= 1 && $pager->getPageCount('default') > 1) {
+    $pagerGroup = 'default';
+}
+$currentPage = $pager ? max(1, (int) $pager->getCurrentPage($pagerGroup)) : 1;
+$totalPages  = $pager ? max(1, (int) $pager->getPageCount($pagerGroup)) : 1;
+$totalItems  = $pager ? (int) $pager->getTotal($pagerGroup) : count($items);
+if ($totalItems === 0 && ! empty($items)) {
+    $totalItems = count($items);
+}
 ?>
 
-<!-- =========================================================================
-     MAIN ARENA BELAJAR CATALOG SECTION — Clean Magazine Benchmark
-     ========================================================= -->
-<section class="berita-main-section evt-main-section pt-2 pt-md-3 pt-lg-4 pb-4" style="background: #fafbfc;">
+<section class="evt-main-section evt-gallery-section evt-gallery-section--compact" id="lrn-gallery-section">
     <div class="container">
 
-        <!-- Compact Breadcrumb + Header Title & Unified Search -->
-        <div class="evt-hero-banner mb-3 mb-md-4">
-            <div class="arena-breadcrumb evt-breadcrumb mb-2">
-                <a href="<?= site_url('/') ?>"><iconify-icon icon="solar:home-2-bold" class="align-middle"></iconify-icon> Beranda</a>
+        <!-- Editorial Header (Auto-collapses on < 768px leaving clean inline search at top) -->
+        <div class="evt-gal-head evt-gal-head--compact">
+            <nav class="news-detail-breadcrumb-clean mb-1" aria-label="Breadcrumb">
+                <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
                 <span class="sep">/</span>
                 <a href="<?= site_url('arena-belajar') ?>">Arena Belajar</a>
                 <span class="sep">/</span>
-                <span class="current"><?= $heroMeta['title'] ?></span>
-            </div>
+                <span class="current"><?= esc($heroMeta['shortTitle']) ?></span>
+            </nav>
 
-            <div class="row align-items-center justify-content-between g-3 mb-2">
+            <div class="row align-items-end justify-content-between g-3">
                 <div class="col-lg-7">
-                    <span class="arena-section-head__tag mb-1 d-inline-block">
-                        <i class="fas fa-graduation-cap me-1"></i> Arena Belajar BegawiPengadaan Lampung
-                    </span>
-                    <h1 class="evt-hero-title mb-2">
-                        <?= $heroMeta['title'] ?> <br>
-                        <span>Pemerintah Provinsi Lampung</span>
-                    </h1>
-                    <p class="evt-hero-desc mb-0">
-                        <?= $heroMeta['desc'] ?>
-                    </p>
+                    <div class="d-flex flex-wrap align-items-baseline gap-2 gap-md-3">
+                        <h1 class="evt-gal-head__title"><?= $heroMeta['title'] ?></h1>
+                        <span class="evt-gal-head__count">
+                            <span class="evt-dot is-green"></span>
+                            <?= number_format($totalItems) ?> <?= esc($heroMeta['unit']) ?> ditemukan
+                        </span>
+                    </div>
+                    <p class="evt-gal-head__lead mb-0"><?= esc($heroMeta['desc']) ?></p>
                 </div>
+
                 <div class="col-lg-5">
-                    <!-- Search Form -->
-                    <form action="<?= esc($heroMeta['searchUrl']) ?>" method="get" class="evt-search-box arena-search-bar ms-lg-auto">
-                        <iconify-icon icon="solar:magnifer-linear" class="text-slate-500 text-xl"></iconify-icon>
-                        <input type="text" name="q" value="<?= esc($q) ?>" placeholder="<?= esc($heroMeta['searchPlaceholder']) ?>">
-                        <button type="submit">
-                            <span>Cari</span>
-                            <iconify-icon icon="solar:arrow-right-bold"></iconify-icon>
-                        </button>
+                    <form action="<?= site_url($heroMeta['basePath']) ?>" method="get" class="evt-inline-search ms-lg-auto" role="search" aria-label="Cari di <?= esc($heroMeta['shortTitle']) ?>">
+                        <i class="fas fa-search evt-inline-search__icon" aria-hidden="true"></i>
+                        <input type="text" name="q" value="<?= esc($q) ?>" placeholder="<?= esc($heroMeta['searchPlaceholder']) ?>" aria-label="Kata kunci pencarian">
+                        <?php if (! empty($selectedStatus)): ?><input type="hidden" name="status" value="<?= esc($selectedStatus) ?>"><?php endif; ?>
+                        <?php if (! empty($selectedCourse)): ?><input type="hidden" name="course" value="<?= esc($selectedCourse) ?>"><?php endif; ?>
+                        <?php if (! empty($selectedLevel)): ?><input type="hidden" name="level" value="<?= esc($selectedLevel) ?>"><?php endif; ?>
+                        <?php if (! empty($selectedProgram)): ?><input type="hidden" name="program" value="<?= esc($selectedProgram) ?>"><?php endif; ?>
+                        <?php if (! empty($featuredFilter)): ?><input type="hidden" name="featured" value="<?= esc($featuredFilter) ?>"><?php endif; ?>
+                        <?php if (! empty($selectedProfile)): ?><input type="hidden" name="profile" value="<?= esc($selectedProfile) ?>"><?php endif; ?>
+                        <?php if ($q !== ''): ?>
+                            <a href="<?= site_url($heroMeta['basePath']) ?>" class="evt-inline-search__clear" title="Hapus pencarian" aria-label="Hapus pencarian">
+                                <i class="fas fa-times"></i>
+                            </a>
+                        <?php endif; ?>
+                        <button type="submit" class="evt-inline-search__btn">Cari</button>
                     </form>
                 </div>
             </div>
         </div>
 
-        <!-- MAIN 2-COLUMN LAYOUT -->
-        <div class="row g-3 g-lg-4">
-            <!-- Left Column: Catalog Content & Filter Pills (col-lg-8) -->
-            <div class="col-lg-8">
+        <!-- Single-Line Sub-Menu Tabs + Compact Dropdown Filter Strip (Event Benchmark) -->
+        <div class="evt-gal-controls">
+            <div class="evt-view-tabs lrn-gal-tabs" role="navigation" aria-label="Kategori Arena Belajar">
+                <a href="<?= site_url('arena-belajar') ?>" class="evt-view-tab">
+                    <i class="fas fa-th-large"></i>
+                    <span>Semua</span>
+                    <span class="evt-tab-cnt"><?= number_format((int) ($stats['total_classes'] ?? 0) + (int) ($stats['total_programs'] ?? 0) + (int) ($stats['total_courses'] ?? 0)) ?></span>
+                </a>
+                <a href="<?= site_url('arena-belajar/kelas') ?>" class="evt-view-tab <?= $catalogType === 'classes' ? 'active' : '' ?>">
+                    <i class="fas fa-chalkboard-teacher"></i>
+                    <span>Kelas &amp; Batch</span>
+                    <span class="evt-tab-cnt"><?= number_format((int) ($stats['total_classes'] ?? 0)) ?></span>
+                </a>
+                <a href="<?= site_url('arena-belajar/program') ?>" class="evt-view-tab <?= $catalogType === 'programs' ? 'active' : '' ?>">
+                    <i class="fas fa-layer-group"></i>
+                    <span>Program</span>
+                    <span class="evt-tab-cnt"><?= number_format((int) ($stats['total_programs'] ?? 0)) ?></span>
+                </a>
+                <a href="<?= site_url('arena-belajar/course') ?>" class="evt-view-tab <?= $catalogType === 'courses' ? 'active' : '' ?>">
+                    <i class="fas fa-book-open"></i>
+                    <span>Course</span>
+                    <span class="evt-tab-cnt"><?= number_format((int) ($stats['total_courses'] ?? 0)) ?></span>
+                </a>
+                <a href="<?= site_url('arena-belajar/pengajar') ?>" class="evt-view-tab <?= $catalogType === 'trainers' ? 'active' : '' ?>">
+                    <i class="fas fa-user-tie"></i>
+                    <span>Pengajar</span>
+                    <span class="evt-tab-cnt"><?= number_format((int) ($stats['total_trainers'] ?? 0)) ?></span>
+                </a>
+            </div>
 
-                <!-- 1. PROGRAM PEMBELAJARAN ROADMAP (IF PROGRAMS) -->
-                <?php if ($catalogType === 'programs'): ?>
-                    <div class="arena-program-roadmap card border-0 shadow-2xs radius-12 p-3 p-md-4 mb-3 bg-white border">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div>
-                                <span class="badge bg-primary text-white px-2 py-1 radius-12 small text-uppercase" style="letter-spacing: 0.5px; font-size: 12px;">
-                                    <i class="fas fa-route me-1"></i> Jalur Belajar Terpadu
-                                </span>
-                                <h4 class="fw-bold mt-1 mb-1" style="color: #082f5c; font-size: 20px;">
-                                    Roadmap Kurikulum Pengadaan Barang &amp; Jasa Berjenjang
-                                </h4>
-                                <p class="text-muted small mb-0" style="max-width: 700px; font-size: 14px; line-height: 1.55;">
-                                    Struktur kurikulum terpadu BegawiPengadaan dirancang berjenjang untuk memastikan aparatur dan praktisi menguasai seluruh siklus pengadaan pemerintah secara akuntabel.
-                                </p>
-                            </div>
-                            <div class="d-none d-lg-block">
-                                <span class="badge bg-white text-primary border shadow-xs px-2 py-1 radius-8 fw-semibold" style="font-size: 12.5px;">
-                                    <i class="fas fa-certificate text-warning me-1"></i> Terhubung Sertifikasi Resmi
-                                </span>
-                            </div>
-                        </div>
+            <!-- Dropdown Filters Contextual per Catalog Type -->
+            <div class="evt-dd-bar">
+                <?php if ($catalogType === 'classes'):
+                    $curStatus = (string) ($selectedStatus ?? '');
+                    $curCourse = (string) ($selectedCourse ?? '');
+                    $buildClassUrl = static function (?string $st, ?string $crs) use ($q): string {
+                        $params = array_filter(['q' => $q !== '' ? $q : null, 'status' => $st ?: null, 'course' => $crs ?: null]);
+                        return site_url('arena-belajar/kelas' . ($params !== [] ? '?' . http_build_query($params) : ''));
+                    };
+                    $statusText = $curStatus === 'active' ? 'Berlangsung' : ($curStatus === 'scheduled' ? 'Terjadwal' : 'Semua Status');
+                    $courseText = 'Semua Course';
+                    if ($curCourse !== '' && ! empty($coursesList)) {
+                        foreach ($coursesList as $cl) {
+                            if (($cl['slug'] ?? '') === $curCourse) {
+                                $courseText = (string) $cl['title'];
+                                break;
+                            }
+                        }
+                    }
+                ?>
+                    <div class="dropdown evt-dd">
+                        <button type="button" class="evt-dd-btn <?= $curStatus !== '' ? 'is-filtered' : '' ?>" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-circle text-success evt-dd-btn__ico" style="font-size:8px;"></i>
+                            <span><?= esc($statusText) ?></span>
+                            <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                            <li><a class="evt-dd-item <?= $curStatus === '' ? 'is-active' : '' ?>" href="<?= esc($buildClassUrl(null, $curCourse), 'attr') ?>"><span>Semua Status</span><?php if ($curStatus === ''): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <li><a class="evt-dd-item <?= $curStatus === 'active' ? 'is-active' : '' ?>" href="<?= esc($buildClassUrl('active', $curCourse), 'attr') ?>"><span>Sedang Berlangsung</span><?php if ($curStatus === 'active'): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <li><a class="evt-dd-item <?= $curStatus === 'scheduled' ? 'is-active' : '' ?>" href="<?= esc($buildClassUrl('scheduled', $curCourse), 'attr') ?>"><span>Terjadwal / Terbuka</span><?php if ($curStatus === 'scheduled'): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                        </ul>
+                    </div>
 
-                        <!-- 4 Pathway Stages -->
-                        <div class="row g-2 pt-1">
-                            <div class="col-xl-3 col-md-6 col-sm-6">
-                                <div class="arena-roadmap-step" style="border-left: 3px solid #0284c7 !important;">
-                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                        <span class="badge fw-bold" style="background: #e0f2fe; color: #0369a1; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">1</span>
-                                        <h6 class="fw-bold mb-0 text-dark" style="font-size: 14.5px;">Tingkat Dasar</h6>
-                                    </div>
-                                    <p class="text-muted small mb-0" style="font-size: 13px; line-height: 1.45;">Prinsip, etika &amp; kerangka hukum Perpres PBJ.</p>
-                                </div>
-                            </div>
-                            <div class="col-xl-3 col-md-6 col-sm-6">
-                                <div class="arena-roadmap-step" style="border-left: 3px solid #d97706 !important;">
-                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                        <span class="badge fw-bold" style="background: #fef3c7; color: #b45309; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">2</span>
-                                        <h6 class="fw-bold mb-0 text-dark" style="font-size: 14.5px;">Perencanaan &amp; HPS</h6>
-                                    </div>
-                                    <p class="text-muted small mb-0" style="font-size: 13px; line-height: 1.45;">Penyusunan RUP, spesifikasi teknis &amp; survei pasar.</p>
-                                </div>
-                            </div>
-                            <div class="col-xl-3 col-md-6 col-sm-6">
-                                <div class="arena-roadmap-step" style="border-left: 3px solid #16a34a !important;">
-                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                        <span class="badge fw-bold" style="background: #dcfce7; color: #15803d; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">3</span>
-                                        <h6 class="fw-bold mb-0 text-dark" style="font-size: 14.5px;">Pemilihan Penyedia</h6>
-                                    </div>
-                                    <p class="text-muted small mb-0" style="font-size: 13px; line-height: 1.45;">Tender, e-purchasing, e-katalog &amp; negosiasi.</p>
-                                </div>
-                            </div>
-                            <div class="col-xl-3 col-md-6 col-sm-6">
-                                <div class="arena-roadmap-step" style="border-left: 3px solid #9333ea !important;">
-                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                        <span class="badge fw-bold" style="background: #f3e8ff; color: #7e22ce; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">4</span>
-                                        <h6 class="fw-bold mb-0 text-dark" style="font-size: 14.5px;">Kontrak &amp; BAST</h6>
-                                    </div>
-                                    <p class="text-muted small mb-0" style="font-size: 13px; line-height: 1.45;">Pengendalian kontrak, mitigasi risiko &amp; serah terima.</p>
-                                </div>
-                            </div>
+                    <?php if (! empty($coursesList)): ?>
+                        <div class="dropdown evt-dd">
+                            <button type="button" class="evt-dd-btn <?= $curCourse !== '' ? 'is-filtered' : '' ?>" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-book-open text-primary evt-dd-btn__ico"></i>
+                                <span class="text-truncate" style="max-width: 140px;"><?= esc($courseText) ?></span>
+                                <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                                <li><a class="evt-dd-item <?= $curCourse === '' ? 'is-active' : '' ?>" href="<?= esc($buildClassUrl($curStatus, null), 'attr') ?>"><span>Semua Course</span><?php if ($curCourse === ''): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                                <?php foreach ($coursesList as $cl): ?>
+                                    <li><a class="evt-dd-item <?= $curCourse === $cl['slug'] ? 'is-active' : '' ?>" href="<?= esc($buildClassUrl($curStatus, $cl['slug']), 'attr') ?>"><span><?= esc($cl['title']) ?></span><?php if ($curCourse === $cl['slug']): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                                <?php endforeach; ?>
+                            </ul>
                         </div>
+                    <?php endif; ?>
+
+                <?php elseif ($catalogType === 'courses'):
+                    $curLevel = (string) ($selectedLevel ?? '');
+                    $curProg  = (string) ($selectedProgram ?? '');
+                    $buildCourseUrl = static function (?string $lvl, ?string $prg) use ($q): string {
+                        $params = array_filter(['q' => $q !== '' ? $q : null, 'level' => $lvl ?: null, 'program' => $prg ?: null]);
+                        return site_url('arena-belajar/course' . ($params !== [] ? '?' . http_build_query($params) : ''));
+                    };
+                    $lvlMap    = ['basic' => 'Dasar', 'intermediate' => 'Menengah', 'advanced' => 'Lanjutan'];
+                    $levelText = $lvlMap[$curLevel] ?? 'Semua Level';
+                    $progText  = 'Semua Program';
+                    if ($curProg !== '' && ! empty($programsList)) {
+                        foreach ($programsList as $pl) {
+                            if (($pl['slug'] ?? '') === $curProg) {
+                                $progText = (string) $pl['title'];
+                                break;
+                            }
+                        }
+                    }
+                ?>
+                    <div class="dropdown evt-dd">
+                        <button type="button" class="evt-dd-btn <?= $curLevel !== '' ? 'is-filtered' : '' ?>" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-signal text-info evt-dd-btn__ico"></i>
+                            <span><?= esc($levelText) ?></span>
+                            <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                            <li><a class="evt-dd-item <?= $curLevel === '' ? 'is-active' : '' ?>" href="<?= esc($buildCourseUrl(null, $curProg), 'attr') ?>"><span>Semua Level</span><?php if ($curLevel === ''): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <?php foreach ($lvlMap as $lk => $lv): ?>
+                                <li><a class="evt-dd-item <?= $curLevel === $lk ? 'is-active' : '' ?>" href="<?= esc($buildCourseUrl($lk, $curProg), 'attr') ?>"><span><?= esc($lv) ?></span><?php if ($curLevel === $lk): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+
+                    <?php if (! empty($programsList)): ?>
+                        <div class="dropdown evt-dd">
+                            <button type="button" class="evt-dd-btn <?= $curProg !== '' ? 'is-filtered' : '' ?>" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-layer-group text-primary evt-dd-btn__ico"></i>
+                                <span class="text-truncate" style="max-width: 140px;"><?= esc($progText) ?></span>
+                                <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                                <li><a class="evt-dd-item <?= $curProg === '' ? 'is-active' : '' ?>" href="<?= esc($buildCourseUrl($curLevel, null), 'attr') ?>"><span>Semua Program</span><?php if ($curProg === ''): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                                <?php foreach ($programsList as $pl): ?>
+                                    <li><a class="evt-dd-item <?= $curProg === $pl['slug'] ? 'is-active' : '' ?>" href="<?= esc($buildCourseUrl($curLevel, $pl['slug']), 'attr') ?>"><span><?= esc($pl['title']) ?></span><?php if ($curProg === $pl['slug']): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
+
+                <?php elseif ($catalogType === 'programs'):
+                    $curFeat = (string) ($featuredFilter ?? '');
+                    $buildProgUrl = static function (?string $feat) use ($q): string {
+                        $params = array_filter(['q' => $q !== '' ? $q : null, 'featured' => $feat ?: null]);
+                        return site_url('arena-belajar/program' . ($params !== [] ? '?' . http_build_query($params) : ''));
+                    };
+                ?>
+                    <div class="dropdown evt-dd">
+                        <button type="button" class="evt-dd-btn <?= $curFeat === '1' ? 'is-filtered' : '' ?>" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-star text-warning evt-dd-btn__ico"></i>
+                            <span><?= $curFeat === '1' ? 'Kurikulum Unggulan' : 'Semua Kurikulum' ?></span>
+                            <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                            <li><a class="evt-dd-item <?= $curFeat !== '1' ? 'is-active' : '' ?>" href="<?= esc($buildProgUrl(null), 'attr') ?>"><span>Semua Kurikulum</span><?php if ($curFeat !== '1'): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <li><a class="evt-dd-item <?= $curFeat === '1' ? 'is-active' : '' ?>" href="<?= esc($buildProgUrl('1'), 'attr') ?>"><span>Kurikulum Unggulan</span><?php if ($curFeat === '1'): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                        </ul>
+                    </div>
+
+                <?php elseif ($catalogType === 'trainers'):
+                    $curProf = (string) ($selectedProfile ?? '');
+                    $buildTrainerUrl = static function (?string $prof) use ($q): string {
+                        $params = array_filter(['q' => $q !== '' ? $q : null, 'profile' => $prof ?: null]);
+                        return site_url('arena-belajar/pengajar' . ($params !== [] ? '?' . http_build_query($params) : ''));
+                    };
+                    $profLabel = $curProf === 'asn' ? 'ASN Pemerintah' : ($curProf === 'public' ? 'Praktisi & Widyaiswara' : 'Semua Profesi');
+                ?>
+                    <div class="dropdown evt-dd">
+                        <button type="button" class="evt-dd-btn <?= $curProf !== '' ? 'is-filtered' : '' ?>" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-user-tag text-primary evt-dd-btn__ico"></i>
+                            <span><?= esc($profLabel) ?></span>
+                            <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                            <li><a class="evt-dd-item <?= $curProf === '' ? 'is-active' : '' ?>" href="<?= esc($buildTrainerUrl(null), 'attr') ?>"><span>Semua Profesi</span><?php if ($curProf === ''): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <li><a class="evt-dd-item <?= $curProf === 'asn' ? 'is-active' : '' ?>" href="<?= esc($buildTrainerUrl('asn'), 'attr') ?>"><span>ASN Pemerintah</span><?php if ($curProf === 'asn'): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                            <li><a class="evt-dd-item <?= $curProf === 'public' ? 'is-active' : '' ?>" href="<?= esc($buildTrainerUrl('public'), 'attr') ?>"><span>Praktisi &amp; Widyaiswara</span><?php if ($curProf === 'public'): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?></a></li>
+                        </ul>
                     </div>
                 <?php endif; ?>
 
-                <!-- FILTER TABS & SUB-MENU CONTROLS -->
-                <div class="arena-filter-bar mb-3 p-3 bg-white radius-12 border">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="arena-section-head__tag mb-0">
-                                    <?= esc($heroMeta['tag']) ?>
-                                </span>
-                                <?php if ($q !== ''): ?>
-                                    <span class="badge bg-light text-dark border radius-20 px-2 py-1 small" style="font-size: 12.5px;">
-                                        Cari: "<strong><?= esc($q) ?></strong>"
-                                    </span>
-                                <?php endif; ?>
-                            </div>
-                            <h3 class="fw-bold mt-1 mb-0" style="font-size: 20px; color: #0f172a;">
-                                <?= esc($pageTitle) ?>
-                            </h3>
-                            <p class="text-muted small mb-0" style="font-size: 13.5px;"><?= esc($description) ?></p>
-                        </div>
+                <?php if ($hasActiveFilter): ?>
+                    <a href="<?= site_url($heroMeta['basePath']) ?>" class="evt-gal-reset" title="Reset semua filter">
+                        <i class="fas fa-times"></i> Reset
+                    </a>
+                <?php endif; ?>
+            </div>
+        </div>
 
-                        <div class="d-flex align-items-center gap-2">
-                            <?php if ($q !== '' || ! empty($featuredFilter) || ! empty($selectedProgram) || ! empty($selectedLevel) || ! empty($selectedStatus) || ! empty($selectedCourse) || ! empty($selectedProfile)): ?>
-                                <a href="<?= esc($heroMeta['searchUrl']) ?>" class="btn btn-sm btn-outline-secondary radius-8 px-2 py-1" style="font-size: 12.5px;">
-                                    <i class="fas fa-times me-1"></i> Reset Filter
-                                </a>
-                            <?php endif; ?>
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 radius-12 fw-semibold" style="font-size: 12px;">
-                                <?= count($items) ?> materi tampil
-                            </span>
-                        </div>
-                    </div>
-
-                    <!-- Program Specific Quick Filter Tabs -->
-                    <?php if ($catalogType === 'programs'): ?>
-                        <div class="d-flex flex-wrap align-items-center gap-1 pt-2 mt-2 border-top">
-                            <span class="small fw-bold text-muted me-2" style="font-size: 13px;"><i class="fas fa-filter me-1"></i> Kategori Kurikulum:</span>
-                            <a href="<?= site_url('arena-belajar/program' . ($q !== '' ? '?q=' . urlencode($q) : '')) ?>" class="arena-filter-pill <?= empty($featuredFilter) ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                Semua Program (<?= (int) ($stats['total_programs'] ?? count($items)) ?>)
-                            </a>
-                            <a href="<?= site_url('arena-belajar/program?featured=1' . ($q !== '' ? '&q=' . urlencode($q) : '')) ?>" class="arena-filter-pill <?= ($featuredFilter ?? '') === '1' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-star me-1 text-warning"></i> Kurikulum Unggulan
-                            </a>
-                        </div>
-                    <?php endif; ?>
-
-                    <!-- Course Specific Filters (Level & Induk Program) -->
-                    <?php if ($catalogType === 'courses'): ?>
-                        <div class="d-flex flex-wrap align-items-center gap-1 pt-2 mt-2 border-top">
-                            <span class="small fw-bold text-muted me-2" style="font-size: 13px;"><i class="fas fa-signal me-1"></i> Tingkat Kesulitan:</span>
-                            <?php
-                            $buildCourseUrl = static function (?string $lvl, ?string $prog) use ($q): string {
-                                $params = [];
-                                if ($q !== '') {
-                                    $params['q'] = $q;
-                                }
-                                if ($prog) {
-                                    $params['program'] = $prog;
-                                }
-                                if ($lvl) {
-                                    $params['level'] = $lvl;
-                                }
-                                return site_url('arena-belajar/course' . ($params !== [] ? '?' . http_build_query($params) : ''));
-                            };
-                            $curLevel = $selectedLevel ?? '';
-                            $curProg  = $selectedProgram ?? '';
-                            ?>
-                            <a href="<?= $buildCourseUrl(null, $curProg ?: null) ?>" class="arena-filter-pill <?= empty($curLevel) ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                Semua Level
-                            </a>
-                            <a href="<?= $buildCourseUrl('basic', $curProg ?: null) ?>" class="arena-filter-pill <?= $curLevel === 'basic' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-shield-alt me-1"></i> Dasar (Basic)
-                            </a>
-                            <a href="<?= $buildCourseUrl('intermediate', $curProg ?: null) ?>" class="arena-filter-pill <?= $curLevel === 'intermediate' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-chart-line me-1"></i> Menengah (Intermediate)
-                            </a>
-                            <a href="<?= $buildCourseUrl('advanced', $curProg ?: null) ?>" class="arena-filter-pill <?= $curLevel === 'advanced' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-award me-1"></i> Lanjutan (Advanced)
-                            </a>
-                        </div>
-
-                        <!-- Program Filter Row for Courses -->
-                        <?php if (! empty($programsList)): ?>
-                            <div class="d-flex flex-wrap align-items-center gap-1 pt-2 mt-2 border-top">
-                                <span class="small fw-bold text-muted me-2" style="font-size: 13px;"><i class="fas fa-layer-group me-1"></i> Induk Program:</span>
-                                <a href="<?= $buildCourseUrl($curLevel ?: null, null) ?>" class="arena-filter-pill <?= empty($curProg) ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                    Semua Induk Program
-                                </a>
-                                <?php foreach ($programsList as $p): ?>
-                                    <a href="<?= $buildCourseUrl($curLevel ?: null, $p['slug']) ?>" class="arena-filter-pill <?= $curProg === $p['slug'] ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                        <?= esc($p['title']) ?>
-                                    </a>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
-                    <?php endif; ?>
-
-                    <!-- Classes Specific Filters (Status & Induk Course) -->
-                    <?php if ($catalogType === 'classes'): ?>
-                        <div class="d-flex flex-wrap align-items-center gap-1 pt-2 mt-2 border-top">
-                            <span class="small fw-bold text-muted me-2" style="font-size: 13px;"><i class="fas fa-calendar-check me-1"></i> Status Pelaksanaan:</span>
-                            <?php
-                            $buildClassUrl = static function (?string $stat, ?string $crs) use ($q): string {
-                                $params = [];
-                                if ($q !== '') {
-                                    $params['q'] = $q;
-                                }
-                                if ($crs) {
-                                    $params['course'] = $crs;
-                                }
-                                if ($stat) {
-                                    $params['status'] = $stat;
-                                }
-                                return site_url('arena-belajar/kelas' . ($params !== [] ? '?' . http_build_query($params) : ''));
-                            };
-                            $curStatus = $selectedStatus ?? '';
-                            $curCourse = $selectedCourse ?? '';
-                            ?>
-                            <a href="<?= $buildClassUrl(null, $curCourse ?: null) ?>" class="arena-filter-pill <?= empty($curStatus) ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                Semua Status Batch
-                            </a>
-                            <a href="<?= $buildClassUrl('active', $curCourse ?: null) ?>" class="arena-filter-pill <?= $curStatus === 'active' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-play-circle me-1"></i> Sedang Berjalan (Aktif)
-                            </a>
-                            <a href="<?= $buildClassUrl('scheduled', $curCourse ?: null) ?>" class="arena-filter-pill <?= $curStatus === 'scheduled' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="far fa-clock me-1"></i> Jadwal Terbuka (Segera Dimulai)
-                            </a>
-                        </div>
-
-                        <!-- Course Filter Row for Classes (Ensures "Course:" text present for testing compatibility) -->
-                        <?php if (! empty($coursesList)): ?>
-                            <div class="d-flex flex-wrap align-items-center gap-1 pt-2 mt-2 border-top">
-                                <span class="small fw-bold text-muted me-2" style="font-size: 13px;"><i class="fas fa-book-open me-1"></i> Course: Filter Course Induk:</span>
-                                <a href="<?= $buildClassUrl($curStatus ?: null, null) ?>" class="arena-filter-pill <?= empty($curCourse) ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                    Semua Course
-                                </a>
-                                <?php foreach (array_slice($coursesList, 0, 6) as $c): ?>
-                                    <a href="<?= $buildClassUrl($curStatus ?: null, $c['slug']) ?>" class="arena-filter-pill <?= $curCourse === $c['slug'] ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?> text-truncate" style="max-width: 200px;">
-                                        <?= esc($c['title']) ?>
-                                    </a>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
-                    <?php endif; ?>
-
-                    <!-- Trainer Specific Filters (Profile Type) -->
-                    <?php if ($catalogType === 'trainers'): ?>
-                        <div class="d-flex flex-wrap align-items-center gap-1 pt-2 mt-2 border-top">
-                            <span class="small fw-bold text-muted me-2" style="font-size: 13px;"><i class="fas fa-user-tag me-1"></i> Tipe Instruktur:</span>
-                            <?php
-                            $buildTrainerUrl = static function (?string $prof) use ($q): string {
-                                $params = [];
-                                if ($q !== '') {
-                                    $params['q'] = $q;
-                                }
-                                if ($prof) {
-                                    $params['profile'] = $prof;
-                                }
-                                return site_url('arena-belajar/pengajar' . ($params !== [] ? '?' . http_build_query($params) : ''));
-                            };
-                            $curProf = $selectedProfile ?? '';
-                            ?>
-                            <a href="<?= $buildTrainerUrl(null) ?>" class="arena-filter-pill <?= empty($curProf) ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                Semua Pengajar
-                            </a>
-                            <a href="<?= $buildTrainerUrl('asn') ?>" class="arena-filter-pill <?= $curProf === 'asn' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-university me-1"></i> ASN Pemerintah
-                            </a>
-                            <a href="<?= $buildTrainerUrl('public') ?>" class="arena-filter-pill <?= $curProf === 'public' ? 'arena-filter-pill--active' : 'arena-filter-pill--inactive' ?>">
-                                <i class="fas fa-user-tie me-1"></i> Praktisi &amp; Widyaiswara
-                            </a>
-                        </div>
-                    <?php endif; ?>
+        <!-- ================================================================
+             AJAX ZONE: 4-COLUMN GALLERY GRID + CENTERED PAGINATION
+             ================================================================ -->
+        <div class="lrn-ajax-zone" id="lrnCatalogZone" data-lrn-ajax-zone="lrnCatalogZone">
+            <?php if ($items === []): ?>
+                <div class="berita-empty mt-4">
+                    <div class="berita-empty__icon"><i class="fas fa-search"></i></div>
+                    <h2 class="berita-empty__title">Data Tidak Ditemukan</h2>
+                    <p class="berita-empty__desc">
+                        <?= $q !== ''
+                            ? 'Tidak ada hasil untuk kata kunci "' . esc($q) . '". Silakan coba filter atau kata kunci lain.'
+                            : 'Belum ada item pembelajaran aktif pada kategori ini.' ?>
+                    </p>
+                    <a href="<?= site_url($heroMeta['basePath']) ?>" class="berita-cta__btn berita-cta__btn--primary">
+                        <i class="fas fa-rotate-left"></i>
+                        <span>Tampilkan Semua</span>
+                    </a>
                 </div>
+            <?php else: ?>
+                <div class="row evt-gal-grid evt-gal-grid--compact">
+                    <?php foreach ($items as $item): ?>
 
-                <!-- CATALOG ITEMS GRID -->
-                <?php if ($items === []): ?>
-                    <div class="card border text-center p-4 radius-12 shadow-xs my-3 bg-white">
-                        <div class="mb-2">
-                            <i class="fas fa-search text-muted" style="font-size: 36px; opacity: 0.35;"></i>
-                        </div>
-                        <h5 class="fw-bold mb-1">Tidak Ada Data Ditemukan</h5>
-                        <p class="text-muted small mb-3">
-                            <?= $q !== '' ? 'Tidak ada hasil untuk pencarian "' . esc($q) . '". Silakan gunakan kata kunci lain.' : 'Belum ada konten pembelajaran yang tersedia pada kategori ini.' ?>
-                        </p>
-                        <?php if ($q !== '' || ! empty($selectedProgram) || ! empty($selectedLevel)): ?>
-                            <div>
-                                <a href="<?= esc($heroMeta['searchUrl']) ?>" class="btn btn-sm btn-primary radius-8 px-3">
-                                    Lihat Semua <?= esc($pageTitle) ?>
-                                </a>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-                <?php else: ?>
-                    <div class="row g-3">
-                        <?php foreach ($items as $index => $item): ?>
+                        <?php if ($catalogType === 'classes'):
+                            $clsCode    = (string) ($item['code'] ?? $item['id']);
+                            $clsUrl     = route_to($detailRoute, $clsCode);
+                            $clsCover   = $resolveMediaUrl($item['cover_url'] ?? $item['course_cover_url'] ?? '');
+                            $cap        = (int) ($item['capacity'] ?? 0);
+                            $enrolled   = (int) ($item['enrolled_count'] ?? 0);
+                            $clsWin     = \App\Services\LearningService::evaluateClassWindow($item, $enrolled);
+                            $remaining  = (int) ($clsWin['remaining_quota'] ?? max(0, $cap - $enrolled));
+                            $quotaPct   = $cap > 0 ? min(100, (int) round(($enrolled / $cap) * 100)) : 0;
 
-                            <!-- ==================== 1. COURSES SUB-MENU ==================== -->
-                            <?php if ($catalogType === 'courses'): ?>
-                                <?php
-                                $imgIdx = ($index % 5) + 1;
-                                $defaultImg = "assets/main/images/resources/course-list-img-{$imgIdx}.jpg";
-                                $imgSrc = ! empty($item['cover_url'])
-                                    ? (str_starts_with($item['cover_url'], 'http') ? $item['cover_url'] : base_url($item['cover_url']))
-                                    : base_url($defaultImg);
-                                $levelVal = strtolower((string) ($item['level'] ?? 'basic'));
-                                $levelConfig = [
-                                    'basic' => ['label' => 'Dasar', 'badge' => 'bg-info text-white', 'icon' => 'fa-shield-alt'],
-                                    'intermediate' => ['label' => 'Menengah', 'badge' => 'bg-warning text-dark', 'icon' => 'fa-chart-line'],
-                                    'advanced' => ['label' => 'Lanjutan', 'badge' => 'bg-danger text-white', 'icon' => 'fa-award'],
-                                ][$levelVal] ?? ['label' => ucfirst($levelVal), 'badge' => 'bg-primary text-white', 'icon' => 'fa-book'];
-                                ?>
-                                <div class="col-md-6 col-12">
-                                    <article class="arena-card h-100 bg-white border radius-12 overflow-hidden shadow-xs d-flex flex-column">
-                                        <div class="arena-card__thumb position-relative" style="height: 180px; overflow: hidden; background: #082f5c;">
-                                            <img src="<?= $imgSrc ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy" class="w-100 h-100" style="object-fit: cover;">
-                                            <div class="arena-card__badge-row position-absolute top-0 start-0 p-2 z-2">
-                                                <span class="badge <?= $levelConfig['badge'] ?> px-2 py-1 radius-8 small">
-                                                    <i class="fas <?= $levelConfig['icon'] ?> me-1"></i> <?= esc($levelConfig['label']) ?>
-                                                </span>
+                            $canReg     = (bool) $clsWin['can_enroll'];
+                            $isFull     = (bool) $clsWin['is_full'];
+                            if ($isFull) {
+                                $dotClass   = 'is-amber';
+                                $cardTone   = 'evt-gal-card--amber';
+                                $statusWord = 'Penuh';
+                            } elseif (! $canReg && $clsWin['reg_state'] === 'upcoming') {
+                                $dotClass   = 'is-blue';
+                                $cardTone   = 'evt-gal-card--info';
+                                $statusWord = 'Segera Dibuka';
+                            } elseif (! $canReg) {
+                                $dotClass   = 'is-slate';
+                                $cardTone   = 'evt-gal-card--closed';
+                                $statusWord = 'Ditutup';
+                            } elseif ($clsWin['period_state'] === 'ongoing') {
+                                $dotClass   = 'is-green';
+                                $cardTone   = 'evt-gal-card--open';
+                                $statusWord = 'Berlangsung';
+                            } else {
+                                $dotClass   = 'is-blue';
+                                $cardTone   = 'evt-gal-card--info';
+                                $statusWord = 'Dibuka';
+                            }
+
+                            $rawStart     = ! empty($item['start_at']) ? $item['start_at'] : ($item['start_date'] ?? null);
+                            $startTs      = $rawStart ? strtotime((string) $rawStart) : false;
+                            $dayStr       = $startTs ? date('d', $startTs) : date('d');
+                            $monStr       = $startTs ? ($idMonths[(int) date('n', $startTs)] ?? date('M', $startTs)) : ($idMonths[(int) date('n')] ?? 'NOW');
+                            $dateLabel    = $startTs ? date('d M Y', $startTs) : 'Jadwal Terbuka';
+                            $methodStr    = ucfirst((string) ($item['delivery_mode'] ?? ($item['learning_method'] ?? 'blended')));
+                            $trainerFirst = ! empty($item['trainers'][0]['name']) ? (string) $item['trainers'][0]['name'] : 'Tim Instruktur PBJ';
+                            $quotaLabel   = $cap > 0 ? ($remaining > 0 ? 'Sisa ' . number_format($remaining) . ' Kursi' : 'Kuota Penuh') : 'Kuota Terbuka';
+                        ?>
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                                <article class="evt-gal-card evt-gal-card--compact <?= $cardTone ?>">
+                                    <a href="<?= esc($clsUrl, 'attr') ?>" class="evt-gal-card__media">
+                                        <?php if ($clsCover): ?>
+                                            <img src="<?= esc($clsCover, 'attr') ?>" alt="<?= esc($item['name'] ?? '') ?>" loading="lazy"
+                                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                            <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern" style="display: none;">
+                                                <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
+                                                <div class="evt-card-placeholder__orb evt-card-placeholder__orb--b"></div>
+                                                <div class="evt-gal-date"><span class="day"><?= esc($dayStr) ?></span><span class="mon"><?= esc($monStr) ?></span></div>
+                                                <div class="evt-card-placeholder__icon"><i class="fas fa-chalkboard-teacher"></i></div>
+                                                <strong class="evt-card-placeholder__brand"><?= esc($clsCode) ?></strong>
+                                                <small class="evt-card-placeholder__sub"><?= esc($methodStr) ?></small>
                                             </div>
-                                            <div class="arena-card-floating-bookmark position-absolute top-0 end-0 p-2 z-2">
-                                                <?= view('landing/components/bookmark_button', [
-                                                    'type'     => 'course',
-                                                    'id'       => (int) ($item['id'] ?? 0),
-                                                    'title'    => $item['title'] ?? null,
-                                                    'iconOnly' => true,
-                                                    'size'     => 'sm',
-                                                ]) ?>
+                                        <?php else: ?>
+                                            <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern">
+                                                <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
+                                                <div class="evt-card-placeholder__orb evt-card-placeholder__orb--b"></div>
+                                                <div class="evt-gal-date"><span class="day"><?= esc($dayStr) ?></span><span class="mon"><?= esc($monStr) ?></span></div>
+                                                <div class="evt-card-placeholder__icon"><i class="fas fa-chalkboard-teacher"></i></div>
+                                                <strong class="evt-card-placeholder__brand"><?= esc($clsCode) ?></strong>
+                                                <small class="evt-card-placeholder__sub"><?= esc($methodStr) ?></small>
                                             </div>
-                                        </div>
-                                        <div class="arena-card__body p-3 d-flex flex-column flex-grow-1">
-                                            <?php if (! empty($item['program_slug'])): ?>
-                                                <a href="<?= route_to('public.learning.program.detail', $item['program_slug']) ?>" class="small text-primary text-decoration-none fw-semibold mb-1 d-inline-block text-truncate">
-                                                    <i class="fas fa-layer-group me-1"></i> <?= esc($item['program_title'] ?? 'Program Terstruktur') ?>
-                                                </a>
-                                            <?php else: ?>
-                                                <span class="small text-muted mb-1 d-inline-block"><i class="fas fa-layer-group text-primary me-1"></i> <?= esc($item['program_title'] ?? 'Materi Terstruktur') ?></span>
+                                        <?php endif; ?>
+                                    </a>
+
+                                    <div class="evt-gal-card__body">
+                                        <div class="evt-gal-card__meta">
+                                            <span class="evt-status-inline min-w-0">
+                                                <span class="evt-dot <?= $dotClass ?>"></span>
+                                                <span class="st-text"><?= esc($statusWord) ?></span>
+                                                <span class="sep">&middot;</span>
+                                                <span class="type-text text-truncate"><?= esc($methodStr) ?></span>
+                                            </span>
+                                            <?php if (! empty($item['featured'])): ?>
+                                                <span class="evt-gal-card__cert" title="Kelas Unggulan"><i class="fas fa-star"></i></span>
                                             <?php endif; ?>
+                                        </div>
 
-                                            <h4 class="arena-card__title mb-2" style="font-size: 16px; font-weight: 700; line-height: 1.4;">
-                                                <a href="<?= route_to($detailRoute, $item['slug']) ?>" class="text-dark text-decoration-none hover-primary" title="<?= esc($item['title'] ?? '') ?>">
-                                                    <?= esc($item['title'] ?? '-') ?>
-                                                </a>
-                                            </h4>
-                                            <p class="arena-card__text text-muted small mb-3 flex-grow-1" style="font-size: 13px; line-height: 1.5;">
-                                                <?= esc(mb_strimwidth($item['summary'] ?: ($item['target_audience'] ?: 'Materi pembelajaran pengadaan barang/jasa.'), 0, 95, '…')) ?>
-                                            </p>
+                                        <h2 class="evt-gal-card__title" title="<?= esc($item['name'] ?? '') ?>">
+                                            <a href="<?= esc($clsUrl, 'attr') ?>"><?= esc($item['name'] ?? '-') ?></a>
+                                        </h2>
 
-                                            <div class="d-flex align-items-center justify-content-between pt-2 border-top text-muted small mt-auto" style="font-size: 12px;">
-                                                <span><i class="far fa-clock text-info me-1"></i> <?= format_learning_jp($item['duration_minutes'] ?? null) ?></span>
-                                                <a href="<?= route_to($detailRoute, $item['slug']) ?>" class="btn btn-sm btn-outline-primary radius-8 px-2 py-1 fw-semibold">
-                                                    <span>Detail Course</span> &rarr;
-                                                </a>
+                                        <div class="evt-gal-card__facts">
+                                            <div class="evt-gal-card__fact" title="<?= esc($item['course_title'] ?? '') ?>">
+                                                <i class="fas fa-book-open text-primary"></i>
+                                                <span class="text-truncate"><?= esc($item['course_title'] ?? 'Course PBJ') ?></span>
+                                            </div>
+                                            <div class="evt-gal-card__fact">
+                                                <i class="far fa-calendar-alt text-success"></i>
+                                                <span class="text-truncate"><?= esc($dateLabel) ?> &middot; <?= esc($trainerFirst) ?></span>
                                             </div>
                                         </div>
-                                    </article>
-                                </div>
 
-                                <!-- ==================== 2. CLASSES SUB-MENU ==================== -->
-                            <?php elseif ($catalogType === 'classes'): ?>
-                                <?php
-                                $imgIdx = ($index % 5) + 1;
-                                $defaultImg = "assets/main/images/resources/course-list-img-{$imgIdx}.jpg";
-                                $classCover = ! empty($item['cover_url']) ? $item['cover_url'] : ($item['course_cover_url'] ?? '');
-                                $imgSrc = ! empty($classCover)
-                                    ? (str_starts_with($classCover, 'http') ? $classCover : base_url($classCover))
-                                    : base_url($defaultImg);
-                                $status = $item['status'] ?? 'scheduled';
-                                $statusBadge = in_array(strtolower((string) $status), ['active', 'ongoing', 'berlangsung', 'aktif'], true)
-                                    ? ['label' => 'Sedang Berjalan (Aktif)', 'class' => 'bg-success text-white']
-                                    : ['label' => 'Jadwal Terbuka', 'class' => 'bg-warning text-dark'];
-                                ?>
-                                <div class="col-md-6 col-12">
-                                    <article class="arena-card h-100 bg-white border radius-12 overflow-hidden shadow-xs d-flex flex-column">
-                                        <div class="arena-card__thumb position-relative" style="height: 180px; overflow: hidden; background: #082f5c;">
-                                            <img src="<?= $imgSrc ?>" alt="<?= esc($item['name'] ?? '') ?>" loading="lazy" class="w-100 h-100" style="object-fit: cover;">
-                                            <div class="arena-card__badge-row position-absolute top-0 start-0 p-2 z-2">
-                                                <span class="badge <?= $statusBadge['class'] ?> px-2 py-1 radius-8 small">
-                                                    <?= esc($statusBadge['label']) ?>
-                                                </span>
+                                        <?php if ($cap > 0): ?>
+                                            <div class="evt-gal-microbar" aria-hidden="true">
+                                                <div class="evt-gal-microbar__fill <?= $quotaPct >= 90 ? 'is-full' : '' ?>" style="width: <?= $quotaPct ?>%;"></div>
                                             </div>
-                                            <div class="arena-card-floating-bookmark position-absolute top-0 end-0 p-2 z-2">
+                                        <?php endif; ?>
+
+                                        <div class="evt-gal-card__footer">
+                                            <span class="evt-gal-card__quota"><?= esc($quotaLabel) ?></span>
+                                            <div class="d-inline-flex align-items-center gap-1">
                                                 <?= view('landing/components/bookmark_button', [
                                                     'type'     => 'learning_class',
                                                     'id'       => (int) ($item['id'] ?? 0),
                                                     'title'    => $item['name'] ?? null,
-                                                    'iconOnly' => true,
                                                     'size'     => 'sm',
+                                                    'iconOnly' => true,
                                                 ]) ?>
-                                            </div>
-                                        </div>
-                                        <div class="arena-card__body p-3 d-flex flex-column flex-grow-1">
-                                            <div class="small text-muted mb-1">
-                                                <i class="fas fa-book-open text-primary me-1"></i> Course: <strong><?= esc($item['course_title'] ?? 'Course PBJ') ?></strong>
-                                            </div>
-                                            <h4 class="arena-card__title mb-2" style="font-size: 16px; font-weight: 700; line-height: 1.4;">
-                                                <a href="<?= route_to($detailRoute, $item['code']) ?>" class="text-dark text-decoration-none hover-primary" title="<?= esc($item['name'] ?? '') ?>">
-                                                    <?= esc($item['name'] ?? '-') ?>
-                                                </a>
-                                            </h4>
-                                            <div class="d-flex flex-column gap-1 text-muted small mb-3 flex-grow-1" style="font-size: 12.5px;">
-                                                <div><i class="fas fa-barcode text-primary me-1"></i> Kode: <code><?= esc($item['code']) ?></code></div>
-                                                <div><i class="fas fa-laptop text-info me-1"></i> <?= esc(ucfirst($item['learning_method'] ?? 'blended')) ?></div>
-                                                <div><i class="fas fa-users text-success me-1"></i> Sisa Kuota: <strong><?= (int) ($item['remaining_seats'] ?? ($item['capacity'] ?? 0)) ?> Kursi</strong></div>
-                                            </div>
-                                            <div class="d-flex align-items-center justify-content-between pt-2 border-top text-muted small mt-auto" style="font-size: 12px;">
-                                                <span><i class="far fa-calendar-alt text-warning me-1"></i> <?= ! empty($item['start_date']) ? date('d M Y', strtotime($item['start_date'])) : 'Segera' ?></span>
-                                                <a href="<?= route_to($detailRoute, $item['code']) ?>" class="btn btn-sm btn-primary radius-8 px-2 py-1 fw-semibold">
-                                                    <span>Daftar Kelas</span> &rarr;
+                                                <a href="<?= esc($clsUrl, 'attr') ?>" class="evt-gal-cta <?= ! $canReg ? 'is-outline' : 'is-primary' ?>">
+                                                    <span><?= ! $canReg ? 'Detail' : 'Daftar' ?></span>
+                                                    <i class="fas fa-arrow-right"></i>
                                                 </a>
                                             </div>
                                         </div>
-                                    </article>
-                                </div>
+                                    </div>
+                                </article>
+                            </div>
 
-                                <!-- ==================== 3. TRAINERS SUB-MENU ==================== -->
-                            <?php elseif ($catalogType === 'trainers'): ?>
-                                <?php
-                                $imgIdx = ($index % 4) + 1;
-                                $defaultAvatar = "assets/main/images/team/team-1-{$imgIdx}.jpg";
-                                $avatarSrc = ! empty($item['avatar_url'])
-                                    ? (str_starts_with($item['avatar_url'], 'http') ? $item['avatar_url'] : base_url($item['avatar_url']))
-                                    : base_url($defaultAvatar);
-                                $isAsn = ($item['profile_type'] ?? '') === 'asn';
-                                $profileLabel = $isAsn ? 'ASN Pemerintah' : 'Praktisi & Widyaiswara';
-                                $trainerSlug = ! empty($item['username']) ? $item['username'] : (string) $item['id'];
-                                ?>
-                                <div class="col-md-6 col-12">
-                                    <article class="arena-card h-100 bg-white border radius-12 overflow-hidden shadow-xs d-flex flex-column p-3 text-center">
-                                        <div class="mx-auto mb-3 position-relative" style="width: 80px; height: 80px;">
-                                            <img src="<?= $avatarSrc ?>" alt="<?= esc($item['name'] ?? $item['username']) ?>" class="rounded-circle w-100 h-100 border border-3 border-light shadow-xs" style="object-fit: cover;">
-                                            <span class="position-absolute bottom-0 end-0 bg-success border border-white rounded-circle p-1" title="Aktif Tersertifikasi"></span>
+                        <?php elseif ($catalogType === 'courses'):
+                            $crsUrl   = route_to($detailRoute, $item['slug']);
+                            $crsCover = $resolveMediaUrl($item['cover_url'] ?? '');
+                            $lvlRaw   = strtolower((string) ($item['level'] ?? 'basic'));
+                            $lvlLabel = ['basic' => 'Dasar', 'intermediate' => 'Menengah', 'advanced' => 'Lanjutan'][$lvlRaw] ?? ucfirst($lvlRaw);
+                            $durLabel = $formatDuration($item['duration_minutes'] ?? 0);
+                        ?>
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                                <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
+                                    <a href="<?= esc($crsUrl, 'attr') ?>" class="evt-gal-card__media">
+                                        <?php if ($crsCover): ?>
+                                            <img src="<?= esc($crsCover, 'attr') ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy"
+                                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                            <div class="lrn-gal-media--fallback lrn-gal-media--course" style="display: none;">
+                                                <i class="fas fa-book-open"></i>
+                                                <span><?= esc($item['title'] ?? 'Course PBJ') ?></span>
+                                            </div>
+                                        <?php else: ?>
+                                            <div class="lrn-gal-media--fallback lrn-gal-media--course">
+                                                <i class="fas fa-book-open"></i>
+                                                <span><?= esc($item['title'] ?? 'Course PBJ') ?></span>
+                                            </div>
+                                        <?php endif; ?>
+                                    </a>
+
+                                    <div class="evt-gal-card__body">
+                                        <div class="evt-gal-card__meta">
+                                            <span class="evt-status-inline min-w-0">
+                                                <span class="evt-dot is-blue"></span>
+                                                <span class="st-text"><?= esc($lvlLabel) ?></span>
+                                                <span class="sep">&middot;</span>
+                                                <span class="type-text text-truncate"><?= esc($durLabel) ?></span>
+                                            </span>
+                                            <?php if (! empty($item['featured'])): ?>
+                                                <span class="evt-gal-card__cert" title="Course Unggulan"><i class="fas fa-star"></i></span>
+                                            <?php endif; ?>
                                         </div>
-                                        <h4 class="mb-1" style="font-size: 16px; font-weight: 700;">
-                                            <a href="<?= route_to($detailRoute, $trainerSlug) ?>" class="text-dark text-decoration-none hover-primary">
-                                                <?= esc($item['name'] ?: $item['username']) ?>
-                                            </a>
-                                        </h4>
-                                        <div class="mb-2">
-                                            <span class="badge <?= $isAsn ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' ?> px-2 py-1 radius-12 small">
-                                                <?= esc($profileLabel) ?>
+
+                                        <h2 class="evt-gal-card__title" title="<?= esc($item['title'] ?? '') ?>">
+                                            <a href="<?= esc($crsUrl, 'attr') ?>"><?= esc($item['title'] ?? '-') ?></a>
+                                        </h2>
+
+                                        <div class="evt-gal-card__facts">
+                                            <div class="evt-gal-card__fact" title="<?= esc($item['program_title'] ?? '') ?>">
+                                                <i class="fas fa-layer-group text-primary"></i>
+                                                <span class="text-truncate"><?= esc($item['program_title'] ?? 'Program PBJ') ?></span>
+                                            </div>
+                                            <?php if (! empty($item['summary'])): ?>
+                                                <div class="evt-gal-card__fact">
+                                                    <i class="fas fa-align-left text-info"></i>
+                                                    <span class="text-truncate"><?= esc($item['summary']) ?></span>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+
+                                        <div class="evt-gal-card__footer">
+                                            <span class="evt-gal-card__quota"><?= esc($durLabel) ?></span>
+                                            <div class="d-inline-flex align-items-center gap-1">
+                                                <?= view('landing/components/bookmark_button', [
+                                                    'type'     => 'course',
+                                                    'id'       => (int) ($item['id'] ?? 0),
+                                                    'title'    => $item['title'] ?? null,
+                                                    'size'     => 'sm',
+                                                    'iconOnly' => true,
+                                                ]) ?>
+                                                <a href="<?= esc($crsUrl, 'attr') ?>" class="evt-gal-cta is-primary">
+                                                    <span>Detail</span>
+                                                    <i class="fas fa-arrow-right"></i>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </article>
+                            </div>
+
+                        <?php elseif ($catalogType === 'trainers'):
+                            $trSlug   = ! empty($item['username']) ? (string) $item['username'] : (string) $item['id'];
+                            $trUrl    = route_to($detailRoute, $trSlug);
+                            $trName   = (string) ($item['name'] ?: $item['username'] ?: 'Pengajar PBJ');
+                            $isAsn    = ($item['profile_type'] ?? '') === 'asn';
+                            $profTxt  = $isAsn ? 'ASN Pemerintah' : 'Praktisi PBJ';
+                            $avatar   = $resolveMediaUrl($item['avatar_url'] ?? '');
+                            $parts    = preg_split('/\s+/', trim($trName)) ?: [];
+                            $init     = strtoupper(mb_substr($parts[0] ?? 'P', 0, 1) . (isset($parts[1]) ? mb_substr($parts[1], 0, 1) : ''));
+                        ?>
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                                <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
+                                    <a href="<?= esc($trUrl, 'attr') ?>" class="evt-gal-card__media">
+                                        <?php if ($avatar): ?>
+                                            <img src="<?= esc($avatar, 'attr') ?>" alt="<?= esc($trName) ?>" loading="lazy"
+                                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                            <div class="lrn-gal-media--fallback" style="display: none;">
+                                                <strong style="font-size: 28px; color: #fbbf24;"><?= esc($init) ?></strong>
+                                                <span><?= esc($profTxt) ?></span>
+                                            </div>
+                                        <?php else: ?>
+                                            <div class="lrn-gal-media--fallback">
+                                                <strong style="font-size: 28px; color: #fbbf24;"><?= esc($init) ?></strong>
+                                                <span><?= esc($profTxt) ?></span>
+                                            </div>
+                                        <?php endif; ?>
+                                    </a>
+
+                                    <div class="evt-gal-card__body">
+                                        <div class="evt-gal-card__meta">
+                                            <span class="evt-status-inline">
+                                                <span class="evt-dot is-green"></span>
+                                                <span class="st-text">Aktif</span>
+                                                <span class="sep">&middot;</span>
+                                                <span class="type-text"><?= esc($profTxt) ?></span>
                                             </span>
                                         </div>
-                                        <p class="text-muted small mb-3 flex-grow-1" style="font-size: 12.5px;">
-                                            Fasilitator Pembelajaran Pengadaan Barang &amp; Jasa Pemerintah Provinsi Lampung.
-                                        </p>
-                                        <div class="pt-2 border-top mt-auto">
-                                            <a href="<?= route_to($detailRoute, $trainerSlug) ?>" class="btn btn-sm btn-outline-primary radius-8 w-100 fw-semibold">
-                                                <span>Lihat Profil &amp; Kelas</span> &rarr;
+
+                                        <h2 class="evt-gal-card__title" title="<?= esc($trName) ?>">
+                                            <a href="<?= esc($trUrl, 'attr') ?>"><?= esc($trName) ?></a>
+                                        </h2>
+
+                                        <div class="evt-gal-card__facts">
+                                            <div class="evt-gal-card__fact">
+                                                <i class="fas fa-chalkboard-teacher text-primary"></i>
+                                                <span><?= (int) ($item['total_classes'] ?? 0) ?> Kelas &middot; <?= (int) ($item['total_courses'] ?? 0) ?> Course</span>
+                                            </div>
+                                            <div class="evt-gal-card__fact">
+                                                <i class="fas fa-users text-success"></i>
+                                                <span><?= number_format((int) ($item['total_students'] ?? 0)) ?> Peserta Didik</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="evt-gal-card__footer">
+                                            <span class="evt-gal-card__quota">Fasilitator PBJ</span>
+                                            <a href="<?= esc($trUrl, 'attr') ?>" class="evt-gal-cta is-primary">
+                                                <span>Profil</span>
+                                                <i class="fas fa-arrow-right"></i>
                                             </a>
                                         </div>
-                                    </article>
-                                </div>
+                                    </div>
+                                </article>
+                            </div>
 
-                                <!-- ==================== 4. PROGRAMS SUB-MENU ==================== -->
-                            <?php else: ?>
-                                <?php
-                                $imgIdx = ($index % 5) + 1;
-                                $defaultImg = "assets/main/images/blog/blog-2-{$imgIdx}.jpg";
-                                $imgSrc = ! empty($item['cover_url'])
-                                    ? (str_starts_with($item['cover_url'], 'http') ? $item['cover_url'] : base_url($item['cover_url']))
-                                    : base_url($defaultImg);
-                                ?>
-                                <div class="col-md-6 col-12">
-                                    <article class="arena-program-card arena-card h-100 bg-white border radius-12 overflow-hidden shadow-xs d-flex flex-column">
-                                        <div class="arena-card__thumb position-relative" style="height: 180px; overflow: hidden; background: #082f5c;">
-                                            <img src="<?= $imgSrc ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy" class="w-100 h-100" style="object-fit: cover;">
-                                            <div class="arena-card__badge-row position-absolute top-0 start-0 p-2 z-2">
-                                                <span class="badge bg-primary text-white px-2 py-1 radius-8 small text-uppercase" style="letter-spacing: 0.5px; font-size: 11px;">
-                                                    Program Terstruktur
-                                                </span>
+                        <?php else: // PROGRAMS
+                            $progUrl   = route_to($detailRoute, $item['slug']);
+                            $progCover = $resolveMediaUrl($item['cover_url'] ?? '');
+                            $cCount    = (int) ($item['course_count'] ?? 0);
+                            $clCount   = (int) ($item['class_count'] ?? 0);
+                            $enCount   = (int) ($item['enrolled_count'] ?? 0);
+                        ?>
+                            <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                                <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
+                                    <a href="<?= esc($progUrl, 'attr') ?>" class="evt-gal-card__media">
+                                        <?php if ($progCover): ?>
+                                            <img src="<?= esc($progCover, 'attr') ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy"
+                                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                            <div class="lrn-gal-media--fallback lrn-gal-media--program" style="display: none;">
+                                                <i class="fas fa-layer-group"></i>
+                                                <span><?= esc($item['title'] ?? 'Program PBJ') ?></span>
                                             </div>
-                                            <div class="arena-card-floating-bookmark position-absolute top-0 end-0 p-2 z-2">
+                                        <?php else: ?>
+                                            <div class="lrn-gal-media--fallback lrn-gal-media--program">
+                                                <i class="fas fa-layer-group"></i>
+                                                <span><?= esc($item['title'] ?? 'Program PBJ') ?></span>
+                                            </div>
+                                        <?php endif; ?>
+                                    </a>
+
+                                    <div class="evt-gal-card__body">
+                                        <div class="evt-gal-card__meta">
+                                            <span class="evt-status-inline">
+                                                <span class="evt-dot is-green"></span>
+                                                <span class="st-text">Program</span>
+                                                <span class="sep">&middot;</span>
+                                                <span class="type-text"><?= number_format($cCount) ?> Course</span>
+                                            </span>
+                                            <?php if (! empty($item['featured'])): ?>
+                                                <span class="evt-gal-card__cert" title="Kurikulum Unggulan"><i class="fas fa-star"></i></span>
+                                            <?php endif; ?>
+                                        </div>
+
+                                        <h2 class="evt-gal-card__title" title="<?= esc($item['title'] ?? '') ?>">
+                                            <a href="<?= esc($progUrl, 'attr') ?>"><?= esc($item['title'] ?? '-') ?></a>
+                                        </h2>
+
+                                        <div class="evt-gal-card__facts">
+                                            <div class="evt-gal-card__fact">
+                                                <i class="fas fa-chalkboard-teacher text-primary"></i>
+                                                <span><?= number_format($clCount) ?> Batch Kelas</span>
+                                            </div>
+                                            <?php if (! empty($item['summary'])): ?>
+                                                <div class="evt-gal-card__fact">
+                                                    <i class="fas fa-align-left text-info"></i>
+                                                    <span class="text-truncate"><?= esc($item['summary']) ?></span>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+
+                                        <div class="evt-gal-card__footer">
+                                            <span class="evt-gal-card__quota"><?= number_format($enCount) ?> Peserta</span>
+                                            <div class="d-inline-flex align-items-center gap-1">
                                                 <?= view('landing/components/bookmark_button', [
                                                     'type'     => 'program',
                                                     'id'       => (int) ($item['id'] ?? 0),
                                                     'title'    => $item['title'] ?? null,
-                                                    'iconOnly' => true,
                                                     'size'     => 'sm',
+                                                    'iconOnly' => true,
                                                 ]) ?>
+                                                <a href="<?= esc($progUrl, 'attr') ?>" class="evt-gal-cta is-primary">
+                                                    <span>Lihat</span>
+                                                    <i class="fas fa-arrow-right"></i>
+                                                </a>
                                             </div>
                                         </div>
-                                        <div class="arena-card__body p-3 d-flex flex-column flex-grow-1">
-                                            <h4 class="arena-card__title mb-2" style="font-size: 16px; font-weight: 700; line-height: 1.4;">
-                                                <a href="<?= route_to($detailRoute, $item['slug']) ?>" class="text-dark text-decoration-none hover-primary" title="<?= esc($item['title'] ?? '') ?>">
-                                                    <?= esc($item['title'] ?? '-') ?>
-                                                </a>
-                                            </h4>
-                                            <p class="arena-card__text text-muted small mb-3 flex-grow-1" style="font-size: 13px; line-height: 1.5;">
-                                                <?= esc(mb_strimwidth($item['summary'] ?: ($item['target_audience'] ?: 'Kurikulum terpadu pengadaan barang/jasa.'), 0, 95, '…')) ?>
-                                            </p>
-                                            <div class="d-flex flex-wrap align-items-center gap-2 py-1 mb-2 border-top border-bottom text-muted" style="font-size: 12px;">
-                                                <span class="text-primary fw-semibold"><i class="fas fa-book-open me-1"></i> <?= (int) ($item['course_count'] ?? 0) ?> Course PBJ</span>
-                                                <span>&middot;</span>
-                                                <span class="text-success fw-semibold"><i class="fas fa-chalkboard-teacher me-1"></i> <?= (int) ($item['class_count'] ?? 0) ?> Batch Kelas</span>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-2 mt-auto pt-2">
-                                                <a href="<?= route_to($detailRoute, $item['slug']) ?>" class="btn btn-sm btn-primary radius-8 flex-grow-1 fw-semibold">
-                                                    <span>Lihat Kurikulum</span> &rarr;
-                                                </a>
-                                                <?= view('landing/components/bookmark_button', [
-                                                    'type'  => 'program',
-                                                    'id'    => (int) ($item['id'] ?? 0),
-                                                    'title' => $item['title'] ?? null,
-                                                    'size'  => 'sm',
-                                                ]) ?>
-                                            </div>
-                                        </div>
-                                    </article>
-                                </div>
-                            <?php endif; ?>
-
-                        <?php endforeach; ?>
-                    </div>
-
-                    <!-- Pagination Wrapper -->
-                    <?php if ($pager): ?>
-                        <?php $links = $pager->links($catalogType, 'default_full') ?: $pager->links('default', 'default_full'); ?>
-                        <?php if ($links): ?>
-                            <div class="pagination-wrapper row mt-4">
-                                <div class="col-12 d-flex justify-content-center">
-                                    <?= $links ?>
-                                </div>
+                                    </div>
+                                </article>
                             </div>
                         <?php endif; ?>
-                    <?php endif; ?>
 
+                    <?php endforeach; ?>
+                </div>
+
+                <!-- Centered Event-Aligned Pagination -->
+                <?php if ($pager && $totalItems > 0): ?>
+                    <div class="berita-pagination mt-4">
+                        <div class="berita-pagination__info">
+                            Halaman <strong><?= $currentPage ?></strong> dari <strong><?= $totalPages ?></strong> &middot; <strong><?= number_format($totalItems) ?></strong> <?= esc($heroMeta['unit']) ?>
+                        </div>
+                        <nav class="berita-pagination__list" aria-label="Navigasi halaman <?= esc($heroMeta['shortTitle']) ?>">
+                            <a href="<?= esc($pager->getPageURI(max(1, $currentPage - 1), $pagerGroup), 'attr') ?>"
+                               class="berita-pgbtn <?= $currentPage <= 1 ? 'is-disabled' : '' ?>"
+                               aria-label="Sebelumnya"
+                               <?= $currentPage <= 1 ? 'aria-disabled="true"' : '' ?>>
+                                <i class="fas fa-chevron-left"></i>
+                                <span class="d-none d-sm-inline">Sebelumnya</span>
+                            </a>
+
+                            <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+                                <?php if ($p === 1 || $p === $totalPages || ($p >= $currentPage - 1 && $p <= $currentPage + 1)): ?>
+                                    <a href="<?= esc($pager->getPageURI($p, $pagerGroup), 'attr') ?>"
+                                       class="berita-pgbtn <?= $p === $currentPage ? 'is-active' : '' ?>">
+                                        <?= $p ?>
+                                    </a>
+                                <?php elseif ($p === 2 && $currentPage > 3): ?>
+                                    <span class="berita-pgbtn is-ellipsis">&hellip;</span>
+                                <?php elseif ($p === $totalPages - 1 && $currentPage < $totalPages - 2): ?>
+                                    <span class="berita-pgbtn is-ellipsis">&hellip;</span>
+                                <?php endif; ?>
+                            <?php endfor; ?>
+
+                            <a href="<?= esc($pager->getPageURI(min($totalPages, $currentPage + 1), $pagerGroup), 'attr') ?>"
+                               class="berita-pgbtn <?= $currentPage >= $totalPages ? 'is-disabled' : '' ?>"
+                               aria-label="Berikutnya"
+                               <?= $currentPage >= $totalPages ? 'aria-disabled="true"' : '' ?>>
+                                <span class="d-none d-sm-inline">Berikutnya</span>
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </nav>
+                    </div>
                 <?php endif; ?>
+            <?php endif; ?>
+        </div>
+
+        <!-- Unified Bottom CTA -->
+        <div class="berita-cta mt-4">
+            <div class="berita-cta__content">
+                <span class="berita-cta__badge"><i class="fas fa-graduation-cap"></i> Arena Belajar PBJ</span>
+                <h2 class="berita-cta__title"><?= $isLoggedIn ? 'Lanjutkan Progres Pelatihan Anda' : 'Bergabung dalam Ekosistem Belajar PBJ Lampung' ?></h2>
+                <p class="berita-cta__desc mb-0">
+                    <?= $isLoggedIn
+                        ? 'Kelola kelas yang sedang Anda ikuti dan pantau status kelulusan di Workspace.'
+                        : 'Masuk atau daftar akun sekarang untuk mengakses seluruh kelas pelatihan dan e-sertifikat.' ?>
+                </p>
             </div>
-
-            <!-- Right Column: Clean Structured Sidebar (col-lg-4) -->
-            <div class="col-lg-4">
-
-                <!-- Sidebar Widget 1: Quick Search Box -->
-                <div class="berita-widget">
-                    <h4 class="berita-widget__title">
-                        <i class="fas fa-search"></i>
-                        <span>Cari di Arena Belajar</span>
-                    </h4>
-                    <form action="<?= esc($heroMeta['searchUrl']) ?>" method="get" class="berita-searchbox news-search-box">
-                        <input type="text" name="q" placeholder="Cari course, regulasi, modul...">
-                        <button type="submit" aria-label="Cari"><i class="fas fa-search"></i></button>
-                    </form>
-                    <div class="d-flex flex-wrap gap-1 mt-3">
-                        <a href="<?= site_url('arena-belajar/course?q=' . urlencode('Perpres 12/2021')) ?>" class="badge bg-light text-dark border text-decoration-none">Perpres 12/2021</a>
-                        <a href="<?= site_url('arena-belajar/course?q=' . urlencode('Penyusunan HPS')) ?>" class="badge bg-light text-dark border text-decoration-none">Penyusunan HPS</a>
-                        <a href="<?= site_url('arena-belajar/course?q=' . urlencode('E-Katalog')) ?>" class="badge bg-light text-dark border text-decoration-none">E-Katalog</a>
-                        <a href="<?= site_url('arena-belajar/course?q=' . urlencode('Hukum Kontrak')) ?>" class="badge bg-light text-dark border text-decoration-none">Hukum Kontrak</a>
-                        <a href="<?= site_url('arena-belajar/course?q=' . urlencode('Mitigasi Risiko')) ?>" class="badge bg-light text-dark border text-decoration-none">Mitigasi Risiko</a>
-                    </div>
-                </div>
-
-                <!-- Sidebar Widget 2: Kategori Arena Belajar (Nav Pills with Live Count) -->
-                <div class="berita-widget">
-                    <h4 class="berita-widget__title">
-                        <i class="fas fa-folder-open" style="background: #fef3c7; color: #d97706;"></i>
-                        <span>Kategori Arena Belajar</span>
-                    </h4>
-                    <nav class="arena-nav-pills berita-catlist" aria-label="Kategori Arena Belajar">
-                        <a href="<?= site_url('arena-belajar') ?>" class="arena-nav-pill">
-                            <span class="left"><span class="dot" style="background:#0284c7"></span>Semua Eksplorasi</span>
-                        </a>
-                        <a href="<?= site_url('arena-belajar/program') ?>" class="arena-nav-pill <?= $catalogType === 'programs' ? 'is-active' : '' ?>">
-                            <span class="left"><span class="dot" style="background:#0284c7"></span>Program Pembelajaran</span>
-                            <span class="count"><?= (int) ($stats['total_programs'] ?? 0) ?></span>
-                        </a>
-                        <a href="<?= site_url('arena-belajar/course') ?>" class="arena-nav-pill <?= $catalogType === 'courses' ? 'is-active' : '' ?>">
-                            <span class="left"><span class="dot" style="background:#16a34a"></span>Course PBJ</span>
-                            <span class="count"><?= (int) ($stats['total_courses'] ?? 0) ?></span>
-                        </a>
-                        <a href="<?= site_url('arena-belajar/kelas') ?>" class="arena-nav-pill <?= $catalogType === 'classes' ? 'is-active' : '' ?>">
-                            <span class="left"><span class="dot" style="background:#dc2626"></span>Kelas &amp; Batch</span>
-                            <span class="count"><?= (int) ($stats['total_classes'] ?? 0) ?></span>
-                        </a>
-                        <a href="<?= site_url('arena-belajar/pengajar') ?>" class="arena-nav-pill <?= $catalogType === 'trainers' ? 'is-active' : '' ?>">
-                            <span class="left"><span class="dot" style="background:#9333ea"></span>Instruktur &amp; Pengajar</span>
-                            <span class="count"><?= (int) ($stats['total_trainers'] ?? 0) ?></span>
-                        </a>
-                    </nav>
-                </div>
-
-                <!-- Sidebar Widget 3: Peningkatan Pengetahuan UKPBJ Provinsi Lampung -->
-                <div class="berita-widget">
-                    <h4 class="berita-widget__title">
-                        <i class="fas fa-shield-alt" style="background: #e0f2fe; color: #0284c7;"></i>
-                        <span>Peningkatan Pengetahuan PBJ</span>
-                    </h4>
-                    <p class="text-muted small mb-3" style="font-size: 13px; line-height: 1.55;">
-                        Platform pembelajaran terpadu Pengadaan Barang/Jasa Pemerintah oleh Biro PBJ Provinsi Lampung:
-                    </p>
-                    <div class="d-flex flex-column gap-2">
-                        <div class="p-2 radius-8 border-start border-3 border-primary bg-light">
-                            <strong style="font-size: 13px; color: #0f172a;">Kurikulum Terpadu UKPBJ Lampung</strong>
-                            <p class="text-muted small mb-0" style="font-size: 12px; line-height: 1.45;">Materi aplikatif disusun oleh Biro PBJ Provinsi Lampung selaras regulasi terkini.</p>
-                        </div>
-                        <div class="p-2 radius-8 border-start border-3 border-success bg-light">
-                            <strong style="font-size: 13px; color: #0f172a;">Sertifikasi Terverifikasi</strong>
-                            <p class="text-muted small mb-0" style="font-size: 12px; line-height: 1.45;">Penerbitan e-sertifikat resmi dan verifikasi digital nasional.</p>
-                        </div>
-                        <div class="p-2 radius-8 border-start border-3 border-warning bg-light">
-                            <strong style="font-size: 13px; color: #0f172a;">Pembelajaran Mandiri &amp; Fleksibel</strong>
-                            <p class="text-muted small mb-0" style="font-size: 12px; line-height: 1.45;">Akses materi, silabus, dan kuis evaluasi daring kapan saja.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Sidebar Widget 4: Top 3 Program Pembelajaran Terstruktur -->
-                <?php if (! empty($topPrograms)): ?>
-                    <div class="berita-widget">
-                        <h4 class="berita-widget__title">
-                            <i class="fas fa-layer-group" style="background: #e0f2fe; color: #0284c7;"></i>
-                            <span>Program PBJ Unggulan</span>
-                        </h4>
-                        <?php foreach (array_slice($topPrograms, 0, 3) as $pRank => $pItem): ?>
-                            <div class="berita-trend">
-                                <div class="berita-trend__rank is-top">
-                                    <?= $pRank + 1 ?>
-                                </div>
-                                <div class="berita-trend__body">
-                                    <h5 class="berita-trend__title">
-                                        <a href="<?= route_to('public.learning.program.detail', $pItem['slug']) ?>">
-                                            <?= esc($pItem['title']) ?>
-                                        </a>
-                                    </h5>
-                                    <div class="berita-trend__meta">
-                                        <span><i class="fas fa-book-open text-primary me-1"></i> Program</span>
-                                        <span>&middot;</span>
-                                        <a href="<?= route_to('public.learning.program.detail', $pItem['slug']) ?>" class="fw-bold text-primary text-decoration-none">Jalur Kurikulum &rarr;</a>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                        <a href="<?= site_url('arena-belajar/program') ?>" class="btn btn-sm btn-outline-primary w-100 radius-8 fw-semibold mt-3" style="font-size: 12.5px;">
-                            Lihat Semua Program (<?= (int) ($stats['total_programs'] ?? 0) ?>) &rarr;
-                        </a>
-                    </div>
-                <?php endif; ?>
-
-                <!-- Sidebar Widget 5: Top 3 Course PBJ Terpopuler -->
-                <?php if (! empty($topCourses)): ?>
-                    <div class="berita-widget">
-                        <h4 class="berita-widget__title">
-                            <i class="fas fa-book-open" style="background: #dcfce7; color: #16a34a;"></i>
-                            <span>Course PBJ Terpopuler</span>
-                        </h4>
-                        <?php foreach (array_slice($topCourses, 0, 3) as $cRank => $cItem):
-                            $cLvl = strtolower((string) ($cItem['level'] ?? 'basic'));
-                            $cLvlLabel = match ($cLvl) {
-                                'intermediate' => 'Menengah',
-                                'advanced'     => 'Lanjutan',
-                                default        => 'Dasar',
-                            };
-                        ?>
-                            <div class="berita-trend">
-                                <div class="berita-trend__rank" style="background: #dcfce7; color: #15803d;">
-                                    <?= $cRank + 1 ?>
-                                </div>
-                                <div class="berita-trend__body">
-                                    <h5 class="berita-trend__title">
-                                        <a href="<?= route_to('public.learning.course.detail', $cItem['slug']) ?>">
-                                            <?= esc($cItem['title']) ?>
-                                        </a>
-                                    </h5>
-                                    <div class="berita-trend__meta">
-                                        <span class="badge bg-light text-dark border" style="font-size: 10.5px;"><?= esc($cLvlLabel) ?></span>
-                                        <span>&middot;</span>
-                                        <a href="<?= route_to('public.learning.course.detail', $cItem['slug']) ?>" class="fw-bold text-success text-decoration-none">Pelajari &rarr;</a>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                        <a href="<?= site_url('arena-belajar/course') ?>" class="btn btn-sm btn-outline-success w-100 radius-8 fw-semibold mt-3" style="font-size: 12.5px;">
-                            Lihat Semua Course (<?= (int) ($stats['total_courses'] ?? 0) ?>) &rarr;
-                        </a>
-                    </div>
-                <?php endif; ?>
-
-                <!-- Sidebar Widget 6: Top 3 Kelas & Batch Aktif Siap Daftar -->
-                <?php if (! empty($topClasses)): ?>
-                    <div class="berita-widget">
-                        <h4 class="berita-widget__title">
-                            <i class="fas fa-chalkboard-teacher" style="background: #fee2e2; color: #dc2626;"></i>
-                            <span>Kelas &amp; Batch Aktif</span>
-                        </h4>
-                        <?php foreach (array_slice($topClasses, 0, 3) as $kRank => $kItem): ?>
-                            <div class="berita-trend">
-                                <div class="berita-trend__rank" style="background: #fee2e2; color: #b91c1c;">
-                                    <?= $kRank + 1 ?>
-                                </div>
-                                <div class="berita-trend__body">
-                                    <h5 class="berita-trend__title">
-                                        <a href="<?= route_to('public.learning.class.detail', $kItem['code']) ?>">
-                                            <?= esc($kItem['name']) ?>
-                                        </a>
-                                    </h5>
-                                    <div class="berita-trend__meta">
-                                        <span class="badge bg-danger-subtle text-danger" style="font-size: 10.5px;">Kode: <?= esc($kItem['code']) ?></span>
-                                        <span>&middot;</span>
-                                        <a href="<?= route_to('public.learning.class.detail', $kItem['code']) ?>" class="fw-bold text-danger text-decoration-none">Daftar &rarr;</a>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                        <a href="<?= site_url('arena-belajar/kelas') ?>" class="btn btn-sm btn-outline-danger w-100 radius-8 fw-semibold mt-3" style="font-size: 12.5px;">
-                            Lihat Semua Kelas (<?= (int) ($stats['total_classes'] ?? 0) ?>) &rarr;
-                        </a>
-                    </div>
-                <?php endif; ?>
-
-                <!-- Sidebar Widget 7: Keunggulan BegawiPengadaan (Pillars of Excellence) -->
-                <div class="berita-widget">
-                    <h4 class="berita-widget__title">
-                        <i class="fas fa-star" style="background: #fef3c7; color: #d97706;"></i>
-                        <span>Keunggulan Arena Belajar</span>
-                    </h4>
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <span class="badge bg-primary-subtle text-primary text-xs fw-bold px-2 py-1">Pilar Pembelajaran</span>
-                        <span class="fw-bold text-dark" style="font-size: 13.5px;">Dari Regulasi Menuju Praktik Nyata Pengadaan</span>
-                    </div>
-                    <div class="d-flex flex-column gap-2 pt-1">
-                        <div class="d-flex align-items-start gap-2 p-2 radius-8 bg-light border">
-                            <i class="fas fa-check-circle text-primary mt-1" style="font-size: 13px;"></i>
-                            <div>
-                                <strong class="d-block text-dark" style="font-size: 12.5px;">Akses Belajar Mandiri &amp; Fleksibel</strong>
-                                <small class="text-muted" style="font-size: 11.5px; line-height: 1.4;">Materi, silabus, dan kuis interaktif yang dapat diakses kapan saja dan di mana saja.</small>
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-start gap-2 p-2 radius-8 bg-light border">
-                            <i class="fas fa-check-circle text-success mt-1" style="font-size: 13px;"></i>
-                            <div>
-                                <strong class="d-block text-dark" style="font-size: 12.5px;">Fasilitator Terakreditasi Nasional</strong>
-                                <small class="text-muted" style="font-size: 11.5px; line-height: 1.4;">Didampingi langsung oleh widyaiswara, pejabat fungsional, dan praktisi PBJ berpengalaman.</small>
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-start gap-2 p-2 radius-8 bg-light border">
-                            <i class="fas fa-check-circle text-info mt-1" style="font-size: 13px;"></i>
-                            <div>
-                                <strong class="d-block text-dark" style="font-size: 12.5px;">Integrasi Ekosistem PBJ Lampung</strong>
-                                <small class="text-muted" style="font-size: 11.5px; line-height: 1.4;">Terhubung langsung dengan Bunga Rampai, konsultasi ahli, dan portal regulasi resmi daerah.</small>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Sidebar Widget 8: Bantuan & Konsultasi Biro PBJ -->
-                <div class="berita-widget p-4 text-white" style="background: linear-gradient(135deg, #052244 0%, #0a3d74 100%) !important; border-radius: 16px;">
-                    <span class="badge bg-warning text-dark text-xs fw-bold px-2 py-1 mb-2">Biro PBJ Setda Lampung</span>
-                    <h5 class="fw-bold text-white mb-2" style="font-size: 16px;">Bantuan &amp; Konsultasi</h5>
-                    <p class="text-white-80 mb-3" style="font-size: 13px; line-height: 1.6; color: rgba(255,255,255,0.85);">
-                        Memiliki pertanyaan seputar kurikulum, pendaftaran kelas batch, atau kendala sertifikasi pelatihan? Tim pembina PBJ Provinsi Lampung siap membantu Anda.
-                    </p>
-                    <div class="text-warning fw-semibold d-flex align-items-center gap-2 mb-3" style="font-size: 13px;">
-                        <i class="fas fa-phone-alt"></i>
-                        <span>Helpdesk PBJ: +62 851-1777-9783</span>
-                    </div>
-                    <a href="https://wa.me/6285117779783?text=Halo%20Admin%20BegawiPengadaan%20Lampung,%20saya%20ingin%20bertanya%20seputar%20Arena%20Belajar" target="_blank" rel="noopener noreferrer" class="btn btn-warning text-dark w-100 fw-bold radius-8 d-flex align-items-center justify-content-center gap-2" style="font-size: 13px;">
-                        <i class="fab fa-whatsapp"></i>
-                        <span>Hubungi Konsultasi WhatsApp</span>
+            <div class="berita-cta__actions">
+                <?php if ($isLoggedIn): ?>
+                    <a href="<?= site_url('workspace/learning') ?>" class="berita-cta__btn berita-cta__btn--primary">
+                        <i class="fas fa-laptop-code"></i> Workspace Belajar
                     </a>
-                </div>
-
+                <?php else: ?>
+                    <a href="<?= site_url('login') ?>" class="berita-cta__btn berita-cta__btn--primary">
+                        <i class="fas fa-sign-in-alt"></i> Masuk Akun
+                    </a>
+                    <a href="<?= site_url('register') ?>" class="berita-cta__btn berita-cta__btn--outline">
+                        <i class="fas fa-user-plus"></i> Daftar Gratis
+                    </a>
+                <?php endif; ?>
             </div>
         </div>
 
     </div>
 </section>
+
+<script>
+(function () {
+    if (window.__lrnAjaxPagerBound) return;
+    window.__lrnAjaxPagerBound = true;
+
+    async function swapZoneFromUrl(url, zoneId, pushHistory) {
+        var zone = document.getElementById(zoneId);
+        if (!zone) {
+            window.location.href = url;
+            return;
+        }
+
+        var savedScrollY = window.scrollY || window.pageYOffset || 0;
+        zone.classList.add('is-loading');
+
+        try {
+            var fetchUrl = url.split('#')[0];
+            var res = await fetch(fetchUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            var htmlText = await res.text();
+            var doc = new DOMParser().parseFromString(htmlText, 'text/html');
+            var incoming = doc.getElementById(zoneId);
+            if (!incoming) {
+                window.location.href = url;
+                return;
+            }
+            zone.innerHTML = incoming.innerHTML;
+            if (pushHistory) {
+                window.history.pushState({ lrnZone: zoneId, url: url }, '', fetchUrl);
+            }
+            window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+        } catch (err) {
+            window.location.href = url;
+        } finally {
+            zone.classList.remove('is-loading');
+        }
+    }
+
+    document.addEventListener('click', function (e) {
+        var link = e.target.closest('[data-lrn-ajax-zone] .berita-pagination a.berita-pgbtn');
+        if (!link) return;
+        if (link.classList.contains('is-disabled') || link.classList.contains('is-active') || link.getAttribute('aria-disabled') === 'true') {
+            e.preventDefault();
+            return;
+        }
+        var zone = link.closest('[data-lrn-ajax-zone]');
+        if (!zone) return;
+        var href = link.getAttribute('href');
+        if (!href) return;
+        e.preventDefault();
+        swapZoneFromUrl(href, zone.getAttribute('data-lrn-ajax-zone'), true);
+    });
+
+    window.addEventListener('popstate', function () {
+        if (document.querySelector('[data-lrn-ajax-zone]')) {
+            window.location.reload();
+        }
+    });
+})();
+</script>
 
 <?= $this->endSection() ?>

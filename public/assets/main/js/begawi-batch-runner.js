@@ -77,7 +77,7 @@
             let modalEl = document.getElementById('begawiBatchProgressModal');
             if (!modalEl) {
                 const modalHtml = `
-                <div class="modal fade" id="begawiBatchProgressModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true" style="z-index: 1065;">
+                <div class="modal fade" id="begawiBatchProgressModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true" style="z-index: 1120;">
                     <div class="modal-dialog modal-dialog-centered modal-lg" style="max-width: 680px;">
                         <div class="modal-content radius-16 border-0 shadow-lg overflow-hidden bg-base">
                             <!-- Top Accent Bar -->
@@ -186,16 +186,16 @@
                             </div>
 
                             <!-- Modal Footer -->
-                            <div class="modal-footer border-top px-24 py-14 d-flex align-items-center justify-content-between bg-neutral-50">
+                            <div class="modal-footer border-top px-24 py-14 d-flex align-items-center justify-content-between flex-wrap gap-2 bg-neutral-50">
                                 <span class="text-xs text-secondary-light" id="bbmFooterHint">Jangan menutup tab browser hingga proses selesai.</span>
-                                <div class="d-flex align-items-center gap-2">
-                                    <button type="button" class="btn btn-sm btn-outline-neutral-400 text-secondary-light radius-8 px-14 py-8" id="bbmPauseBtn">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 fw-semibold" id="bbmPauseBtn">
                                         <iconify-icon icon="solar:pause-circle-outline"></iconify-icon> Jeda
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-primary-600 radius-8 px-16 py-8 d-none" id="bbmResumeBtn">
+                                    <button type="button" class="btn btn-sm btn-primary-600 rounded-pill px-3 py-1 fw-semibold d-none" id="bbmResumeBtn">
                                         <iconify-icon icon="solar:play-circle-bold"></iconify-icon> Lanjutkan Batch
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-success-600 text-white radius-8 px-16 py-8 d-none" id="bbmCloseBtn">
+                                    <button type="button" class="btn btn-sm btn-success-600 text-white rounded-pill px-4 py-1 fw-semibold d-none" id="bbmCloseBtn">
                                         <iconify-icon icon="solar:check-circle-bold"></iconify-icon> Tutup &amp; Muat Ulang
                                     </button>
                                 </div>
@@ -505,8 +505,11 @@
             this.updateStatusText(state, 'Batch dibatalkan / gagal.', 'danger');
             this.appendLog(state, `❌ ${message}`, 'danger');
             document.getElementById('bbmPauseBtn').classList.add('d-none');
-            document.getElementById('bbmCloseBtn').classList.remove('d-none');
-            document.getElementById('bbmCloseBtn').textContent = 'Tutup';
+            const closeBtn = document.getElementById('bbmCloseBtn');
+            closeBtn.classList.remove('d-none');
+            closeBtn.classList.remove('btn-success-600');
+            closeBtn.classList.add('btn-danger');
+            closeBtn.textContent = 'Tutup';
             if (state.timerInterval) clearInterval(state.timerInterval);
         },
 

@@ -29,433 +29,235 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
     default     => ['label' => 'Quiz Modul', 'class' => 'bg-primary text-white'],
 };
 ?>
+<?php
+$hideSidebar = true;
+$this->setVar('hideSidebar', true);
+$clsQuizType = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
+    'pre_test'  => 'pre_test',
+    'post_test' => 'post_test',
+    default     => 'quiz',
+};
+$isActivelyAttempting = ($attempt !== null && (string) ($attempt['status'] ?? '') === 'started' && $questions !== []);
+?>
 
-<style>
-.ws-quiz-timer-card {
-    background: #ffffff;
-    border-left: 5px solid #082f5c !important;
-    transition: all 0.3s ease;
-}
-.ws-timer-icon-circle {
-    width: 48px;
-    height: 48px;
-    background: rgba(8, 47, 92, 0.08);
-    color: #082f5c;
-    transition: all 0.3s ease;
-}
-.ws-palette-timer-box {
-    background: #f8fafc;
-    border: 2px solid #e2e8f0;
-    transition: all 0.3s ease;
-}
-.timer-state-warning.ws-quiz-timer-card {
-    border-left-color: #f59e0b !important;
-    background: #fffbeb;
-}
-.timer-state-warning .ws-timer-icon-circle {
-    background: #fef3c7;
-    color: #d97706;
-}
-.timer-state-warning #bannerTimerDisplay,
-.timer-state-warning #paletteTimerDisplay {
-    color: #b45309 !important;
-}
-.timer-state-warning.ws-palette-timer-box {
-    border-color: #fcd34d;
-    background: #fffbeb;
-}
-.timer-state-danger.ws-quiz-timer-card {
-    border-left-color: #ef4444 !important;
-    background: #fef2f2;
-    animation: quizTimerPulse 1.2s infinite;
-}
-.timer-state-danger .ws-timer-icon-circle {
-    background: #fee2e2;
-    color: #dc2626;
-}
-.timer-state-danger #bannerTimerDisplay,
-.timer-state-danger #paletteTimerDisplay {
-    color: #dc2626 !important;
-}
-.timer-state-danger.ws-palette-timer-box {
-    border-color: #fca5a5;
-    background: #fef2f2;
-    animation: quizTimerPulse 1.2s infinite;
-}
-@keyframes quizTimerPulse {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.015); }
-    100% { transform: scale(1); }
-}
+<?= $this->include('main/workspace/components/classroom_start', [
+    'state'                 => $state ?? [],
+    'classContext'          => $classContext ?? ($state['class'] ?? []),
+    'classroomClassId'      => $classId,
+    'classroomActiveType'   => $clsQuizType,
+    'classroomActiveId'     => (int) ($quiz['id'] ?? 0),
+    'classroomCollapseRail' => $isActivelyAttempting,
+]) ?>
 
-/* Single Question Card Focus Mode */
-.ws-quiz-q-card {
-    display: none;
-    border-radius: 18px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-}
-.ws-quiz-q-card.active-card {
-    display: block !important;
-    animation: quizCardFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes quizCardFadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-</style>
+<?php
+$clsNav    = $GLOBALS['__ws_cls_nav'] ?? [];
+$prevStage = $clsNav['prevStage'] ?? null;
+$nextStage = $clsNav['nextStage'] ?? null;
+?>
 
-<!-- FLOATING STICKY BANNER FOR ZEN / FOCUS MODE -->
-<div class="ws-focus-banner" id="wsFocusFloatingBannerQuiz">
-    <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 fw-bold">
-            <i class="fas fa-eye me-1"></i> Mode Zen / Ujian Fokus
-        </span>
-        <span class="small text-white text-truncate fw-medium" style="max-width: 450px;">
-            <?= esc($quiz['title'] ?? 'Ujian Komprehensif') ?>
-        </span>
+<!-- STAGE TOP HEADER (QUIZ / PRE-TEST / POST-TEST) -->
+<div class="wsp-cls-stage__head">
+    <div class="min-w-0">
+        <span class="wsp-cls-stage__crumb"><?= esc($typeBadge['label']) ?></span>
+        <h2 class="wsp-cls-stage__title"><?= esc($quiz['title'] ?? 'Evaluasi Pembelajaran') ?></h2>
     </div>
-    <div class="d-flex align-items-center gap-2">
-        <button type="button" class="btn btn-sm btn-light rounded-pill px-3 py-1 fw-bold text-navy" id="btnExitFocusModeQuiz">
-            <i class="fas fa-compress me-1"></i> Keluar Mode Zen (Esc)
-        </button>
-    </div>
-</div>
-
-<!-- 1. QUIZ HERO & INFO CARD (FISTUDY DNA) -->
-<div class="ws-page-header">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-        <div>
-            <a href="<?= route_to('workspace.participant.class.detail', (string) $classId) ?>" class="btn btn-outline-secondary btn-sm rounded-pill px-3 mb-2">
-                <i class="bi bi-arrow-left me-1"></i> Kembali ke Kelas
-            </a>
-            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2 ms-1" id="btnToggleFocusModeQuiz">
-                <i class="fas fa-expand me-1"></i> Mode Zen / Fokus
-            </button>
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <span class="badge <?= $typeBadge['class'] ?> text-uppercase px-3 py-1 rounded-pill fw-bold">
-                    <?= esc($typeBadge['label']) ?>
-                </span>
-                <?php if ($durationMinutes > 0): ?>
-                    <span class="badge bg-warning-subtle text-dark border border-warning px-3 py-1 rounded-pill fw-semibold">
-                        <i class="bi bi-clock-history me-1 text-warning"></i> Waktu: <?= $durationMinutes ?> Menit
-                    </span>
-                <?php else: ?>
-                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 rounded-pill">
-                        <i class="bi bi-infinity me-1"></i> Tanpa Batas Waktu
-                    </span>
-                <?php endif; ?>
-                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 rounded-pill">
-                    Percobaan: <strong class="text-dark"><?= $attemptCount ?></strong> dari <strong class="text-dark"><?= $attemptLimit ?></strong>
-                </span>
-                <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill">
-                    Total: <strong class="text-primary"><?= $totalQ ?> Soal</strong>
-                </span>
-            </div>
-            <h1 class="h3 fw-bold mb-1" style="color: #082f5c;"><?= esc($quiz['title'] ?? 'Evaluasi Pembelajaran') ?></h1>
-            <p class="text-muted small mb-0">
-                Kelas: <strong class="text-dark"><?= esc($quiz['class_name'] ?? '-') ?></strong> &middot;
-                Kode: <code class="text-primary fw-semibold"><?= esc($quiz['class_code'] ?? '-') ?></code>
-            </p>
-        </div>
-
-        <?php if ($highestScore !== null || ($latest !== null && (string) ($latest['status'] ?? '') === 'graded')): ?>
+    <div class="text-muted small fw-semibold d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+        <?php if ($isActivelyAttempting): ?>
+            <span class="text-primary fw-bold" id="topFocusQuestionIndicator">Soal 1 dari <?= $totalQ ?></span>
+            <span>&middot;</span>
+        <?php endif; ?>
+        <span><?= $durationMinutes > 0 ? $durationMinutes . ' Menit' : 'Tanpa Batas Waktu' ?></span>
+        <span>&middot;</span>
+        <span>Percobaan <?= $attemptCount ?>/<?= $attemptLimit ?></span>
+        <span>&middot;</span>
+        <span><?= $totalQ ?> Soal</span>
+        <?php if (! $isActivelyAttempting && ($highestScore !== null || ($latest !== null && (string) ($latest['status'] ?? '') === 'graded'))): ?>
             <?php
                 $dispScore = $highestScore !== null ? (float) $highestScore : (float) ($latest['score'] ?? 0);
-                $isPreTest = ($quiz['type'] === 'pre_test');
-                $isPass = $isPreTest ? true : ($dispScore >= 70.0);
+                $isPreScore = ($quiz['type'] === 'pre_test');
+                $isPassHead = $isPreScore ? true : ($dispScore >= 70.0);
             ?>
-            <div class="p-3 px-4 rounded-4 border bg-light text-center shadow-xs">
-                <?php if ($isPreTest): ?>
-                    <span class="badge bg-primary text-white rounded-pill mb-1 px-3 py-1 fw-bold" style="font-size: 10px;">
-                        <i class="bi bi-clipboard2-check-fill me-1"></i> Asesmen Diagnostik Awal
-                    </span>
-                    <span class="d-block text-muted small fw-semibold text-uppercase" style="font-size: 11px;">Skor Asesmen Diagnostik</span>
-                    <strong class="display-6 fw-bold text-primary">
-                        <?= $dispScore ?>
-                    </strong>
-                    <span class="d-block text-muted" style="font-size: 11px;">Skala 100 &middot; Tanpa Passing Grade</span>
-                <?php else: ?>
-                    <span class="badge <?= $isPass ? 'bg-success' : 'bg-danger' ?> rounded-pill mb-1 px-3 py-1 fw-bold" style="font-size: 10px;">
-                        <i class="bi <?= $isPass ? 'bi-check-circle-fill' : 'bi-exclamation-circle-fill' ?> me-1"></i>
-                        <?= $isPass ? 'Lulus Passing Grade' : 'Belum Memenuhi Passing Grade' ?>
-                    </span>
-                    <span class="d-block text-muted small fw-semibold text-uppercase" style="font-size: 11px;">Nilai Tertinggi (Digunakan)</span>
-                    <strong class="display-6 fw-bold <?= $isPass ? 'text-success' : 'text-danger' ?>">
-                        <?= $dispScore ?>
-                    </strong>
-                    <span class="d-block text-muted" style="font-size: 11px;">Skala 100 &middot; Min. 70.0</span>
-                <?php endif; ?>
-                <?php if (count($allAttempts) > 1 && $latest !== null): ?>
-                    <small class="text-muted d-block mt-1" style="font-size: 10px;">
-                        Percobaan Terakhir: <strong><?= (float) ($latest['score'] ?? 0) ?></strong>
-                    </small>
-                <?php endif; ?>
-            </div>
+            <span>&middot;</span>
+            <strong class="<?= $isPreScore ? 'text-primary' : ($isPassHead ? 'text-success' : 'text-danger') ?>">
+                Skor <?= $dispScore ?>
+            </strong>
         <?php endif; ?>
     </div>
-
-    <?php if (! empty($quiz['instructions'])): ?>
-        <div class="p-3 px-4 rounded-3 text-muted small border-start border-4 border-primary bg-light mt-2">
-            <strong class="d-block text-dark mb-1"><i class="bi bi-info-circle-fill text-primary me-1"></i> Petunjuk & Panduan Ujian:</strong>
-            <?= nl2br(esc($quiz['instructions'])) ?>
-        </div>
-    <?php endif; ?>
 </div>
 
-<?php if ($attempt !== null && (string) ($attempt['status'] ?? '') === 'started' && $questions !== []): ?>
-    <!-- 2. ACTIVE QUIZ ATTEMPT INTERACTIVE ENGINE -->
-    <div class="row g-3 g-md-4">
-        <!-- LEFT: QUESTION LIST & CARDS -->
-        <div class="col-lg-8 col-xl-9">
-            <form id="quizAttemptForm" method="post" action="<?= route_to('workspace.participant.quiz.submit', (int) $attempt['id']) ?>">
-                <?= csrf_field() ?>
+<!-- SCROLLABLE STAGE BODY -->
+<div class="wsp-cls-stage__body<?= $isActivelyAttempting ? ' wsp-cls-stage__body--exam' : '' ?>">
 
-                <?php if ($durationMinutes > 0 && $remainingSeconds !== null): ?>
-                    <!-- STICKY TIMER BANNER -->
-                    <div class="card border-0 rounded-4 shadow-sm mb-3 ws-quiz-timer-card sticky-top" id="quizStickyTimerBanner" style="top: 70px; z-index: 1020;">
-                        <div class="card-body p-2 p-md-3 px-md-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="ws-timer-icon-circle rounded-circle d-flex align-items-center justify-content-center" id="timerIconCircle">
-                                    <i class="bi bi-clock-history fs-4"></i>
-                                </div>
-                                <div>
-                                    <span class="d-block text-muted small fw-semibold text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Sisa Waktu Pengerjaan</span>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="fs-4 fs-md-3 fw-bold font-monospace text-dark" id="bannerTimerDisplay">--:--</span>
-                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle small" id="bannerTimerStatus">Timer Berjalan</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="text-end text-muted small d-none d-md-block">
-                                <span>Alokasi Waktu: <strong><?= $durationMinutes ?> Menit</strong></span><br>
-                                <span class="text-xs text-secondary-light">Jawaban tersimpan otomatis saat reload</span>
-                            </div>
-                        </div>
-                    </div>
-                <?php endif; ?>
+<?php if (! empty($quiz['instructions']) && ! $isActivelyAttempting): ?>
+    <div class="p-3 rounded-3 text-dark small border-start border-4 border-primary bg-light mb-3">
+        <strong class="d-block mb-1" style="color: #082f5c;">Petunjuk &amp; Panduan Ujian</strong>
+        <?= nl2br(esc($quiz['instructions'])) ?>
+    </div>
+<?php endif; ?>
 
-                <div class="d-flex flex-wrap align-items-center justify-content-between p-2 p-md-3 px-md-4 bg-white border rounded-3 rounded-md-4 shadow-sm mb-3 gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-pencil-square text-primary fs-5"></i>
-                        <span class="fw-bold text-dark">Lembar Pengerjaan Soal (Mode Fokus)</span>
-                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1 small fw-semibold" id="topFocusQuestionIndicator">
-                            Soal 1 dari <?= $totalQ ?>
-                        </span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">
-                            Percobaan #<?= (int) ($attempt['attempt_number'] ?? 1) ?>
-                        </span>
-                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 btn-nav-review" title="Tinjau daftar soal">
-                            <i class="bi bi-grid-3x3 me-1"></i> Tinjau Ringkasan
-                        </button>
-                    </div>
-                </div>
+<?php if ($isActivelyAttempting): ?>
+    <!-- 2. ACTIVE QUIZ ATTEMPT: LOCKED SINGLE-SCREEN EXAM ENGINE -->
+    <div class="wsp-exam-grid">
+        <!-- LEFT: ACTIVE QUESTION VIEWER -->
+        <form id="quizAttemptForm" class="wsp-exam-form" method="post" action="<?= route_to('workspace.participant.quiz.submit', (int) $attempt['id']) ?>">
+            <?= csrf_field() ?>
 
-                <!-- LIST SOAL (1 SOAL PER TAMPILAN - FOCUS MODE) -->
-                <?php foreach ($questions as $index => $q): ?>
-                    <?php
-                        $qIndex = $index + 1;
-                        $opts = $optionsByQuestion[(int) $q['id']] ?? [];
-                        $isFirst = ($qIndex === 1);
-                    ?>
-                    <div class="ws-quiz-q-card p-3 p-md-4 mb-3 shadow-sm <?= $isFirst ? 'active-card' : '' ?>" id="question-card-<?= $qIndex ?>" data-question-index="<?= $qIndex ?>" style="<?= $isFirst ? 'display: block;' : 'display: none;' ?>">
-                        <!-- Card Header Soal: Nomor X dari Total & Status -->
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge bg-primary text-white rounded-pill px-2 py-1 fw-bold">
-                                    Soal <?= $qIndex ?> dari <?= $totalQ ?>
-                                </span>
-                                <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1 fw-semibold q-status-pill" id="q-status-badge-<?= $qIndex ?>">
-                                    <i class="bi bi-circle me-1"></i> Belum Terjawab
-                                </span>
-                            </div>
-                            <span class="badge bg-light text-dark border rounded-pill px-2 py-1 fw-semibold">
-                                <i class="bi bi-award me-1 text-primary"></i> <?= (float) $q['points'] ?> Poin
+            <?php foreach ($questions as $index => $q): ?>
+                <?php
+                    $qIndex = $index + 1;
+                    $opts = $optionsByQuestion[(int) $q['id']] ?? [];
+                    $isFirst = ($qIndex === 1);
+                ?>
+                <div class="ws-quiz-q-card p-3 p-md-4 shadow-sm <?= $isFirst ? 'active-card' : '' ?>" id="question-card-<?= $qIndex ?>" data-question-index="<?= $qIndex ?>">
+                    <!-- Card Header Soal -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom flex-shrink-0">
+                        <div class="d-flex align-items-center gap-2">
+                            <strong class="text-primary small">Soal <?= $qIndex ?> dari <?= $totalQ ?></strong>
+                            <span class="text-muted">&middot;</span>
+                            <span class="small text-muted fw-semibold q-status-pill" id="q-status-badge-<?= $qIndex ?>">
+                                Belum Terjawab
                             </span>
                         </div>
+                        <span class="small text-muted fw-semibold">
+                            <?= (float) $q['points'] ?> Poin
+                        </span>
+                    </div>
 
-                        <!-- Prompt Soal -->
-                        <div class="fw-semibold text-dark lh-base mb-3" style="font-size: 0.95rem;">
+                    <!-- Scrollable Prompt + Options inside Question Card -->
+                    <div class="wsp-exam-q-scroll">
+                        <div class="fw-semibold text-dark lh-base mb-3" style="font-size: 0.96rem;">
                             <?= nl2br(esc($q['prompt'])) ?>
                         </div>
 
-                        <!-- Pilihan Jawaban (Radio Options) -->
-                        <div class="options-container mb-3">
+                        <div class="options-container">
                             <?php foreach ($opts as $i => $opt): ?>
                                 <label class="ws-quiz-option mb-2" for="opt-<?= (int) $q['id'] ?>-<?= (int) $opt['id'] ?>">
                                     <input class="form-check-input quiz-radio" type="radio" name="answers[<?= (int) $q['id'] ?>]" id="opt-<?= (int) $q['id'] ?>-<?= (int) $opt['id'] ?>" value="<?= (int) $opt['id'] ?>" data-q-index="<?= $qIndex ?>">
                                     <span class="ws-quiz-opt-letter"><?= chr(65 + (int) $i) ?></span>
-                                    <span class="text-dark fw-medium lh-base flex-grow-1" style="font-size: 0.88rem;">
+                                    <span class="text-dark fw-medium lh-base flex-grow-1" style="font-size: 0.9rem;">
                                         <?= esc($opt['option_text']) ?>
                                     </span>
                                 </label>
                             <?php endforeach; ?>
                         </div>
+                    </div>
 
-                        <!-- Card Footer: Navigasi Antar Soal (Focus Mode Controls) -->
-                        <div class="d-flex flex-wrap align-items-center justify-content-between pt-3 border-top gap-2 mt-3">
-                            <div>
-                                <?php if ($qIndex > 1): ?>
-                                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 btn-nav-step" data-target="<?= $qIndex - 1 ?>">
-                                        <i class="bi bi-arrow-left me-1"></i> Sebelumnya
-                                    </button>
-                                <?php else: ?>
-                                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 disabled" disabled style="opacity: 0.4;">
-                                        <i class="bi bi-arrow-left me-1"></i> Sebelumnya
-                                    </button>
-                                <?php endif; ?>
-                            </div>
-
-                            <div class="d-flex align-items-center gap-2">
-                                <button type="button" class="btn btn-outline-info rounded-pill px-3 btn-nav-review" title="Tinjau status seluruh soal">
-                                    <i class="bi bi-grid-3x3-gap me-1"></i> Tinjau Ringkasan
+                    <!-- Fixed Card Footer Controls -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between pt-3 border-top gap-2 mt-2 flex-shrink-0">
+                        <div>
+                            <?php if ($qIndex > 1): ?>
+                                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 btn-nav-step" data-target="<?= $qIndex - 1 ?>">
+                                    <i class="bi bi-arrow-left me-1"></i> Sebelumnya
                                 </button>
-                                <?php if ($qIndex < $totalQ): ?>
-                                    <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 btn-nav-step fw-semibold" data-target="<?= $qIndex + 1 ?>">
-                                        Selanjutnya <i class="bi bi-arrow-right ms-1"></i>
-                                    </button>
-                                <?php else: ?>
-                                    <button type="button" class="btn btn-success rounded-pill px-3 px-md-4 btn-nav-review fw-bold shadow-sm">
-                                        <i class="bi bi-check2-all me-1"></i> Selesaikan Ujian
-                                    </button>
-                                <?php endif; ?>
-                            </div>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 disabled" disabled style="opacity: 0.4;">
+                                    <i class="bi bi-arrow-left me-1"></i> Sebelumnya
+                                </button>
+                            <?php endif; ?>
                         </div>
-                    </div>
-                <?php endforeach; ?>
 
-                <!-- Form Bottom Action Bar -->
-                <div class="card border-0 rounded-4 shadow-sm p-3 p-md-4 bg-white mb-3">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <a href="<?= route_to('workspace.participant.study', (string) $classId) ?>" class="btn btn-outline-secondary rounded-pill px-3">
-                            <i class="bi bi-x-circle me-1"></i> Batal & Kembali
-                        </a>
-                        <button type="button" id="btnMainSubmit" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-bold">
-                            <i class="bi bi-send-check me-1"></i> Kirim Jawaban Ujian &raquo;
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-
-        <!-- RIGHT: QUESTION PALETTE & PROGRESS SIDEBAR (STICKY) -->
-        <div class="col-lg-4 col-xl-3">
-            <div class="ws-quiz-palette-card p-3 p-md-4">
-                <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
-                    <h2 class="h6 fw-bold mb-0" style="color: #082f5c;">
-                        <i class="bi bi-grid-3x3-gap-fill text-primary me-2"></i> Navigasi Soal
-                    </h2>
-                    <span class="badge bg-light text-muted border small"><?= $totalQ ?> Butir</span>
-                </div>
-
-                <?php if ($durationMinutes > 0 && $remainingSeconds !== null): ?>
-                    <!-- SIDEBAR PALETTE TIMER BOX -->
-                    <div class="p-3 rounded-4 mb-3 text-center ws-palette-timer-box" id="paletteTimerBox">
-                        <div class="d-flex align-items-center justify-content-center gap-2 mb-1">
-                            <i class="bi bi-stopwatch text-primary fs-5" id="paletteTimerIcon"></i>
-                            <span class="small fw-semibold text-muted text-uppercase" style="font-size: 11px;">Sisa Waktu</span>
-                        </div>
-                        <div class="display-6 fw-bold font-monospace text-dark" id="paletteTimerDisplay">--:--</div>
-                        <small class="text-muted d-block mt-1" style="font-size: 11px;" id="paletteTimerNotice">Otomatis submit saat 00:00</small>
-                    </div>
-                <?php endif; ?>
-
-                <!-- Real-time Counters -->
-                <div class="row g-2 mb-3 text-center">
-                    <div class="col-6">
-                        <div class="p-2 px-3 rounded-3 bg-success-subtle border border-success-subtle">
-                            <span class="d-block text-success small fw-semibold" style="font-size: 11px;">Terjawab</span>
-                            <span class="fs-5 fw-bold text-success" id="statAnswered">0</span>
-                            <span class="text-muted small">/ <?= $totalQ ?></span>
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="p-2 px-3 rounded-3 bg-secondary-subtle border border-secondary-subtle">
-                            <span class="d-block text-secondary small fw-semibold" style="font-size: 11px;">Belum Terjawab</span>
-                            <span class="fs-5 fw-bold text-secondary" id="statUnanswered"><?= $totalQ ?></span>
-                            <span class="text-muted small">soal</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 btn-nav-review" title="Tinjau status seluruh soal">
+                                <i class="bi bi-grid-3x3-gap me-1"></i> Tinjau
+                            </button>
+                            <?php if ($qIndex < $totalQ): ?>
+                                <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 py-2 btn-nav-step fw-semibold" data-target="<?= $qIndex + 1 ?>">
+                                    Selanjutnya <i class="bi bi-arrow-right ms-1"></i>
+                                </button>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-success btn-sm rounded-pill px-4 py-2 btn-nav-review fw-bold shadow-sm">
+                                    <i class="bi bi-check2-all me-1"></i> Selesaikan Ujian
+                                </button>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
+            <?php endforeach; ?>
+        </form>
 
-                <!-- Progress Bar -->
-                <div class="mb-3">
-                    <div class="d-flex align-items-center justify-content-between small text-muted mb-1">
-                        <span>Kelengkapan Jawaban</span>
-                        <strong id="statPercent" class="text-dark">0%</strong>
+        <!-- RIGHT: COMPACT LOCKED QUESTION PALETTE & TIMER -->
+        <aside class="wsp-exam-palette ws-quiz-palette-card">
+            <?php if ($durationMinutes > 0 && $remainingSeconds !== null): ?>
+                <div class="ws-palette-timer-box wsp-exam-timer-compact" id="paletteTimerBox">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-stopwatch text-primary fs-5" id="paletteTimerIcon"></i>
+                        <div>
+                            <span class="d-block text-muted fw-semibold text-uppercase" style="font-size: 10px; line-height: 1.1;">Sisa Waktu</span>
+                            <span class="text-muted" style="font-size: 10px;" id="paletteTimerNotice">Auto-submit 00:00</span>
+                        </div>
                     </div>
-                    <div class="progress" style="height: 8px;">
-                        <div class="progress-bar bg-success" id="quizProgressBar" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
-                    </div>
+                    <div class="fs-4 fw-bold font-monospace text-dark" id="paletteTimerDisplay">--:--</div>
                 </div>
+            <?php endif; ?>
 
-                <!-- Palette Grid Numbers -->
-                <p class="small text-muted mb-2">Klik nomor untuk lompat langsung ke butir soal:</p>
-                <div class="ws-quiz-palette-grid mb-3">
+            <!-- Compact Stats + Progress -->
+            <div class="mb-2 flex-shrink-0">
+                <div class="d-flex align-items-center justify-content-between small mb-1">
+                    <span class="text-muted">
+                        <strong class="text-success" id="statAnswered">0</strong> dijawab &middot;
+                        <strong class="text-secondary" id="statUnanswered"><?= $totalQ ?></strong> sisa
+                    </span>
+                    <strong id="statPercent" class="text-dark">0%</strong>
+                </div>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-success" id="quizProgressBar" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            </div>
+
+            <!-- Scrollable Number Grid -->
+            <div class="wsp-exam-palette__grid">
+                <div class="ws-quiz-palette-grid">
                     <?php for ($idx = 1; $idx <= $totalQ; $idx++): ?>
                         <button type="button" class="ws-quiz-palette-btn <?= $idx === 1 ? 'current' : '' ?>" id="palette-btn-<?= $idx ?>" data-target="<?= $idx ?>" title="Soal <?= $idx ?>">
                             <?= $idx ?>
                         </button>
                     <?php endfor; ?>
                 </div>
+            </div>
 
-                <!-- Legend Status -->
-                <div class="p-2 px-3 rounded bg-light border small text-muted mb-3 d-flex flex-wrap align-items-center justify-content-around gap-2" style="font-size: 11px;">
-                    <span class="d-flex align-items-center gap-1">
-                        <span class="d-inline-block rounded-circle bg-success" style="width: 8px; height: 8px;"></span> Terjawab
-                    </span>
-                    <span class="d-flex align-items-center gap-1">
-                        <span class="d-inline-block rounded-circle bg-secondary" style="width: 8px; height: 8px;"></span> Belum
-                    </span>
-                    <span class="d-flex align-items-center gap-1">
-                        <span class="d-inline-block rounded border border-primary" style="width: 8px; height: 8px;"></span> Aktif
-                    </span>
+            <!-- Fixed Palette Footer Controls -->
+            <div class="wsp-exam-palette__foot">
+                <div class="d-flex align-items-center justify-content-between text-muted mb-2" style="font-size: 10.5px;">
+                    <span class="d-inline-flex align-items-center gap-1"><span class="d-inline-block rounded-circle bg-success" style="width: 7px; height: 7px;"></span> Terjawab</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="d-inline-block rounded-circle bg-secondary" style="width: 7px; height: 7px;"></span> Belum</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="d-inline-block rounded border border-primary" style="width: 7px; height: 7px;"></span> Aktif</span>
                 </div>
 
-                <!-- Action Shortcut: Lompat ke Soal Belum Terjawab -->
-                <button type="button" id="btnJumpUnanswered" class="btn btn-outline-warning w-100 rounded-pill py-2 small fw-semibold text-dark mb-2">
-                    <i class="bi bi-arrow-down-right-circle me-1"></i> Lompat ke Soal Belum Terjawab
-                </button>
-
-                <!-- Action Shortcut: Selesaikan & Kirim Ujian -->
-                <button type="button" id="btnSidebarSubmit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold shadow-sm">
-                    <i class="bi bi-send-check me-1"></i> Selesaikan & Kirim
-                </button>
+                <div class="d-grid gap-2">
+                    <button type="button" id="btnJumpUnanswered" class="btn btn-outline-warning btn-sm rounded-pill py-1 fw-semibold text-dark">
+                        <i class="bi bi-arrow-down-right-circle me-1"></i> Soal Belum Dijawab
+                    </button>
+                    <button type="button" id="btnSidebarSubmit" class="btn btn-primary btn-sm rounded-pill py-2 fw-bold shadow-sm">
+                        <i class="bi bi-send-check me-1"></i> Selesaikan &amp; Kirim
+                    </button>
+                </div>
             </div>
-        </div>
+        </aside>
     </div>
 
     <!-- MODAL KONFIRMASI PENGUMPULAN UJIAN -->
     <div class="modal fade" id="quizConfirmModal" tabindex="-1" aria-labelledby="quizConfirmModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content rounded-4 border-0 shadow">
-                <div class="modal-header border-bottom-0 pb-0">
-                    <h5 class="modal-title fw-bold text-navy" id="quizConfirmModalLabel">
-                        <i class="bi bi-question-circle-fill text-primary me-2"></i> Konfirmasi Pengiriman Ujian
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body py-4">
-                    <div id="confirmAlertContainer"></div>
-                    <p class="mb-0 text-dark">
+            <div class="modal-content">
+                <div class="ws-cmodal__bar ws-cmodal__bar--primary"></div>
+                <div class="modal-body p-4 text-center">
+                    <div class="ws-cmodal__icon ws-cmodal__icon--primary">
+                        <iconify-icon icon="solar:question-circle-bold-duotone"></iconify-icon>
+                    </div>
+                    <div><span class="ws-cmodal__badge ws-cmodal__badge--primary">Pengumpulan Ujian</span></div>
+                    <h5 class="ws-cmodal__title" id="quizConfirmModalLabel">Konfirmasi Pengiriman Ujian</h5>
+                    <div id="confirmAlertContainer" class="text-start mt-2"></div>
+                    <p class="ws-cmodal__message mt-2">
                         Setelah lembar jawaban dikirimkan, hasil pengerjaan Anda akan langsung dihitung dan dicatat ke sistem.
                     </p>
-                </div>
-                <div class="modal-footer border-top-0 pt-0">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">
-                        Periksa Kembali
-                    </button>
-                    <button type="button" id="btnFinalConfirmSubmit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">
-                        Ya, Kirim Sekarang
-                    </button>
+                    <div class="ws-cmodal__actions">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                            Periksa Kembali
+                        </button>
+                        <button type="button" id="btnFinalConfirmSubmit" class="btn btn-primary">
+                            <i class="fas fa-paper-plane me-1"></i> Ya, Kirim Sekarang
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -543,20 +345,20 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
 
             activeQuestionIndex = index;
 
-            // 1. Hide all question cards, display only target card
+            // 1. Hide all question cards, display only target card cleanly inside single-screen container
             document.querySelectorAll('.ws-quiz-q-card').forEach(c => {
                 c.classList.remove('active-card');
                 c.style.display = 'none';
             });
+            targetCard.style.display = '';
             targetCard.classList.add('active-card');
-            targetCard.style.display = 'block';
 
             // 2. Update palette active button
             document.querySelectorAll('.ws-quiz-palette-btn').forEach(btn => btn.classList.remove('current'));
             const currentPaletteBtn = document.getElementById('palette-btn-' + index);
             if (currentPaletteBtn) currentPaletteBtn.classList.add('current');
 
-            // 3. Update top indicator badge if present
+            // 3. Update top indicator if present
             const topIndicator = document.getElementById('topFocusQuestionIndicator');
             if (topIndicator) {
                 topIndicator.textContent = `Soal ${index} dari ${totalQuestions}`;
@@ -567,8 +369,9 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
                 localStorage.setItem('bp_quiz_active_q_' + attemptId, index);
             } catch (e) {}
 
-            // 5. Scroll smoothly up to the card
-            targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            // 5. Keep outer viewport locked; only reset internal question scroll
+            const qScroll = targetCard.querySelector('.wsp-exam-q-scroll');
+            if (qScroll) qScroll.scrollTop = 0;
         }
 
         // Palette buttons click
@@ -625,16 +428,16 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
 
                 if (answeredIndices.has(i)) {
                     if (badge) {
-                        badge.className = 'badge bg-success text-white rounded-pill px-3 py-2 fw-semibold q-status-pill';
-                        badge.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Terjawab';
+                        badge.className = 'small fw-semibold text-success q-status-pill';
+                        badge.textContent = 'Terjawab';
                     }
                     if (paletteBtn) {
                         paletteBtn.classList.add('answered');
                     }
                 } else {
                     if (badge) {
-                        badge.className = 'badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2 fw-semibold q-status-pill';
-                        badge.innerHTML = '<i class="bi bi-circle me-1"></i> Belum Terjawab';
+                        badge.className = 'small fw-semibold text-muted q-status-pill';
+                        badge.textContent = 'Belum Terjawab';
                     }
                     if (paletteBtn) {
                         paletteBtn.classList.remove('answered');
@@ -679,7 +482,11 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
                         return;
                     }
                 }
-                alert('Hebat! Seluruh soal telah Anda jawab.');
+                if (window.BegawiModal) {
+                    window.BegawiModal.success('Hebat! Seluruh soal telah Anda jawab. Anda dapat menekan "Selesai & Kirim" atau memeriksa kembali jawaban Anda.', 'Semua Soal Terjawab');
+                } else {
+                    alert('Hebat! Seluruh soal telah Anda jawab.');
+                }
             });
         }
 
@@ -769,26 +576,14 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
 
                 // Visual alerts
                 if (distance <= 60) {
-                    if (bannerCard && !bannerCard.classList.contains('timer-state-danger')) {
-                        bannerCard.className = 'card border-0 rounded-4 shadow-sm mb-4 ws-quiz-timer-card sticky-top timer-state-danger';
-                    }
                     if (paletteBox && !paletteBox.classList.contains('timer-state-danger')) {
-                        paletteBox.className = 'p-3 rounded-4 mb-3 text-center ws-palette-timer-box timer-state-danger';
-                    }
-                    if (bannerStatus) {
-                        bannerStatus.className = 'badge bg-danger text-white small';
-                        bannerStatus.textContent = 'Waktu Kritis!';
+                        paletteBox.classList.remove('timer-state-warning');
+                        paletteBox.classList.add('timer-state-danger');
                     }
                 } else if (distance <= 300) {
-                    if (bannerCard && !bannerCard.classList.contains('timer-state-warning')) {
-                        bannerCard.className = 'card border-0 rounded-4 shadow-sm mb-4 ws-quiz-timer-card sticky-top timer-state-warning';
-                    }
                     if (paletteBox && !paletteBox.classList.contains('timer-state-warning')) {
-                        paletteBox.className = 'p-3 rounded-4 mb-3 text-center ws-palette-timer-box timer-state-warning';
-                    }
-                    if (bannerStatus) {
-                        bannerStatus.className = 'badge bg-warning text-dark small';
-                        bannerStatus.textContent = 'Sisa < 5 Menit';
+                        paletteBox.classList.remove('timer-state-danger');
+                        paletteBox.classList.add('timer-state-warning');
                     }
                 }
 
@@ -1230,52 +1025,47 @@ $typeBadge = match ((string) ($quiz['type'] ?? 'lesson_quiz')) {
     <?php endif; ?>
 <?php endif; ?>
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const btnToggle = document.getElementById('btnToggleFocusModeQuiz');
-    const btnExit = document.getElementById('btnExitFocusModeQuiz');
+</div><!-- /wsp-cls-stage__body -->
 
-    function setFocusMode(enable) {
-        if (enable) {
-            document.body.classList.add('ws-focus-mode');
-            localStorage.setItem('ws_quiz_zen_mode', 'true');
-            if (btnToggle) {
-                btnToggle.innerHTML = '<i class="fas fa-compress me-1"></i> Keluar Zen';
-                btnToggle.classList.replace('btn-outline-primary', 'btn-light');
-            }
-        } else {
-            document.body.classList.remove('ws-focus-mode');
-            localStorage.setItem('ws_quiz_zen_mode', 'false');
-            if (btnToggle) {
-                btnToggle.innerHTML = '<i class="fas fa-expand me-1"></i> Mode Zen / Fokus';
-                btnToggle.classList.replace('btn-light', 'btn-outline-primary');
-            }
-        }
-    }
+<?php if (! $isActivelyAttempting): ?>
+    <div class="wsp-cls-stage__dock">
+        <div>
+            <?php if ($prevStage !== null): ?>
+                <a href="<?= esc($prevStage['url']) ?>" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-1" title="<?= esc($prevStage['title']) ?>">
+                    <iconify-icon icon="solar:alt-arrow-left-linear"></iconify-icon>
+                    <span class="text-truncate" style="max-width: 150px;"><?= esc($prevStage['short_title'] ?? $prevStage['title']) ?></span>
+                </a>
+            <?php else: ?>
+                <a href="<?= route_to('workspace.participant.class.detail', (string) $classId) ?>" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-1">
+                    <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                    <span>Detail Kelas</span>
+                </a>
+            <?php endif; ?>
+        </div>
+        <div class="text-muted small fw-semibold d-none d-md-block">
+            Sisa Kesempatan: <strong class="text-dark"><?= $remaining ?>x</strong>
+        </div>
+        <div class="text-end">
+            <?php if ($nextStage !== null): ?>
+                <?php if ($nextStage['is_unlocked'] || ! empty($allAttempts)): ?>
+                    <a href="<?= esc($nextStage['url']) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1" title="<?= esc($nextStage['title']) ?>">
+                        <span class="text-truncate" style="max-width: 150px;"><?= esc($nextStage['short_title'] ?? $nextStage['title']) ?></span>
+                        <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon>
+                    </a>
+                <?php else: ?>
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-1 opacity-75" disabled title="Selesaikan ujian ini untuk membuka tahapan berikutnya">
+                        <span class="text-truncate" style="max-width: 150px;"><?= esc($nextStage['short_title'] ?? $nextStage['title']) ?></span>
+                        <iconify-icon icon="solar:lock-keyhole-linear"></iconify-icon>
+                    </button>
+                <?php endif; ?>
+            <?php else: ?>
+                <a href="<?= route_to('workspace.participant.study', (string) $classId) ?>" class="btn btn-primary btn-sm rounded-pill px-3 py-2 fw-semibold">
+                    Ruang Belajar &raquo;
+                </a>
+            <?php endif; ?>
+        </div>
+    </div>
+<?php endif; ?>
 
-    if (localStorage.getItem('ws_quiz_zen_mode') === 'true') {
-        setFocusMode(true);
-    }
-
-    if (btnToggle) {
-        btnToggle.addEventListener('click', function () {
-            const isCurrently = document.body.classList.contains('ws-focus-mode');
-            setFocusMode(!isCurrently);
-        });
-    }
-
-    if (btnExit) {
-        btnExit.addEventListener('click', function () {
-            setFocusMode(false);
-        });
-    }
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && document.body.classList.contains('ws-focus-mode')) {
-            setFocusMode(false);
-        }
-    });
-});
-</script>
-
+<?= $this->include('main/workspace/components/classroom_end') ?>
 <?= $this->endSection() ?>

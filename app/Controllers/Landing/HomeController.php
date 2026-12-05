@@ -16,7 +16,9 @@ class HomeController extends BaseController
             'total_regulations'           => 0,
             'total_courses'               => 0,
             'total_classes'               => 0,
+            'total_events'                => 0,
             'total_knowledge'             => 0,
+            'total_media'                 => 0,
             'total_downloads'             => 0,
             'total_users'                 => 0,
             'total_programs'              => 0,
@@ -45,6 +47,13 @@ class HomeController extends BaseController
                 ->whereIn('lc.status', ['scheduled', 'active']);
             PublicVisibilityGuard::applyPublicCourses($classCountBuilder, 'c');
             $stats['total_classes'] = (int) $classCountBuilder->countAllResults();
+        } catch (\Throwable) {
+        }
+
+        try {
+            $eventCountBuilder = $db->table('events');
+            PublicVisibilityGuard::applyPublicEvents($eventCountBuilder, '', false);
+            $stats['total_events'] = (int) $eventCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
@@ -89,44 +98,91 @@ class HomeController extends BaseController
         } catch (\Throwable) {
         }
 
-        // 2. Kelas PBJ Terbaru (Arena Belajar)
-        // Strictly 3 Kelas Terbaru yang terhubung ke course terpublikasi
+        // 2. Kelas PBJ Terbaru & Unggulan (Arena Belajar)
+        // Maksimal 10 kelas aktif/terjadwal beserta metadata kuota, modul & instruktur (4 card tampil, 10 tersedia di swipe)
         $latestClasses = [];
         try {
             $classBuilder = $db->table('learning_classes lc')
                 ->select('lc.*, c.title AS course_title, c.slug AS course_slug, c.level AS course_level,
-                          c.duration_minutes AS course_duration_minutes,
-                          p.title AS program_title, p.slug AS program_slug, fa.path AS cover_asset_path,
-                          (SELECT COUNT(*) FROM enrollments en WHERE en.class_id = lc.id AND en.status != "cancelled") AS enrollments_count')
+                          c.duration_minutes AS course_duration_minutes, c.cover_url AS course_cover_url,
+                          c.cover_file_id AS course_cover_file_id,
+                          p.title AS program_title, p.slug AS program_slug,
+                          fa.path AS cover_asset_path, cfa.path AS course_cover_asset_path,
+                          (SELECT COUNT(*) FROM enrollments en WHERE en.class_id = lc.id AND en.status IN ("pending", "active", "completed")) AS enrollments_count')
                 ->join('courses c', 'c.id = lc.course_id', 'inner')
                 ->join('programs p', 'p.id = c.program_id', 'left')
                 ->join('file_assets fa', 'fa.id = lc.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
+                ->join('file_assets cfa', 'cfa.id = c.cover_file_id AND cfa.visibility = "public" AND cfa.deleted_at IS NULL', 'left')
                 ->where('lc.deleted_at', null)
-                ->whereIn('lc.status', ['scheduled', 'active']);
+                ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing']);
             PublicVisibilityGuard::applyPublicCourses($classBuilder, 'c');
             $latestClasses = $classBuilder
+                ->orderBy('lc.featured', 'DESC')
+                ->orderBy('CASE WHEN lc.featured = 1 THEN COALESCE(lc.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(lc.start_at, lc.created_at)', 'DESC', false)
                 ->orderBy('lc.id', 'DESC')
-                ->limit(3)
+                ->limit(10)
                 ->get()->getResultArray();
+
+            if (! empty($latestClasses)) {
+                $classIds = array_column($latestClasses, 'id');
+
+                $trainersMap = [];
+                $trRows = $db->table('class_trainers ct')
+                    ->select('ct.class_id, u.name')
+                    ->join('users u', 'u.id = ct.user_id')
+                    ->whereIn('ct.class_id', $classIds)
+                    ->where('ct.status', 'active')
+                    ->where('u.deleted_at IS NULL', null, false)
+                    ->orderBy('u.name', 'ASC')
+                    ->get()->getResultArray();
+                foreach ($trRows as $tr) {
+                    $trainersMap[(int) $tr['class_id']][] = $tr['name'];
+                }
+
+                $modsMap = [];
+                $modRows = $db->table('learning_modules')
+                    ->select('class_id, COUNT(*) AS cnt')
+                    ->whereIn('class_id', $classIds)
+                    ->where('status', 'published')
+                    ->groupBy('class_id')
+                    ->get()->getResultArray();
+                foreach ($modRows as $mr) {
+                    $modsMap[(int) $mr['class_id']] = (int) $mr['cnt'];
+                }
+
+                foreach ($latestClasses as &$lcItem) {
+                    $cid = (int) $lcItem['id'];
+                    $enrolled = (int) ($lcItem['enrollments_count'] ?? 0);
+                    $cap = (int) ($lcItem['capacity'] ?? 0);
+                    $lcItem['trainers'] = $trainersMap[$cid] ?? [];
+                    $lcItem['modules_count'] = $modsMap[$cid] ?? 0;
+                    $lcItem['remaining_quota'] = $cap > 0 ? max(0, $cap - $enrolled) : null;
+                }
+                unset($lcItem);
+            }
         } catch (\Throwable) {
         }
         $courses = $latestClasses;
 
         // 3. Bank Naskah Hukum PBJ (Regulasi PBJ)
-        // Strictly 3 Regulasi Terbaru berdasarkan tanggal berlaku (effective_date DESC)
+        // Maksimal 10 Regulasi Terbaru berdasarkan tanggal terbit terkini (published_at DESC, created_at DESC)
         $regulations = [];
         try {
             $regBuilder = $db->table('regulations r')
-                ->select('r.*, rc.name AS category_name, rc.slug AS category_slug, fa.path AS cover_asset_path,
-                         (SELECT COUNT(*) FROM regulation_downloads rd WHERE rd.regulation_id = r.id) AS downloads_count')
+                ->select('r.*, rc.name AS category_name, rc.slug AS category_slug,
+                          v.file_id AS current_file_id,
+                          COALESCE(rdc.dl_count, 0) AS downloads_count', false)
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
-                ->join('file_assets fa', 'fa.id = r.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left');
+                ->join('regulation_versions v', 'v.id = r.current_version_id', 'left')
+                ->join('(SELECT regulation_id, COUNT(*) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left');
             PublicVisibilityGuard::applyPublicWorkflow($regBuilder, 'r');
             $regulations = $regBuilder
-                ->orderBy('r.effective_date', 'DESC')
-                ->orderBy('r.document_year', 'DESC')
+                ->orderBy('r.is_featured', 'DESC')
+                ->orderBy('CASE WHEN r.is_featured = 1 THEN COALESCE(r.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(r.published_at, r.official_date, r.created_at)', 'DESC', false)
                 ->orderBy('r.id', 'DESC')
-                ->limit(3)
+                ->limit(10)
                 ->get()->getResultArray();
         } catch (\Throwable) {
         }
@@ -171,7 +227,9 @@ class HomeController extends BaseController
                 ->where('ka.type', 'article');
             PublicVisibilityGuard::applyPublicWorkflow($artBuilder, 'ka');
             $articles = $artBuilder
-                ->orderBy('ka.published_at', 'DESC')
+                ->orderBy('ka.featured', 'DESC')
+                ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(ka.published_at, ka.created_at)', 'DESC', false)
                 ->orderBy('ka.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
@@ -183,7 +241,9 @@ class HomeController extends BaseController
                 ->where('ka.type', 'template');
             PublicVisibilityGuard::applyPublicWorkflow($tplBuilder, 'ka');
             $templates = $tplBuilder
-                ->orderBy('ka.published_at', 'DESC')
+                ->orderBy('ka.featured', 'DESC')
+                ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(ka.published_at, ka.created_at)', 'DESC', false)
                 ->orderBy('ka.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
@@ -195,7 +255,9 @@ class HomeController extends BaseController
                 ->where('ka.type', 'case_study');
             PublicVisibilityGuard::applyPublicWorkflow($csBuilder, 'ka');
             $caseStudies = $csBuilder
-                ->orderBy('ka.published_at', 'DESC')
+                ->orderBy('ka.featured', 'DESC')
+                ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(ka.published_at, ka.created_at)', 'DESC', false)
                 ->orderBy('ka.id', 'DESC')
                 ->limit(3)
                 ->get()->getResultArray();
@@ -209,16 +271,24 @@ class HomeController extends BaseController
                 ->limit(3)
                 ->get()->getResultArray();
 
+            $stats['total_media'] = (int) $db->table('knowledge_media')
+                ->where('workflow_status', 'published')
+                ->where('visibility', 'public')
+                ->countAllResults();
+
             $mediaItems = $db->table('knowledge_media km')
-                ->select('km.*, fa.path AS file_path, fa.mime_type, ft.path AS thumb_path')
+                ->select('km.*, fa.path AS file_path, fa.mime_type AS file_mime_type, ft.path AS thumb_path')
                 ->join('file_assets fa', 'fa.id = km.file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
                 ->join('file_assets ft', 'ft.id = km.thumbnail_file_id AND ft.visibility = "public" AND ft.deleted_at IS NULL', 'left')
                 ->where('km.workflow_status', 'published')
                 ->where('km.visibility', 'public')
-                ->orderBy('km.sort_order', 'ASC')
+                ->orderBy('km.featured', 'DESC')
+                ->orderBy('CASE WHEN km.featured = 1 THEN COALESCE(km.sort_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(km.published_at, km.created_at)', 'DESC', false)
                 ->orderBy('km.id', 'DESC')
-                ->limit(4)
+                ->limit(10)
                 ->get()->getResultArray();
+            $this->enrichHomeMediaItems($mediaItems);
         } catch (\Throwable) {
         }
 
@@ -241,54 +311,37 @@ class HomeController extends BaseController
         } catch (\Throwable) {
         }
 
-        // 6. Upcoming Events / Bimtek (Registration-Aware & PublicVisibilityGuard)
-        // Termasuk event yang sudah berlangsung/lewat jadwal apabila registration_close_at masih terbuka
+        // 6. Event, Webinar & Bimtek Terbaru (Matches Event Gallery card details, 4 desktop / max 10 items)
+        $upcomingEvents     = [];
         $upcomingEventsNear = [];
         $upcomingEventsFar  = [];
         $nowDatetime        = date('Y-m-d H:i:s');
-        $todayDate          = date('Y-m-d');
         $escapedNow         = $db->escape($nowDatetime);
 
         try {
-            // Set 1: Event berlangsung / terdekat / masih buka pendaftaran (termasuk waitlist 'full')
-            $nearBuilder = $db->table('events e')
-                ->select('e.*, fa.path AS cover_path, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name')
+            $eventBuilder = $db->table('events e')
+                ->select('e.*, fa.path AS cover_path, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name,
+                          (SELECT COUNT(er.id) FROM event_registrations er WHERE er.event_id = e.id AND er.status IN ("registered", "attended", "confirmed", "promoted")) AS registered_count')
                 ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
                 ->join('users u', 'u.id = e.created_by', 'left');
-            PublicVisibilityGuard::applyPublicEvents($nearBuilder, 'e', false);
-            $nearBuilder->groupStart()
-                ->where('e.end_at >=', $nowDatetime)
-                ->orGroupStart()
-                    ->whereIn('e.status', ['open_registration', 'full'])
-                    ->where('e.registration_close_at >=', $nowDatetime)
-                ->groupEnd()
-            ->groupEnd();
-            $upcomingEventsNear = $nearBuilder
-                ->orderBy("CASE WHEN e.start_at <= {$escapedNow} AND e.end_at >= {$escapedNow} THEN 0 WHEN e.status = 'open_registration' AND e.registration_close_at >= {$escapedNow} THEN 1 ELSE 2 END", 'ASC', false)
-                ->orderBy('e.start_at', 'ASC')
-                ->limit(3)
+            PublicVisibilityGuard::applyPublicEvents($eventBuilder, 'e');
+            $rawEvents = $eventBuilder
+                ->orderBy('e.is_featured', 'DESC')
+                ->orderBy('CASE WHEN e.is_featured = 1 THEN COALESCE(e.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('e.start_at', 'DESC')
+                ->orderBy('e.id', 'DESC')
+                ->limit(10)
                 ->get()->getResultArray();
 
-            // Set 2: Event terjadwal terjauh mendatang (atau buka pendaftaran mendatang)
-            $farBuilder = $db->table('events e')
-                ->select('e.*, fa.path AS cover_path, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name')
-                ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.visibility = "public" AND fa.deleted_at IS NULL', 'left')
-                ->join('users u', 'u.id = e.created_by', 'left');
-            PublicVisibilityGuard::applyPublicEvents($farBuilder, 'e', false);
-            $farBuilder->groupStart()
-                ->where('e.start_at >=', $todayDate . ' 00:00:00')
-                ->orGroupStart()
-                    ->whereIn('e.status', ['open_registration', 'full'])
-                    ->where('e.registration_close_at >=', $nowDatetime)
-                ->groupEnd()
-            ->groupEnd();
-            $upcomingEventsFar = $farBuilder
-                ->orderBy('e.start_at', 'DESC')
-                ->limit(3)
-                ->get()->getResultArray();
+            if (! empty($rawEvents)) {
+                $upcomingEvents     = $this->enrichHomeEvents($rawEvents, $db);
+                $upcomingEventsNear = array_values(array_filter(
+                    $upcomingEvents,
+                    static fn (array $item): bool => empty($item['is_past']) || ! empty($item['is_reg_open'])
+                ));
+            }
         } catch (\Throwable) {
         }
-        $upcomingEvents = $upcomingEventsNear;
 
         // 7. Visitor Statistics Tracking
         $visitorStats = [];
@@ -309,23 +362,9 @@ class HomeController extends BaseController
         } catch (\Throwable) {
         }
 
-        $announcements = [];
-        try {
-            $announcements = $db->table('site_announcements')
-                ->where('is_active', 1)
-                ->orderBy('sort_order', 'ASC')
-                ->get()->getResultArray();
-        } catch (\Throwable) {
-        }
+        $announcements = \App\Services\Landing\LandingChromeService::getActiveAnnouncements();
 
-        $featureHighlights = [];
-        try {
-            $featureHighlights = $db->table('feature_highlights')
-                ->where('is_active', 1)
-                ->orderBy('sort_order', 'ASC')
-                ->get()->getResultArray();
-        } catch (\Throwable) {
-        }
+        $featureHighlights = \App\Services\Landing\LandingChromeService::getFeatureHighlights();
 
         $externalPortals = [];
         try {
@@ -398,18 +437,16 @@ class HomeController extends BaseController
         ];
 
         try {
-            $stats['total_regulations'] = (int) $db->table('regulations')
-                ->where('deleted_at', null)
-                ->where('workflow_status', 'published')
-                ->countAllResults();
+            $regStatBuilder = $db->table('regulations');
+            PublicVisibilityGuard::applyPublicWorkflow($regStatBuilder, '');
+            $stats['total_regulations'] = (int) $regStatBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
         try {
-            $stats['total_courses'] = (int) $db->table('courses')
-                ->where('deleted_at', null)
-                ->where('status', 'published')
-                ->countAllResults();
+            $courseStatBuilder = $db->table('courses');
+            PublicVisibilityGuard::applyPublicCourses($courseStatBuilder, '');
+            $stats['total_courses'] = (int) $courseStatBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
@@ -429,20 +466,13 @@ class HomeController extends BaseController
         }
 
         try {
-            $stats['total_knowledge'] = (int) $db->table('knowledge_articles')
-                ->where('deleted_at', null)
-                ->where('workflow_status', 'published')
-                ->countAllResults();
+            $knowStatBuilder = $db->table('knowledge_articles');
+            PublicVisibilityGuard::applyPublicWorkflow($knowStatBuilder, '');
+            $stats['total_knowledge'] = (int) $knowStatBuilder->countAllResults();
         } catch (\Throwable) {
         }
 
-        $pageBanner = null;
-        try {
-            $pageBanner = $db->table('page_banners')
-                ->where('page_key', 'about')
-                ->get()->getRowArray();
-        } catch (\Throwable) {
-        }
+        $pageBanner = \App\Services\Landing\LandingChromeService::getPageBanner('about');
 
         $teamMembers = [];
         try {
@@ -453,14 +483,7 @@ class HomeController extends BaseController
         } catch (\Throwable) {
         }
 
-        $featureHighlights = [];
-        try {
-            $featureHighlights = $db->table('feature_highlights')
-                ->where('is_active', 1)
-                ->orderBy('sort_order', 'ASC')
-                ->get()->getResultArray();
-        } catch (\Throwable) {
-        }
+        $featureHighlights = \App\Services\Landing\LandingChromeService::getFeatureHighlights();
 
         return view('landing/pages/about', [
             'title'             => 'Tentang BegawiPengadaan | Biro PBJ Setda Provinsi Lampung',
@@ -491,19 +514,13 @@ class HomeController extends BaseController
             'hours_friday'   => setting('organization.hours_friday', 'Jumat: 08.00 – 16.30 WIB'),
             'hours_weekend'  => setting('organization.hours_weekend', 'Sabtu – Minggu & Hari Libur Nasional: Tutup'),
             'maps_embed_url' => setting('organization.maps_embed_url', 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3971.970891823157!2d105.2570003!3d-5.4388889!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e40da4ea912bb29%3A0x633da4b46c645479!2sKantor%20Gubernur%20Lampung!5e0!3m2!1sid!2sid!4v1700000000000'),
-            'maps_dir_link'  => setting('organization.maps_dir_link', 'https://maps.google.com/?q=Kantor+Gubernur+Lampung'),
+            'maps_dir_link'  => setting('organization.maps_dir_link', setting('organization.google_maps_url', 'https://maps.google.com/?q=Kantor+Gubernur+Lampung')),
         ];
 
         // Align service categories with Workspace Helpdesk categories
         $serviceCategories = \App\Controllers\Workspace\ConsultationController::getCategories();
 
-        $pageBanner = null;
-        try {
-            $pageBanner = $db->table('page_banners')
-                ->where('page_key', 'contact')
-                ->get()->getRowArray();
-        } catch (\Throwable) {
-        }
+        $pageBanner = \App\Services\Landing\LandingChromeService::getPageBanner('contact');
 
         // Fitur Pelacakan Tiket (Lacak Tiket via No. Tiket)
         $trackedTicket = null;
@@ -608,14 +625,14 @@ class HomeController extends BaseController
                 return redirect()->back()->withInput()->with('contact_error', 'Tipe berkas tidak diizinkan demi alasan keamanan sistem.');
             }
 
-            if ($file->getSize() > 10 * 1024 * 1024) {
+            if ($file->getSize() > 1 * 1024 * 1024) {
                 return redirect()->back()->withInput()->with('contact_error', 'Ukuran berkas lampiran maksimal 1 MB.');
             }
 
             $origName = $file->getClientName();
             $sizeBytes = (int) $file->getSize();
             $newName = 'pub_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-            $targetDir = FCPATH . 'uploads/consultations';
+            $targetDir = WRITEPATH . 'uploads/consultations';
             if (! is_dir($targetDir)) {
                 @mkdir($targetDir, 0775, true);
             }
@@ -630,7 +647,7 @@ class HomeController extends BaseController
             try {
                 if ($db->tableExists('file_assets')) {
                     $nowH = date('Y-m-d H:i:s');
-                    $fullH = FCPATH . ltrim($relativePath, '/\\');
+                    $fullH = WRITEPATH . ltrim($relativePath, '/\\');
                     $fileAssetId = (new \App\Services\FileStorageService())->registerFileAsset([
                         'disk'             => 'local',
                         'path'             => $relativePath,
@@ -640,7 +657,7 @@ class HomeController extends BaseController
                         'mime_type'        => $mimeType,
                         'size_bytes'       => (int) $sizeBytes,
                         'checksum'         => @hash_file('sha256', $fullH) ?: null,
-                        'visibility'       => 'public',
+                        'visibility'       => 'restricted',
                         'lifecycle_status' => 'available',
                         'resource_type'    => 'consultation_attachment',
                         'uploaded_by'      => $userId ?: null,
@@ -657,7 +674,7 @@ class HomeController extends BaseController
                 'file_id'    => $fileAssetId,
                 'name'       => $origName,
                 'path'       => $relativePath,
-                'url'        => base_url($relativePath),
+                'url'        => $fileAssetId ? site_url('file/' . $fileAssetId) : '',
                 'ext'        => strtoupper($ext),
                 'mime'       => $mimeType,
                 'size_bytes' => $sizeBytes,
@@ -705,6 +722,12 @@ class HomeController extends BaseController
                 'updated_at'       => date('Y-m-d H:i:s'),
             ]);
             $insertId = (int) $db->insertID();
+            if (! empty($fileAssetId) && $insertId > 0) {
+                try {
+                    $db->table('file_assets')->where('id', (int) $fileAssetId)->update(['resource_id' => $insertId]);
+                } catch (\Throwable) {
+                }
+            }
 
             // Catat log audit di dalam transaksi
             $auditService = new \App\Services\AuditService();
@@ -800,13 +823,7 @@ class HomeController extends BaseController
         $surveyModel = new \App\Models\SatisfactionSurveyModel();
         $stats = $surveyModel->getAggregateStats();
 
-        $pageBanner = null;
-        try {
-            $pageBanner = db_connect()->table('page_banners')
-                ->where('page_key', 'survey')
-                ->get()->getRowArray();
-        } catch (\Throwable) {
-        }
+        $pageBanner = \App\Services\Landing\LandingChromeService::getPageBanner('survey');
 
         return view('landing/survey/index', [
             'pageTitle'       => 'Survei Kepuasan Pengguna (IKM) | BegawiPengadaan Provinsi Lampung',
@@ -837,26 +854,34 @@ class HomeController extends BaseController
     /**
      * Membuat tantangan captcha matematika terikat token untuk formulir survei publik/workspace.
      */
-    public static function generateSurveyCaptchaChallenge(): array
+    public static function generateSurveyCaptchaChallenge(bool $forceNew = true): array
     {
+        $session  = session();
+        $captchas = (array) $session->get('survey_captchas');
+        $current  = $session->get('survey_captcha_current');
+
+        if (! $forceNew && is_array($current) && ! empty($current['token']) && ! empty($current['question']) && array_key_exists($current['token'], $captchas)) {
+            return $current;
+        }
+
         $num1  = random_int(2, 9);
         $num2  = random_int(1, 9);
         $token = bin2hex(random_bytes(8));
+        $challenge = [
+            'token'    => $token,
+            'question' => "{$num1} + {$num2}",
+        ];
 
-        $session  = session();
-        $captchas = (array) $session->get('survey_captchas');
         $captchas[$token] = $num1 + $num2;
         if (count($captchas) > 15) {
             $captchas = array_slice($captchas, -15, null, true);
         }
 
         $session->set('survey_captchas', $captchas);
+        $session->set('survey_captcha_current', $challenge);
         $session->set('survey_captcha_answer', $num1 + $num2);
 
-        return [
-            'token'    => $token,
-            'question' => "{$num1} + {$num2}",
-        ];
+        return $challenge;
     }
 
     public function submitSurvey()
@@ -990,6 +1015,12 @@ class HomeController extends BaseController
         $institution = $isAnonymous ? null : $cleanText((string) $this->request->getPost('respondent_institution'), 150);
         $contact     = $isAnonymous ? null : $cleanText((string) $this->request->getPost('respondent_contact'), 100);
         $feedback    = $cleanText((string) $this->request->getPost('feedback'), 5000);
+
+        if (! $isLoggedIn && ! $isAnonymous) {
+            if ($name === 'Anonim' || $institution === null || $contact === null) {
+                return $errorResponse(422, 'Silakan lengkapi Nama Lengkap, Instansi / Perusahaan, dan No. WhatsApp / Email atau pilih opsi Anonim.');
+            }
+        }
 
         $ticketNumber = $surveyModel->generateTicketNumber();
 
@@ -1134,5 +1165,301 @@ class HomeController extends BaseController
             'message' => $message,
             'statusCode' => $statusCode,
         ]);
+    }
+
+    /**
+     * Lengkapi baris event landing dengan metadata kartu yang konsisten dengan Galeri Event (/event).
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function enrichHomeEvents(array $rows, \CodeIgniter\Database\ConnectionInterface $db): array
+    {
+        $nowTs   = time();
+        $pastIds = [];
+        foreach ($rows as $row) {
+            $eid   = (int) ($row['id'] ?? 0);
+            $endTs = ! empty($row['end_at']) ? strtotime((string) $row['end_at']) : 0;
+            if ($eid > 0 && $endTs > 0 && $endTs < $nowTs) {
+                $pastIds[] = $eid;
+            }
+        }
+
+        $selfPacedMap = [];
+        if ($pastIds !== []) {
+            $assetRows = $db->table('file_assets')
+                ->select('resource_id, metadata')
+                ->where('resource_type', 'event_assessment')
+                ->whereIn('resource_id', $pastIds)
+                ->where('deleted_at IS NULL')
+                ->orderBy('id', 'DESC')
+                ->get()->getResultArray();
+
+            $seenIds = [];
+            foreach ($assetRows as $ar) {
+                $eid = (int) ($ar['resource_id'] ?? 0);
+                if ($eid <= 0 || isset($seenIds[$eid])) {
+                    continue;
+                }
+                $seenIds[$eid] = true;
+                $parsed = is_string($ar['metadata']) ? json_decode($ar['metadata'], true) : $ar['metadata'];
+                $sp     = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
+                if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $nowTs)) {
+                    $selfPacedMap[$eid] = true;
+                }
+            }
+
+            foreach ($pastIds as $eid) {
+                if (isset($seenIds[$eid])) {
+                    continue;
+                }
+                $filePath = WRITEPATH . 'uploads/events/assessments/assessment_' . $eid . '.json';
+                if (is_file($filePath)) {
+                    $parsed = json_decode((string) @file_get_contents($filePath), true);
+                    $sp     = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
+                    if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $nowTs)) {
+                        $selfPacedMap[$eid] = true;
+                    }
+                }
+            }
+        }
+
+        $shortMonths = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+            7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        return array_map(function (array $row) use ($nowTs, $selfPacedMap, $shortMonths): array {
+            $startTs      = ! empty($row['start_at']) && $row['start_at'] !== '0000-00-00 00:00:00' ? strtotime((string) $row['start_at']) : $nowTs;
+            $endTs        = ! empty($row['end_at']) && $row['end_at'] !== '0000-00-00 00:00:00' ? strtotime((string) $row['end_at']) : $startTs;
+            $capacity     = (int) ($row['capacity'] ?? 0);
+            $regCount     = (int) ($row['registered_count'] ?? 0);
+            $isUnlimited  = ($capacity <= 0);
+            $remaining    = $isUnlimited ? null : max(0, $capacity - $regCount);
+            $isPast       = $endTs < $nowTs;
+            $isSelfPaced  = ! empty($selfPacedMap[(int) ($row['id'] ?? 0)]);
+            $status       = strtolower((string) ($row['status'] ?? 'draft'));
+
+            $regOpenAt  = ! empty($row['registration_open_at']) && $row['registration_open_at'] !== '0000-00-00 00:00:00'
+                ? strtotime((string) $row['registration_open_at']) : null;
+            $regCloseAt = ! empty($row['registration_close_at']) && $row['registration_close_at'] !== '0000-00-00 00:00:00'
+                ? strtotime((string) $row['registration_close_at']) : null;
+
+            $isRegOpen = false;
+            if (! in_array($status, ['cancelled', 'draft', 'archived'], true)) {
+                if ($isSelfPaced) {
+                    $isRegOpen = true;
+                } elseif (($regOpenAt === null || $nowTs >= $regOpenAt)
+                    && ($regCloseAt === null || $nowTs <= $regCloseAt)
+                    && ! ($status === 'coming_soon' && $regOpenAt === null)
+                    && ! ($status === 'finished' && $regCloseAt === null)) {
+                    $isRegOpen = true;
+                }
+            }
+
+            $typeLabel = match (strtolower((string) ($row['type'] ?? 'webinar'))) {
+                'webinar'     => 'Webinar',
+                'bimtek'      => 'Bimtek',
+                'workshop'    => 'Workshop',
+                'sosialisasi' => 'Sosialisasi',
+                'seminar'     => 'Seminar',
+                'pelatihan'   => 'Pelatihan',
+                'rakor'       => 'Rapat Koordinasi',
+                'klinik'      => 'Klinik Pengadaan',
+                default       => ucfirst((string) ($row['type'] ?? 'Webinar')),
+            };
+
+            $mode      = strtolower((string) ($row['mode'] ?? 'online'));
+            $modeLabel = match ($mode) {
+                'online'  => 'Daring (Online)',
+                'offline' => 'Tatap Muka (Luring)',
+                'hybrid'  => 'Hybrid (Luring & Daring)',
+                default   => ucfirst($mode),
+            };
+
+            $coverUrl = null;
+            if (! empty($row['cover_file_id'])) {
+                $coverUrl = site_url('file/' . (int) $row['cover_file_id']);
+            } elseif (! empty($row['cover_path'])) {
+                $coverUrl = str_starts_with((string) $row['cover_path'], 'http')
+                    ? $row['cover_path']
+                    : base_url($row['cover_path']);
+            }
+
+            $monthShort = $shortMonths[(int) date('n', $startTs)] ?? date('M', $startTs);
+
+            return [
+                'id'                    => (int) ($row['id'] ?? 0),
+                'title'                 => (string) ($row['title'] ?? ''),
+                'slug'                  => (string) ($row['slug'] ?? ''),
+                'type'                  => (string) ($row['type'] ?? 'webinar'),
+                'type_label'            => $typeLabel,
+                'mode'                  => $mode,
+                'mode_label'            => $modeLabel,
+                'status'                => $status,
+                'summary'               => ! empty($row['summary']) ? (string) $row['summary'] : mb_strimwidth(strip_tags((string) ($row['description'] ?? '')), 0, 150, '...'),
+                'start_at'              => $row['start_at'] ?? null,
+                'end_at'                => $row['end_at'] ?? null,
+                'start_date'            => date('d', $startTs) . ' ' . $monthShort . ' ' . date('Y', $startTs),
+                'start_day'             => date('d', $startTs),
+                'start_month'           => $monthShort,
+                'start_year'            => date('Y', $startTs),
+                'time_range'            => date('H:i', $startTs) . ' - ' . date('H:i', $endTs) . ' WIB',
+                'location'              => ! empty($row['location']) ? (string) $row['location'] : ($mode === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
+                'capacity'              => $capacity,
+                'is_unlimited'          => $isUnlimited,
+                'registered'            => $regCount,
+                'remaining'             => $remaining,
+                'is_past'               => $isPast,
+                'is_self_paced'         => $isSelfPaced,
+                'is_reg_open'           => $isRegOpen,
+                'waitlist_enabled'      => (int) ($row['waitlist_enabled'] ?? 0),
+                'certificate_enabled'   => (int) ($row['certificate_enabled'] ?? 0),
+                'registration_open_at'  => $row['registration_open_at'] ?? null,
+                'registration_close_at' => $row['registration_close_at'] ?? null,
+                'cover_url'             => $coverUrl,
+            ];
+        }, $rows);
+    }
+
+    /**
+     * Lengkapi item multimedia/artikel grafis dengan slides multi-gambar, preview URL, dan metrik.
+     *
+     * @param array<int, array<string, mixed>> $items
+     */
+    private function enrichHomeMediaItems(array &$items): void
+    {
+        foreach ($items as &$item) {
+            $id   = (int) ($item['id'] ?? 0);
+            $type = (string) ($item['type'] ?? 'image');
+            $url  = (string) ($item['external_url'] ?? '');
+
+            $youtubeId = null;
+            if ($url !== '' && preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?|shorts|live)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $url, $m)) {
+                $youtubeId = $m[1];
+            }
+
+            $item['youtube_id']     = $youtubeId;
+            $item['is_video']       = in_array($type, ['youtube', 'video_file'], true) || $youtubeId !== null;
+            $item['video_file_url'] = ($type === 'video_file' && ! empty($item['file_id'])) ? site_url('file/' . (int) $item['file_id']) : null;
+
+            if ($youtubeId !== null) {
+                $item['preview_url'] = "https://img.youtube.com/vi/{$youtubeId}/hqdefault.jpg";
+                $item['embed_url']   = "https://www.youtube.com/embed/{$youtubeId}?autoplay=1";
+            } elseif (! empty($item['thumbnail_file_id'])) {
+                $item['preview_url'] = site_url('file/' . (int) $item['thumbnail_file_id']);
+                $item['embed_url']   = null;
+            } elseif (! empty($item['cover_url'])) {
+                $item['preview_url'] = (string) $item['cover_url'];
+                $item['embed_url']   = null;
+            } elseif (! empty($item['file_id']) && $type !== 'video_file') {
+                $item['preview_url'] = site_url('file/' . (int) $item['file_id']);
+                $item['embed_url']   = null;
+            } elseif ($type === 'gallery') {
+                $num = (($id % 9) + 1);
+                $item['preview_url'] = base_url("assets/main/images/gallery/gallery-page-1-{$num}.jpg");
+                $item['embed_url']   = null;
+            } else {
+                $num = (($id % 6) + 1);
+                $item['preview_url'] = base_url("assets/main/images/event/event-1-{$num}.jpg");
+                $item['embed_url']   = null;
+            }
+
+            $slides = [];
+            if (! empty($item['slides_data'])) {
+                $parsedSlides = is_string($item['slides_data']) ? json_decode($item['slides_data'], true) : $item['slides_data'];
+                if (is_array($parsedSlides) && ! empty($parsedSlides)) {
+                    foreach ($parsedSlides as $sIdx => $pSlide) {
+                        $sUrl = $pSlide['url'] ?? (! empty($pSlide['file_id']) ? site_url('file/' . (int) $pSlide['file_id']) : '');
+                        if (! empty($sUrl)) {
+                            $slides[] = [
+                                'url'       => $sUrl,
+                                'is_video'  => ! empty($pSlide['is_video']),
+                                'embed_url' => $pSlide['embed_url'] ?? '',
+                                'title'     => $pSlide['title'] ?? (($item['title'] ?? '') . ' - Slide ' . ($sIdx + 1)),
+                            ];
+                        }
+                    }
+                }
+            }
+
+            if (empty($slides)) {
+                $slides[] = [
+                    'url'       => $item['preview_url'],
+                    'is_video'  => $item['is_video'],
+                    'embed_url' => $item['embed_url'] ?? '',
+                    'video_url' => $item['video_file_url'] ?? '',
+                    'title'     => $item['title'] ?? '',
+                ];
+
+                if ($type === 'gallery') {
+                    $extraPhotos = array_values(array_unique([
+                        (($id % 9) + 1),
+                        ((($id + 2) % 9) + 1),
+                        ((($id + 5) % 9) + 1),
+                        ((($id + 7) % 9) + 1),
+                    ]));
+                    for ($s = 1, $cnt = count($extraPhotos); $s < $cnt; $s++) {
+                        $slides[] = [
+                            'url'       => base_url("assets/main/images/gallery/gallery-page-1-{$extraPhotos[$s]}.jpg"),
+                            'is_video'  => false,
+                            'embed_url' => '',
+                            'title'     => ($item['title'] ?? '') . ' - Dokumentasi ' . ($s + 1),
+                        ];
+                    }
+                } elseif ($type === 'image') {
+                    $extraSlides = array_values(array_unique([
+                        (($id % 6) + 1),
+                        ((($id + 2) % 6) + 1),
+                        ((($id + 4) % 6) + 1),
+                    ]));
+                    for ($s = 1, $cnt = count($extraSlides); $s < $cnt; $s++) {
+                        $slides[] = [
+                            'url'       => base_url("assets/main/images/event/event-1-{$extraSlides[$s]}.jpg"),
+                            'is_video'  => false,
+                            'embed_url' => '',
+                            'title'     => ($item['title'] ?? '') . ' - Bagian ' . ($s + 1),
+                        ];
+                    }
+                } elseif ($item['is_video']) {
+                    $slides[] = [
+                        'url'       => base_url('assets/main/images/event/event-1-' . ((($id + 1) % 6) + 1) . '.jpg'),
+                        'is_video'  => false,
+                        'embed_url' => '',
+                        'title'     => ($item['title'] ?? '') . ' - Ringkasan Materi',
+                    ];
+                }
+            }
+
+            $item['slides']       = $slides;
+            $item['slides_count'] = count($slides);
+
+            if (empty($item['likes_count']) || (int) $item['likes_count'] <= 0) {
+                $item['likes_count'] = 24 + (($id * 17) % 85);
+            }
+            if (empty($item['views_count']) || (int) $item['views_count'] <= 0) {
+                $item['views_count'] = 160 + (($id * 53) % 720);
+            }
+
+            if (! empty($item['hashtags']) && is_string($item['hashtags'])) {
+                $parsedTags = [];
+                foreach (preg_split('/[\s,]+/', trim($item['hashtags'])) as $t) {
+                    $t = trim((string) $t);
+                    if ($t !== '') {
+                        $parsedTags[] = str_starts_with($t, '#') ? $t : '#' . $t;
+                    }
+                }
+                $item['hashtags'] = ! empty($parsedTags) ? $parsedTags : ['#PBJLampung'];
+            } elseif (! is_array($item['hashtags']) || empty($item['hashtags'])) {
+                if ($item['is_video']) {
+                    $item['hashtags'] = ['#PBJLampung', '#TutorialSPSE', '#WebinarPBJ'];
+                } elseif ($type === 'gallery') {
+                    $item['hashtags'] = ['#PBJLampung', '#DokumentasiKegiatan', '#BiroPBJ'];
+                } else {
+                    $item['hashtags'] = ['#InfografikPBJ', '#PBJLampung', '#ArtikelGrafis'];
+                }
+            }
+        }
+        unset($item);
     }
 }

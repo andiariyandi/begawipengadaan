@@ -1,273 +1,219 @@
 <?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('pageStyles') ?>
-<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-news.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-news.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-news.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-events.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-events.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-events.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-about.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-about.css') : '1.0' ?>" />
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 
-<!-- Hero Section -->
-<section class="contact-hero text-center">
+<?php
+$contact           = $contact ?? [];
+$serviceCategories = $serviceCategories ?? [];
+$trackCode         = $trackCode ?? '';
+$trackedTicket     = $trackedTicket ?? null;
+?>
+
+<section class="evt-main-section evt-d-section evt-d-section--compact abt-main-section">
     <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-xl-10">
-                <div class="contact-badge-pill">
-                    <i class="fas fa-headset"></i> <?= esc($pageBanner['badge_label'] ?? 'Layanan Bantuan & Helpdesk Pengadaan Barang/Jasa') ?>
-                </div>
-                <h1 class="contact-hero__title">
-                    <?= !empty($pageBanner['title']) ? $pageBanner['title'] : 'Hubungi Biro PBJ & <span>Helpdesk LPSE</span>' ?>
-                </h1>
-                <p class="contact-hero__subtitle">
-                    <?= esc($pageBanner['subtitle'] ?? 'Pemerintah Provinsi Lampung siap memberikan layanan konsultasi teknis, fasilitasi SPSE, pendampingan regulasi, dan informasi kegiatan belajar dan peningkatan wawasan pengadaan barang/jasa.') ?>
-                </p>
-            </div>
-        </div>
-    </div>
-</section>
 
-<!-- 4 Info Cards -->
-<section class="contact-info-section">
-    <div class="container">
-        <div class="row g-4">
-            <!-- Lokasi Kantor -->
-            <div class="col-xl-3 col-md-6">
-                <div class="contact-info-card">
-                    <div>
-                        <div class="contact-info-icon contact-info-icon--blue">
-                            <i class="fas fa-map-marked-alt"></i>
-                        </div>
-                        <h4 class="contact-info-title">Lokasi Kantor</h4>
-                        <p class="contact-info-desc">
-                            <?= esc($contact['address']) ?>
-                        </p>
+        <!-- Breadcrumb (Hidden on Mobile < 768px) -->
+        <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
+            <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
+            <span class="sep">/</span>
+            <span class="current">Hubungi Kami &amp; Helpdesk</span>
+        </nav>
+
+        <!-- Unified Header Stage -->
+        <div class="evt-stage abt-stage mb-4">
+            <div class="row g-0 align-items-stretch">
+                <div class="col-lg-7 abt-folio__main">
+                    <div class="lp-eyebrow">
+                        <i class="fas fa-headset"></i>
+                        <span><?= esc($pageBanner['badge_label'] ?? 'Layanan Bantuan & Helpdesk PBJ') ?></span>
+                        <span class="sep">&middot;</span>
+                        <span class="lp-eyebrow__tag">Bebas Biaya</span>
                     </div>
-                    <div>
-                        <a href="<?= esc($contact['maps_dir_link']) ?>" target="_blank" rel="noopener noreferrer" class="contact-info-link text-primary">
-                            <i class="fas fa-directions"></i> Petunjuk Arah Maps
+                    <h1 class="abt-folio__title">
+                        <?= ! empty($pageBanner['title']) ? strip_tags((string) $pageBanner['title'], '<span><br><strong><em>') : 'Hubungi Biro PBJ &amp; Helpdesk LPSE Lampung' ?>
+                    </h1>
+                    <p class="abt-folio__sub mb-0">
+                        <?= esc($pageBanner['subtitle'] ?? 'Konsultasi teknis PBJ, fasilitasi SPSE, pendampingan regulasi, dan layanan informasi resmi Pemerintah Provinsi Lampung.') ?>
+                    </p>
+                </div>
+                <div class="col-lg-5 abt-folio__aside">
+                    <div class="abt-seal-box">
+                        <span class="abt-seal-box__ico"><i class="fas fa-comments"></i></span>
+                        <div class="min-w-0">
+                            <span class="abt-seal-box__title">Respon Helpdesk 1 × 24 Jam Kerja</span>
+                            <span class="abt-seal-box__meta"><?= esc($contact['hours_weekday'] ?? 'Senin–Kamis 08.00–16.00 WIB') ?></span>
+                        </div>
+                    </div>
+                    <div class="d-grid d-sm-flex gap-2">
+                        <a href="#form-konsultasi" class="abt-btn abt-btn--primary flex-grow-1">
+                            <i class="fas fa-paper-plane"></i> Kirim Pesan / Tiket
                         </a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- WhatsApp Helpdesk -->
-            <div class="col-xl-3 col-md-6">
-                <div class="contact-info-card">
-                    <div>
-                        <div class="contact-info-icon contact-info-icon--green">
-                            <i class="fab fa-whatsapp"></i>
-                        </div>
-                        <h4 class="contact-info-title">WhatsApp Helpdesk</h4>
-                        <p class="contact-info-desc">
-                            Layanan chat cepat untuk pertanyaan seputar SPSE, verifikasi profil penyedia, dan konsultasi PBJ.
-                        </p>
-                    </div>
-                    <div>
-                        <a href="<?= esc($contact['whatsapp_link']) ?>" target="_blank" rel="noopener noreferrer" class="contact-info-link text-success">
-                            <i class="fab fa-whatsapp"></i> <?= esc($contact['whatsapp']) ?>
+                        <a href="<?= esc($contact['whatsapp_link'] ?? '#', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="abt-btn abt-btn--emerald">
+                            <i class="fab fa-whatsapp"></i> WhatsApp
                         </a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Email Resmi -->
-            <div class="col-xl-3 col-md-6">
-                <div class="contact-info-card">
-                    <div>
-                        <div class="contact-info-icon contact-info-icon--amber">
-                            <i class="fas fa-envelope-open-text"></i>
-                        </div>
-                        <h4 class="contact-info-title">Surat Elektronik</h4>
-                        <p class="contact-info-desc">
-                            Surat resmi dan permohonan tertulis: <br>
-                            <strong><?= esc($contact['email']) ?></strong><br>
-                            <span class="small text-muted"><?= esc($contact['email_alt']) ?></span>
-                        </p>
-                    </div>
-                    <div>
-                        <a href="mailto:<?= esc($contact['email']) ?>" class="contact-info-link text-warning">
-                            <i class="fas fa-paper-plane"></i> Kirim Email Resmi
-                        </a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Jam Pelayanan -->
-            <div class="col-xl-3 col-md-6">
-                <div class="contact-info-card">
-                    <div>
-                        <div class="contact-info-icon contact-info-icon--purple">
-                            <i class="fas fa-clock"></i>
-                        </div>
-                        <h4 class="contact-info-title">Jam Pelayanan</h4>
-                        <p class="contact-info-desc mb-1">
-                            <?= esc($contact['hours_weekday']) ?>
-                        </p>
-                        <p class="contact-info-desc mb-1">
-                            <?= esc($contact['hours_friday']) ?>
-                        </p>
-                        <span class="badge bg-light text-danger border">
-                            <?= esc($contact['hours_weekend']) ?>
-                        </span>
-                    </div>
-                    <div class="pt-2">
-                        <span class="small text-muted fw-bold">
-                            <i class="fas fa-check-circle text-success me-1"></i> Pelayanan Bebas Biaya
-                        </span>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-</section>
 
-<!-- Form & Map Section -->
-<section class="contact-main-section">
-    <div class="container">
-        <div class="row g-5">
-            <!-- Form Konsultasi & Pengaduan -->
-            <div class="col-lg-7" id="form-pesan">
-                <div class="contact-form-box">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                        <div>
-                            <h2 class="contact-form-title mb-1">Formulir Layanan &amp; Konsultasi</h2>
-                            <p class="contact-form-subtitle mb-0">
-                                Sampaikan pertanyaan, kendala teknis SPSE, permohonan bimtek, atau konsultasi pengadaan barang/jasa melalui formulir di bawah ini.
-                            </p>
-                        </div>
-                    </div>
+        <!-- 4 Direct Info Channels -->
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="abt-info-card">
+                    <div class="abt-info-card__ico mb-2" style="background: #eff6ff; color: #0c5aa6;"><i class="fas fa-map-marked-alt"></i></div>
+                    <h2 class="abt-info-card__title">Lokasi Kantor</h2>
+                    <p class="abt-info-card__desc"><?= esc($contact['address'] ?? 'Kompleks Kantor Gubernur Lampung') ?></p>
+                    <a href="<?= esc($contact['maps_dir_link'] ?? '#', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="abt-btn abt-btn--sm abt-btn--soft abt-btn--full mt-auto">
+                        <i class="fas fa-directions"></i> Petunjuk Maps
+                    </a>
+                </div>
+            </div>
 
-                    <!-- Kotak Pelacakan Tiket (Lacak Status & Jawaban) -->
-                    <div class="p-3 rounded-4 bg-light border mb-4">
-                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="abt-info-card">
+                    <div class="abt-info-card__ico mb-2" style="background: #dcfce7; color: #15803d;"><i class="fab fa-whatsapp"></i></div>
+                    <h2 class="abt-info-card__title">WhatsApp Helpdesk</h2>
+                    <p class="abt-info-card__desc">Layanan chat cepat seputar SPSE, verifikasi profil penyedia, &amp; konsultasi PBJ.</p>
+                    <a href="<?= esc($contact['whatsapp_link'] ?? '#', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="abt-btn abt-btn--sm abt-btn--emerald abt-btn--full mt-auto">
+                        <i class="fab fa-whatsapp"></i> <?= esc($contact['whatsapp'] ?? 'Chat Helpdesk') ?>
+                    </a>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="abt-info-card">
+                    <div class="abt-info-card__ico mb-2" style="background: #fef3c7; color: #b45309;"><i class="fas fa-envelope-open-text"></i></div>
+                    <h2 class="abt-info-card__title">Surat Elektronik</h2>
+                    <p class="abt-info-card__desc">
+                        <strong class="text-dark d-block text-truncate"><?= esc($contact['email'] ?? 'biropbj@lampungprov.go.id') ?></strong>
+                        <span><?= esc($contact['email_alt'] ?? '') ?></span>
+                    </p>
+                    <a href="mailto:<?= esc($contact['email'] ?? 'biropbj@lampungprov.go.id', 'attr') ?>" class="abt-btn abt-btn--sm abt-btn--soft abt-btn--full mt-auto">
+                        <i class="fas fa-paper-plane"></i> Kirim Email
+                    </a>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="abt-info-card">
+                    <div class="abt-info-card__ico mb-2" style="background: #f3e8ff; color: #7e22ce;"><i class="fas fa-clock"></i></div>
+                    <h2 class="abt-info-card__title">Jam Pelayanan</h2>
+                    <p class="abt-info-card__desc mb-2">
+                        <?= esc($contact['hours_weekday'] ?? 'Senin - Kamis') ?><br>
+                        <?= esc($contact['hours_friday'] ?? 'Jumat') ?>
+                    </p>
+                    <span class="evt-d-pill evt-d-pill--green align-self-start mt-auto">
+                        <i class="fas fa-check-circle"></i> Gratis Bebas Pungli
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ticket Tracker + Contact Form & Embedded Map -->
+        <div class="row g-3 g-lg-4 mb-4">
+            <div class="col-lg-7" id="form-konsultasi">
+                <div class="evt-d-card evt-d-card--compact">
+                    <h2 class="evt-d-section-title mb-2">
+                        <span class="ico"><i class="fas fa-envelope"></i></span>
+                        <span>Kirim Permohonan &amp; Lacak Tiket</span>
+                    </h2>
+                    <p class="text-muted small mb-3">Gunakan pelacak tiket untuk memantau balasan petugas, atau kirim permohonan baru melalui formulir berikut.</p>
+
+                    <!-- Ticket Tracker Box -->
+                    <div class="p-3 rounded-3 bg-light border mb-3" id="lacak-tiket">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                             <strong class="small text-dark"><i class="fas fa-search text-primary me-1"></i> Lacak Status Tiket Konsultasi</strong>
-                            <span class="text-muted text-2xs">Masukkan nomor tiket (contoh: TKT-20261020-XXXXX)</span>
+                            <span class="text-muted" style="font-size: 11.5px;">Contoh: TKT-20261020-XXXXX</span>
                         </div>
-                        <form method="get" action="<?= site_url('kontak#lacak-tiket') ?>" id="lacak-tiket" class="row g-2 align-items-center">
-                            <div class="col-sm-9">
-                                <input type="text" name="lacak" class="form-control form-control-sm rounded-3" placeholder="Nomor Tiket: TKT-20261020-..." value="<?= esc($trackCode ?? '') ?>" required>
+                        <form method="get" action="<?= site_url('kontak#lacak-tiket') ?>" class="row g-2 align-items-center">
+                            <div class="col-sm-8">
+                                <input type="text" name="lacak" class="abt-input" placeholder="Masukkan nomor tiket..." value="<?= esc((string) $trackCode) ?>" required>
                             </div>
-                            <div class="col-sm-3">
-                                <button type="submit" class="btn btn-primary btn-sm w-100 rounded-3 fw-bold">
-                                    <i class="fas fa-search me-1"></i> Cek Status
+                            <div class="col-sm-4">
+                                <button type="submit" class="abt-btn abt-btn--primary abt-btn--full">
+                                    <i class="fas fa-search"></i> Cek Status
                                 </button>
                             </div>
                         </form>
 
-                        <?php if (! empty($trackCode) && ! empty($trackedTicket)): ?>
+                        <?php if (! empty($trackCode) && ! empty($trackedTicket)):
+                            $tStatusText = match ($trackedTicket['status']) {
+                                'unread'        => 'Menunggu Ditelaah',
+                                'waiting_admin' => 'Tanggapan Masuk',
+                                'in_progress'   => 'Sedang Ditelaah',
+                                'waiting_user'  => 'Menunggu Konfirmasi',
+                                'read'          => 'Sudah Dibaca Petugas',
+                                'replied'       => 'Sudah Dibalas',
+                                'closed'        => 'Selesai & Ditutup',
+                                default         => ucfirst((string) $trackedTicket['status']),
+                            };
+                        ?>
                             <div class="mt-3 p-3 bg-white rounded-3 border">
                                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 pb-2 border-bottom">
                                     <div>
-                                        <span class="badge bg-primary-subtle text-primary border font-monospace">#<?= esc($trackedTicket['ticket_number']) ?></span>
+                                        <span class="evt-d-pill evt-d-pill--blue font-monospace">#<?= esc($trackedTicket['ticket_number']) ?></span>
                                         <strong class="text-dark small ms-1"><?= esc($trackedTicket['subject']) ?></strong>
                                     </div>
-                                    <?php
-                                    $tStatusClass = match ($trackedTicket['status']) {
-                                        'unread'        => 'bg-danger-subtle text-danger border border-danger-subtle',
-                                        'waiting_admin' => 'bg-info-subtle text-info border border-info-subtle',
-                                        'in_progress'   => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
-                                        'waiting_user'  => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
-                                        'read'          => 'bg-light text-secondary border',
-                                        'replied'       => 'bg-success-subtle text-success border border-success-subtle',
-                                        'closed'        => 'bg-secondary-subtle text-secondary border border-secondary-subtle',
-                                        default         => 'bg-light text-dark border',
-                                    };
-                                    $tStatusText = match ($trackedTicket['status']) {
-                                        'unread'        => 'Menunggu Ditelaah',
-                                        'waiting_admin' => 'Tanggapan Masuk',
-                                        'in_progress'   => 'Sedang Ditelaah',
-                                        'waiting_user'  => 'Menunggu Konfirmasi',
-                                        'read'          => 'Sudah Dibaca Petugas',
-                                        'replied'       => 'Sudah Dibalas',
-                                        'closed'        => 'Selesai &amp; Ditutup',
-                                        default         => ucfirst($trackedTicket['status']),
-                                    };
-                                    ?>
-                                    <span class="badge <?= $tStatusClass ?> px-2 py-1 small"><?= $tStatusText ?></span>
+                                    <span class="evt-d-pill evt-d-pill--green"><?= esc($tStatusText) ?></span>
                                 </div>
                                 <div class="small text-muted mb-2">
-                                    Diajukan: <strong><?= date('d M Y, H:i', strtotime($trackedTicket['created_at'])) ?> WIB</strong> &middot; Kategori: <strong><?= esc($trackedTicket['service_category'] ?: 'Umum') ?></strong>
+                                    Diajukan: <strong><?= date('d M Y, H:i', strtotime((string) $trackedTicket['created_at'])) ?> WIB</strong> &middot; Kategori: <strong><?= esc($trackedTicket['service_category'] ?: 'Umum') ?></strong>
                                 </div>
-                                <div class="p-2 bg-light rounded-2 text-dark small mb-3" style="white-space: pre-wrap;"><?= esc($trackedTicket['message']) ?></div>
+                                <div class="p-2 bg-light rounded-2 text-dark small mb-2" style="white-space: pre-wrap;"><?= esc($trackedTicket['message']) ?></div>
 
                                 <?php $trackedAtts = $trackedTicket['parsed_notes']['attachments'] ?? []; ?>
                                 <?php if (! empty($trackedAtts)): ?>
-                                    <div class="d-flex flex-wrap gap-2 mb-3">
+                                    <div class="d-flex flex-wrap gap-2 mb-2">
                                         <?php foreach ($trackedAtts as $tAtt): ?>
-                                            <a href="<?= esc($tAtt['url'] ?? '#') ?>" target="_blank" rel="noopener noreferrer" class="badge bg-light text-primary border text-2xs p-2 d-inline-flex align-items-center gap-1 text-decoration-none">
-                                                <i class="fas fa-paperclip"></i>
-                                                <span><?= esc($tAtt['name'] ?? 'Lampiran') ?></span>
-                                                <?php if (! empty($tAtt['size_human'])): ?>
-                                                    <small class="text-muted">(<?= esc($tAtt['size_human']) ?>)</small>
-                                                <?php endif; ?>
+                                            <a href="<?= esc($tAtt['url'] ?? '#', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="evt-d-pill evt-d-pill--blue text-decoration-none">
+                                                <i class="fas fa-paperclip"></i> <?= esc($tAtt['name'] ?? 'Lampiran') ?>
                                             </a>
                                         <?php endforeach; ?>
                                     </div>
                                 <?php endif; ?>
 
                                 <?php if (! empty($trackedTicket['public_threads'])): ?>
-                                    <h6 class="fw-bold text-dark small mb-2"><i class="fas fa-comments text-success me-1"></i> Jawaban &amp; Percakapan Helpdesk:</h6>
-                                    <div class="d-flex flex-column gap-2 mb-2">
+                                    <h3 class="fw-bold text-dark small mb-2"><i class="fas fa-comments text-success me-1"></i> Balasan Petugas:</h3>
+                                    <div class="d-flex flex-column gap-2">
                                         <?php foreach ($trackedTicket['public_threads'] as $pth): ?>
-                                            <div class="p-2 rounded-2 <?= ($pth['sender_type'] ?? '') === 'administrator' ? 'bg-primary-subtle border border-primary-subtle' : 'bg-light border' ?> small">
-                                                <div class="d-flex justify-content-between mb-1 text-2xs text-muted">
+                                            <div class="p-2 rounded-2 bg-light border small">
+                                                <div class="d-flex justify-content-between mb-1 text-muted" style="font-size: 11px;">
                                                     <strong><?= esc($pth['sender_name'] ?? 'Petugas') ?></strong>
-                                                    <span><?= date('d M Y H:i', strtotime($pth['created_at'])) ?> WIB</span>
+                                                    <span><?= date('d M Y H:i', strtotime((string) $pth['created_at'])) ?> WIB</span>
                                                 </div>
                                                 <div class="text-dark" style="white-space: pre-wrap;"><?= esc($pth['message']) ?></div>
                                             </div>
                                         <?php endforeach; ?>
                                     </div>
-                                <?php else: ?>
-                                    <div class="alert alert-warning py-2 px-3 rounded-2 text-2xs mb-0">
-                                        <i class="fas fa-clock me-1"></i> Belum ada balasan dari petugas. Tiket Anda sedang dalam antrean telaah Helpdesk Biro PBJ.
-                                    </div>
                                 <?php endif; ?>
                             </div>
                         <?php elseif (! empty($trackCode)): ?>
-                            <div class="alert alert-warning py-2 px-3 rounded-3 small mt-3 mb-0">
-                                <i class="fas fa-exclamation-circle me-1"></i> Tiket dengan nomor <strong><?= esc($trackCode) ?></strong> tidak ditemukan. Pastikan nomor tiket yang Anda masukkan sudah sesuai.
-                            </div>
+                            <?php
+                            $GLOBALS['lp_pending_feedback'][] = [
+                                'mode'    => 'modal',
+                                'type'    => 'error',
+                                'badge'   => 'Tidak Ditemukan',
+                                'title'   => 'Tiket Tidak Ditemukan',
+                                'message' => 'Nomor tiket "' . $trackCode . '" tidak tercatat dalam sistem helpdesk kami. Pastikan penulisan kode tiket sudah benar.',
+                            ];
+                            ?>
                         <?php endif; ?>
                     </div>
 
                     <?php if (session()->get('isLoggedIn') === true): ?>
-                        <div class="alert alert-primary d-flex align-items-center justify-content-between p-3 rounded-3 mb-4">
-                            <div class="small">
-                                <i class="fas fa-user-check text-primary me-1"></i> Anda login sebagai <strong><?= esc(session()->get('name') ?: session()->get('username')) ?></strong>. Seluruh pesan Anda akan tersimpan di <strong>Ruang Kerja (Workspace)</strong> dengan fitur percakapan dua arah saling membalas.
+                        <div class="p-3 rounded-3 bg-light border mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="small text-dark">
+                                <i class="fas fa-user-check text-primary me-1"></i> Login sebagai <strong><?= esc(session()->get('name') ?: session()->get('username')) ?></strong>. Pantau balasan langsung di Workspace.
                             </div>
-                            <a href="<?= route_to('workspace.consultation.index') ?>" class="btn btn-sm btn-primary ms-3 text-nowrap fw-bold">
-                                <i class="fas fa-comments me-1"></i> Buka Tiket Saya
+                            <a href="<?= route_to('workspace.consultation.index') ?>" class="abt-btn abt-btn--sm abt-btn--primary">
+                                <i class="fas fa-comments"></i> Tiket Saya
                             </a>
-                        </div>
-                    <?php else: ?>
-                        <div class="p-3 bg-light rounded-3 border mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                            <div class="small text-muted">
-                                <span class="badge bg-info text-white me-1">Info</span> Formulir terbuka untuk umum. Ingin percakapan langsung dua arah dengan petugas Helpdesk?
-                            </div>
-                            <a href="<?= route_to('dashboard.auth.login') ?>" class="btn btn-sm btn-outline-primary fw-bold text-nowrap">
-                                <i class="fas fa-sign-in-alt me-1"></i> Masuk / Login
-                            </a>
-                        </div>
-                    <?php endif; ?>
-
-                    <!-- Flash Messages -->
-                    <?php if (session()->getFlashdata('contact_success')): ?>
-                        <div class="alert alert-success d-flex align-items-center gap-3 p-3 rounded-3 mb-4" role="alert">
-                            <i class="fas fa-check-circle fa-2x"></i>
-                            <div>
-                                <h6 class="fw-bold mb-1">Berhasil Terkirim!</h6>
-                                <p class="mb-0 small"><?= session()->getFlashdata('contact_success') ?></p>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if (session()->getFlashdata('contact_error')): ?>
-                        <div class="alert alert-danger d-flex align-items-center gap-3 p-3 rounded-3 mb-4" role="alert">
-                            <i class="fas fa-exclamation-triangle fa-2x"></i>
-                            <div>
-                                <h6 class="fw-bold mb-1">Perhatian</h6>
-                                <p class="mb-0 small"><?= session()->getFlashdata('contact_error') ?></p>
-                            </div>
                         </div>
                     <?php endif; ?>
 
@@ -277,167 +223,103 @@
 
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label for="name" class="contact-label">Nama Lengkap *</label>
-                                <input type="text" id="name" name="name" class="contact-input" placeholder="Contoh: Budi Santoso, S.T." value="<?= old('name', session()->get('name') ?: session()->get('username') ?: '') ?>" required>
+                                <label for="name" class="abt-input-label">Nama Lengkap *</label>
+                                <input type="text" id="name" name="name" class="abt-input" placeholder="Nama lengkap Anda" value="<?= old('name', session()->get('name') ?: session()->get('username') ?: '') ?>" required>
                             </div>
-
                             <div class="col-md-6">
-                                <label for="email" class="contact-label">Alamat Email *</label>
-                                <input type="email" id="email" name="email" class="contact-input" placeholder="contoh@lampungprov.go.id" value="<?= old('email', session()->get('email') ?: '') ?>" required>
+                                <label for="email" class="abt-input-label">Alamat Email *</label>
+                                <input type="email" id="email" name="email" class="abt-input" placeholder="nama@instansi.go.id" value="<?= old('email', session()->get('email') ?: '') ?>" required>
                             </div>
-
                             <div class="col-md-6">
-                                <label for="phone" class="contact-label">Nomor WhatsApp / Telepon</label>
-                                <input type="text" id="phone" name="phone" class="contact-input" placeholder="Contoh: 081234567890" value="<?= old('phone', session()->get('phone') ?: '') ?>">
+                                <label for="phone" class="abt-input-label">Nomor WhatsApp / Telepon</label>
+                                <input type="text" id="phone" name="phone" class="abt-input" placeholder="0812xxxxxxxx" value="<?= old('phone', session()->get('phone') ?: '') ?>">
                             </div>
-
                             <div class="col-md-6">
-                                <label for="organization" class="contact-label">Instansi / OPD / Nama Perusahaan</label>
-                                <input type="text" id="organization" name="organization" class="contact-input" placeholder="Contoh: Dinas Bina Marga Provinsi Lampung" value="<?= old('organization') ?>">
+                                <label for="organization" class="abt-input-label">Instansi / OPD / Perusahaan</label>
+                                <input type="text" id="organization" name="organization" class="abt-input" placeholder="Nama OPD atau Perusahaan" value="<?= old('organization') ?>">
                             </div>
-
                             <div class="col-12">
-                                <label for="service_type" class="contact-label">Kategori Layanan *</label>
-                                <select id="service_type" name="service_type" class="contact-input ignore form-select" required>
-                                    <option value="" disabled <?= old('service_type') ? '' : 'selected' ?>>Pilih Kategori Permohonan / Layanan...</option>
+                                <label for="service_type" class="abt-input-label">Kategori Layanan *</label>
+                                <select id="service_type" name="service_type" class="abt-input form-select" required>
+                                    <option value="" disabled <?= old('service_type') ? '' : 'selected' ?>>Pilih Kategori Layanan...</option>
                                     <?php foreach ($serviceCategories as $cat): ?>
                                         <option value="<?= esc($cat) ?>" <?= old('service_type') === $cat ? 'selected' : '' ?>><?= esc($cat) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-
                             <div class="col-12">
-                                <label for="subject" class="contact-label">Subjek / Pokok Pertanyaan *</label>
-                                <input type="text" id="subject" name="subject" class="contact-input" placeholder="Contoh: Permohonan Konsultasi E-Katalog Pengadaan Komputer" value="<?= old('subject') ?>" required>
+                                <label for="subject" class="abt-input-label">Subjek / Pokok Pertanyaan *</label>
+                                <input type="text" id="subject" name="subject" class="abt-input" placeholder="Ringkasan topik konsultasi" value="<?= old('subject') ?>" required>
                             </div>
-
                             <div class="col-12">
-                                <label for="message" class="contact-label">Isi Pesan / Uraian Konsultasi *</label>
-                                <textarea id="message" name="message" class="contact-input" rows="5" placeholder="Tuliskan rincian pertanyaan atau permasalahan yang ingin Anda konsultasikan..." required><?= old('message') ?></textarea>
+                                <label for="message" class="abt-input-label">Isi Pesan / Uraian *</label>
+                                <textarea id="message" name="message" class="abt-input" rows="4" style="min-height: 110px;" placeholder="Tuliskan pertanyaan atau kebutuhan pendampingan Anda..." required><?= old('message') ?></textarea>
                             </div>
-
-                            <div class="col-12">
-                                <label for="attachment" class="contact-label">Lampiran Berkas Pendukung (Opsional)</label>
-                                <input type="file" id="attachment" name="attachment" class="contact-input form-control form-control-sm" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.zip,.rar">
-                                <small class="text-muted text-xs d-block mt-1">
-                                    <i class="fas fa-paperclip text-primary me-1"></i> Format berkas: PDF, Word, Excel, Gambar (JPG/PNG), atau ZIP (Maksimal 1 MB).
-                                </small>
-                            </div>
-
                             <div class="col-md-6">
-                                <label for="captcha_answer" class="contact-label">
-                                    Verifikasi Keamanan (Captcha) *: <span class="badge bg-primary text-white ms-1 font-monospace px-2 py-1"><?= esc($captchaQuestion ?? '4 + 5') ?> = ?</span>
-                                </label>
-                                <input type="number" id="captcha_answer" name="captcha_answer" class="contact-input" placeholder="Tulis hasil penjumlahan..." required>
-                                <small class="text-muted text-2xs d-block mt-1">Hitung angka penjumlahan di atas untuk memverifikasi Anda bukan bot spam.</small>
+                                <label for="attachment" class="abt-input-label">Lampiran (Opsional, Maks 1 MB)</label>
+                                <input type="file" id="attachment" name="attachment" class="abt-input form-control form-control-sm" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.zip,.rar">
                             </div>
-
-                            <div class="col-12 mt-4">
-                                <button type="submit" class="contact-submit-btn">
+                            <div class="col-md-6">
+                                <label for="captcha_answer" class="abt-input-label">
+                                    Captcha *: <span class="badge bg-primary text-white ms-1 font-monospace"><?= esc($captchaQuestion ?? '4 + 5') ?> = ?</span>
+                                </label>
+                                <input type="number" id="captcha_answer" name="captcha_answer" class="abt-input" placeholder="Hasil penjumlahan..." required>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="abt-btn abt-btn--primary abt-btn--full">
                                     <i class="fas fa-paper-plane"></i> Kirim Permohonan Konsultasi
                                 </button>
-                                <span class="d-block small text-muted mt-2">
-                                    <i class="fas fa-shield-alt text-primary me-1"></i> Data Anda dijamin kerahasiaannya sesuai standar integritas UKPBJ Lampung.
-                                </span>
                             </div>
                         </div>
                     </form>
                 </div>
             </div>
 
-            <!-- Peta Lokasi Kantor -->
+            <!-- Right Column: Map + FAQ Accordion -->
             <div class="col-lg-5">
-                <div class="contact-map-box">
-                    <div class="d-flex align-items-center justify-content-between mb-3">
-                        <div>
-                            <h4 class="fw-bold text-dark mb-0">Lokasi Kantor Resmi</h4>
-                            <small class="text-muted">Kompleks Kantor Gubernur Lampung</small>
+                <aside class="evt-d-side">
+                    <div class="evt-sideblock">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <h3 class="evt-sideblock__title mb-0"><i class="fas fa-map-marker-alt text-danger"></i> Lokasi Kantor</h3>
+                            <a href="<?= esc($contact['maps_dir_link'] ?? '#', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="abt-btn abt-btn--sm abt-btn--soft">Buka Peta</a>
                         </div>
-                        <a href="<?= esc($contact['maps_dir_link']) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
-                            <i class="fas fa-external-link-alt me-1"></i> Buka Peta
-                        </a>
-                    </div>
-                    <iframe
-                        src="<?= esc($contact['maps_embed_url']) ?>"
-                        class="contact-map-iframe"
-                        allowfullscreen=""
-                        loading="lazy"
-                        referrerpolicy="no-referrer-when-downgrade"
-                        title="Peta Kantor Gubernur Lampung">
-                    </iframe>
-                    <div class="mt-3 p-3 bg-light rounded-3 border">
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <i class="fas fa-building text-primary"></i>
-                            <strong class="text-dark small">Gedung Biro Pengadaan Barang dan Jasa</strong>
-                        </div>
+                        <iframe src="<?= esc($contact['maps_embed_url'] ?? '', 'attr') ?>" class="abt-map-iframe mb-2" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Peta Kantor Gubernur Lampung"></iframe>
                         <p class="small text-muted mb-0">
-                            Kompleks Kantor Gubernur Lampung, Jl. Wolter Monginsidi No. 69, Teluk Betung, Bandar Lampung 35211
+                            <strong class="text-dark">Gedung Biro PBJ Setda Provinsi Lampung</strong><br>
+                            Kompleks Kantor Gubernur Lampung, Jl. Wolter Monginsidi No. 69, Bandar Lampung 35211
                         </p>
                     </div>
-                </div>
+
+                    <div class="evt-sideblock">
+                        <h3 class="evt-sideblock__title"><i class="fas fa-question-circle text-primary"></i> Pertanyaan Umum Helpdesk</h3>
+                        <div class="accordion" id="contactFaqAcc">
+                            <?php
+                            $faqHelp = [
+                                ['Apakah layanan konsultasi dipungut biaya?', 'Seluruh layanan konsultasi, helpdesk LPSE, dan pendampingan PBJ Provinsi Lampung 100% GRATIS dan bebas gratifikasi.'],
+                                ['Berapa lama estimasi respon tiket?', 'Tim helpdesk merespons maksimal 1 × 24 jam kerja. Untuk kebutuhan mendesak, silakan hubungi WhatsApp Helpdesk.'],
+                                ['Bagaimana mengajukan pendampingan OPD?', 'OPD dapat mengajukan permohonan melalui formulir di samping dengan memilih kategori layanan terkait.'],
+                                ['Akun SPSE penyedia terkunci atau lupa sandi?', 'Bawa dokumen legalitas perusahaan & KTP penanggung jawab ke Helpdesk LPSE Lampung atau hubungi WhatsApp Helpdesk.'],
+                            ];
+                            foreach ($faqHelp as $fIdx => $fh):
+                                $cId = 'cFaq_' . $fIdx;
+                            ?>
+                                <div class="accordion-item border rounded-3 mb-2 overflow-hidden">
+                                    <h4 class="accordion-header">
+                                        <button class="accordion-button <?= $fIdx === 0 ? '' : 'collapsed' ?> py-2 px-3 small fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#<?= $cId ?>">
+                                            <?= esc($fh[0]) ?>
+                                        </button>
+                                    </h4>
+                                    <div id="<?= $cId ?>" class="accordion-collapse collapse <?= $fIdx === 0 ? 'show' : '' ?>" data-bs-parent="#contactFaqAcc">
+                                        <div class="accordion-body small text-muted py-2 px-3"><?= esc($fh[1]) ?></div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </aside>
             </div>
         </div>
-    </div>
-</section>
 
-<!-- Quick FAQ Section -->
-<section class="contact-faq-section">
-    <div class="container">
-        <div class="text-center max-w-700 mx-auto mb-5">
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold text-uppercase mb-2">
-                Tanya Jawab Layanan
-            </span>
-            <h2 class="h3 fw-bold text-dark">Pertanyaan Umum Terkait Helpdesk</h2>
-            <p class="text-muted">Informasi ringkas seputar prosedur konsultasi dan bantuan PBJ Provinsi Lampung.</p>
-        </div>
-
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                <!-- FAQ 1 -->
-                <div class="contact-faq-card">
-                    <div class="contact-faq-header" onclick="toggleFaq(this)">
-                        <span>Apakah layanan konsultasi dan helpdesk Biro PBJ dipungut biaya?</span>
-                        <i class="fas fa-chevron-down text-primary"></i>
-                    </div>
-                    <div class="contact-faq-body">
-                        Seluruh layanan konsultasi, helpdesk LPSE, dan fasilitasi teknis pengadaan pada Biro Pengadaan Barang dan Jasa Pemerintah Provinsi Lampung <strong>100% GRATIS dan bebas biaya</strong>. Pimpinan dan staf kami menolak segala bentuk gratifikasi.
-                    </div>
-                </div>
-
-                <!-- FAQ 2 -->
-                <div class="contact-faq-card">
-                    <div class="contact-faq-header" onclick="toggleFaq(this)">
-                        <span>Berapa lama estimasi respon terhadap permohonan konsultasi online?</span>
-                        <i class="fas fa-chevron-down text-primary"></i>
-                    </div>
-                    <div class="contact-faq-body">
-                        Untuk pesan yang masuk melalui formulir online dan email, tim helpdesk akan merespons maksimal <strong>1 x 24 jam kerja</strong>. Untuk kebutuhan mendesak, silakan gunakan hotline WhatsApp kami.
-                    </div>
-                </div>
-
-                <!-- FAQ 3 -->
-                <div class="contact-faq-card">
-                    <div class="contact-faq-header" onclick="toggleFaq(this)">
-                        <span>Bagaimana cara mengajukan pendampingan PBJ untuk Perangkat Daerah?</span>
-                        <i class="fas fa-chevron-down text-primary"></i>
-                    </div>
-                    <div class="contact-faq-body">
-                        Perangkat Daerah (OPD) dapat mengirimkan surat permohonan resmi yang ditujukan kepada Kepala Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung, atau mengisi formulir konsultasi dengan memilih kategori "Konsultasi Perencanaan &amp; Pemilihan PBJ".
-                    </div>
-                </div>
-
-                <!-- FAQ 4 -->
-                <div class="contact-faq-card">
-                    <div class="contact-faq-header" onclick="toggleFaq(this)">
-                        <span>Bagaimana solusi jika akun SPSE penyedia terkunci atau lupa password?</span>
-                        <i class="fas fa-chevron-down text-primary"></i>
-                    </div>
-                    <div class="contact-faq-body">
-                        Penyedia barang/jasa dapat membawa dokumen legalitas perusahaan dan KTP direktur/penanggung jawab ke Helpdesk LPSE Provinsi Lampung secara langsung, atau melakukan konfirmasi verifikasi melalui WhatsApp Helpdesk resmi kami.
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 </section>
 
@@ -445,19 +327,4 @@
 
 <?= $this->section('pageScripts') ?>
 <script src="<?= base_url('assets/main/js/lib/iconify-icon.min.js') ?>"></script>
-<script>
-    function toggleFaq(header) {
-        const body = header.nextElementSibling;
-        const icon = header.querySelector('i');
-        if (body.style.display === 'none' || body.style.display === '') {
-            body.style.display = 'block';
-            icon.classList.remove('fa-chevron-down');
-            icon.classList.add('fa-chevron-up');
-        } else {
-            body.style.display = 'none';
-            icon.classList.remove('fa-chevron-up');
-            icon.classList.add('fa-chevron-down');
-        }
-    }
-</script>
 <?= $this->endSection() ?>

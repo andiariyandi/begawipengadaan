@@ -1,131 +1,165 @@
 <?php
 /**
- * Trainer - Materi Pembelajaran (Agregat)
- * FiStudy UI DNA
+ * Workspace Trainer - Manajemen Seluruh Materi Ajar
  */
 $classes       = $classes ?? [];
 $selectedClass = $selectedClass ?? null;
 $modules       = $modules ?? [];
+
+$totalLessons = 0;
+foreach ($modules as $m) {
+    $totalLessons += count($m['lessons'] ?? []);
+}
 ?>
 
-<div class="trainer-materials-wrapper">
-    <!-- Header Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-                <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill small fw-semibold mb-2">
-                    <i class="fas fa-book me-1"></i> Manajemen Kurikulum
-                </span>
-                <h1 class="h3 fw-bold text-navy mb-1">Materi Pembelajaran</h1>
-                <p class="text-muted small mb-0">Kelola silabus modul dan materi di setiap kelas yang Anda ampu.</p>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title">Manajemen Materi &amp; Modul</h1>
+                <p class="wsp-hero__desc">
+                    Susun modul ajar, unggah bahan bacaan PDF/Video, dan atur status publikasi materi pada kelas binaan Anda.
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Kelas Diampu <strong><?= count($classes) ?></strong></span>
+                    <span class="wsp-hero__metric">Modul Kelas <strong><?= count($modules) ?></strong></span>
+                    <span class="wsp-hero__metric">Total Materi <strong><?= $totalLessons ?></strong></span>
+                </div>
             </div>
+            <?php if (! empty($selectedClass)): ?>
+                <div class="wsp-hero__aside">
+                    <a href="<?= route_to('workspace.trainer.module.create', (string) $selectedClass['id']) ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                        <iconify-icon icon="solar:add-circle-bold-duotone"></iconify-icon>
+                        <span>Tambah Modul</span>
+                    </a>
+                    <a href="<?= route_to('workspace.trainer.class.detail', (string) $selectedClass['id']) ?>?tab=materi" class="wsp-hero__btn wsp-hero__btn--ghost">
+                        <iconify-icon icon="solar:settings-linear"></iconify-icon>
+                        <span>Kelola di Kelas</span>
+                    </a>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
 
-            <!-- Class Filter Dropdown -->
-            <?php if (! empty($classes)): ?>
-                <form method="GET" action="" class="d-flex align-items-center gap-2">
-                    <label class="small text-muted text-nowrap fw-semibold">Pilih Kelas:</label>
-                    <select name="class_id" class="form-select form-select-sm rounded-pill pe-4" onchange="this.form.submit()">
+    <!-- 2. Unified Class Filter -->
+    <?php if (! empty($classes)): ?>
+        <div class="wsp-unified-bar">
+            <form method="GET" class="wsp-unified-bar__filters w-100 justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 flex-grow-1 flex-wrap">
+                    <label for="materialClassSelect" class="small fw-bold text-navy mb-0 text-nowrap">
+                        <iconify-icon icon="solar:filter-bold-duotone" class="me-1 text-primary"></iconify-icon>Pilih Kelas:
+                    </label>
+                    <select id="materialClassSelect" name="class_id" class="form-select wsp-sort-select flex-grow-1" style="max-width: 440px;" onchange="this.form.submit()">
                         <?php foreach ($classes as $c): ?>
-                            <option value="<?= esc($c['id']) ?>" <?= ((int) ($selectedClass['id'] ?? 0) === (int) $c['id']) ? 'selected' : '' ?>>
-                                <?= esc($c['name']) ?>
+                            <option value="<?= (int) $c['id'] ?>" <?= (! empty($selectedClass) && (int) $selectedClass['id'] === (int) $c['id']) ? 'selected' : '' ?>>
+                                <?= esc($c['name']) ?><?= ! empty($c['code']) ? ' (' . esc($c['code']) . ')' : '' ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
-                </form>
-            <?php endif; ?>
+                </div>
+                <?php if (! empty($selectedClass)): ?>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
+                        <?= count($modules) ?> Modul &bull; <?= $totalLessons ?> Materi
+                    </span>
+                <?php endif; ?>
+            </form>
         </div>
-    </div>
+    <?php endif; ?>
 
-    <!-- Active Class Overview & Modules -->
-    <?php if ($selectedClass): ?>
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 border-bottom pb-3">
-                <div>
-                    <span class="badge bg-light text-navy border rounded-pill px-2 py-1 small me-2">Kode: <?= esc($selectedClass['code']) ?></span>
-                    <?php if (! empty($selectedClass['learning_method'])): ?>
-                        <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1 small me-2">
-                            <?= esc(strtoupper($selectedClass['learning_method'])) ?>
-                        </span>
-                    <?php endif; ?>
-                    <h2 class="h5 fw-bold text-navy mb-0 d-inline"><?= esc($selectedClass['name']) ?></h2>
+    <!-- 3. Modules List -->
+    <?php if (empty($classes)): ?>
+        <section class="wsp-panel">
+            <div class="wsp-empty-state border-0 shadow-none">
+                <div class="mb-2" style="font-size: 44px; color: #64748b;">
+                    <iconify-icon icon="solar:folder-open-bold-duotone"></iconify-icon>
                 </div>
-                <div class="d-flex gap-2">
-                    <a href="<?= route_to('workspace.trainer.class.detail', (string) $selectedClass['id']) ?>?tab=materi" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                        <i class="fas fa-external-link-alt me-1"></i> Buka di Learning Room
-                    </a>
-                    <a href="<?= route_to('workspace.trainer.module.create', (string) $selectedClass['id']) ?>" class="btn btn-sm btn-primary rounded-pill px-3">
-                        <i class="fas fa-plus me-1"></i> Tambah Modul
-                    </a>
-                </div>
+                <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Kelas Diampu</h2>
+                <p class="small text-muted mb-0">Anda belum memiliki kelas yang ditugaskan untuk mengelola materi ajar.</p>
             </div>
-
-            <!-- Modules Tree -->
-            <?php if (empty($modules)): ?>
-                <div class="text-center py-5 border rounded-4 bg-light">
-                    <i class="fas fa-layer-group fa-3x text-muted mb-3 opacity-25"></i>
-                    <h3 class="h6 fw-bold text-navy mb-1">Belum Ada Modul di Kelas Ini</h3>
-                    <p class="text-muted small mb-3">Tambahkan modul pembelajaran pertama untuk kelas ini.</p>
-                    <a href="<?= route_to('workspace.trainer.module.create', (string) $selectedClass['id']) ?>" class="btn btn-sm btn-primary rounded-pill px-4">
-                        + Tambah Modul
+        </section>
+    <?php elseif (empty($modules)): ?>
+        <section class="wsp-panel">
+            <div class="wsp-empty-state border-0 shadow-none">
+                <div class="mb-2" style="font-size: 44px; color: #0c5aa6;">
+                    <iconify-icon icon="solar:layers-bold-duotone"></iconify-icon>
+                </div>
+                <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Modul Pembelajaran</h2>
+                <p class="small text-muted mb-3">Mulai susun struktur modul dan unggah materi pertama untuk kelas ini.</p>
+                <?php if (! empty($selectedClass)): ?>
+                    <a href="<?= route_to('workspace.trainer.module.create', (string) $selectedClass['id']) ?>" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                        <i class="fas fa-plus me-1"></i> Buat Modul Pertama
                     </a>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php else: ?>
+        <?php foreach ($modules as $mod): ?>
+            <section class="wsp-panel mb-3">
+                <div class="wsp-panel__head">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="badge bg-primary rounded-pill px-3 py-1">Modul <?= (int) $mod['sort_order'] ?></span>
+                        <h2 class="wsp-panel__title mb-0"><?= esc($mod['title']) ?></h2>
+                        <?php if (($mod['status'] ?? '') === 'published'): ?>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1" style="font-size: 11px;">Tayang</span>
+                        <?php else: ?>
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1" style="font-size: 11px;">Draf</span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if (! empty($selectedClass)): ?>
+                        <a href="<?= route_to('workspace.trainer.lesson.create', (string) $selectedClass['id'], (string) $mod['id']) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-plus me-1"></i> Tambah Materi
+                        </a>
+                    <?php endif; ?>
                 </div>
-            <?php else: ?>
-                <div class="d-flex flex-column gap-3">
-                    <?php foreach ($modules as $m): ?>
-                        <div class="border rounded-4 bg-white overflow-hidden shadow-sm">
-                            <div class="bg-light p-3 px-4 d-flex justify-content-between align-items-center border-bottom">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="badge bg-primary text-white rounded-pill px-3 py-1 small fw-semibold">
-                                        Modul <?= esc($m['sort_order']) ?>
-                                    </span>
-                                    <strong class="text-navy"><?= esc($m['title']) ?></strong>
-                                    <span class="badge <?= $m['status'] === 'published' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?> rounded-pill px-2 py-1 small">
-                                        <?= esc(ucfirst($m['status'])) ?>
-                                    </span>
-                                </div>
-                                <div class="d-flex gap-2">
-                                    <a href="<?= route_to('workspace.trainer.lesson.create', (string) $selectedClass['id'], (string) $m['id']) ?>" class="btn btn-sm btn-primary rounded-pill px-3">
-                                        <i class="fas fa-plus me-1"></i> Materi
-                                    </a>
-                                </div>
-                            </div>
-                            <div class="p-3 px-4">
-                                <?php if (empty($m['lessons'])): ?>
-                                    <p class="text-muted small mb-0 py-1">Belum ada materi pada modul ini.</p>
-                                <?php else: ?>
-                                    <div class="d-flex flex-column gap-2">
-                                        <?php foreach ($m['lessons'] as $l): ?>
-                                            <div class="d-flex justify-content-between align-items-center border-bottom py-2">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <?php if ($l['content_type'] === 'video'): ?>
-                                                        <i class="fas fa-play-circle text-danger"></i>
-                                                    <?php elseif ($l['content_type'] === 'document'): ?>
-                                                        <i class="fas fa-file-pdf text-danger"></i>
-                                                    <?php elseif ($l['content_type'] === 'link'): ?>
-                                                        <i class="fas fa-link text-info"></i>
-                                                    <?php else: ?>
-                                                        <i class="fas fa-file-alt text-primary"></i>
-                                                    <?php endif; ?>
-                                                    <span class="small text-navy fw-semibold"><?= esc($l['title']) ?></span>
-                                                    <span class="badge bg-light text-muted border rounded-pill px-2 py-0" style="font-size: 0.72rem;"><?= esc(strtoupper($l['content_type'])) ?></span>
-                                                </div>
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="badge <?= $l['status'] === 'published' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?> rounded-pill px-2 py-1" style="font-size: 0.72rem;">
-                                                        <?= esc(ucfirst($l['status'])) ?>
-                                                    </span>
-                                                    <a href="<?= route_to('workspace.trainer.lesson.edit', (string) $selectedClass['id'], (string) $l['id']) ?>" class="btn btn-sm btn-light border py-0 px-2" title="Ubah">
-                                                        <i class="fas fa-edit" style="font-size: 0.75rem;"></i>
-                                                    </a>
-                                                </div>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-        </div>
+
+                <?php if (empty($mod['lessons'])): ?>
+                    <p class="small text-muted mb-0 py-2">Belum ada materi di dalam modul ini.</p>
+                <?php else: ?>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 ws-mob-card-table">
+                            <thead class="table-light small text-muted">
+                                <tr>
+                                    <th style="width: 56px;">Urutan</th>
+                                    <th>Judul Materi</th>
+                                    <th>Format</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($mod['lessons'] as $lIdx => $l): ?>
+                                    <tr>
+                                        <td data-label="Urutan" class="fw-bold text-muted">#<?= (int) ($l['sort_order'] ?? ($lIdx + 1)) ?></td>
+                                        <td data-label="Materi">
+                                            <strong class="text-navy small d-block"><?= esc($l['title']) ?></strong>
+                                        </td>
+                                        <td data-label="Format">
+                                            <span class="badge bg-light text-dark border rounded-pill px-2 py-1" style="font-size: 11px;">
+                                                <?= esc(strtoupper((string) ($l['content_type'] ?? 'artikel'))) ?>
+                                            </span>
+                                        </td>
+                                        <td data-label="Status">
+                                            <?php if (($l['status'] ?? '') === 'published'): ?>
+                                                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1" style="font-size: 11px;">Tayang</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1" style="font-size: 11px;">Draf</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td data-label="Aksi" class="text-end ws-mob-cell-actions">
+                                            <?php if (! empty($selectedClass)): ?>
+                                                <a href="<?= route_to('workspace.trainer.lesson.edit', (string) $selectedClass['id'], (string) $l['id']) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                                                    <i class="fas fa-edit me-1"></i> Edit
+                                                </a>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </section>
+        <?php endforeach; ?>
     <?php endif; ?>
 </div>

@@ -1,127 +1,101 @@
 <?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('pageStyles') ?>
-<style>
-/* Page-level styles for standalone survey view */
-.survey-intro-card {
-    border-radius: 20px;
-    border: 1px solid #e2e8f0;
-}
-.survey-kpi-badge {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-}
-</style>
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-news.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-news.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-news.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-events.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-events.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-events.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-about.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-about.css') : '1.0' ?>" />
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
+
 <?php
-$bannerBg = ! empty($pageBanner['background_image'])
-    ? base_url($pageBanner['background_image'])
-    : base_url('assets/main/images/backgrounds/page-header-bg.jpg');
+$stats       = $stats ?? [];
+$surveyTotal = (int) ($stats['total_responses'] ?? 0);
+$surveyIkm   = (float) ($stats['ikm_konversi'] ?? 0);
+$surveyAvg   = (float) ($stats['avg_rating'] ?? 0);
+$surveyPct   = (float) ($stats['satisfaction_pct'] ?? 0);
+$surveyGrade = (string) ($stats['predicate']['grade'] ?? '-');
 ?>
-<!-- Page Header -->
-<section class="page-header">
-    <div class="page-header__bg" style="background-image: url(<?= esc($bannerBg) ?>);"></div>
+
+<section class="evt-main-section evt-d-section evt-d-section--compact abt-main-section">
     <div class="container">
-        <div class="page-header__inner">
-            <h1><?= esc($pageBanner['hero_title'] ?? 'Survei Kepuasan Layanan Pengguna (IKM)') ?></h1>
-            <ul class="thm-breadcrumb list-unstyled">
-                <li><a href="<?= site_url('/') ?>">Beranda</a></li>
-                <li><span>/</span></li>
-                <li>Survei Kepuasan</li>
-            </ul>
-        </div>
-    </div>
-</section>
 
-<!-- Standalone Survey Section -->
-<section class="survey-page-section py-5" style="background: #f8fafc; min-height: 70vh;">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-lg-10 col-xl-9">
+        <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
+            <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
+            <span class="sep">/</span>
+            <span class="current">Survei Kepuasan Layanan (IKM)</span>
+        </nav>
 
-                <?php if (session()->getFlashdata('survey_error') || session()->getFlashdata('error')): ?>
-                    <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4" role="alert">
-                        <i class="fas fa-exclamation-circle me-2"></i>
-                        <?= esc(session()->getFlashdata('survey_error') ?: session()->getFlashdata('error')) ?>
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        <!-- Unified Stage Card -->
+        <div class="evt-stage abt-stage mb-4">
+            <div class="row g-0 align-items-stretch">
+                <?php $srvHeroBanner = $pageBanner ?? \App\Services\Landing\LandingChromeService::getPageBanner('survey'); ?>
+                <div class="col-lg-7 abt-folio__main">
+                    <div class="lp-eyebrow">
+                        <i class="fas fa-award"></i>
+                        <span>PermenPAN-RB No. 14 / 2017</span>
+                        <span class="sep">&middot;</span>
+                        <span class="lp-eyebrow__meta"><?= esc(! empty($srvHeroBanner['hero_badge']) ? $srvHeroBanner['hero_badge'] : 'Indeks Kepuasan Masyarakat') ?></span>
                     </div>
-                <?php endif; ?>
-
-                <?php if (session()->getFlashdata('survey_success')): ?>
-                    <div class="alert alert-success alert-dismissible fade show rounded-3 mb-4" role="alert">
-                        <i class="fas fa-check-circle me-2"></i>
-                        Terima kasih! Penilaian Anda berhasil dicatat dengan nomor tiket <strong><?= esc((string) session()->getFlashdata('ticket_number')) ?></strong>.
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-                    </div>
-                <?php endif; ?>
-
-                <!-- Intro Card -->
-                <div class="survey-intro-card text-center mb-4 p-4 p-md-5 rounded-4 shadow-sm bg-white border">
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-semibold mb-3">
-                        <i class="fas fa-award me-1"></i> Standar KemenPAN-RB No. 14 / 2017 &bull; Indeks Kepuasan Masyarakat
-                    </span>
-                    <h3 class="fw-bold text-dark mb-2">Evaluasi Mutu &amp; Kualitas Layanan Ekosistem BegawiPengadaan</h3>
-                    <p class="text-muted mx-auto mb-4" style="max-width: 680px; font-size: 15px; line-height: 1.6;">
-                        Partisipasi aktif Anda menjadi tolok ukur evaluasi berkala bagi Biro Pengadaan Barang dan Jasa Pemerintah Provinsi Lampung untuk terus meningkatkan transparansi, kemudahan, dan efektivitas ekosistem PBJ.
+                    <h1 class="abt-folio__title"><?= ! empty($srvHeroBanner['hero_title']) ? strip_tags((string) $srvHeroBanner['hero_title'], '<span><br><strong><em>') : 'Evaluasi Mutu &amp; Kualitas Layanan BegawiPengadaan' ?></h1>
+                    <p class="abt-folio__sub">
+                        <?= esc(! empty($srvHeroBanner['hero_subtitle']) ? $srvHeroBanner['hero_subtitle'] : 'Partisipasi aktif Anda menjadi tolok ukur evaluasi berkala Biro Pengadaan Barang dan Jasa Pemerintah Provinsi Lampung untuk meningkatkan transparansi dan efektivitas layanan PBJ.') ?>
                     </p>
-
-                    <?php
-                    $surveyTotal = (int) ($stats['total_responses'] ?? 0);
-                    $surveyIkm   = (float) ($stats['ikm_konversi'] ?? 0);
-                    $surveyAvg   = (float) ($stats['avg_rating'] ?? 0);
-                    $surveyPct   = (float) ($stats['satisfaction_pct'] ?? 0);
-                    $surveyGrade = (string) ($stats['predicate']['grade'] ?? '-');
-                    ?>
-                    <div class="row g-3 justify-content-center pt-2">
-                        <div class="col-sm-4">
-                            <div class="p-3 survey-kpi-badge text-center">
-                                <div class="fs-4 fw-bold text-primary mb-1"><?= $surveyTotal > 0 ? number_format($surveyIkm, 2) : '0.00' ?> <span class="fs-6 text-muted fw-normal">/ 100</span></div>
-                                <div class="small text-muted">Indeks IKM (Mutu <?= esc($surveyGrade) ?> &bull; ★ <?= number_format($surveyAvg, 2) ?>)</div>
-                            </div>
-                        </div>
-                        <div class="col-sm-4">
-                            <div class="p-3 survey-kpi-badge text-center">
-                                <div class="fs-4 fw-bold text-success mb-1"><?= $surveyTotal > 0 ? number_format($surveyPct, 1) : '0.0' ?>%</div>
-                                <div class="small text-muted">Tingkat Rekomendasi Publik (<?= $surveyTotal ?> Responden)</div>
-                            </div>
-                        </div>
-                        <div class="col-sm-4">
-                            <div class="p-3 survey-kpi-badge text-center">
-                                <div class="fs-4 fw-bold text-warning mb-1"><i class="far fa-clock me-1"></i>&plusmn;1 Menit</div>
-                                <div class="small text-muted">Estimasi Waktu Pengisian</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 pt-2 d-flex flex-wrap justify-content-center gap-2">
-                        <button type="button" class="thm-btn px-4 py-2" data-bs-toggle="modal" data-bs-target="#modalSurveyKepuasan">
-                            <i class="fas fa-edit me-2"></i><span>Buka Formulir Survei Kepuasan</span>
+                    <div class="d-flex flex-wrap gap-2 mt-1">
+                        <button type="button" class="abt-btn abt-btn--primary" data-bs-toggle="modal" data-bs-target="#modalSurveyKepuasan">
+                            <i class="fas fa-edit"></i> Buka Formulir Survei Kepuasan
                         </button>
-                        <a href="<?= site_url('statistik/survei-kepuasan') ?>" class="btn btn-outline-primary fw-semibold px-4 py-2 rounded-pill d-inline-flex align-items-center gap-2">
-                            <i class="fas fa-chart-line"></i><span>Lihat Laporan &amp; Indeks IKM Resmi</span>
+                        <a href="<?= site_url('statistik/survei-kepuasan') ?>" class="abt-btn abt-btn--soft">
+                            <i class="fas fa-chart-line"></i> Lihat Laporan IKM Resmi
                         </a>
                     </div>
                 </div>
 
+                <div class="col-lg-5 abt-folio__aside">
+                    <div class="abt-seal-box">
+                        <span class="abt-seal-box__ico"><i class="fas fa-star"></i></span>
+                        <div class="min-w-0">
+                            <span class="abt-seal-box__title">Indeks IKM: <?= $surveyTotal > 0 ? number_format($surveyIkm, 2) : '0.00' ?> / 100</span>
+                            <span class="abt-seal-box__meta">Mutu <?= esc($surveyGrade) ?> &bull; ★ <?= number_format($surveyAvg, 2) ?> dari <?= number_format($surveyTotal) ?> responden</span>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-white border text-center">
+                                <strong class="d-block fs-5 text-success"><?= $surveyTotal > 0 ? number_format($surveyPct, 1) : '0.0' ?>%</strong>
+                                <span class="text-muted" style="font-size: 11.5px;">Rekomendasi Publik</span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-white border text-center">
+                                <strong class="d-block fs-5 text-warning-emphasis">&plusmn;1 Menit</strong>
+                                <span class="text-muted" style="font-size: 11.5px;">Estimasi Pengisian</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
+
     </div>
 </section>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const shouldAutoOpen = urlParams.get('isi') === '1' || <?= session()->getFlashdata('survey_error') ? 'true' : 'false' ?>;
+    var urlParams = new URLSearchParams(window.location.search);
+    var shouldAutoOpen = urlParams.get('isi') === '1';
     if (shouldAutoOpen) {
-        const modalEl = document.getElementById('modalSurveyKepuasan');
-        if (modalEl && typeof bootstrap !== 'undefined') {
-            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-            setTimeout(() => modal.show(), 250);
+        var modalEl = document.getElementById('modalSurveyKepuasan');
+        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            setTimeout(function () {
+                var modalInst = (typeof bootstrap.Modal.getInstance === 'function' ? bootstrap.Modal.getInstance(modalEl) : null)
+                    || new bootstrap.Modal(modalEl);
+                modalInst.show();
+            }, 250);
         }
     }
 });
 </script>
+
 <?= $this->endSection() ?>

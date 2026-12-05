@@ -52,8 +52,9 @@ class AuditArenaHome extends BaseCommand
         // 2. CHECK ERRORS, WARNINGS & DUMMY ARTIFACTS
         CLI::newLine();
         CLI::write(">>> 2. AUDIT INTEGRITAS KONTEN & BEBAS ERROR", "yellow");
+        $htmlWithoutScripts = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $htmlGuest);
         $errorsFound = [];
-        if (preg_match_all('/(Warning|Notice|Fatal error|Parse error|Exception):[^\n<]+/i', $htmlGuest, $errMatches)) {
+        if (preg_match_all('/\b(Warning|Notice|Fatal error|Parse error|Exception):[^\n<]+/i', (string) $htmlWithoutScripts, $errMatches)) {
             $errorsFound = $errMatches[0];
         }
 
@@ -114,67 +115,31 @@ class AuditArenaHome extends BaseCommand
         CLI::write(">>> 4. AUDIT ANATOMI & KOMPONEN HALAMAN HOME ARENA BELAJAR", "yellow");
 
         $components = [
-            'Breadcrumb & Tagline Hero' => [
-                'tag'   => 'Arena Belajar BegawiPengadaan Lampung',
-                'title' => 'Pusat Kegiatan Belajar &amp; Peningkatan Wawasan PBJ',
+            'Header Galeri Arena Belajar' => [
+                'section' => 'evt-gal-head',
+                'title'   => 'evt-gal-head__title',
             ],
-            'Pencarian Cepat Hero' => [
-                'selector' => 'evt-search-box arena-search-bar',
-                'action'   => 'arena-belajar/course',
+            'Section 1: Kelas & Batch' => [
+                'zone'  => 'id="sec-classes"',
+                'title' => 'Kelas &amp; Batch Siap Daftar',
             ],
-            'Hero Headline Carousel' => [
-                'id'       => 'arenaHeadlineCarousel',
-                'inner'    => 'evt-headline__inner',
+            'Section 2: Program Pembelajaran' => [
+                'zone'  => 'id="sec-programs"',
+                'title' => 'Program Pengembangan Kompetensi',
             ],
-            'Showcase 1: Kelas & Batch' => [
-                'title'    => 'Kelas &amp; Batch Siap Daftar',
-                'card'     => 'arena-class-card',
+            'Section 3: Course Mandiri' => [
+                'zone'  => 'id="sec-courses"',
+                'card'  => 'evt-gal-card',
             ],
-            'Showcase 2: Program Unggulan' => [
-                'title'    => 'Program Pembelajaran Unggulan',
-                'card'     => 'arena-program-card',
+            'Direktori Instruktur Ringkas' => [
+                'wrap' => 'lrn-trainer-card',
             ],
-            'Showcase 3: Course Mandiri' => [
-                'title'    => 'Course PBJ Terpopuler &amp; Pilihan',
-                'card'     => 'course-card-wrapper',
-                'filter'   => 'course-filter-btn',
-            ],
-            'Bantuan FAQ Interaktif' => [
-                'id'       => 'arenaFaqAccordion',
-                'item'     => 'accordion-item',
-            ],
-            'Sidebar Widget Pencarian' => [
-                'title'    => 'Cari Materi PBJ',
-            ],
-            'Sidebar Widget Kategori' => [
-                'title'    => 'Kategori Pembelajaran',
-                'pill'     => 'arena-nav-pill',
-            ],
-            'Sidebar Widget Jalur Belajar' => [
-                'title'    => 'Jalur Belajar &amp; Peningkatan Pengetahuan',
-            ],
-            'Sidebar Widget Program Rank' => [
-                'title'    => 'Program Pembelajaran Terbaru',
-            ],
-            'Sidebar Widget Course Rank' => [
-                'title'    => 'Course Mandiri PBJ Pilihan',
-            ],
-            'Sidebar Widget Kelas Rank' => [
-                'title'    => 'Kelas &amp; Batch Siap Daftar',
-            ],
-            'Sidebar Widget Instruktur' => [
-                'title'    => 'Instruktur Terverifikasi',
-            ],
-            'Sidebar Widget Keunggulan' => [
-                'title'    => 'Keunggulan BegawiPengadaan',
-            ],
-            'Sidebar Widget Helpdesk' => [
-                'title'    => 'Bantuan &amp; Informasi',
-                'phone'    => 'Helpdesk PBJ: +62 851-1777-9783',
+            'Jalur Belajar Pilar Kompetensi' => [
+                'card'  => 'lrn-pillar-card',
+                'title' => 'Perencanaan &amp; RUP',
             ],
             'Call to Action (CTA) Penutup' => [
-                'section'  => 'arena-cta-section',
-                'heading'  => 'Siap Memperdalam Pengetahuan &amp; Wawasan Pengadaan Anda?',
+                'heading' => 'Siap Memulai Pelatihan &amp; Uji Kompetensi?',
             ],
         ];
 
@@ -194,19 +159,20 @@ class AuditArenaHome extends BaseCommand
         }
 
         // Count items inside cards
-        $sliderSlides = substr_count($htmlGuest, 'evt-headline__inner');
-        $classesShown = substr_count($htmlGuest, 'arena-class-card');
-        $programsShown = substr_count($htmlGuest, 'arena-program-card');
-        $coursesShown = substr_count($htmlGuest, 'course-card-wrapper');
-        $faqItems = substr_count($htmlGuest, 'accordion-item');
+        $classesShown  = preg_match_all('/id="sec-classes".*?(?=id="sec-programs")/s', $htmlGuest, $mCls)
+            ? substr_count($mCls[0][0], 'evt-gal-card evt-gal-card--compact') : 0;
+        $programsShown = preg_match_all('/id="sec-programs".*?(?=id="sec-courses")/s', $htmlGuest, $mPrg)
+            ? substr_count($mPrg[0][0], 'evt-gal-card evt-gal-card--compact') : 0;
+        $coursesShown  = preg_match_all('/id="sec-courses".*?(?=class="lrn-ref-block")/s', $htmlGuest, $mCrs)
+            ? substr_count($mCrs[0][0], 'evt-gal-card evt-gal-card--compact') : 0;
+        $trainerShown  = substr_count($htmlGuest, 'lrn-trainer-card"');
 
         CLI::newLine();
         CLI::write(">>> 5. RINCIAN JUMLAH ELEMEN KARTU YANG DITAMPILKAN", "yellow");
-        CLI::write("  - Slide Hero Slider Terbuka:   {$sliderSlides} item", "white");
         CLI::write("  - Kartu Kelas & Batch Siap:    {$classesShown} kartu", "white");
         CLI::write("  - Kartu Program Unggulan:      {$programsShown} kartu", "white");
         CLI::write("  - Kartu Course Terpopuler:     {$coursesShown} kartu", "white");
-        CLI::write("  - Pertanyaan FAQ Interaktif:   {$faqItems} butir", "white");
+        CLI::write("  - Kartu Instruktur Terverifikasi: {$trainerShown} kartu", "white");
 
         // 6. BOOKMARK SECURITY CONTEXT AUDIT
         CLI::newLine();
@@ -236,13 +202,9 @@ class AuditArenaHome extends BaseCommand
         // 7. JAVASCRIPT & INTERAKTIF AUDIT
         CLI::newLine();
         CLI::write(">>> 7. AUDIT JAVASCRIPT & FITUR INTERAKTIF", "yellow");
-        $hasQuickSearchJs = str_contains($htmlGuest, 'applyQuickSearch');
-        $hasFilterCardsJs = str_contains($htmlGuest, 'filterCourseCards');
-        $hasCarouselSyncJs = str_contains($htmlGuest, 'syncIndicatorDots');
+        $hasAjaxPagerJs = str_contains($htmlGuest, 'data-lrn-ajax-zone') && str_contains($htmlGuest, 'swapZoneFromUrl');
 
-        CLI::write("  - Script Quick Search (Cari Cepat):    " . ($hasQuickSearchJs ? "[AKTIF]" : "[TIDAK]") , $hasQuickSearchJs ? "green" : "red");
-        CLI::write("  - Script Filter Client-side Level:     " . ($hasFilterCardsJs ? "[AKTIF]" : "[TIDAK]"), $hasFilterCardsJs ? "green" : "red");
-        CLI::write("  - Script Sync Carousel Indicators:     " . ($hasCarouselSyncJs ? "[AKTIF]" : "[TIDAK]"), $hasCarouselSyncJs ? "green" : "red");
+        CLI::write("  - Scroll-Preserving AJAX Pager:        " . ($hasAjaxPagerJs ? "[AKTIF]" : "[TIDAK]"), $hasAjaxPagerJs ? "green" : "red");
 
         CLI::newLine();
         CLI::write("==================================================================", "cyan");

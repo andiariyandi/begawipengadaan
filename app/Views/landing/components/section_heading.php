@@ -8,7 +8,7 @@ $actionLabel = $actionLabel ?? 'Lihat Semua';
 $alignmentClass = $alignment === 'center' ? 'text-center mx-auto' : '';
 ?>
 <div class="<?= esc($alignmentClass) ?> mb-32" <?= $alignment === 'center' ? 'style="max-width: 720px;"' : '' ?>>
-    <?php if ($eyebrow): ?><span class="d-inline-flex align-items-center rounded-pill bg-primary bg-opacity-10 text-primary fw-semibold small px-12 py-7 mb-10"><?= esc($eyebrow) ?></span><?php endif; ?>
+    <?php if ($eyebrow): ?><div class="lp-eyebrow mb-2"><?= esc($eyebrow) ?></div><?php endif; ?>
     <div class="d-flex flex-wrap align-items-end justify-content-between gap-16 <?= $alignment === 'center' ? 'justify-content-center' : '' ?>">
         <div>
             <h2 class="font-heading fw-bold mb-10"><?= esc($title) ?></h2>

@@ -1,114 +1,162 @@
 <?php
 /**
- * Trainer - Peserta Kelas (Agregat)
- * FiStudy UI DNA
+ * Workspace Trainer - Manajemen Seluruh Peserta Binaan
  */
 $classes         = $classes ?? [];
-$selectedClassId = $selectedClassId ?? 0;
+$selectedClassId = $selectedClassId ?? null;
 $participants    = $participants ?? [];
+
+$totalP     = count($participants);
+$activeP    = count(array_filter($participants, static fn($p) => ($p['enrollment_status'] ?? '') === 'active'));
+$completedP = count(array_filter($participants, static fn($p) => ! empty($p['passed_at'])));
+$pendingP   = count(array_filter($participants, static fn($p) => ($p['enrollment_status'] ?? '') === 'pending'));
 ?>
 
-<div class="trainer-participants-wrapper">
-    <!-- Header Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-                <span class="badge bg-info-subtle text-info px-3 py-1 rounded-pill small fw-semibold mb-2">
-                    <i class="fas fa-users me-1"></i> Data Peserta
-                </span>
-                <h1 class="h3 fw-bold text-navy mb-1">Peserta Pembelajaran</h1>
-                <p class="text-muted small mb-0">Daftar seluruh peserta yang terdaftar pada kelas bimbingan Anda.</p>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title">Direktori Peserta Binaan</h1>
+                <p class="wsp-hero__desc">
+                    Pantau keaktifan, progres penyelesaian modul, nilai akhir, dan rincian evaluasi setiap peserta di seluruh kelas Anda.
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Total Peserta <strong><?= $totalP ?></strong></span>
+                    <span class="wsp-hero__metric">Aktif <strong><?= $activeP ?></strong></span>
+                    <span class="wsp-hero__metric">Lulus <strong><?= $completedP ?></strong></span>
+                    <span class="wsp-hero__metric">Menunggu <strong><?= $pendingP ?></strong></span>
+                </div>
             </div>
+            <div class="wsp-hero__aside">
+                <a href="<?= route_to('workspace.trainer.classes') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                    <iconify-icon icon="solar:book-bookmark-bold-duotone"></iconify-icon>
+                    <span>Daftar Kelas</span>
+                </a>
+            </div>
+        </div>
+    </section>
 
-            <!-- Class Filter Dropdown -->
-            <?php if (! empty($classes)): ?>
-                <form method="GET" action="" class="d-flex align-items-center gap-2">
-                    <label class="small text-muted text-nowrap fw-semibold">Filter Kelas:</label>
-                    <select name="class_id" class="form-select form-select-sm rounded-pill pe-4" onchange="this.form.submit()">
-                        <option value="0">Semua Kelas</option>
+    <!-- 2. Unified Class Scope Selector -->
+    <?php if (! empty($classes)): ?>
+        <div class="wsp-unified-bar">
+            <form method="GET" class="wsp-unified-bar__filters w-100 justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 flex-grow-1 flex-wrap">
+                    <label class="small fw-bold text-navy mb-0 text-nowrap">Filter Kelas:</label>
+                    <select name="class_id" class="form-select wsp-sort-select" style="min-width: 240px; max-width: 380px;" onchange="this.form.submit()">
+                        <option value="">Semua Kelas Binaan (<?= count($classes) ?>)</option>
                         <?php foreach ($classes as $c): ?>
-                            <option value="<?= esc($c['id']) ?>" <?= ($selectedClassId === (int) $c['id']) ? 'selected' : '' ?>>
+                            <option value="<?= (int) $c['id'] ?>" <?= ((int) $selectedClassId === (int) $c['id']) ? 'selected' : '' ?>>
                                 <?= esc($c['name']) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
-                </form>
-            <?php endif; ?>
-        </div>
-    </div>
+                </div>
 
-    <!-- Participants Table Card -->
-    <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <span class="text-muted small">Menampilkan <strong><?= count($participants) ?></strong> peserta</span>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
+                    <?= $totalP ?> Peserta
+                </span>
+            </form>
+        </div>
+    <?php endif; ?>
+
+    <!-- 3. Participants Table -->
+    <section class="wsp-panel">
+        <div class="wsp-panel__head">
+            <div>
+                <h2 class="wsp-panel__title">Daftar Peserta Terdaftar</h2>
+                <span class="small text-muted">Klik Detail untuk membuka portofolio nilai dan catatan evaluasi instruktur</span>
+            </div>
+            <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= $totalP ?> Baris</span>
         </div>
 
         <?php if (empty($participants)): ?>
-            <div class="text-center py-5 border rounded-4 bg-light">
-                <i class="fas fa-user-slash fa-3x text-muted mb-3 opacity-25"></i>
-                <h3 class="h6 fw-bold text-navy mb-1">Tidak Ada Peserta Ditemukan</h3>
-                <p class="text-muted small mb-0">Belum ada peserta yang terdaftar pada kelas yang dipilih.</p>
+            <div class="wsp-empty-state border-0 shadow-none py-4">
+                <div class="mb-2" style="font-size: 42px; color: #64748b;">
+                    <iconify-icon icon="solar:users-group-rounded-bold-duotone"></iconify-icon>
+                </div>
+                <h3 class="h6 fw-bold text-navy mb-1">Belum Ada Peserta</h3>
+                <p class="text-muted small mb-0">Belum ada peserta terdaftar pada filter kelas yang dipilih.</p>
             </div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0 ws-mob-card-table" id="trainerParticipantsTable">
                     <thead class="table-light small text-muted">
                         <tr>
                             <th>Peserta</th>
                             <th>Kelas</th>
-                            <th>Status Enrollment</th>
-                            <th>Tanggal Daftar</th>
-                            <th style="width: 200px;">Progres Materi</th>
-                            <th>Nilai</th>
+                            <th>Status</th>
+                            <th style="width: 190px;">Progres Belajar</th>
+                            <th class="text-center">Nilai Akhir</th>
                             <th class="text-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($participants as $p): ?>
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center gap-3">
-                                        <div class="avatar-circle bg-primary-subtle text-primary fw-bold" style="width: 38px; height: 38px;">
+                            <?php
+                            $st = (string) ($p['enrollment_status'] ?? 'pending');
+                            $stClass = match ($st) {
+                                'active'    => 'bg-success-subtle text-success border-success-subtle',
+                                'pending'   => 'bg-warning-subtle text-warning border-warning-subtle',
+                                'completed' => 'bg-primary-subtle text-primary border-primary-subtle',
+                                'withdrawn' => 'bg-danger-subtle text-danger border-danger-subtle',
+                                default     => 'bg-secondary-subtle text-secondary border-secondary-subtle',
+                            };
+                            $stText = match ($st) {
+                                'active'    => 'Aktif Belajar',
+                                'pending'   => 'Menunggu',
+                                'completed' => 'Selesai',
+                                'withdrawn' => 'Keluar',
+                                'cancelled' => 'Ditolak',
+                                default     => ucfirst($st),
+                            };
+                            $pct        = (float) ($p['progress_percent'] ?? 0);
+                            $searchKey  = strtolower(trim(($p['name'] ?? '') . ' ' . ($p['email'] ?? '') . ' ' . ($p['class_name'] ?? '')));
+                            ?>
+                            <tr class="ws-trainer-participant-row" data-search="<?= esc($searchKey) ?>">
+                                <td data-label="Peserta">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="avatar-circle bg-primary-subtle text-primary fw-bold flex-shrink-0" style="width: 36px; height: 36px; font-size: 13px;">
                                             <?= strtoupper(substr($p['name'] ?? 'U', 0, 1)) ?>
-                                        </div>
+                                        </span>
                                         <div>
-                                            <strong class="text-navy small d-block"><?= esc($p['name']) ?></strong>
-                                            <span class="text-muted" style="font-size: 0.76rem;"><?= esc($p['email']) ?></span>
+                                            <button type="button" class="ws-user-trigger d-block text-start" data-ws-user-id="<?= (int) ($p['user_id'] ?? 0) ?>" title="Lihat Detail Profil">
+                                                <?= esc($p['name']) ?> <i class="fas fa-id-card ws-user-trigger-caret"></i>
+                                            </button>
+                                            <span class="text-muted d-block" style="font-size: 11.5px;"><?= esc($p['email']) ?></span>
                                         </div>
                                     </div>
                                 </td>
-                                <td>
-                                    <span class="badge bg-light text-navy border rounded-pill px-2 py-1 small">
-                                        <?= esc($p['class_name'] ?? '-') ?>
+                                <td data-label="Kelas">
+                                    <span class="small fw-semibold text-navy d-block"><?= esc($p['class_name']) ?></span>
+                                    <span class="text-muted" style="font-size: 11px;">
+                                        Gabung: <?= ! empty($p['enrolled_at']) ? date('d M Y', strtotime($p['enrolled_at'])) : '-' ?>
                                     </span>
                                 </td>
-                                <td>
-                                    <span class="badge <?= $p['enrollment_status'] === 'active' ? 'bg-success-subtle text-success' : ($p['enrollment_status'] === 'completed' ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary') ?> rounded-pill px-2 py-1 small">
-                                        <?= esc(ucfirst($p['enrollment_status'])) ?>
-                                    </span>
+                                <td data-label="Status">
+                                    <span class="badge border rounded-pill px-2 py-1 <?= $stClass ?>" style="font-size: 11px;"><?= esc($stText) ?></span>
                                 </td>
-                                <td class="small text-muted">
-                                    <?= esc(! empty($p['enrolled_at']) ? date('d M Y', strtotime($p['enrolled_at'])) : '-') ?>
-                                </td>
-                                <td>
-                                    <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
-                                        <span><?= (int) ($p['done_lessons'] ?? 0) ?>/<?= (int) ($p['total_lessons'] ?? 0) ?></span>
-                                        <span class="fw-semibold text-navy"><?= esc($p['progress_percent'] ?? 0.0) ?>%</span>
+                                <td data-label="Progres">
+                                    <div class="d-flex justify-content-between small mb-1" style="font-size: 11.5px;">
+                                        <span class="text-muted"><?= (int) ($p['done_lessons'] ?? 0) ?>/<?= (int) ($p['total_lessons'] ?? 0) ?> materi</span>
+                                        <strong class="text-navy"><?= number_format($pct, 1) ?>%</strong>
                                     </div>
                                     <div class="progress rounded-pill" style="height: 6px;">
-                                        <div class="progress-bar bg-success rounded-pill" role="progressbar" style="width: <?= esc($p['progress_percent'] ?? 0.0) ?>%"></div>
+                                        <div class="progress-bar bg-primary rounded-pill" style="width: <?= min(100, max(0, $pct)) ?>%"></div>
                                     </div>
                                 </td>
-                                <td>
+                                <td data-label="Nilai Akhir" class="text-center">
                                     <?php if (! empty($p['passed_at']) || ! empty($p['final_score'])): ?>
-                                        <strong class="text-success"><?= esc($p['final_score'] ?? '100.00') ?></strong>
+                                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 fw-bold">
+                                            <?= esc($p['final_score'] ?? 'Lulus') ?>
+                                        </span>
                                     <?php else: ?>
                                         <span class="text-muted small">&ndash;</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-end">
-                                    <a href="<?= route_to('workspace.trainer.participant.detail', (string) $p['class_id'], (string) $p['enrollment_id']) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                                        Rincian & Catatan
+                                <td data-label="Aksi" class="text-end ws-mob-cell-actions">
+                                    <a href="<?= route_to('workspace.trainer.participant.detail', (string) $p['class_id'], (string) $p['enrollment_id']) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                                        <i class="fas fa-eye me-1"></i> Detail
                                     </a>
                                 </td>
                             </tr>
@@ -117,5 +165,5 @@ $participants    = $participants ?? [];
                 </table>
             </div>
         <?php endif; ?>
-    </div>
+    </section>
 </div>

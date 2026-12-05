@@ -87,6 +87,7 @@ class CertificateModel extends Model
             ])
             ->join('users u',                 'u.id = c.user_id', 'left')
             ->join('certificate_templates t', 't.id = c.template_id', 'left')
+            ->orderBy('COALESCE(c.issued_at, c.created_at)', 'DESC', false)
             ->orderBy('c.id', 'DESC');
 
         if ($keyword !== null && $keyword !== '') {

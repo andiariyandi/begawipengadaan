@@ -55,13 +55,13 @@ class FileController extends Controller
         $fullPath = $row ? $this->resolveSafePath((string) ($row['path'] ?? '')) : null;
         $mime = $row['mime_type'] ?? null;
         $originalName = str_replace(['"', "'", "\r", "\n", "\t", '/', '\\'], '_', (string) ($row['original_name'] ?? ('file_' . $id)));
+        $isDownload = (bool) ($this->request->getGet('download'));
 
         // If physical file exists and is strictly contained, stream it
         if ($fullPath !== null && is_file($fullPath)) {
             if (empty($mime)) {
                 $mime = mime_content_type($fullPath) ?: 'application/octet-stream';
             }
-            $isDownload = (bool) ($this->request->getGet('download'));
             $disposition = ($isDownload ? 'attachment' : 'inline') . '; filename="' . $originalName . '"';
 
             return $this->response
@@ -74,15 +74,11 @@ class FileController extends Controller
         // --- FALLBACK LOGIC (Zero 404/500 untuk aset valid/dummy yang berkas fisiknya belum tersedia) ---
         $isPdf = ($mime === 'application/pdf') || (isset($row['extension']) && strtolower($row['extension']) === 'pdf');
 
-        if ($isPdf) {
-            $samplePdf = WRITEPATH . 'uploads/regulations/qa-test.pdf';
-            if (is_file($samplePdf)) {
-                return $this->response
-                    ->setStatusCode(200)
-                    ->setHeader('Content-Type', 'application/pdf')
-                    ->setHeader('Content-Disposition', 'inline; filename="document_placeholder.pdf"')
-                    ->setBody(file_get_contents($samplePdf));
-            }
+        if ($isPdf && $isDownload) {
+            return $this->response
+                ->setStatusCode(404)
+                ->setHeader('Content-Type', 'text/plain')
+                ->setBody('Berkas dokumen tidak tersedia di penyimpanan.');
         }
 
         // Image fallback: prefer real JPEG asset if available
@@ -139,12 +135,8 @@ class FileController extends Controller
         $fileId = (int) ($row['id'] ?? 0);
         $db = db_connect();
 
-        // 4. Aset Materi Lesson Kelas
+        // 4. Aset Materi Lesson Kelas (trainer & peserta harus terikat pada kelasnya)
         if ($resourceType === 'lesson') {
-            // Trainer kelas memiliki hak akses
-            if (in_array('trainer', $roles, true)) {
-                return true;
-            }
 
             // Cari keterkaitan lesson dan kelas
             $lesson = $db->table('lessons')->where('file_id', $fileId)->get()->getRowArray();
@@ -216,6 +208,18 @@ class FileController extends Controller
                     ->countAllResults() > 0;
 
                 return $isRegistered;
+            }
+        }
+
+        // 8. Aset Lampiran Tiket Konsultasi (hanya pengunggah / pemilik tiket / staff di atas)
+        if ($resourceType === 'consultation_attachment') {
+            $ticketId = (int) ($row['resource_id'] ?? 0);
+            if ($ticketId > 0) {
+                $ticket = $db->table('contact_messages')->select('admin_notes')->where('id', $ticketId)->get()->getRowArray();
+                $notes = json_decode((string) ($ticket['admin_notes'] ?? '{}'), true);
+                if (is_array($notes) && (int) ($notes['user_id'] ?? 0) === $userId) {
+                    return true;
+                }
             }
         }
 

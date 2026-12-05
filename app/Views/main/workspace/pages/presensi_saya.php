@@ -1,148 +1,168 @@
 <?= $this->extend('main/workspace/layouts/workspace') ?>
 
 <?= $this->section('content') ?>
-<!-- Header -->
-<div class="ws-page-header">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-            <span class="ws-eyebrow"><i class="fas fa-user-check"></i> <?= esc($sectionContent['eyebrow'] ?? 'Catatan Kehadiran') ?></span>
-            <h1><?= esc($pageTitle ?? 'Presensi Saya') ?></h1>
-            <p><?= esc($sectionContent['description'] ?? 'Rekap log presensi dan kehadiran Anda pada event serta sesi pembelajaran.') ?></p>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a href="<?= route_to('workspace.participant.events') ?>" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-                <i class="fas fa-calendar-alt me-1"></i> Event Saya
-            </a>
-            <a href="<?= site_url('event') ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                <i class="fas fa-search me-1"></i> Cari Event Baru
-            </a>
-        </div>
-    </div>
-</div>
+<?php
+$attendances    = $attendances ?? [];
+$summary        = $summary ?? [];
+$sectionContent = $sectionContent ?? [];
+$totalCount     = (int) ($summary['total'] ?? count($attendances));
+$presentCount   = (int) ($summary['present'] ?? 0);
+?>
 
-<!-- Stat Cards -->
-<?php if (!empty($sectionContent['cards'])): ?>
-    <div class="row g-2 g-md-3 mb-3">
-        <?php foreach ($sectionContent['cards'] as $card): ?>
-            <div class="col-sm-6 col-lg-6">
-                <div class="card ws-stat-card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
-                    <span class="text-muted small fw-semibold text-uppercase"><?= esc($card['title']) ?></span>
-                    <div class="display-6 fw-bold my-1" style="color: #082f5c;"><?= esc($card['value']) ?></div>
-                    <small class="text-muted"><?= esc($card['meta'] ?? '') ?></small>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title"><?= esc($pageTitle ?? 'Presensi Saya') ?></h1>
+                <p class="wsp-hero__desc">
+                    <?= esc($sectionContent['description'] ?? 'Rekap log presensi dan konfirmasi kehadiran Anda pada event serta kegiatan PBJ.') ?>
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Total Catatan <strong><?= $totalCount ?></strong></span>
+                    <span class="wsp-hero__metric">Hadir Terverifikasi <strong><?= $presentCount ?></strong></span>
                 </div>
             </div>
-        <?php endforeach; ?>
-    </div>
-<?php endif; ?>
+            <div class="wsp-hero__aside">
+                <a href="<?= route_to('workspace.participant.events') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                    <iconify-icon icon="solar:calendar-mark-bold-duotone"></iconify-icon>
+                    <span>Event Saya</span>
+                </a>
+                <a href="<?= site_url('event') ?>" class="wsp-hero__btn">
+                    <iconify-icon icon="solar:magnifer-bold-duotone"></iconify-icon>
+                    <span>Cari Event</span>
+                </a>
+            </div>
+        </div>
+    </section>
 
-<!-- Form Presensi Event -->
-<div class="card border-0 shadow-sm rounded-4 p-3 p-md-4 mb-3 bg-white">
-    <div class="row align-items-center g-3">
-        <div class="col-lg-6">
-            <div class="d-flex align-items-center gap-3 mb-2">
-                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; background: rgba(8,47,92,0.08); color: #082f5c;">
-                    <i class="fas fa-qrcode fs-5"></i>
-                </div>
-                <div>
-                    <h2 class="h6 fw-bold mb-0" style="color: #082f5c;">Form Presensi Event</h2>
-                    <small class="text-muted">Masukkan kode kehadiran yang dibagikan oleh panitia/penyelenggara</small>
+    <!-- 2. High-Focus 1-Line Presensi Check-in Box -->
+    <section class="wsp-checkin-box" aria-label="Presensi Cepat Kegiatan">
+        <div class="wsp-checkin-box__inner">
+            <div class="wsp-checkin-box__lead">
+                <span class="wsp-checkin-box__icon">
+                    <iconify-icon icon="solar:qr-code-bold-duotone"></iconify-icon>
+                </span>
+                <div class="min-w-0">
+                    <h2 class="wsp-checkin-box__title">Presensi Cepat Kehadiran</h2>
+                    <p class="wsp-checkin-box__desc">Masukkan kode kehadiran yang dibagikan panitia saat sesi kegiatan berlangsung.</p>
                 </div>
             </div>
-            <p class="text-muted small mb-0">Pastikan Anda telah mendaftar pada event dan sesi presensi sedang dibuka oleh penyelenggara.</p>
-        </div>
-        <div class="col-lg-6">
-            <form action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="d-flex flex-column flex-sm-row gap-2">
+
+            <form action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
                 <?= csrf_field() ?>
-                <div class="input-group">
-                    <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-key"></i></span>
-                    <input type="text" name="attendance_code" class="form-control text-uppercase font-monospace border-start-0" placeholder="Kode Kehadiran (Contoh: BGW-EVT-82K91)" required autocomplete="off" style="letter-spacing: 1px;">
+                <div class="wsp-checkin-input-wrap">
+                    <iconify-icon icon="solar:key-minimalistic-square-bold-duotone"></iconify-icon>
+                    <input type="text"
+                           name="attendance_code"
+                           class="wsp-checkin-input"
+                           placeholder="Kode presensi (mis. BGW-EVT-...)"
+                           required
+                           autocomplete="off"
+                           aria-label="Kode presensi">
                 </div>
-                <button type="submit" class="btn btn-primary px-3 rounded-3 text-nowrap fw-semibold">
-                    <i class="fas fa-check-circle me-1"></i> Konfirmasi Kehadiran
+                <button type="submit" class="wsp-checkin-submit">
+                    <iconify-icon icon="solar:check-circle-bold-duotone"></iconify-icon>
+                    <span>Konfirmasi</span>
                 </button>
             </form>
         </div>
-    </div>
-</div>
+    </section>
 
-<!-- Attendance Table -->
-<div class="card border-0 shadow-sm rounded-4 p-3 p-md-4 bg-white">
-    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-        <div>
-            <h2 class="h5 fw-bold mb-0" style="color: #082f5c;">Riwayat Presensi Saya</h2>
-            <small class="text-muted">Daftar kehadiran yang telah terekam dan diverifikasi</small>
+    <!-- 3. Compact Attendance History Panel -->
+    <section class="wsp-panel">
+        <div class="wsp-panel__head">
+            <div>
+                <h2 class="wsp-panel__title">Riwayat Presensi Saya</h2>
+                <span class="small text-muted">Daftar kehadiran event yang terekam dan terverifikasi sistem</span>
+            </div>
+            <span class="badge bg-light text-dark border rounded-pill px-3 py-1 fw-semibold">
+                <?= count($attendances) ?> Catatan
+            </span>
         </div>
-        <span class="badge bg-light text-dark border"><?= count($attendances ?? []) ?> Catatan</span>
-    </div>
 
-    <?php if (empty($attendances)): ?>
-        <div class="text-center py-5 text-muted">
-            <i class="fas fa-user-check fs-1 text-muted opacity-50 mb-3"></i>
-            <p class="mb-0">Belum ada catatan presensi yang terekam untuk akun Anda.</p>
-        </div>
-    <?php else: ?>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="small text-uppercase text-muted">Event / Sesi</th>
-                        <th class="small text-uppercase text-muted">Mode</th>
-                        <th class="small text-uppercase text-muted">Status Kehadiran</th>
-                        <th class="small text-uppercase text-muted">Waktu Presensi</th>
-                        <th class="small text-uppercase text-muted">Catatan</th>
-                        <th class="small text-uppercase text-muted text-end">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($attendances as $att): ?>
+        <?php if ($attendances === []): ?>
+            <div class="wsp-empty-state border-0 shadow-none py-4">
+                <div class="mb-2" style="font-size: 42px; color: #0c5aa6;">
+                    <iconify-icon icon="solar:user-check-bold-duotone"></iconify-icon>
+                </div>
+                <h3 class="h6 fw-bold mb-1" style="color: #082f5c;">Belum Ada Catatan Presensi</h3>
+                <p class="text-muted small mb-0">
+                    Gunakan kotak Presensi Cepat di atas atau scan QR saat event berlangsung untuk mencatat kehadiran Anda.
+                </p>
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" data-ws-title="Riwayat Presensi Saya">
+                    <thead class="table-light">
                         <tr>
-                            <td>
-                                <?php if (! empty($att['event_id'])): ?>
-                                    <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="fw-bold text-decoration-none" style="color: #082f5c;">
-                                        <?= esc($att['event_title']) ?>
-                                    </a>
-                                <?php else: ?>
-                                    <strong class="d-block" style="color: #082f5c;"><?= esc($att['event_title']) ?></strong>
-                                <?php endif; ?>
-                                <small class="text-muted d-block"><?= esc(date('d M Y', strtotime($att['start_at']))) ?></small>
-                            </td>
-                            <td>
-                                <span class="badge bg-light text-dark border small"><?= esc(ucfirst($att['event_mode'] ?? 'online')) ?></span>
-                            </td>
-                            <td>
-                                <?php
-                                $status = strtolower($att['status']);
-                                $badge = match ($status) {
-                                    'present', 'hadir' => 'bg-success-subtle text-success border border-success-subtle',
-                                    'absent', 'alpa'   => 'bg-danger-subtle text-danger',
-                                    'late', 'terlambat'=> 'bg-warning-subtle text-warning-emphasis',
-                                    'excused', 'izin'  => 'bg-info-subtle text-info',
-                                    default            => 'bg-secondary-subtle text-secondary',
-                                };
-                                ?>
-                                <span class="badge <?= $badge ?> rounded-pill px-3 py-1 fw-semibold">
-                                    <i class="fas fa-check-circle me-1"></i> <?= esc(ucfirst($status)) ?>
-                                </span>
-                            </td>
-                            <td class="text-muted small">
-                                <i class="far fa-clock me-1"></i>
-                                <?= esc(date('d/m/Y H:i', strtotime($att['recorded_at']))) ?> WIB
-                            </td>
-                            <td class="small text-muted">
-                                <?= esc($att['notes'] ?: '-') ?>
-                            </td>
-                            <td class="text-end">
-                                <?php if (! empty($att['event_id'])): ?>
-                                    <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                                        Detail Event
-                                    </a>
-                                <?php endif; ?>
-                            </td>
+                            <th class="small text-uppercase text-muted">Event / Kegiatan</th>
+                            <th class="small text-uppercase text-muted">Mode</th>
+                            <th class="small text-uppercase text-muted">Status</th>
+                            <th class="small text-uppercase text-muted">Waktu Presensi</th>
+                            <th class="small text-uppercase text-muted">Catatan</th>
+                            <th class="small text-uppercase text-muted text-end">Aksi</th>
                         </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    <?php endif; ?>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($attendances as $att): ?>
+                            <?php
+                            $statusRaw = strtolower((string) ($att['status'] ?? ''));
+                            $badge     = match ($statusRaw) {
+                                'present', 'hadir'  => 'bg-success-subtle text-success border border-success-subtle',
+                                'absent', 'alpa'    => 'bg-danger-subtle text-danger border border-danger-subtle',
+                                'late', 'terlambat' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
+                                'excused', 'izin'   => 'bg-info-subtle text-info-emphasis border border-info-subtle',
+                                default             => 'bg-secondary-subtle text-secondary border border-secondary-subtle',
+                            };
+                            $statusLabel = match ($statusRaw) {
+                                'present', 'hadir'  => 'Hadir',
+                                'absent', 'alpa'    => 'Tidak Hadir',
+                                'late', 'terlambat' => 'Terlambat',
+                                'excused', 'izin'   => 'Izin',
+                                default             => ucfirst($statusRaw),
+                            };
+                            ?>
+                            <tr>
+                                <td>
+                                    <?php if (! empty($att['event_id'])): ?>
+                                        <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="fw-bold text-decoration-none d-block" style="color: #082f5c;">
+                                            <?= esc($att['event_title']) ?>
+                                        </a>
+                                    <?php else: ?>
+                                        <strong class="d-block" style="color: #082f5c;"><?= esc($att['event_title']) ?></strong>
+                                    <?php endif; ?>
+                                    <small class="text-muted"><?= ! empty($att['start_at']) ? esc(date('d M Y', strtotime($att['start_at']))) : '-' ?></small>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border rounded-pill px-2 py-1 small">
+                                        <?= esc(ucfirst($att['event_mode'] ?? 'online')) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge <?= $badge ?> rounded-pill px-3 py-1 fw-semibold">
+                                        <i class="fas fa-check-circle me-1"></i> <?= esc($statusLabel) ?>
+                                    </span>
+                                </td>
+                                <td class="text-muted small">
+                                    <?= ! empty($att['recorded_at']) ? esc(date('d/m/Y H:i', strtotime($att['recorded_at']))) . ' WIB' : '-' ?>
+                                </td>
+                                <td class="small text-muted">
+                                    <?= esc($att['notes'] ?: '-') ?>
+                                </td>
+                                <td class="text-end">
+                                    <?php if (! empty($att['event_id'])): ?>
+                                        <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                            Ruang Event
+                                        </a>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
 </div>
 <?= $this->endSection() ?>

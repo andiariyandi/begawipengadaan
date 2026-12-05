@@ -600,6 +600,14 @@ class UserController extends BaseController
 
         try {
             (new \App\Services\Admin\UserManagementService())->saveUser($post, $uid, $actorId);
+            if ($actorId === $uid) {
+                session()->set([
+                    'name'         => trim((string) ($post['name'] ?? $targetUser['name'] ?? '')),
+                    'username'     => trim((string) ($post['username'] ?? $targetUser['username'] ?? '')),
+                    'email'        => strtolower(trim((string) ($post['email'] ?? $targetUser['email'] ?? ''))),
+                    'profile_type' => (string) ($post['profile_type'] ?? $targetUser['profile_type'] ?? 'public'),
+                ]);
+            }
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('error', $e->getMessage());
         }

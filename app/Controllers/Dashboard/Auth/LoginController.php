@@ -11,6 +11,12 @@ class LoginController extends BaseController
     public function index()
     {
         if (session()->get('isLoggedIn')) {
+            $pendingRedirect = (string) session()->get('redirect_url');
+            if ($pendingRedirect !== '' && (str_starts_with($pendingRedirect, site_url()) || str_starts_with($pendingRedirect, '/'))) {
+                session()->remove('redirect_url');
+                return redirect()->to($pendingRedirect);
+            }
+
             $loggedRoles = (array) session()->get('roles');
             $authService = new AuthorizationService();
 

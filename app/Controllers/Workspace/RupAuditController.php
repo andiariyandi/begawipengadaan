@@ -292,6 +292,10 @@ class RupAuditController extends BaseController
         if ($res = $this->checkAccess()) {
             return $res;
         }
+        if (strtolower($this->request->getMethod()) !== 'post') {
+            return redirect()->to(site_url('workspace/audit-rup'))
+                ->with('error', 'Permintaan hapus harus dikirim menggunakan metode POST yang valid.');
+        }
 
         $batch = $this->auditService->getBatch($batchUuid);
         if (! $batch) {

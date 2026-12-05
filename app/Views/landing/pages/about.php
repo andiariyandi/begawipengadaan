@@ -1,526 +1,359 @@
 <?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('pageStyles') ?>
-<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-news.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-news.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-news.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-events.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-events.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-events.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-about.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-about.css') : '1.0' ?>" />
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 
-<!-- Hero Section -->
-<section class="about-hero text-center">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-xl-10">
-                <div class="about-badge-pill">
-                    <i class="fas fa-landmark"></i> <?= esc($pageBanner['badge_label'] ?? 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung') ?>
-                </div>
-                <h1 class="about-hero__title">
-                    <?= !empty($pageBanner['title']) ? $pageBanner['title'] : 'Membangun Ekosistem Pengadaan Digital <span>Berintegritas &amp; Berdampak</span>' ?>
-                </h1>
-                <p class="about-hero__subtitle">
-                    <?= esc($pageBanner['subtitle'] ?? 'BegawiPengadaan merupakan pusat inovasi, pembelajaran digital, regulasi hukum, dan intelijen pengadaan terpadu yang dirancang untuk mewujudkan tata kelola Pengadaan Barang/Jasa Pemerintah Provinsi Lampung yang transparan, profesional, dan akuntabel.') ?>
-                </p>
-            </div>
-        </div>
-    </div>
-</section>
+<?php
+$stats = $stats ?? [];
+$featureHighlights = $featureHighlights ?? [];
 
-<!-- Filosofi & Sekilas BegawiPengadaan -->
-<section class="abt-section">
-    <div class="container">
-        <div class="row align-items-center g-5">
-            <div class="col-lg-6">
-                <span class="abt-sec-tag"><i class="fas fa-feather-alt me-1"></i> Filosofi Daerah</span>
-                <h2 class="abt-sec-title">
-                    Makna <span>"Begawi"</span> dalam Pengadaan Modern
-                </h2>
-                <div class="abt-sec-desc mb-4">
-                    <?= nl2br(esc(setting('organization.philosophy', "Kata \"Begawi\" berakar dari kearifan bahasa dan adat budaya Lampung yang mencerminkan etos kerja luhur, bergotong-royong, dan mengabdi dengan penuh kesungguhan serta kehormatan.\n\nDalam konteks pengadaan barang dan jasa modern, BegawiPengadaan hadir mengintegrasikan semangat pengabdian tersebut dengan teknologi digital tingkat lanjut. Tujuannya adalah menjadikan seluruh proses pengadaan di Provinsi Lampung tidak sekadar taat administratif, melainkan memberikan nilai manfaat nyata bagi kemakmuran masyarakat Bumi Ruwa Jurai."))) ?>
-                </div>
-                <div class="d-flex flex-wrap gap-3">
-                    <a href="<?= site_url('arena-belajar') ?>" class="thm-btn">
-                        <i class="fas fa-graduation-cap me-1"></i> Jelajahi Arena Belajar
-                    </a>
-                    <a href="<?= site_url('regulasi') ?>" class="btn btn-outline-secondary px-4 py-3 rounded-3 fw-bold">
-                        <i class="fas fa-balance-scale me-1"></i> Repositori Regulasi
-                    </a>
-                </div>
-            </div>
+$abtLogo = setting('organization.logo_url');
+$abtLogoSrc = ! empty($abtLogo)
+    ? (str_starts_with((string) $abtLogo, 'http') ? (string) $abtLogo : base_url(ltrim((string) $abtLogo, '/')))
+    : base_url('assets/main/images/resources/logo-4.png');
 
-            <div class="col-lg-6">
-                <div class="abt-philo-card">
-                    <div class="d-flex align-items-center gap-3 mb-3">
-                        <?php
-                        $abtLogo = setting('organization.logo_url');
-                        $abtLogoSrc = ! empty($abtLogo) ? (str_starts_with($abtLogo, 'http') ? $abtLogo : base_url($abtLogo)) : base_url('assets/main/images/resources/logo-4.png');
-                        ?>
-                        <img src="<?= esc($abtLogoSrc) ?>" alt="BegawiPengadaan" height="50" style="object-fit: contain;">
-                        <div>
-                            <h4 class="text-white fw-bold mb-0"><?= esc(setting('organization.institution_level', 'UKPBJ Level Proaktif')) ?></h4>
-                            <span class="badge bg-warning text-dark fw-bold"><?= esc(setting('organization.provincial_unit', 'Pemerintah Provinsi Lampung')) ?></span>
-                        </div>
+$missionItems = setting('vision_mission.mission_items');
+$missions = [];
+if (! empty($missionItems)) {
+    $decoded = json_decode((string) $missionItems, true);
+    $missions = is_array($decoded) ? $decoded : array_filter(array_map('trim', explode("\n", (string) $missionItems)));
+}
+if (empty($missions)) {
+    $missionRaw = setting('organization.mission', '');
+    if (! empty($missionRaw)) {
+        $missions = array_filter(array_map('trim', explode("\n", (string) $missionRaw)));
+    }
+}
+if (empty($missions)) {
+    $missions = [
+        'Peningkatan Pengetahuan Berkelanjutan: Mengembangkan wawasan dan kapasitas SDM PBJ melalui Arena Belajar digital, bimbingan teknis, dan sertifikat kelulusan resmi.',
+        'Penguatan Tata Kelola & Advokasi: Memberikan layanan pembinaan, pendampingan hukum, dan mitigasi risiko pengadaan bagi seluruh OPD.',
+        'Akselerasi E-Purchasing & UMKM: Mengoptimalkan E-Katalog Lokal Lampung dan Toko Daring guna menyerap produk dalam negeri (P3DN).',
+        'Pusat Literasi & Regulasi Terbuka: Menjamin kemudahan akses regulasi, standar dokumen, dan telaah hukum melalui Bunga Rampai.',
+        'Government Intelligence PBJ: Mengintegrasikan data pengadaan untuk pelaporan analitik dan pengambilan keputusan pimpinan.',
+    ];
+}
+
+$aboutPillars = array_values(array_filter($featureHighlights, static fn($h) => ($h['section_key'] ?? '') === 'pilar_begawi'));
+$aboutPatik   = array_values(array_filter($featureHighlights, static fn($h) => ($h['section_key'] ?? '') === 'budaya_patik'));
+?>
+
+<section class="evt-main-section evt-d-section evt-d-section--compact abt-main-section">
+    <div class="container">
+
+        <!-- Breadcrumb (Hidden on Mobile < 768px via Event Benchmark) -->
+        <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
+            <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
+            <span class="sep">/</span>
+            <span class="current">Tentang BegawiPengadaan</span>
+        </nav>
+
+        <!-- Clean Event-Aligned Stage Header -->
+        <div class="evt-stage abt-stage mb-4">
+            <div class="row g-0 align-items-stretch">
+                <div class="col-lg-7 abt-folio__main">
+                    <div class="lp-eyebrow">
+                        <i class="fas fa-landmark"></i>
+                        <span><?= esc(setting('organization.provincial_unit', 'Pemerintah Provinsi Lampung')) ?></span>
+                        <span class="sep">&middot;</span>
+                        <span class="lp-eyebrow__tag"><?= esc(setting('organization.institution_level', 'UKPBJ Level Proaktif')) ?></span>
                     </div>
-                    <p class="abt-philo-quote">
-                        "Pengadaan Barang dan Jasa bukan sekadar membelanjakan anggaran negara, melainkan instrumen strategis pembangunan yang menggerakkan ekonomi lokal dan mensejahterakan rakyat."
+
+                    <h1 class="abt-folio__title">
+                        <?= ! empty($pageBanner['title']) ? strip_tags((string) $pageBanner['title'], '<span><br><strong><em>') : 'Membangun Ekosistem Pengadaan Digital Berintegritas &amp; Berdampak' ?>
+                    </h1>
+                    <p class="abt-folio__sub">
+                        <?= esc($pageBanner['subtitle'] ?? 'BegawiPengadaan merupakan pusat inovasi, pembelajaran digital, regulasi hukum, dan intelijen pengadaan terpadu Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung.') ?>
                     </p>
-                    <hr class="border-light opacity-25 my-4">
-                    <div class="row g-3 text-center">
-                        <div class="col-6">
-                            <div class="h5 fw-bold text-warning mb-1">Level Proaktif</div>
-                            <small class="text-light opacity-75">Tingkat Kematangan UKPBJ</small>
+
+                    <div class="d-flex flex-wrap gap-2 mt-1">
+                        <a href="<?= site_url('arena-belajar') ?>" class="abt-btn abt-btn--primary">
+                            <i class="fas fa-graduation-cap"></i> Jelajahi Arena Belajar
+                        </a>
+                        <a href="<?= site_url('regulasi') ?>" class="abt-btn abt-btn--soft">
+                            <i class="fas fa-balance-scale"></i> Repositori Regulasi
+                        </a>
+                        <a href="<?= site_url('kontak') ?>" class="abt-btn abt-btn--neutral">
+                            <i class="fas fa-headset"></i> Hubungi Helpdesk
+                        </a>
+                    </div>
+                </div>
+
+                <div class="col-lg-5 abt-folio__aside">
+                    <div class="abt-seal-box">
+                        <span class="abt-seal-box__ico"><i class="fas fa-feather-alt"></i></span>
+                        <div class="min-w-0">
+                            <span class="abt-seal-box__title"><?= esc(setting('organization.institution_level', 'UKPBJ Level Proaktif')) ?></span>
+                            <span class="abt-seal-box__meta"><?= esc($pageBanner['badge_label'] ?? 'Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung') ?></span>
                         </div>
-                        <div class="col-6">
-                            <div class="h5 fw-bold text-success mb-1">Zona Integritas</div>
-                            <small class="text-light opacity-75">Bebas Korupsi &amp; Pungli</small>
+                    </div>
+
+                    <div class="p-3 rounded-3 bg-white border">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <img src="<?= esc($abtLogoSrc, 'attr') ?>" alt="BegawiPengadaan" style="height: 36px; width: auto; object-fit: contain;">
+                            <div class="min-w-0">
+                                <strong class="d-block text-dark small">Zona Integritas PBJ</strong>
+                                <span class="text-muted" style="font-size: 11.5px;">Profesional · Akuntabel · Transparan</span>
+                            </div>
                         </div>
+                        <p class="small text-muted mb-0 fst-italic" style="line-height: 1.5;">
+                            &ldquo;Pengadaan bukan sekadar membelanjakan anggaran, melainkan instrumen pembangunan yang menggerakkan ekonomi lokal.&rdquo;
+                        </p>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-</section>
 
-<!-- Visi dan Misi -->
-<section class="abt-section abt-section--alt" id="visi-misi">
-    <div class="container">
-        <div class="text-center max-w-700 mx-auto mb-5">
-            <span class="abt-sec-tag"><i class="fas fa-compass me-1"></i> Haluan Strategis</span>
-            <h2 class="abt-sec-title">Visi &amp; Misi <span>2024–2029</span></h2>
-            <p class="abt-sec-desc">
-                Arah kebijakan dan target kinerja Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung dalam mewujudkan ekosistem PBJ yang unggul dan berdaya saing.
-            </p>
+        <!-- 4 Live KPI Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="abt-kpi-card">
+                    <div class="abt-kpi-card__ico" style="background: #eff6ff; color: #0c5aa6;"><i class="fas fa-balance-scale"></i></div>
+                    <div class="abt-kpi-card__num"><?= number_format((int) ($stats['total_regulations'] ?? 0)) ?></div>
+                    <div class="abt-kpi-card__lbl mb-0">Regulasi PBJ Terhimpun</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="abt-kpi-card">
+                    <div class="abt-kpi-card__ico" style="background: #ecfdf5; color: #059669;"><i class="fas fa-book-open"></i></div>
+                    <div class="abt-kpi-card__num"><?= number_format((int) ($stats['total_courses'] ?? 0)) ?></div>
+                    <div class="abt-kpi-card__lbl mb-0">Course Pembelajaran Aktif</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="abt-kpi-card">
+                    <div class="abt-kpi-card__ico" style="background: #fef3c7; color: #d97706;"><i class="fas fa-certificate"></i></div>
+                    <div class="abt-kpi-card__num"><?= number_format((int) ($stats['total_certificates'] ?? 0)) ?></div>
+                    <div class="abt-kpi-card__lbl mb-0">Sertifikat Resmi Terbit</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="abt-kpi-card abt-kpi-card--navy">
+                    <div class="abt-kpi-card__ico" style="background: rgba(251, 191, 36, 0.2); color: #fbbf24;"><i class="fas fa-users"></i></div>
+                    <div class="abt-kpi-card__num"><?= number_format((int) ($stats['total_users'] ?? 0)) ?></div>
+                    <div class="abt-kpi-card__lbl mb-0">Pengguna Ekosistem PBJ</div>
+                </div>
+            </div>
         </div>
 
-        <div class="row g-4">
+        <!-- Filosofi & Visi-Misi -->
+        <div class="row g-3 g-lg-4 mb-4" id="visi-misi">
             <div class="col-lg-5">
-                <div class="abt-vm-card">
-                    <div class="abt-vm-icon abt-vm-icon--gold">
-                        <i class="fas fa-eye"></i>
+                <div class="evt-d-card evt-d-card--compact h-100">
+                    <h2 class="evt-d-section-title mb-2">
+                        <span class="ico"><i class="fas fa-feather-alt"></i></span>
+                        <span>Filosofi &ldquo;Begawi&rdquo; &amp; Visi</span>
+                    </h2>
+                    <div class="evt-d-prose mb-3">
+                        <p><?= nl2br(esc(setting('organization.philosophy', "Kata \"Begawi\" berakar dari kearifan budaya Lampung yang mencerminkan etos kerja luhur, bergotong-royong, dan mengabdi dengan penuh kehormatan."))) ?></p>
                     </div>
-                    <h3 class="fw-bold text-dark h4 mb-3">Visi Utama</h3>
-                    <p class="text-muted leading-relaxed" style="font-size: 1.05rem;">
-                        <em>"<?= esc(setting('organization.vision', 'Terwujudnya Tata Kelola Pengadaan Barang dan Jasa Pemerintah Provinsi Lampung yang Profesional, Transparan, Akuntabel, dan Menjadi Penggerak Utama Pertumbuhan Ekonomi Lokal yang Inklusif.')) ?>"</em>
-                    </p>
-                    <div class="mt-4 pt-3 border-top">
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold">
-                            <i class="fas fa-bullseye me-1"></i> Fokus: Kematangan Proaktif &amp; E-Katalog Lokal
-                        </span>
+                    <div class="evt-d-checkitem mb-0" style="border-left: 3px solid #f59e0b;">
+                        <i class="fas fa-eye text-warning"></i>
+                        <div>
+                            <strong>Visi Utama UKPBJ Lampung</strong>
+                            <span>&ldquo;<?= esc(setting('organization.vision', 'Terwujudnya Tata Kelola Pengadaan Barang dan Jasa Pemerintah Provinsi Lampung yang Profesional, Transparan, Akuntabel, dan Inklusif.')) ?>&rdquo;</span>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <div class="col-lg-7">
-                <div class="abt-vm-card">
-                    <div class="abt-vm-icon abt-vm-icon--blue">
-                        <i class="fas fa-tasks"></i>
-                    </div>
-                    <h3 class="fw-bold text-dark h4 mb-3">5 Misi Strategis</h3>
-                    <?php
-                    $missionItems = setting('vision_mission.mission_items');
-                    $missions = [];
-                    if (!empty($missionItems)) {
-                        $decoded = json_decode($missionItems, true);
-                        if (is_array($decoded)) {
-                            $missions = $decoded;
-                        } else {
-                            $missions = array_filter(array_map('trim', explode("\n", $missionItems)));
-                        }
-                    }
-                    if (empty($missions)) {
-                        $missionRaw = setting('organization.mission', '');
-                        if (!empty($missionRaw)) {
-                            $missions = array_filter(array_map('trim', explode("\n", $missionRaw)));
-                        }
-                    }
-                    if (empty($missions)) {
-                        $missions = [
-                            'Peningkatan Pengetahuan Berkelanjutan: Mengembangkan wawasan dan kapasitas SDM PBJ melalui Arena Belajar digital, kegiatan bimtek teknis, dan sertifikat kelulusan belajar.',
-                            'Penguatan Tata Kelola & Advokasi: Memberikan layanan pembinaan, pendampingan hukum, dan mitigasi risiko pengadaan bagi seluruh OPD.',
-                            'Akselerasi E-Purchasing & UMKM: Mengoptimalkan E-Katalog Lokal Lampung dan Toko Daring guna menyerap produk dalam negeri (P3DN).',
-                            'Pusat Literasi & Regulasi Terbuka: Menjamin kemudahan akses regulasi, standar dokumen, dan telaah hukum melalui Bunga Rampai.',
-                            'Government Intelligence PBJ: Mengintegrasikan data pengadaan untuk pelaporan analitik, monitoring kinerja, dan pengambilan keputusan pimpinan.',
-                        ];
-                    }
-                    ?>
-                    <ul class="abt-vm-list">
-                        <?php foreach ($missions as $m): ?>
-                            <?php
+                <div class="evt-d-card evt-d-card--compact h-100">
+                    <h2 class="evt-d-section-title mb-3">
+                        <span class="ico"><i class="fas fa-tasks"></i></span>
+                        <span>Misi Strategis 2024–2029</span>
+                    </h2>
+                    <div class="d-flex flex-column gap-2">
+                        <?php foreach ($missions as $mIdx => $m):
                             $parts = explode(':', $m, 2);
-                            if (count($parts) === 2): ?>
-                                <li><strong><?= esc(trim($parts[0])) ?>:</strong> <?= esc(trim($parts[1])) ?></li>
-                            <?php else: ?>
-                                <li><?= esc($m) ?></li>
-                            <?php endif; ?>
+                        ?>
+                            <div class="evt-d-checkitem">
+                                <i class="fas fa-check-circle text-success"></i>
+                                <div>
+                                    <?php if (count($parts) === 2): ?>
+                                        <strong><?= esc(trim($parts[0])) ?></strong>
+                                        <span><?= esc(trim($parts[1])) ?></span>
+                                    <?php else: ?>
+                                        <span><?= esc($m) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
                         <?php endforeach; ?>
-                    </ul>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
-</section>
 
-<!-- 5 Pilar Ekosistem BegawiPengadaan -->
-<section class="abt-section" id="pilar">
-    <div class="container">
-        <div class="text-center max-w-700 mx-auto mb-5">
-            <span class="abt-sec-tag"><i class="fas fa-cubes me-1"></i> Arsitektur Layanan</span>
-            <h2 class="abt-sec-title">5 Pilar Ekosistem <span>BegawiPengadaan</span></h2>
-            <p class="abt-sec-desc">
-                Inovasi terpadu yang menghubungkan seluruh pilar kebutuhan aparatur pemerintah, penyedia barang/jasa, dan publik.
-            </p>
-        </div>
+        <!-- 5 Pilar Ekosistem BegawiPengadaan -->
+        <div class="evt-d-card evt-d-card--compact mb-4" id="pilar">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h2 class="evt-d-section-title mb-0">
+                    <span class="ico"><i class="fas fa-cubes"></i></span>
+                    <span>Pilar Layanan Ekosistem BegawiPengadaan</span>
+                </h2>
+                <span class="lp-eyebrow mb-0">Terintegrasi 1 Portal</span>
+            </div>
 
-        <div class="row g-4">
-            <?php
-            $aboutPillars = array_values(array_filter($featureHighlights ?? [], fn($h) => ($h['section_key'] ?? '') === 'pilar_begawi'));
-            $iconBgMap = [
-                '#0c5aa6' => 'bg-primary text-white',
-                '#10b981' => 'bg-info text-white',
-                '#f59e0b' => 'bg-warning text-dark',
-                '#8b5cf6' => 'text-white',
-                '#7e22ce' => 'text-white',
-                '#0284c7' => 'bg-success text-white',
-                '#6366f1' => 'text-white',
-            ];
-            ?>
-            <?php if (! empty($aboutPillars)): ?>
-                <?php
-                $totP = count($aboutPillars);
-                foreach ($aboutPillars as $pIdx => $h):
-                    $colCls = ($totP === 5)
-                        ? (($pIdx < 3) ? 'col-lg-4 col-md-6' : (($pIdx === 3) ? 'col-lg-6 col-md-6' : 'col-lg-6 col-md-12'))
-                        : (($totP === 4) ? 'col-lg-3 col-md-6' : 'col-lg-4 col-md-6');
-                    $accent = ! empty($h['color_hex']) ? $h['color_hex'] : '#0c5aa6';
-                    $customStyle = in_array(strtolower($accent), ['#8b5cf6', '#7e22ce', '#6366f1']) ? "background: {$accent};" : '';
-                    $bgClass = $iconBgMap[strtolower($accent)] ?? 'bg-primary text-white';
-                    $url = ! empty($h['link_url']) ? (str_starts_with($h['link_url'], 'http') ? $h['link_url'] : site_url($h['link_url'])) : site_url('arena-belajar');
-                    $actLabel = ! empty($h['subtitle']) ? $h['subtitle'] : 'Lihat Layanan';
+            <div class="row g-3">
+                <?php if (! empty($aboutPillars)):
+                    foreach ($aboutPillars as $pIdx => $h):
+                        $url = ! empty($h['link_url']) ? (str_starts_with((string) $h['link_url'], 'http') ? (string) $h['link_url'] : site_url($h['link_url'])) : site_url('arena-belajar');
                 ?>
-                    <div class="<?= esc($colCls) ?>">
+                    <div class="col-md-6 col-lg-4">
                         <div class="abt-pillar-card">
-                            <span class="abt-pillar-num"><?= esc(! empty($h['code']) ? $h['code'] : sprintf('%02d', $pIdx + 1)) ?></span>
-                            <div class="abt-pillar-icon <?= esc($bgClass) ?>" style="<?= esc($customStyle) ?>">
-                                <iconify-icon icon="<?= esc(! empty($h['icon_class']) ? $h['icon_class'] : 'solar:layers-bold') ?>"></iconify-icon>
+                            <div class="abt-pillar-card__top">
+                                <span class="abt-pillar-card__ico bg-primary-subtle text-primary">
+                                    <iconify-icon icon="<?= esc(! empty($h['icon_class']) ? $h['icon_class'] : 'solar:layers-bold') ?>"></iconify-icon>
+                                </span>
+                                <span class="abt-pillar-card__num"><?= esc(! empty($h['code']) ? $h['code'] : sprintf('%02d', $pIdx + 1)) ?></span>
                             </div>
-                            <h4><?= esc($h['title']) ?></h4>
-                            <p><?= esc($h['description']) ?></p>
-                            <a href="<?= esc($url) ?>" class="text-primary fw-bold text-decoration-none small">
-                                <?= esc($actLabel) ?> <i class="fas fa-arrow-right ms-1"></i>
+                            <h3 class="abt-pillar-card__title"><?= esc($h['title']) ?></h3>
+                            <p class="abt-pillar-card__desc"><?= esc($h['description']) ?></p>
+                            <a href="<?= esc($url, 'attr') ?>" class="abt-btn abt-btn--sm abt-btn--soft abt-btn--full mt-auto">
+                                <?= esc(! empty($h['subtitle']) ? $h['subtitle'] : 'Lihat Layanan') ?> <i class="fas fa-arrow-right"></i>
                             </a>
                         </div>
                     </div>
-                <?php endforeach; ?>
-            <?php else: ?>
-                <!-- Pilar 1 Fallback -->
-                <div class="col-lg-4 col-md-6">
-                    <div class="abt-pillar-card">
-                        <span class="abt-pillar-num">01</span>
-                        <div class="abt-pillar-icon bg-primary text-white">
-                            <i class="fas fa-graduation-cap"></i>
+                <?php endforeach; else:
+                    $defaultPillars = [
+                        ['01', 'fa-graduation-cap', '#eff6ff', '#0c5aa6', 'Arena Belajar LMS', 'Pusat pelatihan berjenjang, kelas interaktif, kuis evaluasi, dan sertifikat kelulusan resmi.', 'arena-belajar', 'Buka Arena Belajar'],
+                        ['02', 'fa-book-open', '#fef3c7', '#d97706', 'Bunga Rampai PBJ', 'Repositori artikel kajian, multimedia edukasi, studi kasus lapangan, template dokumen, dan FAQ.', 'bunga-rampai', 'Akses Bunga Rampai'],
+                        ['03', 'fa-balance-scale', '#e0f2fe', '#0284c7', 'Pusat Regulasi PBJ', 'Kompilasi Perpres, PerLKPP, Perda, dan Pergub dengan riwayat versi & status hukum.', 'regulasi', 'Cari Regulasi'],
+                        ['04', 'fa-certificate', '#dcfce7', '#15803d', 'Verifikasi Sertifikat', 'Pembuktian keabsahan sertifikat berbasis kriptografi SHA-256 dan QR-Code anti-pemalsuan.', 'verifikasi-sertifikat', 'Verifikasi Sertifikat'],
+                        ['05', 'fa-chart-pie', '#f3e8ff', '#7e22ce', 'Statistik & IKM Publik', 'Data terbuka partisipasi pembelajaran, regulasi, serta Indeks Kepuasan Masyarakat real-time.', 'statistik', 'Lihat Statistik'],
+                    ];
+                    foreach ($defaultPillars as $dp):
+                ?>
+                    <div class="col-md-6 col-lg-4">
+                        <div class="abt-pillar-card">
+                            <div class="abt-pillar-card__top">
+                                <span class="abt-pillar-card__ico" style="background: <?= $dp[2] ?>; color: <?= $dp[3] ?>;"><i class="fas <?= $dp[1] ?>"></i></span>
+                                <span class="abt-pillar-card__num"><?= $dp[0] ?></span>
+                            </div>
+                            <h3 class="abt-pillar-card__title"><?= esc($dp[4]) ?></h3>
+                            <p class="abt-pillar-card__desc"><?= esc($dp[5]) ?></p>
+                            <a href="<?= site_url($dp[6]) ?>" class="abt-btn abt-btn--sm abt-btn--soft abt-btn--full mt-auto">
+                                <?= esc($dp[7]) ?> <i class="fas fa-arrow-right"></i>
+                            </a>
                         </div>
-                        <h4>Arena Belajar LMS</h4>
-                        <p>
-                            Pusat pelatihan digital dengan kurikulum berjenjang, modul interaktif, tugas mandiri, kuis asesmen, dan sertifikat kelulusan resmi.
-                        </p>
-                        <a href="<?= site_url('arena-belajar') ?>" class="text-primary fw-bold text-decoration-none small">
-                            Lihat Program Pelatihan <i class="fas fa-arrow-right ms-1"></i>
-                        </a>
                     </div>
-                </div>
-
-                <!-- Pilar 2 Fallback -->
-                <div class="col-lg-4 col-md-6">
-                    <div class="abt-pillar-card">
-                        <span class="abt-pillar-num">02</span>
-                        <div class="abt-pillar-icon bg-warning text-dark">
-                            <i class="fas fa-book-open"></i>
-                        </div>
-                        <h4>Bunga Rampai PBJ</h4>
-                        <p>
-                            Knowledge hub terlengkap berisi artikel telaah, studi kasus lapangan, template dokumen kerja, video edukasi, dan tanya jawab (FAQ).
-                        </p>
-                        <a href="<?= site_url('bunga-rampai') ?>" class="text-primary fw-bold text-decoration-none small">
-                            Akses Pusat Pengetahuan <i class="fas fa-arrow-right ms-1"></i>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Pilar 3 Fallback -->
-                <div class="col-lg-4 col-md-6">
-                    <div class="abt-pillar-card">
-                        <span class="abt-pillar-num">03</span>
-                        <div class="abt-pillar-icon bg-info text-white">
-                            <i class="fas fa-balance-scale"></i>
-                        </div>
-                        <h4>Pusat Regulasi PBJ</h4>
-                        <p>
-                            Repositori hukum terstruktur mencakup Perpres, PerLKPP, Perda, Pergub, hingga Standar Dokumen Pemilihan (SDP) dengan fitur riwayat versi.
-                        </p>
-                        <a href="<?= site_url('regulasi') ?>" class="text-primary fw-bold text-decoration-none small">
-                            Cari Regulasi PBJ <i class="fas fa-arrow-right ms-1"></i>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Pilar 4 Fallback -->
-                <div class="col-lg-6 col-md-6">
-                    <div class="abt-pillar-card">
-                        <span class="abt-pillar-num">04</span>
-                        <div class="abt-pillar-icon bg-success text-white">
-                            <i class="fas fa-certificate"></i>
-                        </div>
-                        <h4>Verifikasi Sertifikat Digital</h4>
-                        <p>
-                            Layanan pembuktian keabsahan sertifikat kelulusan berbasis token kriptografi SHA-256 yang aman, terintegrasi QR code, dan anti-pemalsuan.
-                        </p>
-                        <a href="<?= site_url('verifikasi-sertifikat') ?>" class="text-primary fw-bold text-decoration-none small">
-                            Uji Keabsahan Sertifikat <i class="fas fa-arrow-right ms-1"></i>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Pilar 5 Fallback -->
-                <div class="col-lg-6 col-md-12">
-                    <div class="abt-pillar-card">
-                        <span class="abt-pillar-num">05</span>
-                        <div class="abt-pillar-icon bg-purple text-white" style="background:#7c3aed;">
-                            <i class="fas fa-chart-line"></i>
-                        </div>
-                        <h4>Government Intelligence PBJ</h4>
-                        <p>
-                            Pemantauan analitik pengadaan, statistik partisipasi belajar aparatur pemerintah daerah, dan data strategis pengadaan barang/jasa secara real-time.
-                        </p>
-                        <a href="<?= site_url('statistik') ?>" class="text-primary fw-bold text-decoration-none small">
-                            Lihat Statistik Publik <i class="fas fa-arrow-right ms-1"></i>
-                        </a>
-                    </div>
-                </div>
-            <?php endif; ?>
+                <?php endforeach; endif; ?>
+            </div>
         </div>
-    </div>
-</section>
 
-<!-- Budaya Kerja PATIK -->
-<section class="abt-section abt-section--alt">
-    <div class="container">
-        <div class="row align-items-center mb-5">
-            <div class="col-lg-8">
-                <span class="abt-sec-tag"><i class="fas fa-award me-1"></i> Nilai Kerja Utama</span>
-                <h2 class="abt-sec-title">Budaya Kerja <span>P-A-T-I-K</span></h2>
-                <p class="abt-sec-desc mb-0">
-                    Fondasi integritas aparatur Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung dalam melayani dengan dedikasi prima.
+        <!-- Budaya Kerja PATIK & Struktur Organisasi -->
+        <div class="row g-3 g-lg-4 mb-4" id="struktur">
+            <div class="col-lg-6">
+                <div class="evt-d-card evt-d-card--compact h-100">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                        <h2 class="evt-d-section-title mb-0">
+                            <span class="ico"><i class="fas fa-award"></i></span>
+                            <span>Budaya Kerja P-A-T-I-K</span>
+                        </h2>
+                        <span class="lp-eyebrow lp-eyebrow--amber mb-0 font-monospace">#BegawiPATIK</span>
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        <?php if (! empty($aboutPatik)):
+                            foreach ($aboutPatik as $pth):
+                                $letter = ! empty($pth['code']) ? $pth['code'] : mb_substr($pth['title'], 0, 1);
+                        ?>
+                            <div class="abt-patik-card">
+                                <span class="abt-patik-letter"><?= esc($letter) ?></span>
+                                <div>
+                                    <h3 class="abt-patik-title"><?= esc($pth['title']) ?></h3>
+                                    <p class="abt-patik-desc"><?= esc($pth['description']) ?></p>
+                                </div>
+                            </div>
+                        <?php endforeach; else:
+                            $patikDefaults = [
+                                ['P', 'Profesional', 'Bekerja berlandaskan keahlian teknis, regulasi, dan kepatuhan SOP pengadaan.'],
+                                ['A', 'Akuntabel', 'Setiap proses dapat dipertanggungjawabkan secara hukum dan keterbukaan informasi.'],
+                                ['T', 'Transparan', 'Akses informasi jelas, adil, dan tidak diskriminatif bagi penyedia & masyarakat.'],
+                                ['I', 'Integritas', 'Menolak segala bentuk suap, gratifikasi, dan konflik kepentingan pengadaan.'],
+                                ['K', 'Kolaboratif', 'Sinergi aktif antar OPD, UKPBJ Lampung, penyedia, akademisi, dan publik.'],
+                            ];
+                            foreach ($patikDefaults as $pd):
+                        ?>
+                            <div class="abt-patik-card">
+                                <span class="abt-patik-letter"><?= $pd[0] ?></span>
+                                <div>
+                                    <h3 class="abt-patik-title"><?= $pd[1] ?></h3>
+                                    <p class="abt-patik-desc"><?= $pd[2] ?></p>
+                                </div>
+                            </div>
+                        <?php endforeach; endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="evt-d-card evt-d-card--compact h-100">
+                    <h2 class="evt-d-section-title mb-3">
+                        <span class="ico"><i class="fas fa-sitemap"></i></span>
+                        <span>Struktur Biro PBJ &amp; Maklumat</span>
+                    </h2>
+
+                    <div class="abt-seal-box mb-3">
+                        <span class="abt-seal-box__ico"><i class="fas fa-user-tie"></i></span>
+                        <div>
+                            <span class="abt-seal-box__title">Kepala Biro Pengadaan Barang dan Jasa</span>
+                            <span class="abt-seal-box__meta">Sekretariat Daerah Provinsi Lampung</span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        <div class="evt-d-checkitem">
+                            <i class="fas fa-boxes text-primary"></i>
+                            <div><strong>Bagian Pengelolaan PBJ</strong><span>Perencanaan, pemilihan penyedia, pengelolaan kontrak, koordinasi Pokja, &amp; e-purchasing katalog.</span></div>
+                        </div>
+                        <div class="evt-d-checkitem">
+                            <i class="fas fa-gavel text-success"></i>
+                            <div><strong>Bagian Pembinaan &amp; Advokasi PBJ</strong><span>Pembinaan SDM pengadaan, pelatihan, pendampingan hukum, &amp; mitigasi risiko PBJ.</span></div>
+                        </div>
+                        <div class="evt-d-checkitem">
+                            <i class="fas fa-network-wired text-warning"></i>
+                            <div><strong>Bagian Layanan LPSE</strong><span>Infrastruktur SPSE, verifikasi pelaku usaha, keamanan sistem, &amp; helpdesk teknis.</span></div>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded-3 bg-light border" id="maklumat">
+                        <span class="lp-eyebrow lp-eyebrow--amber mb-2">Maklumat Pelayanan Publik</span>
+                        <p class="small text-muted fst-italic mb-0" style="line-height: 1.55;">
+                            &ldquo;<?= esc(setting('organization.service_pledge', 'Kami menyatakan sanggup menyelenggarakan pelayanan pengadaan yang profesional, transparan, akuntabel, bebas gratifikasi, serta siap menerima sanksi apabila melanggar janji pelayanan.')) ?>&rdquo;
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Unified Bottom CTA -->
+        <?php
+        $abtPUrl = ! empty($pageBanner['cta_primary_btn_url']) ? (string) $pageBanner['cta_primary_btn_url'] : 'kontak';
+        $abtSUrl = ! empty($pageBanner['cta_secondary_btn_url']) ? (string) $pageBanner['cta_secondary_btn_url'] : 'verifikasi-sertifikat';
+        ?>
+        <div class="berita-cta">
+            <div class="berita-cta__content">
+                <span class="berita-cta__badge"><i class="fas fa-headset"></i> <?= esc(! empty($pageBanner['cta_badge']) ? $pageBanner['cta_badge'] : 'Layanan Resmi Biro PBJ Lampung') ?></span>
+                <h2 class="berita-cta__title"><?= esc(! empty($pageBanner['cta_title']) ? $pageBanner['cta_title'] : 'Butuh Konsultasi atau Cek Keabsahan Sertifikat?') ?></h2>
+                <p class="berita-cta__desc mb-0">
+                    <?= esc(! empty($pageBanner['cta_lead']) ? $pageBanner['cta_lead'] : 'Tim Helpdesk Biro PBJ Setda Provinsi Lampung siap membantu bimbingan SPSE, konsultasi regulasi, dan verifikasi sertifikat.') ?>
                 </p>
             </div>
-            <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
-                <span class="badge bg-warning text-dark px-3 py-2 fw-bold font-monospace" style="font-size: 1rem;">
-                    #BegawiPATIKLampung
-                </span>
+            <div class="berita-cta__actions">
+                <a href="<?= esc(str_starts_with($abtPUrl, 'http') ? $abtPUrl : site_url(ltrim($abtPUrl, '/')), 'attr') ?>" class="berita-cta__btn berita-cta__btn--primary">
+                    <i class="fas fa-headset"></i> <?= esc(! empty($pageBanner['cta_primary_btn_text']) ? $pageBanner['cta_primary_btn_text'] : 'Hubungi Helpdesk') ?>
+                </a>
+                <a href="<?= esc(str_starts_with($abtSUrl, 'http') ? $abtSUrl : site_url(ltrim($abtSUrl, '/')), 'attr') ?>" class="berita-cta__btn berita-cta__btn--outline">
+                    <i class="fas fa-certificate"></i> <?= esc(! empty($pageBanner['cta_secondary_btn_text']) ? $pageBanner['cta_secondary_btn_text'] : 'Verifikasi Sertifikat') ?>
+                </a>
             </div>
         </div>
 
-        <div class="row g-3">
-            <?php
-            $aboutPatik = array_values(array_filter($featureHighlights ?? [], fn($h) => ($h['section_key'] ?? '') === 'budaya_patik'));
-            ?>
-            <?php if (! empty($aboutPatik)): ?>
-                <?php
-                $totPatik = count($aboutPatik);
-                foreach ($aboutPatik as $ptIdx => $pth):
-                    $colPatik = ($totPatik === 5)
-                        ? (($ptIdx < 3) ? 'col-lg-4 col-md-6' : (($ptIdx === 3) ? 'col-lg-6 col-md-6' : 'col-lg-6 col-md-12'))
-                        : 'col-lg-4 col-md-6';
-                    $letter = ! empty($pth['code']) ? $pth['code'] : mb_substr($pth['title'], 0, 1);
-                ?>
-                    <div class="<?= esc($colPatik) ?>">
-                        <div class="abt-patik-card">
-                            <div class="abt-patik-letter"><?= esc($letter) ?></div>
-                            <div>
-                                <h4 class="abt-patik-title"><?= esc($pth['title']) ?></h4>
-                                <p class="abt-patik-desc"><?= esc($pth['description']) ?></p>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            <?php else: ?>
-                <div class="col-lg-4 col-md-6">
-                    <div class="abt-patik-card">
-                        <div class="abt-patik-letter">P</div>
-                        <div>
-                            <h4 class="abt-patik-title">Profesional</h4>
-                            <p class="abt-patik-desc">Bekerja berlandaskan keahlian teknis, pemahaman regulasi yang mendalam, dan kepatuhan penuh terhadap SOP pengadaan.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-4 col-md-6">
-                    <div class="abt-patik-card">
-                        <div class="abt-patik-letter">A</div>
-                        <div>
-                            <h4 class="abt-patik-title">Akuntabel</h4>
-                            <p class="abt-patik-desc">Setiap tahapan proses dan keputusan dapat dipertanggungjawabkan secara hukum, etika, dan keterbukaan informasi publik.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-4 col-md-6">
-                    <div class="abt-patik-card">
-                        <div class="abt-patik-letter">T</div>
-                        <div>
-                            <h4 class="abt-patik-title">Transparan</h4>
-                            <p class="abt-patik-desc">Memberikan akses informasi yang jelas, terbuka, adil, dan tidak diskriminatif bagi seluruh penyedia dan masyarakat.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-6 col-md-6">
-                    <div class="abt-patik-card">
-                        <div class="abt-patik-letter">I</div>
-                        <div>
-                            <h4 class="abt-patik-title">Integritas</h4>
-                            <p class="abt-patik-desc">Menolak segala bentuk suap, gratifikasi, dan konflik kepentingan demi menjaga kehormatan pengadaan pemerintah.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-6 col-md-12">
-                    <div class="abt-patik-card">
-                        <div class="abt-patik-letter">K</div>
-                        <div>
-                            <h4 class="abt-patik-title">Kolaboratif</h4>
-                            <p class="abt-patik-desc">Membangun sinergi aktif antara perangkat daerah, UKPBJ Provinsi Lampung, penyedia swasta, akademisi, dan publik.</p>
-                        </div>
-                    </div>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
-</section>
-
-<!-- Struktur Organisasi & Layanan Terpadu -->
-<section class="abt-section" id="struktur">
-    <div class="container">
-        <div class="text-center max-w-700 mx-auto mb-5">
-            <span class="abt-sec-tag"><i class="fas fa-sitemap me-1"></i> Tata Kelola Organisasi</span>
-            <h2 class="abt-sec-title">Struktur Organisasi <span>Biro PBJ</span></h2>
-            <p class="abt-sec-desc">
-                Susunan tugas dan fungsi Biro Pengadaan Barang dan Jasa Sekretariat Daerah Pemerintah Provinsi Lampung.
-            </p>
-        </div>
-
-        <div class="abt-org-box">
-            <!-- Kepala Biro -->
-            <div class="row justify-content-center">
-                <div class="col-lg-6 col-md-8">
-                    <div class="abt-org-lead">
-                        <i class="fas fa-user-tie fa-2x mb-2 text-warning"></i>
-                        <h4>Kepala Biro Pengadaan Barang dan Jasa</h4>
-                        <p>Sekretariat Daerah Provinsi Lampung</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Bagian-Bagian -->
-            <div class="row g-4 mt-2">
-                <div class="col-lg-4">
-                    <div class="abt-org-item">
-                        <div class="d-flex align-items-center gap-2 mb-2 text-primary">
-                            <i class="fas fa-boxes fa-lg"></i>
-                            <span class="fw-bold small text-uppercase">Bagian I</span>
-                        </div>
-                        <h5>Bagian Pengelolaan PBJ</h5>
-                        <p>
-                            Melaksanakan perencanaan, pemilihan penyedia, pengelolaan kontrak, koordinasi Pokja Pemilihan, dan fasilitasi e-purchasing katalog daerah.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="col-lg-4">
-                    <div class="abt-org-item">
-                        <div class="d-flex align-items-center gap-2 mb-2 text-primary">
-                            <i class="fas fa-gavel fa-lg"></i>
-                            <span class="fw-bold small text-uppercase">Bagian II</span>
-                        </div>
-                        <h5>Bagian Pembinaan &amp; Advokasi PBJ</h5>
-                        <p>
-                            Membina SDM pengadaan, mengelola kegiatan belajar dan peningkatan pengetahuan, memberikan telaah dan pendampingan hukum, serta mitigasi risiko PBJ.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="col-lg-4">
-                    <div class="abt-org-item">
-                        <div class="d-flex align-items-center gap-2 mb-2 text-primary">
-                            <i class="fas fa-network-wired fa-lg"></i>
-                            <span class="fw-bold small text-uppercase">Bagian III</span>
-                        </div>
-                        <h5>Bagian Layanan LPSE</h5>
-                        <p>
-                            Mengelola infrastruktur SPSE, verifikasi data pelaku usaha, keamanan sistem informasi pengadaan, serta helpdesk teknis pengguna.
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Maklumat Pelayanan -->
-        <div class="row justify-content-center mt-5" id="maklumat">
-            <div class="col-lg-10">
-                <div class="abt-maklumat-card text-center">
-                    <div class="badge bg-warning text-dark px-3 py-2 fw-bold text-uppercase mb-3">
-                        <i class="fas fa-shield-alt me-1"></i> Maklumat Pelayanan Publik
-                    </div>
-                    <h3 class="fw-bold text-dark mb-3">Janji Integritas Pelayanan UKPBJ Lampung</h3>
-                    <p class="text-muted leading-relaxed mb-4" style="font-size: 1.05rem;">
-                        <em><?= esc(setting('organization.service_pledge', '"Dengan ini, kami pimpinan dan seluruh aparatur Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung menyatakan sanggup menyelenggarakan pelayanan pengadaan barang dan jasa sesuai standar pelayanan yang telah ditetapkan, memberikan pelayanan yang profesional, transparan, akuntabel, bebas dari gratifikasi dan korupsi, serta siap menerima sanksi sesuai peraturan perundang-undangan apabila tidak menepati janji ini."')) ?></em>
-                    </p>
-                    <div class="d-flex flex-wrap justify-content-center gap-4 text-muted small fw-bold">
-                        <span><i class="fas fa-check-circle text-success me-1"></i> Layanan Cepat 1x24 Jam</span>
-                        <span><i class="fas fa-hand-holding-usd text-danger me-1"></i> Bebas Biaya (Tanpa Pungli)</span>
-                        <span><i class="fas fa-lock text-primary me-1"></i> Perlindungan Kerahasiaan Pemohon</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Live KPI Counter Banner -->
-        <div class="abt-kpi-bar">
-            <div class="row text-center g-4">
-                <div class="col-lg-3 col-6">
-                    <div class="abt-kpi-val"><?= number_format($stats['total_regulations'] ?? 0) ?></div>
-                    <p class="abt-kpi-lbl">Regulasi PBJ Terhimpun</p>
-                </div>
-                <div class="col-lg-3 col-6">
-                    <div class="abt-kpi-val"><?= number_format($stats['total_courses'] ?? 0) ?></div>
-                    <p class="abt-kpi-lbl">Course Pembelajaran Aktif</p>
-                </div>
-                <div class="col-lg-3 col-6">
-                    <div class="abt-kpi-val"><?= number_format($stats['total_certificates'] ?? 0) ?></div>
-                    <p class="abt-kpi-lbl">Sertifikat Resmi Diterbitkan</p>
-                </div>
-                <div class="col-lg-3 col-6">
-                    <div class="abt-kpi-val"><?= number_format($stats['total_users'] ?? 0) ?></div>
-                    <p class="abt-kpi-lbl">Pengguna Terdaftar</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Call to Action -->
-<section class="abt-section abt-section--alt text-center">
-    <div class="container">
-        <h2 class="abt-sec-title">Butuh Konsultasi atau Pendampingan PBJ?</h2>
-        <p class="abt-sec-desc max-w-700 mx-auto mb-4">
-            Tim Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung siap membantu konsultasi teknis, bimbingan penggunaan SPSE, dan peningkatan pengetahuan pengadaan.
-        </p>
-        <div class="d-flex flex-wrap justify-content-center gap-3">
-            <a href="<?= site_url('kontak') ?>" class="thm-btn">
-                <i class="fas fa-headset me-1"></i> Hubungi Helpdesk PBJ
-            </a>
-            <a href="<?= site_url('verifikasi-sertifikat') ?>" class="btn btn-outline-primary px-4 py-3 rounded-3 fw-bold">
-                <i class="fas fa-certificate me-1"></i> Cek Keabsahan Sertifikat
-            </a>
-        </div>
     </div>
 </section>
 
@@ -528,24 +361,4 @@
 
 <?= $this->section('pageScripts') ?>
 <script src="<?= base_url('assets/main/js/lib/iconify-icon.min.js') ?>"></script>
-<script>
-    (function() {
-        // Bulletproof zero-jitter clamping at scroll extremities for ultra-smooth scrolling
-        var isClamping = false;
-        window.addEventListener('scroll', function() {
-            var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            if (window.scrollY > maxScroll) {
-                if (!isClamping) {
-                    isClamping = true;
-                    window.scrollTo(0, maxScroll);
-                    requestAnimationFrame(function() {
-                        isClamping = false;
-                    });
-                }
-            }
-        }, {
-            passive: true
-        });
-    })();
-</script>
 <?= $this->endSection() ?>

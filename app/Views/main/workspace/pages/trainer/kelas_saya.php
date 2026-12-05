@@ -1,265 +1,232 @@
 <?php
 /**
- * Trainer - Kelas Saya
- * FiStudy UI DNA - Elevated Unified Design
+ * Workspace Trainer - Kelas Saya (Daftar Kelas yang Diampu)
+ * Dirancang sebagai fragment inside layouts/workspace_inner (jangan pakai extend).
  */
 $classes = $classes ?? [];
 
-$fmtCover = static function ($row): string {
-    $candidates = [
-        $row['class_cover_url'] ?? null,
-        $row['cover_url'] ?? null,
-        $row['course_cover_url'] ?? null,
-        $row['cover_path'] ?? null,
-    ];
-    foreach ($candidates as $cand) {
-        if (! empty($cand) && is_string($cand)) {
-            $cand = trim($cand);
-            if (str_starts_with($cand, 'http://') || str_starts_with($cand, 'https://')) {
-                return $cand;
-            }
-            return base_url($cand);
-        }
-    }
-    return base_url('assets/main/images/resources/course-details-img-1.jpg');
-};
-
-$methodBadge = static function (?string $method): array {
-    return match (strtolower((string) $method)) {
-        'offline', 'tatap_muka' => [
-            'label' => 'Tatap Muka',
-            'class' => 'bg-success text-white',
-            'icon'  => 'fas fa-chalkboard-teacher',
-        ],
-        'hybrid' => [
-            'label' => 'Hybrid',
-            'class' => 'bg-purple text-white',
-            'icon'  => 'fas fa-shuffle',
-        ],
-        default => [
-            'label' => 'Online LMS',
-            'class' => 'bg-primary text-white',
-            'icon'  => 'fas fa-laptop',
-        ],
-    };
-};
-
-$trainerRoleLabel = static function (?string $role): string {
-    return match (strtolower((string) $role)) {
-        'co_trainer' => 'Co-Trainer',
-        'guest'      => 'Narasumber Tamu',
-        default      => 'Pengajar Utama',
-    };
-};
-
-$levelLabel = static function (?string $lvl): string {
-    return match (strtolower((string) $lvl)) {
-        'dasar', 'beginner', '1' => 'Tingkat Dasar',
-        'menengah', 'intermediate', '2' => 'Tingkat Menengah',
-        'lanjutan', 'advanced', '3' => 'Tingkat Lanjutan',
-        default => 'Semua Tingkat',
-    };
-};
+$totalClasses      = count($classes);
+$openCount         = count(array_filter($classes, static fn($c) => in_array($c['class_status'] ?? '', ['open', 'in_progress'], true)));
+$totalParticipants = array_sum(array_map(static fn($c) => (int) ($c['participant_count'] ?? 0), $classes));
+$avgProgressAll    = $totalClasses > 0
+    ? round(array_sum(array_map(static fn($c) => (float) ($c['avg_progress'] ?? 0), $classes)) / $totalClasses, 1)
+    : 0.0;
 ?>
 
-<div class="trainer-classes-wrapper">
-    <!-- Header Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill small fw-semibold">
-                        <i class="fas fa-chalkboard-teacher me-1"></i> Penugasan Aktif
-                    </span>
-                    <span class="badge bg-light text-navy border px-3 py-1 rounded-pill small fw-semibold">
-                        Total: <?= count($classes) ?> Kelas
-                    </span>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title">Kelas yang Anda Ampu</h1>
+                <p class="wsp-hero__desc">
+                    Kelola materi ajar, modul interaktif, tugas, quiz assessment, serta evaluasi peserta pada setiap kelas yang ditugaskan.
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Total Kelas <strong><?= $totalClasses ?></strong></span>
+                    <span class="wsp-hero__metric">Aktif / Berjalan <strong><?= $openCount ?></strong></span>
+                    <span class="wsp-hero__metric">Total Peserta <strong><?= $totalParticipants ?></strong></span>
+                    <span class="wsp-hero__metric">Rata Progres <strong><?= $avgProgressAll ?>%</strong></span>
                 </div>
-                <h1 class="h3 fw-bold text-navy mb-1">Kelas Saya</h1>
-                <p class="text-muted mb-0">Daftar kelas pembelajaran yang ditugaskan kepada Anda sebagai pengajar dan instruktur.</p>
             </div>
-            
-            <?php if (! empty($classes)): ?>
-                <!-- Search & Filter Controls -->
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <div class="input-group input-group-sm" style="max-width: 260px;">
-                        <span class="input-group-text bg-light border-end-0 rounded-start-pill"><i class="fas fa-search text-muted"></i></span>
-                        <input type="text" id="classSearchInput" class="form-control bg-light border-start-0 rounded-end-pill" placeholder="Cari nama kelas...">
-                    </div>
-                </div>
-            <?php endif; ?>
+            <div class="wsp-hero__aside">
+                <a href="<?= route_to('workspace.trainer.home') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                    <iconify-icon icon="solar:home-2-bold-duotone"></iconify-icon>
+                    <span>Beranda Trainer</span>
+                </a>
+                <a href="<?= route_to('workspace.trainer.all-progress') ?>" class="wsp-hero__btn wsp-hero__btn--ghost">
+                    <iconify-icon icon="solar:chart-2-bold-duotone"></iconify-icon>
+                    <span>Progres Kelas</span>
+                </a>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Alert notifications if any -->
-    <!-- Class Cards Grid -->
+    <!-- 2. Unified Search & Counter Bar -->
+    <?php if (! empty($classes)): ?>
+        <div class="wsp-unified-bar">
+            <div class="wsp-unified-bar__filters w-100 justify-content-between flex-wrap">
+                <div class="wsp-search-wrap flex-grow-1" style="max-width: 440px;">
+                    <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
+                    <input
+                        type="search"
+                        id="classSearchInput"
+                        class="form-control"
+                        placeholder="Cari nama kelas, kode, atau topik pelatihan..."
+                        autocomplete="off"
+                    >
+                </div>
+                <span class="badge bg-light text-dark border rounded-pill px-3 py-2">
+                    <iconify-icon icon="solar:layers-minimalistic-bold-duotone" class="me-1 text-primary"></iconify-icon>
+                    <span id="wsTrainerClassCount"><?= $totalClasses ?></span> Kelas Diampu
+                </span>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <!-- 3. Class Grid / Empty State -->
     <?php if (empty($classes)): ?>
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-5 text-center">
-            <div class="py-5">
-                <i class="fas fa-graduation-cap fa-4x text-muted mb-3 opacity-25"></i>
-                <h2 class="h5 fw-bold text-navy mb-2">Belum Ada Kelas yang Ditugaskan</h2>
-                <p class="text-muted mb-0">Anda saat ini belum memiliki penugasan aktif sebagai trainer pada kelas manapun.</p>
-            </div>
-        </div>
-    <?php else: ?>
-        <div class="row g-4 ws-paginated-container" data-page-size="6" id="classListContainer">
-            <?php foreach ($classes as $c): ?>
-                <div class="col-12 col-lg-6 ws-paginated-item class-searchable-item" data-class-name="<?= esc(strtolower($c['name'] ?? '')) ?>" data-course-title="<?= esc(strtolower($c['course_title'] ?? '')) ?>">
-                    <article class="card border-0 shadow-sm rounded-4 h-100 bg-white overflow-hidden transition-all bg-light-hover d-flex flex-column">
-                        <!-- Top Cover Banner -->
-                        <div class="position-relative overflow-hidden bg-light" style="height: 180px;">
-                            <img src="<?= $fmtCover($c) ?>" alt="<?= esc($c['name'] ?? 'Cover') ?>" class="w-100 h-100 object-fit-cover" onerror="this.onerror=null;this.src='<?= base_url('assets/main/images/resources/course-details-img-1.jpg') ?>';">
-                            <div class="position-absolute top-0 start-0 w-100 h-100" style="background: linear-gradient(180deg, rgba(8, 47, 92, 0.4) 0%, rgba(8, 47, 92, 0.8) 100%);"></div>
-                            
-                            <!-- Badges Overlay -->
-                            <div class="position-absolute top-0 start-0 end-0 p-3 d-flex justify-content-between align-items-center">
-                                <div class="d-flex flex-wrap gap-1">
-                                    <?php $mb = $methodBadge($c['learning_method'] ?? null); ?>
-                                    <span class="badge rounded-pill px-3 py-1 small fw-semibold shadow-sm <?= $mb['class'] ?>">
-                                        <i class="<?= $mb['icon'] ?> me-1"></i><?= $mb['label'] ?>
-                                    </span>
-                                    <span class="badge bg-white text-navy rounded-pill px-2 py-1 small fw-bold shadow-sm">
-                                        <?= esc($c['code'] ?? 'KELAS') ?>
-                                    </span>
-                                </div>
-                                <?php
-                                $cStat = strtolower((string) ($c['class_status'] ?? 'active'));
-                                $cBadge = match ($cStat) {
-                                    'active', 'ongoing', 'berlangsung', 'aktif' => ['class' => 'bg-success text-white', 'label' => 'Aktif'],
-                                    'scheduled', 'open', 'published', 'terbuka' => ['class' => 'bg-primary text-white', 'label' => 'Terbuka'],
-                                    'completed', 'closed', 'selesai'            => ['class' => 'bg-secondary text-white', 'label' => 'Selesai'],
-                                    default                                     => ['class' => 'bg-warning text-dark', 'label' => 'Draft'],
-                                };
-                                ?>
-                                <span class="badge <?= $cBadge['class'] ?> rounded-pill px-2 py-1 small shadow-sm">
-                                    <?= esc($cBadge['label']) ?>
-                                </span>
-                            </div>
-
-                            <!-- Bottom Overlay: Trainer Role & Level -->
-                            <div class="position-absolute bottom-0 start-0 end-0 p-3 d-flex justify-content-between align-items-end text-white">
-                                <div>
-                                    <span class="badge bg-warning text-dark rounded-pill px-2 py-1 small fw-bold shadow-sm">
-                                        <i class="fas fa-id-badge me-1"></i><?= $trainerRoleLabel($c['trainer_role'] ?? 'primary') ?>
-                                    </span>
-                                    <?php if (! empty($c['course_level'])): ?>
-                                        <span class="badge bg-white text-navy rounded-pill px-2 py-1 small fw-bold shadow-sm ms-1">
-                                            <?= $levelLabel($c['course_level']) ?>
-                                        </span>
-                                    <?php endif; ?>
-                                </div>
-                                <span class="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-1 small">
-                                    PG: <?= esc($c['passing_grade'] ?? '70.00') ?>
-                                </span>
-                            </div>
-                        </div>
-
-                        <!-- Card Body -->
-                        <div class="card-body p-4 d-flex flex-column flex-grow-1">
-                            <!-- Title & Course -->
-                            <h2 class="h5 fw-bold text-navy mb-2"><?= esc($c['name'] ?? '-') ?></h2>
-                            <p class="text-muted small mb-2">
-                                <i class="fas fa-book-open text-primary me-1"></i> <?= esc($c['course_title'] ?? '-') ?>
-                            </p>
-                            <?php if (! empty($c['program_title'])): ?>
-                                <p class="text-muted small mb-2">
-                                    <i class="fas fa-award text-warning me-1"></i> Program: <?= esc($c['program_title']) ?>
-                                </p>
-                            <?php endif; ?>
-
-                            <!-- Location or link chip if available -->
-                            <?php if (! empty($c['location_or_link'])): ?>
-                                <div class="bg-light rounded-3 p-2 px-3 small text-muted mb-2 d-flex align-items-center gap-2">
-                                    <i class="fas fa-map-marker-alt text-danger"></i>
-                                    <span class="text-truncate"><?= esc($c['location_or_link']) ?></span>
-                                </div>
-                            <?php endif; ?>
-
-                            <!-- Target Audience chip if available -->
-                            <?php if (! empty($c['class_target_audience'])): ?>
-                                <div class="small text-muted mb-3 text-truncate" style="font-size: 0.75rem;">
-                                    <i class="fas fa-bullseye text-primary me-1"></i> Sasaran: <?= esc($c['class_target_audience']) ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <!-- Period -->
-                            <div class="bg-light rounded-3 p-2 px-3 small text-muted mb-3 d-flex align-items-center gap-2">
-                                <i class="far fa-calendar-alt text-primary"></i>
-                                <span>Periode: <?= esc(! empty($c['start_at']) ? date('d M Y', strtotime($c['start_at'])) : '-') ?> &ndash; <?= esc(! empty($c['end_at']) ? date('d M Y', strtotime($c['end_at'])) : '-') ?></span>
-                            </div>
-
-                            <!-- Quick Stats Row -->
-                            <div class="row g-2 text-center mb-3">
-                                <div class="col-3">
-                                    <div class="border rounded-3 py-2 bg-light">
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">Peserta</small>
-                                        <strong class="text-navy"><?= (int) ($c['participant_count'] ?? 0) ?></strong>
-                                    </div>
-                                </div>
-                                <div class="col-3">
-                                    <div class="border rounded-3 py-2 bg-light">
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">Modul</small>
-                                        <strong class="text-navy"><?= (int) ($c['modules_count'] ?? 0) ?></strong>
-                                    </div>
-                                </div>
-                                <div class="col-3">
-                                    <div class="border rounded-3 py-2 bg-light">
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">Ujian</small>
-                                        <strong class="text-navy"><?= (int) ($c['quizzes_count'] ?? 0) ?></strong>
-                                    </div>
-                                </div>
-                                <div class="col-3">
-                                    <div class="border rounded-3 py-2 bg-light">
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">Tugas</small>
-                                        <strong class="text-navy"><?= (int) ($c['assignments_count'] ?? 0) ?></strong>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Progress Bar (Contains 'Progres Kelas' anchor) -->
-                            <div class="mb-4">
-                                <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
-                                    <span>Rata-rata Progres Kelas</span>
-                                    <span class="fw-semibold text-navy"><?= esc($c['avg_progress'] ?? 0.0) ?>%</span>
-                                </div>
-                                <div class="progress rounded-pill" style="height: 6px; background: #eef2f7;">
-                                    <div class="progress-bar bg-success rounded-pill" role="progressbar" style="width: <?= esc($c['avg_progress'] ?? 0.0) ?>%"></div>
-                                </div>
-                            </div>
-
-                            <!-- Actions (Contains 'Masuk Kelas' anchor) -->
-                            <div class="mt-auto d-flex gap-2">
-                                <a href="<?= route_to('workspace.trainer.class.detail', $c['class_id']) ?>" class="btn btn-primary rounded-pill px-4 flex-grow-1 fw-semibold shadow-xs">
-                                    <i class="fas fa-door-open me-1"></i> Masuk Kelas
-                                </a>
-                                <a href="<?= route_to('workspace.trainer.class.detail', $c['class_id']) ?>?tab=materi" class="btn btn-outline-secondary rounded-pill px-3" title="Kelola Materi">
-                                    <i class="fas fa-book me-1"></i> Materi
-                                </a>
-                            </div>
-                        </div>
-                    </article>
+        <section class="wsp-panel">
+            <div class="wsp-empty-state border-0 shadow-none">
+                <div class="mb-2" style="font-size: 46px; color: #0c5aa6;">
+                    <iconify-icon icon="solar:book-bookmark-bold-duotone"></iconify-icon>
                 </div>
+                <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Penugasan Kelas</h2>
+                <p class="small text-muted mb-3">
+                    Anda belum ditugaskan sebagai instruktur pada kelas pelatihan aktif mana pun. Hubungi Admin atau Operator UKPBJ untuk penugasan kelas baru.
+                </p>
+                <a href="<?= route_to('workspace.trainer.home') ?>" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                    Kembali ke Beranda Trainer
+                </a>
+            </div>
+        </section>
+    <?php else: ?>
+        <div class="wsp-class-grid wsp-class-grid--triple ws-paginated-container" id="classesGrid" data-page-size="12">
+            <?php foreach ($classes as $c): ?>
+                <?php
+                $status      = (string) ($c['class_status'] ?? 'draft');
+                $statusLabel = match ($status) {
+                    'open'        => 'Pendaftaran Dibuka',
+                    'in_progress' => 'Sedang Berlangsung',
+                    'completed'   => 'Selesai',
+                    'draft'       => 'Draf Kelas',
+                    'cancelled'   => 'Dibatalkan',
+                    default       => ucfirst($status),
+                };
+                $statusTone = match ($status) {
+                    'open'        => 'bg-success-subtle text-success border-success-subtle',
+                    'in_progress' => 'bg-primary-subtle text-primary border-primary-subtle',
+                    'completed'   => 'bg-info-subtle text-info border-info-subtle',
+                    'cancelled'   => 'bg-danger-subtle text-danger border-danger-subtle',
+                    default       => 'bg-light text-secondary border',
+                };
+                $methodLabel = match ($c['learning_method'] ?? 'online_self_paced') {
+                    'online_live'       => 'Live Webinar',
+                    'offline_classroom' => 'Tatap Muka',
+                    'blended'           => 'Blended Learning',
+                    default             => 'Self-Paced Online',
+                };
+                $roleLabel = ($c['trainer_role'] ?? 'lead') === 'lead' ? 'Instruktur Utama' : 'Asisten';
+                $avgPct    = (float) ($c['avg_progress'] ?? 0);
+                $searchKey = strtolower(trim(($c['name'] ?? '') . ' ' . ($c['code'] ?? '') . ' ' . ($c['course_title'] ?? '') . ' ' . ($c['program_title'] ?? '')));
+                $classId   = (string) $c['class_id'];
+                ?>
+                <article class="wsp-task-card class-item" data-search="<?= esc($searchKey) ?>">
+                    <div class="wsp-task-card__head">
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <?php if (! empty($c['code'])): ?>
+                                <span class="wsp-badge-code text-dark border bg-light"><?= esc($c['code']) ?></span>
+                            <?php endif; ?>
+                            <span class="wsp-task-card__badge border <?= $statusTone ?>"><?= esc($statusLabel) ?></span>
+                        </div>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1" style="font-size: 11px;">
+                            <?= esc($roleLabel) ?>
+                        </span>
+                    </div>
+
+                    <span class="wsp-task-card__class">
+                        <?= esc($c['course_title'] ?? 'Pelatihan PBJ') ?>
+                        <?php if (! empty($c['program_title'])): ?>
+                            &bull; <?= esc($c['program_title']) ?>
+                        <?php endif; ?>
+                    </span>
+
+                    <h2 class="wsp-task-card__title"><?= esc($c['name']) ?></h2>
+
+                    <div class="wsp-card-inline-meta">
+                        <span><iconify-icon icon="solar:monitor-smartphone-linear"></iconify-icon> <?= esc($methodLabel) ?></span>
+                        <?php if (! empty($c['course_level'])): ?>
+                            <span><iconify-icon icon="solar:medal-ribbon-linear"></iconify-icon> <?= esc(ucfirst($c['course_level'])) ?></span>
+                        <?php endif; ?>
+                        <?php if (! empty($c['start_at'])): ?>
+                            <span><iconify-icon icon="solar:calendar-linear"></iconify-icon> <?= date('d M Y', strtotime($c['start_at'])) ?></span>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="wsp-cert-metrics">
+                        <div class="wsp-cert-metric">
+                            <span>Peserta</span>
+                            <strong><?= (int) ($c['participant_count'] ?? 0) ?></strong>
+                        </div>
+                        <div class="wsp-cert-metric">
+                            <span>Modul</span>
+                            <strong><?= (int) ($c['modules_count'] ?? 0) ?></strong>
+                        </div>
+                        <div class="wsp-cert-metric">
+                            <span>Quiz</span>
+                            <strong><?= (int) ($c['quizzes_count'] ?? 0) ?></strong>
+                        </div>
+                        <div class="wsp-cert-metric">
+                            <span>Tugas</span>
+                            <strong><?= (int) ($c['assignments_count'] ?? 0) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="wsp-class-card__progress mt-auto">
+                        <div class="wsp-class-card__progress-head">
+                            <span>Rata-rata Progres Peserta</span>
+                            <strong><?= number_format($avgPct, 1) ?>%</strong>
+                        </div>
+                        <div class="wsp-progress-track">
+                            <div class="wsp-progress-fill <?= $avgPct >= 100 ? 'wsp-progress-fill--done' : '' ?>" style="width: <?= min(100, max(0, $avgPct)) ?>%"></div>
+                        </div>
+                    </div>
+
+                    <div class="wsp-task-card__foot wsp-action-row">
+                        <a href="<?= route_to('workspace.trainer.class.detail', $classId) ?>" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold flex-grow-1">
+                            <i class="fas fa-sliders-h me-1"></i> Kelola Kelas
+                        </a>
+                        <a href="<?= route_to('workspace.trainer.class.detail', $classId) ?>?tab=materi" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-book-open me-1"></i> Materi
+                        </a>
+                    </div>
+                </article>
             <?php endforeach; ?>
         </div>
+
+        <section id="noSearchResult" class="wsp-panel d-none mt-3">
+            <div class="wsp-empty-state border-0 shadow-none py-4">
+                <i class="fas fa-search fa-2x text-muted mb-2"></i>
+                <h3 class="h6 fw-bold text-navy mb-1">Kelas Tidak Ditemukan</h3>
+                <p class="text-muted small mb-0">Coba gunakan kata kunci pencarian atau kode kelas yang berbeda.</p>
+            </div>
+        </section>
     <?php endif; ?>
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const searchInput = document.getElementById('classSearchInput');
-    if (searchInput) {
+    var searchInput = document.getElementById('classSearchInput');
+    var items       = document.querySelectorAll('.class-item');
+    var noResult    = document.getElementById('noSearchResult');
+    var countBadge  = document.getElementById('wsTrainerClassCount');
+
+    if (searchInput && items.length > 0) {
         searchInput.addEventListener('input', function() {
-            const query = this.value.toLowerCase().trim();
-            const items = document.querySelectorAll('.class-searchable-item');
+            var q       = this.value.toLowerCase().trim();
+            var visible = 0;
+
             items.forEach(function(item) {
-                const className = item.getAttribute('data-class-name') || '';
-                const courseTitle = item.getAttribute('data-course-title') || '';
-                if (className.includes(query) || courseTitle.includes(query)) {
-                    item.style.display = '';
+                var text = item.getAttribute('data-search') || '';
+                if (q === '' || text.indexOf(q) !== -1) {
+                    item.classList.remove('d-none');
+                    item.dataset.wsFilterHidden = '0';
+                    visible++;
                 } else {
-                    item.style.display = 'none';
+                    item.classList.add('d-none');
+                    item.dataset.wsFilterHidden = '1';
                 }
             });
+
+            if (countBadge) {
+                countBadge.textContent = String(visible);
+            }
+            if (noResult) {
+                noResult.classList.toggle('d-none', visible > 0);
+            }
+            if (typeof window.BegawiRefreshPagination === 'function') {
+                window.BegawiRefreshPagination('#classesGrid');
+            }
         });
     }
 });

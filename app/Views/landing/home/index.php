@@ -1,13 +1,16 @@
 <?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('pageStyles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-news.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-news.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-news.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-events.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-events.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-events.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-knowledge.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-knowledge.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-knowledge.css') : '1.0' ?>" />
 <link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-home.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-home.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-home.css') : '2.0' ?>" />
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 
 <?php
-$stats          = $stats ?? ['total_regulations' => 0, 'total_courses' => 0, 'total_classes' => 0, 'total_knowledge' => 0, 'total_downloads' => 0, 'total_users' => 0];
+$stats          = $stats ?? ['total_regulations' => 0, 'total_courses' => 0, 'total_classes' => 0, 'total_events' => 0, 'total_knowledge' => 0, 'total_downloads' => 0, 'total_users' => 0];
 $courses        = $courses ?? [];
 $regulations    = $regulations ?? [];
 $articles       = $articles ?? [];
@@ -170,351 +173,291 @@ $bulanIndo = [
 <!-- =========================================================
      2. GATEWAY PENCARIAN TERPADU & LIVE KPI COUNTER
      ========================================================= -->
-<section class="portal-gateway-section">
+<section class="portal-gateway-section hm-gateway-section" id="section-search">
     <div class="container">
-        <div class="portal-gateway-card">
-            <!-- Search Form -->
-            <form action="<?= site_url('regulasi') ?>" method="get" id="heroSearchForm" class="hero-search-box">
-                <div class="hero-search-input-wrap d-flex align-items-center flex-grow-1 gap-2">
-                    <iconify-icon icon="solar:magnifer-linear" class="text-primary text-xl flex-shrink-0"></iconify-icon>
-                    <input type="text" name="q" id="heroSearchInput" placeholder="Cari regulasi perpres, materi kursus, template KAK/HPS, atau artikel..." required autocomplete="off">
+        <div class="hm-search-card">
+            <form action="<?= site_url('regulasi') ?>" method="get" id="heroSearchForm" class="hm-search-bar">
+                <div class="hm-search-scope">
+                    <iconify-icon icon="solar:widget-4-bold" class="hm-search-scope__ico"></iconify-icon>
+                    <select id="heroSearchTarget" class="ignore hm-search-select" aria-label="Target Modul Pencarian">
+                        <option value="regulasi">Regulasi PBJ</option>
+                        <option value="arena-belajar/course">Arena Belajar</option>
+                        <option value="bunga-rampai/artikel">Bunga Rampai</option>
+                        <option value="event">Event &amp; Agenda</option>
+                        <option value="verifikasi-sertifikat">Cek Sertifikat</option>
+                    </select>
                 </div>
-                <!-- Class 'ignore' prevents niceSelect plugin from duplicating this dropdown -->
-                <select id="heroSearchTarget" class="ignore hero-search-target-select" aria-label="Target Modul Pencarian">
-                    <option value="regulasi">Regulasi PBJ</option>
-                    <option value="arena-belajar/course">Arena Belajar</option>
-                    <option value="bunga-rampai/artikel">Bunga Rampai</option>
-                    <option value="event">Event &amp; Agenda</option>
-                    <option value="verifikasi-sertifikat">Cek Sertifikat</option>
-                </select>
-                <button type="submit" class="btn-search">
+                <div class="hm-search-input-wrap">
+                    <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
+                    <input type="text" name="q" id="heroSearchInput" class="hm-search-input" placeholder="Cari regulasi perpres, materi kursus, template KAK/HPS, atau artikel..." required autocomplete="off">
+                    <kbd class="hm-search-kbd d-none d-lg-inline-flex" title="Tekan / untuk fokus pencarian">/</kbd>
+                </div>
+                <button type="submit" class="hm-search-submit">
                     <span>Cari</span>
-                    <iconify-icon icon="solar:arrow-right-bold"></iconify-icon>
+                    <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
                 </button>
             </form>
 
-            <!-- Quick Keyword Tags -->
-            <div class="hero-quick-tags">
-                <span class="quick-tags-label"><iconify-icon icon="solar:bolt-bold" class="text-warning"></iconify-icon> Pencarian Cepat:</span>
-                <a href="<?= site_url('regulasi?q=Perpres+46+Tahun+2025') ?>" class="quick-tag-pill">Perpres 46/2025</a>
-                <a href="<?= site_url('regulasi?q=Peraturan+LKPP') ?>" class="quick-tag-pill">Peraturan LKPP</a>
-                <a href="<?= site_url('bunga-rampai/template-dokumen') ?>" class="quick-tag-pill">Template KAK &amp; HPS</a>
-                <a href="<?= site_url('arena-belajar/course') ?>" class="quick-tag-pill">Course PBJ</a>
-                <a href="<?= site_url('event') ?>" class="quick-tag-pill">Agenda Bimtek &amp; Webinar</a>
-                <a href="<?= site_url('verifikasi-sertifikat') ?>" class="quick-tag-pill">Verifikasi Sertifikat</a>
-            </div>
-
             <!-- Mobile Quick App Grid (< 768px Only) -->
-            <div class="lp-mob-quickapps d-md-none" aria-label="Menu Cepat Portal">
+            <div class="lp-mob-quickapps d-md-none mt-3 pt-3 border-top" aria-label="Menu Cepat Portal">
                 <a href="<?= site_url('regulasi') ?>" class="lp-mob-quickapp">
                     <span class="lp-mob-quickapp__ico" style="background: #fef3c7; color: #b45309;"><iconify-icon icon="solar:diploma-verified-bold"></iconify-icon></span>
                     <span>Regulasi</span>
                 </a>
                 <a href="<?= site_url('arena-belajar') ?>" class="lp-mob-quickapp">
                     <span class="lp-mob-quickapp__ico" style="background: #dbeafe; color: #0c5aa6;"><iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon></span>
-                    <span>Arena Belajar</span>
+                    <span>Belajar</span>
                 </a>
                 <a href="<?= site_url('event') ?>" class="lp-mob-quickapp">
                     <span class="lp-mob-quickapp__ico" style="background: #dcfce7; color: #047857;"><iconify-icon icon="solar:calendar-mark-bold"></iconify-icon></span>
-                    <span>Event PBJ</span>
+                    <span>Event</span>
                 </a>
                 <a href="<?= site_url('berita') ?>" class="lp-mob-quickapp">
                     <span class="lp-mob-quickapp__ico" style="background: #e0e7ff; color: #4338ca;"><iconify-icon icon="solar:document-text-bold"></iconify-icon></span>
-                    <span>Berita PBJ</span>
+                    <span>Berita</span>
                 </a>
                 <a href="<?= site_url('bunga-rampai') ?>" class="lp-mob-quickapp">
                     <span class="lp-mob-quickapp__ico" style="background: #fce7f3; color: #be185d;"><iconify-icon icon="solar:book-bookmark-bold"></iconify-icon></span>
-                    <span>Bunga Rampai</span>
+                    <span>Rampai</span>
                 </a>
                 <a href="<?= site_url('verifikasi-sertifikat') ?>" class="lp-mob-quickapp">
                     <span class="lp-mob-quickapp__ico" style="background: #f1f5f9; color: #0f172a;"><iconify-icon icon="solar:shield-check-bold"></iconify-icon></span>
-                    <span>Cek Sertifikat</span>
+                    <span>Sertifikat</span>
                 </a>
             </div>
+        </div>
 
-            <!-- Live KPI Counter Ribbon (4 Cards) -->
-            <div class="row g-3 pt-3 border-top gateway-kpi-grid">
-                <div class="col-lg-3 col-6">
-                    <div class="gateway-kpi-item">
-                        <div class="gateway-kpi-icon kpi-icon--warning">
-                            <iconify-icon icon="solar:diploma-verified-bold"></iconify-icon>
-                        </div>
-                        <div class="gateway-kpi-info">
-                            <div class="gateway-kpi-num"><?= number_format((int) ($stats['total_regulations'] ?? 0)) ?></div>
-                            <div class="gateway-kpi-label">Regulasi PBJ Terbit</div>
+        <!-- 4-Column Compact KPI Blocks below Search -->
+        <?php
+        $kpiBlocks = [
+            [
+                'url'    => site_url('regulasi'),
+                'accent' => '#d97706',
+                'bg'     => '#fffbeb',
+                'icon'   => 'solar:diploma-verified-bold',
+                'val'    => (int) ($stats['total_regulations'] ?? 0),
+                'label'  => 'Regulasi Terdata',
+            ],
+            [
+                'url'    => site_url('arena-belajar/kelas'),
+                'accent' => '#0c5aa6',
+                'bg'     => '#eff6ff',
+                'icon'   => 'solar:square-academic-cap-2-bold',
+                'val'    => (int) ($stats['total_classes'] ?? ($stats['total_courses'] ?? 0)),
+                'label'  => 'Kelas Tersedia',
+            ],
+            [
+                'url'    => site_url('event'),
+                'accent' => '#059669',
+                'bg'     => '#ecfdf5',
+                'icon'   => 'solar:calendar-mark-bold',
+                'val'    => (int) ($stats['total_events'] ?? count($upcomingEventsNear ?? [])),
+                'label'  => 'Event & Agenda',
+            ],
+            [
+                'url'    => route_to('dashboard.auth.register'),
+                'accent' => '#6d28d9',
+                'bg'     => '#f5f3ff',
+                'icon'   => 'solar:users-group-rounded-bold',
+                'val'    => (int) ($stats['total_users'] ?? 0),
+                'label'  => 'Pengguna Terdaftar',
+            ],
+        ];
+        ?>
+        <div class="hm-kpi-grid">
+            <?php foreach ($kpiBlocks as $kb): ?>
+                <a href="<?= esc($kb['url'], 'attr') ?>" class="hm-kpi-card" style="--kpi-accent: <?= esc($kb['accent']) ?>; --kpi-bg: <?= esc($kb['bg']) ?>;">
+                    <div class="hm-kpi-card__left">
+                        <span class="hm-kpi-icon" aria-hidden="true">
+                            <iconify-icon icon="<?= esc($kb['icon']) ?>"></iconify-icon>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="hm-kpi-val"><?= number_format($kb['val']) ?></div>
+                            <div class="hm-kpi-lbl"><?= esc($kb['label']) ?></div>
                         </div>
                     </div>
-                </div>
-                <div class="col-lg-3 col-6">
-                    <div class="gateway-kpi-item">
-                        <div class="gateway-kpi-icon kpi-icon--info">
-                            <iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon>
-                        </div>
-                        <div class="gateway-kpi-info">
-                            <div class="gateway-kpi-num"><?= number_format((int) ($stats['total_courses'] ?? 0)) ?><?= ((int) ($stats['total_courses'] ?? 0)) > 0 ? '+' : '' ?></div>
-                            <div class="gateway-kpi-label">Kursus &amp; Materi Belajar</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-lg-3 col-6">
-                    <div class="gateway-kpi-item">
-                        <div class="gateway-kpi-icon kpi-icon--success">
-                            <iconify-icon icon="solar:book-bookmark-bold"></iconify-icon>
-                        </div>
-                        <div class="gateway-kpi-info">
-                            <div class="gateway-kpi-num"><?= number_format((int) ($stats['total_knowledge'] ?? 0)) ?><?= ((int) ($stats['total_knowledge'] ?? 0)) > 0 ? '+' : '' ?></div>
-                            <div class="gateway-kpi-label">Artikel &amp; Template Dokumen</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-lg-3 col-6">
-                    <div class="gateway-kpi-item">
-                        <div class="gateway-kpi-icon kpi-icon--primary">
-                            <iconify-icon icon="solar:users-group-rounded-bold"></iconify-icon>
-                        </div>
-                        <div class="gateway-kpi-info">
-                            <div class="gateway-kpi-num"><?= number_format((int) ($stats['total_users'] ?? 0)) ?><?= ((int) ($stats['total_users'] ?? 0)) > 0 ? '+' : '' ?></div>
-                            <div class="gateway-kpi-label">Aparatur &amp; Peserta Terdaftar</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+                    <span class="hm-kpi-arrow" aria-hidden="true">
+                        <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                    </span>
+                </a>
+            <?php endforeach; ?>
         </div>
     </div>
 </section>
 
 <!-- =========================================================
-     3. PILAR EKOSISTEM BEGAWIPENGADAAN (THE 5 CORE PILLARS)
+     3. PILAR EKOSISTEM BEGAWIPENGADAAN (5 CORE PILLARS)
      ========================================================= -->
-<section class="section-spacious bg-white">
+<section class="hm-sec" id="section-services">
+    <?php
+    $pilarList = array_values(array_filter($featureHighlights ?? [], fn($h) => ($h['section_key'] ?? '') === 'pilar_begawi'));
+    $bgMap = [
+        '#0c5aa6' => '#eff6ff',
+        '#10b981' => '#ecfdf5',
+        '#f59e0b' => '#fffbeb',
+        '#8b5cf6' => '#f5f3ff',
+        '#7e22ce' => '#f5f3ff',
+        '#0284c7' => '#f0f9ff',
+        '#6366f1' => '#eef2ff',
+    ];
+
+    if (empty($pilarList)) {
+        $pilarList = [
+            [
+                'title'       => 'Arena Belajar',
+                'subtitle'    => 'E-Learning PBJ',
+                'badge_text'  => 'E-Learning PBJ',
+                'description' => 'Pusat pelatihan mandiri berbasis e-learning, program pembinaan PBJ, modul berjenjang, dan kelas interaktif UKPBJ Lampung.',
+                'link_url'    => 'arena-belajar',
+                'color_hex'   => '#0c5aa6',
+                'icon_class'  => 'solar:square-academic-cap-2-bold',
+            ],
+            [
+                'title'       => 'Bunga Rampai PBJ',
+                'subtitle'    => 'Literasi & Template',
+                'badge_text'  => 'Literasi & Template',
+                'description' => 'Ensiklopedia literasi praktis: artikel wawasan, template dokumen kerja (KAK, HPS, Kontrak), studi kasus, dan galeri multimedia.',
+                'link_url'    => 'bunga-rampai',
+                'color_hex'   => '#10b981',
+                'icon_class'  => 'solar:book-bookmark-bold',
+            ],
+            [
+                'title'       => 'Regulasi & Payung Hukum',
+                'subtitle'    => 'Produk Hukum',
+                'badge_text'  => 'Produk Hukum',
+                'description' => 'Koleksi terstruktur peraturan perundang-undangan (Perpres, PerLKPP, Perda Lampung, Surat Edaran), beserta silsilah relasi aturan.',
+                'link_url'    => 'regulasi',
+                'color_hex'   => '#f59e0b',
+                'icon_class'  => 'solar:scale-bold',
+            ],
+            [
+                'title'       => 'Klinik Konsultasi & Tanya Jawab',
+                'subtitle'    => 'Konsultasi & FAQ',
+                'badge_text'  => 'Konsultasi & FAQ',
+                'description' => 'Layanan tanya jawab regulasi pengadaan dan pendampingan teknis bagi Pokja, PPK, dan pelaku usaha.',
+                'link_url'    => 'bunga-rampai/faq',
+                'color_hex'   => '#0284c7',
+                'icon_class'  => 'solar:chat-round-dots-bold',
+            ],
+        ];
+    }
+
+    $pilarList[4] = [
+        'title'       => 'Event & Agenda',
+        'subtitle'    => 'Webinar & Bimtek',
+        'badge_text'  => 'Webinar & Bimtek',
+        'description' => 'Jadwal webinar pengadaan, bimbingan teknis, workshop kompetensi, serta kalender kegiatan UKPBJ Lampung.',
+        'link_url'    => 'event',
+        'color_hex'   => '#8b5cf6',
+        'icon_class'  => 'solar:calendar-bold',
+    ];
+    $svcCols = min(5, max(3, count($pilarList)));
+    ?>
     <div class="container">
-        <div class="section-title-wrap text-center">
-            <div class="section-title-tag">
-                <iconify-icon icon="solar:layers-bold"></iconify-icon>
-                <span>Pilar Ekosistem BegawiPengadaan</span>
-            </div>
-            <h2 class="section-title-main">Satu Pintu Layanan Digital Pengadaan Barang/Jasa</h2>
-            <p class="section-title-desc mx-auto">Dirancang untuk memenuhi seluruh siklus kebutuhan Pejabat Pembuat Komitmen (PPK), Pokja Pemilihan, Pejabat Pengadaan, Penyedia Barang/Jasa, dan Auditor di Provinsi Lampung.</p>
+        <div class="hm-sec-head hm-sec-head--center">
+            <h2 class="hm-sec-title">Satu Pintu Layanan Digital <span>Pengadaan Barang/Jasa</span></h2>
+            <p class="hm-sec-desc">Terintegrasi untuk kebutuhan PPK, Pokja Pemilihan, Pejabat Pengadaan, Penyedia, dan Auditor Provinsi Lampung.</p>
         </div>
 
-        <div class="row g-3 g-md-4">
-            <?php
-            $pilarList = array_values(array_filter($featureHighlights ?? [], fn($h) => ($h['section_key'] ?? '') === 'pilar_begawi'));
-            $bgMap = [
-                '#0c5aa6' => '#eff6ff',
-                '#10b981' => '#ecfdf5',
-                '#f59e0b' => '#fffbeb',
-                '#8b5cf6' => '#f5f3ff',
-                '#7e22ce' => '#f5f3ff',
-                '#0284c7' => '#f0f9ff',
-                '#6366f1' => '#eef2ff',
-            ];
+        <div class="hm-svc-grid" id="servicesRail" style="--svc-cols: <?= $svcCols ?>;" role="region" aria-label="Daftar Pilar Layanan Digital PBJ">
+            <?php foreach ($pilarList as $pIdx => $h):
+                $accent        = ! empty($h['color_hex']) ? (string) $h['color_hex'] : '#0c5aa6';
+                $bg            = $bgMap[strtolower($accent)] ?? '#eff6ff';
+                $icon          = ! empty($h['icon_class']) ? (string) $h['icon_class'] : 'solar:layers-bold';
+                $eyebrow       = ! empty($h['badge_text']) ? (string) $h['badge_text'] : (! empty($h['subtitle']) ? (string) $h['subtitle'] : 'Layanan ' . sprintf('%02d', $pIdx + 1));
+                $url           = ! empty($h['link_url']) ? (str_starts_with((string) $h['link_url'], 'http') ? (string) $h['link_url'] : site_url((string) $h['link_url'])) : site_url('arena-belajar');
+                $searchContext = strtolower(($h['title'] ?? '') . ' ' . ($h['link_url'] ?? ''));
+
+                if (str_contains($searchContext, 'belajar') || str_contains($searchContext, 'course') || str_contains($searchContext, 'diklat')) {
+                    $statHtml = '<strong>' . number_format((int) ($stats['total_classes'] ?? 0)) . '</strong> Kelas &middot; <strong>' . number_format((int) ($stats['total_courses'] ?? 0)) . '</strong> Kursus';
+                } elseif (str_contains($searchContext, 'rampai') || str_contains($searchContext, 'bunga') || str_contains($searchContext, 'dokumen')) {
+                    $statHtml = '<strong>' . number_format((int) ($stats['total_knowledge'] ?? 0)) . '</strong> Literasi &middot; <strong>' . number_format((int) ($stats['total_knowledge_categories'] ?? 0)) . '</strong> Topik';
+                } elseif (str_contains($searchContext, 'regulasi') || str_contains($searchContext, 'hukum')) {
+                    $statHtml = '<strong>' . number_format((int) ($stats['total_regulations'] ?? 0)) . '</strong> Regulasi &middot; <strong>' . number_format((int) ($stats['total_regulation_categories'] ?? 0)) . '</strong> Kat';
+                } elseif (str_contains($searchContext, 'event') || str_contains($searchContext, 'agenda')) {
+                    $statHtml = '<strong>' . number_format((int) ($stats['total_events'] ?? 0)) . '</strong> Agenda Terjadwal';
+                } elseif (str_contains($searchContext, 'konsultasi') || str_contains($searchContext, 'faq') || str_contains($searchContext, 'kontak') || str_contains($searchContext, 'klinik')) {
+                    $statHtml = '<strong>' . number_format(count($faqs ?? [])) . '</strong> FAQ &middot; Helpdesk';
+                } elseif (str_contains($searchContext, 'sertifikat') || str_contains($searchContext, 'verifikasi')) {
+                    $statHtml = '<strong>QR Validasi</strong> Resmi';
+                } else {
+                    $statHtml = '<strong>Layanan</strong> Terintegrasi';
+                }
             ?>
-            <?php if (! empty($pilarList)): ?>
-                <?php
-                $totalPillars = count($pilarList);
-                foreach ($pilarList as $pIdx => $h):
-                    $colClass = ($totalPillars === 5)
-                        ? (($pIdx < 3) ? 'col-12 col-md-6 col-lg-4' : 'col-12 col-md-6 col-lg-6')
-                        : (($totalPillars === 4) ? 'col-12 col-md-6 col-lg-3' : 'col-12 col-md-6 col-lg-4');
-                    $accent = ! empty($h['color_hex']) ? $h['color_hex'] : '#0c5aa6';
-                    $bg = $bgMap[strtolower($accent)] ?? '#f8fafc';
-                    $icon = ! empty($h['icon_class']) ? $h['icon_class'] : 'solar:layers-bold';
-                    $badge = ! empty($h['badge_text']) ? $h['badge_text'] : (! empty($h['subtitle']) ? $h['subtitle'] : 'Pilar ' . sprintf('%02d', $pIdx + 1));
-                    $url = ! empty($h['link_url']) ? (str_starts_with($h['link_url'], 'http') ? $h['link_url'] : site_url($h['link_url'])) : site_url('arena-belajar');
-                    $actionLabel = ! empty($h['subtitle']) ? $h['subtitle'] : 'Eksplorasi Layanan';
-                    $searchContext = strtolower(($h['title'] ?? '') . ' ' . ($h['link_url'] ?? ''));
-                ?>
-                    <div class="<?= esc($colClass) ?>">
-                        <div class="pillar-card" style="--pillar-accent: <?= esc($accent) ?>; --pillar-bg: <?= esc($bg) ?>;">
-                            <div class="d-flex align-items-center justify-content-between mb-3">
-                                <div class="pillar-icon-box">
-                                    <iconify-icon icon="<?= esc($icon) ?>"></iconify-icon>
-                                </div>
-                                <span class="badge-soft-primary px-3 py-1 radius-999 text-xs fw-bold" style="background: <?= esc($bg) ?> !important; color: <?= esc($accent) ?> !important; border-color: <?= esc($accent) ?>33 !important;"><?= esc($badge) ?></span>
-                            </div>
-                            <h3 class="pillar-title"><?= esc($h['title']) ?></h3>
-                            <p class="pillar-desc"><?= esc($h['description']) ?></p>
-                            <div class="pillar-stat-row">
-                                <?php if (str_contains($searchContext, 'belajar') || str_contains($searchContext, 'course') || str_contains($searchContext, 'diklat')): ?>
-                                    <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_courses'] ?? 0) ?></strong> Kursus</span>
-                                    <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_programs'] ?? 0) ?></strong> Program</span>
-                                <?php elseif (str_contains($searchContext, 'rampai') || str_contains($searchContext, 'bunga') || str_contains($searchContext, 'dokumen')): ?>
-                                    <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_knowledge'] ?? 0) ?></strong> Artikel &amp; Template</span>
-                                    <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_knowledge_categories'] ?? 0) ?></strong> Topik</span>
-                                <?php elseif (str_contains($searchContext, 'regulasi') || str_contains($searchContext, 'hukum')): ?>
-                                    <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_regulations'] ?? 0) ?></strong> Regulasi</span>
-                                    <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_regulation_categories'] ?? 0) ?></strong> Kategori</span>
-                                <?php elseif (str_contains($searchContext, 'konsultasi') || str_contains($searchContext, 'faq') || str_contains($searchContext, 'kontak') || str_contains($searchContext, 'klinik')): ?>
-                                    <span class="pillar-stat-chip"><strong><?= count($faqs ?? []) ?></strong> FAQ Aktif</span>
-                                    <span class="pillar-stat-chip"><strong>24/7</strong> Helpdesk</span>
-                                <?php elseif (str_contains($searchContext, 'sertifikat') || str_contains($searchContext, 'verifikasi')): ?>
-                                    <span class="pillar-stat-chip"><strong>QR Code</strong> Validasi</span>
-                                    <span class="pillar-stat-chip"><strong>SSL</strong> Aman Terenkripsi</span>
-                                <?php else: ?>
-                                    <span class="pillar-stat-chip"><strong><?= esc($h['code'] ?? sprintf('%02d', $pIdx + 1)) ?></strong> Standar</span>
-                                    <span class="pillar-stat-chip"><strong>Terverifikasi</strong></span>
-                                <?php endif; ?>
-                            </div>
-                            <a href="<?= esc($url) ?>" class="pillar-link mt-auto">
-                                <span><?= esc($actionLabel) ?></span>
+                <a href="<?= esc($url, 'attr') ?>" class="hm-svc-card" style="--svc-accent: <?= esc($accent) ?>; --svc-bg: <?= esc($bg) ?>;">
+                    <div class="hm-svc-card__top">
+                        <span class="hm-svc-card__ico" aria-hidden="true">
+                            <iconify-icon icon="<?= esc($icon) ?>"></iconify-icon>
+                        </span>
+                        <span class="hm-svc-card__num"><?= sprintf('%02d', $pIdx + 1) ?></span>
+                    </div>
+
+                    <div class="hm-svc-card__body">
+                        <div class="hm-svc-card__sub"><?= esc($eyebrow) ?></div>
+                        <h3 class="hm-svc-card__title"><?= esc($h['title'] ?? '') ?></h3>
+                        <p class="hm-svc-card__desc"><?= esc($h['description'] ?? '') ?></p>
+
+                        <div class="hm-svc-card__foot">
+                            <span class="hm-svc-card__stat"><?= $statHtml ?></span>
+                            <span class="hm-svc-card__arrow" aria-hidden="true">
                                 <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                            </a>
+                            </span>
                         </div>
                     </div>
-                <?php endforeach; ?>
-            <?php else: ?>
-                <!-- Pilar 1: Arena Belajar Fallback -->
-                <div class="col-12 col-md-6 col-lg-4">
-                    <div class="pillar-card" style="--pillar-accent: #0c5aa6; --pillar-bg: #eff6ff;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div class="pillar-icon-box">
-                                <iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon>
-                            </div>
-                            <span class="badge-soft-primary px-3 py-1 radius-999 text-xs fw-bold">E-Learning &amp; Sertifikasi</span>
-                        </div>
-                        <h3 class="pillar-title">Arena Belajar</h3>
-                        <p class="pillar-desc">Pusat pelatihan mandiri berbasis e-learning, program pembinaan PBJ, modul berjenjang, dan kelas interaktif bersama instruktur dan praktisi UKPBJ Provinsi Lampung.</p>
-                        <div class="pillar-stat-row">
-                            <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_courses'] ?? 0) ?></strong> Kursus</span>
-                            <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_programs'] ?? 0) ?></strong> Program</span>
-                        </div>
-                        <a href="<?= site_url('arena-belajar') ?>" class="pillar-link mt-auto">
-                            <span>Eksplorasi Pembelajaran</span>
-                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                        </a>
-                    </div>
-                </div>
+                </a>
+            <?php endforeach; ?>
+        </div>
 
-                <!-- Pilar 2: Bunga Rampai Fallback -->
-                <div class="col-12 col-md-6 col-lg-4">
-                    <div class="pillar-card" style="--pillar-accent: #10b981; --pillar-bg: #ecfdf5;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div class="pillar-icon-box">
-                                <iconify-icon icon="solar:book-bookmark-bold"></iconify-icon>
-                            </div>
-                            <span class="badge-soft-success px-3 py-1 radius-999 text-xs fw-bold">Dokumen &amp; Studi Kasus</span>
-                        </div>
-                        <h3 class="pillar-title">Bunga Rampai PBJ</h3>
-                        <p class="pillar-desc">Ensiklopedia literasi praktis: artikel wawasan, template dokumen kerja (KAK, HPS, Kontrak), studi kasus penanganan sanggah, dan galeri multimedia.</p>
-                        <div class="pillar-stat-row">
-                            <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_knowledge'] ?? 0) ?></strong> Artikel &amp; Template</span>
-                            <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_knowledge_categories'] ?? 0) ?></strong> Topik</span>
-                        </div>
-                        <a href="<?= site_url('bunga-rampai') ?>" class="pillar-link mt-auto">
-                            <span>Buka Bunga Rampai</span>
-                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Pilar 3: Regulasi PBJ Fallback -->
-                <div class="col-12 col-md-6 col-lg-4">
-                    <div class="pillar-card" style="--pillar-accent: #f59e0b; --pillar-bg: #fffbeb;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div class="pillar-icon-box">
-                                <iconify-icon icon="solar:scale-bold"></iconify-icon>
-                            </div>
-                            <span class="badge-soft-warning px-3 py-1 radius-999 text-xs fw-bold">Produk Hukum Resmi</span>
-                        </div>
-                        <h3 class="pillar-title">Regulasi &amp; Payung Hukum</h3>
-                        <p class="pillar-desc">Koleksi terstruktur peraturan perundang-undangan (Perpres, PerLKPP, Perda Lampung, Surat Edaran), riwayat naskah versi, dan silsilah relasi aturan hukum.</p>
-                        <div class="pillar-stat-row">
-                            <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_regulations'] ?? 0) ?></strong> Regulasi</span>
-                            <span class="pillar-stat-chip"><strong><?= (int) ($stats['total_regulation_categories'] ?? 0) ?></strong> Kategori</span>
-                        </div>
-                        <a href="<?= site_url('regulasi') ?>" class="pillar-link mt-auto">
-                            <span>Pusat Regulasi PBJ</span>
-                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Pilar 4: Klinik Konsultasi & FAQ Fallback -->
-                <div class="col-12 col-md-6 col-lg-6">
-                    <div class="pillar-card" style="--pillar-accent: #8b5cf6; --pillar-bg: #f5f3ff;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div class="pillar-icon-box">
-                                <iconify-icon icon="solar:chat-round-dots-bold"></iconify-icon>
-                            </div>
-                            <span class="badge-soft-primary px-3 py-1 radius-999 text-xs fw-bold" style="background: #f3e8ff !important; color: #7e22ce !important; border-color: #e9d5ff !important;">Helpdesk &amp; Mitigasi</span>
-                        </div>
-                        <h3 class="pillar-title">Klinik Konsultasi &amp; Tanya Jawab</h3>
-                        <p class="pillar-desc">Bimbingan teknis terarah dan tanya jawab spesifik mengenai persoalan regulasi, kendala pemilihan penyedia, penyesuaian harga, serta tata cara mitigasi risiko audit kepengadaan.</p>
-                        <div class="pillar-stat-row">
-                            <span class="pillar-stat-chip"><strong><?= count($faqs) ?></strong> FAQ Aktif</span>
-                            <span class="pillar-stat-chip"><strong>24/7</strong> Helpdesk</span>
-                        </div>
-                        <a href="<?= site_url('bunga-rampai/faq') ?>" class="pillar-link mt-auto">
-                            <span>Lihat FAQ &amp; Bimbingan</span>
-                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Pilar 5: Verifikasi Sertifikat Digital Fallback -->
-                <div class="col-12 col-md-6 col-lg-6">
-                    <div class="pillar-card" style="--pillar-accent: #0284c7; --pillar-bg: #f0f9ff;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div class="pillar-icon-box">
-                                <iconify-icon icon="solar:diploma-verified-bold"></iconify-icon>
-                            </div>
-                            <span class="badge-soft-info px-3 py-1 radius-999 text-xs fw-bold">Validasi QR Code</span>
-                        </div>
-                        <h3 class="pillar-title">Verifikasi Sertifikat Digital</h3>
-                        <p class="pillar-desc">Validasi keabsahan sertifikat kegiatan belajar, bukti tanda lulus, dan peningkatan pengetahuan yang diterbitkan resmi oleh Biro Pengadaan Barang dan Jasa Provinsi Lampung.</p>
-                        <div class="pillar-stat-row">
-                            <span class="pillar-stat-chip"><strong>QR Code</strong> Validasi</span>
-                            <span class="pillar-stat-chip"><strong>SSL</strong> Aman Terenkripsi</span>
-                        </div>
-                        <a href="<?= site_url('verifikasi-sertifikat') ?>" class="pillar-link mt-auto">
-                            <span>Cek Keabsahan Sertifikat</span>
-                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                        </a>
-                    </div>
-                </div>
-            <?php endif; ?>
+        <div class="hm-rail-pager d-none" id="servicesRailPager" aria-label="Navigasi Halaman Layanan">
+            <div class="hm-rail-dots" id="servicesRailDots" role="tablist"></div>
+            <span class="hm-rail-count" id="servicesRailCount"></span>
         </div>
     </div>
 </section>
 
 <!-- =========================================================
-     4. ARENA BELAJAR: 3 KELAS TERBARU
+     4. ARENA BELAJAR: KELAS & BATCH PEMBELAJARAN TERBARU (4 CARD VIEW, 10 SWIPE + SEE ALL END)
      ========================================================= -->
-<section class="section-spacious bg-light">
+<section class="hm-sec hm-sec--alt" id="section-classes">
     <div class="container">
-        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+        <div class="hm-sec-head">
             <div>
-                <div class="section-title-tag">
-                    <iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon>
-                    <span>Arena Belajar PBJ</span>
-                </div>
-                <h2 class="section-title-main mb-1">Kelas PBJ Terbaru</h2>
-                <p class="section-title-desc mb-0">Tingkatkan wawasan dan pengetahuan aparatur melalui kegiatan belajar terkini dengan materi terstruktur dan pendampingan ahli UKPBJ Provinsi Lampung.</p>
+                <h2 class="hm-sec-title">Kelas &amp; Batch <span>Pembelajaran Terbaru</span></h2>
+                <p class="hm-sec-desc">Geser kartu untuk menelusuri 10 kelas unggulan terbaru lengkap dengan jadwal, instruktur, modul, dan sisa kuota peserta.</p>
             </div>
-            <a href="<?= site_url('arena-belajar/kelas') ?>" class="btn btn-outline-primary px-20 py-10 radius-8 fw-semibold d-inline-flex align-items-center gap-2">
-                <span>Lihat Seluruh Kelas</span>
-                <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-            </a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <?php if (! empty($courses)): ?>
+                    <div class="hm-nav-btns me-1" aria-label="Navigasi Geser Kelas">
+                        <button type="button" class="hm-nav-btn is-disabled" id="classesSliderPrev" aria-label="Kelas Sebelumnya">
+                            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                        </button>
+                        <button type="button" class="hm-nav-btn" id="classesSliderNext" aria-label="Kelas Selanjutnya">
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </button>
+                    </div>
+                <?php endif; ?>
+                <a href="<?= site_url('arena-belajar/program') ?>" class="hm-head-action">
+                    <span>Program</span>
+                </a>
+                <a href="<?= site_url('arena-belajar/kelas') ?>" class="hm-head-action">
+                    <span>Lihat Seluruh Kelas</span>
+                    <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                </a>
+            </div>
         </div>
 
-        <div class="row g-3 g-md-4">
-            <?php if (empty($courses)): ?>
-                <div class="col-12 text-center py-5">
-                    <div class="p-4 rounded-4 bg-white border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                        <iconify-icon icon="solar:mortarboard-broken" class="text-secondary-light" style="font-size: 48px;"></iconify-icon>
-                        <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Kelas Terbit</h5>
-                        <p class="text-muted small mb-3">Materi pembelajaran dan silabus pelatihan saat ini sedang dipersiapkan oleh instruktur.</p>
-                        <a href="<?= site_url('arena-belajar/kelas') ?>" class="btn btn-sm btn-outline-primary radius-8 px-3">Buka Katalog Kelas</a>
-                    </div>
-                </div>
-            <?php else: ?>
-                <?php $ci = 0;
-                foreach ($courses as $c): ?>
-                    <?php
+        <?php if (empty($courses)): ?>
+            <div class="hm-stat-panel text-center py-4">
+                <h3 class="hm-card-title">Belum Ada Kelas Terbit</h3>
+                <p class="hm-card-detail mb-3">Materi pembelajaran dan silabus pelatihan saat ini sedang dipersiapkan oleh instruktur.</p>
+                <a href="<?= site_url('arena-belajar/kelas') ?>" class="hm-head-action">Buka Katalog Kelas</a>
+            </div>
+        <?php else: ?>
+            <div class="hm-classes-rail" id="classesRail" role="region" aria-label="Daftar Kelas dan Batch Pembelajaran Terbaru">
+                <?php foreach ($courses as $c):
                     $lvl = strtolower((string) ($c['course_level'] ?? $c['level'] ?? 'basic'));
                     $lvlText = match ($lvl) {
-                        'basic', 'pemula', 'dasar' => 'Tingkat Dasar',
+                        'basic', 'pemula', 'dasar' => 'Dasar',
                         'intermediate', 'menengah' => 'Menengah',
                         'advanced', 'lanjutan'     => 'Lanjutan',
                         default                    => 'Semua Tingkat'
@@ -527,111 +470,241 @@ $bulanIndo = [
                     } elseif (! empty($c['duration_hours'])) {
                         $durationJp = (int) $c['duration_hours'];
                     }
-                    $enrolled = (int) ($c['enrollments_count'] ?? 0);
-                    $thumbImg = ! empty($c['cover_asset_path'])
-                        ? site_url('file/' . (int) ($c['cover_file_id'] ?? 0))
-                        : (! empty($c['cover_url']) ? $c['cover_url'] : base_url('assets/main/images/resources/courses-1-1.jpg'));
-                    $classUrl = ! empty($c['code'])
+
+                    $enrolled  = (int) ($c['enrollments_count'] ?? 0);
+                    $cap       = (int) ($c['capacity'] ?? 0);
+                    $clsWin    = \App\Services\LearningService::evaluateClassWindow($c, $enrolled);
+                    $remaining = $clsWin['remaining_quota'];
+                    $quotaPct  = $cap > 0 ? min(100, (int) round(($enrolled / $cap) * 100)) : 0;
+
+                    $canReg    = (bool) $clsWin['can_enroll'];
+                    $isFull    = (bool) $clsWin['is_full'];
+                    if ($isFull) {
+                        $dotClass   = 'is-amber';
+                        $cardTone   = 'evt-gal-card--amber';
+                        $statusWord = 'Penuh';
+                    } elseif (! $canReg && $clsWin['reg_state'] === 'upcoming') {
+                        $dotClass   = 'is-blue';
+                        $cardTone   = 'evt-gal-card--info';
+                        $statusWord = 'Segera Dibuka';
+                    } elseif (! $canReg) {
+                        $dotClass   = 'is-slate';
+                        $cardTone   = 'evt-gal-card--closed';
+                        $statusWord = 'Ditutup';
+                    } elseif ($clsWin['period_state'] === 'ongoing') {
+                        $dotClass   = 'is-green';
+                        $cardTone   = 'evt-gal-card--open';
+                        $statusWord = 'Berlangsung';
+                    } else {
+                        $dotClass   = 'is-blue';
+                        $cardTone   = 'evt-gal-card--info';
+                        $statusWord = 'Dibuka';
+                    }
+
+                    $clsCode   = (string) ($c['code'] ?? ('KLS-' . ($c['id'] ?? '0')));
+                    $classUrl  = ! empty($c['code'])
                         ? site_url('arena-belajar/kelas/' . esc($c['code']))
-                        : site_url('arena-belajar/course/' . esc($c['slug'] ?? ''));
-                    $method = strtolower((string) ($c['learning_method'] ?? 'online'));
-                    $methodText = match ($method) {
+                        : site_url('arena-belajar/course/' . esc($c['course_slug'] ?? $c['slug'] ?? ''));
+
+                    $thumbImg = '';
+                    if (! empty($c['cover_asset_path']) && ! empty($c['cover_file_id'])) {
+                        $thumbImg = site_url('file/' . (int) $c['cover_file_id']);
+                    } elseif (! empty($c['cover_url'])) {
+                        $thumbImg = str_starts_with((string) $c['cover_url'], 'http') ? $c['cover_url'] : base_url($c['cover_url']);
+                    } elseif (! empty($c['course_cover_asset_path']) && ! empty($c['course_cover_file_id'])) {
+                        $thumbImg = site_url('file/' . (int) $c['course_cover_file_id']);
+                    } elseif (! empty($c['course_cover_url'])) {
+                        $thumbImg = str_starts_with((string) $c['course_cover_url'], 'http') ? $c['course_cover_url'] : base_url($c['course_cover_url']);
+                    }
+
+                    $rawMethod = strtolower((string) ($c['delivery_mode'] ?? $c['learning_method'] ?? 'online'));
+                    $methodText = match ($rawMethod) {
                         'offline', 'luring' => 'Tatap Muka',
-                        'hybrid'            => 'Hybrid',
+                        'hybrid', 'blended' => 'Hybrid',
                         default             => 'E-Learning',
                     };
-                    $cleanDesc = ! empty($c['description']) ? strip_tags(preg_replace('/<!--BATCH_STAGES:.*?:BATCH_STAGES-->/s', '', (string) $c['description'])) : '';
-                    ?>
-                    <div class="col-12 col-md-6 col-lg-4">
-                        <div class="course-card-modern">
-                            <div class="course-thumb-wrap">
-                                <img src="<?= esc($thumbImg) ?>" alt="<?= esc($c['name'] ?? $c['title']) ?>" onerror="this.src='<?= base_url('assets/main/images/resources/courses-1-1.jpg') ?>'">
-                                <?php if ($ci === 0): ?>
-                                    <span class="course-popular-ribbon"><iconify-icon icon="solar:star-bold"></iconify-icon> Terbaru</span>
+
+                    $startTs = ! empty($c['start_at']) && $c['start_at'] !== '0000-00-00 00:00:00' ? strtotime((string) $c['start_at']) : false;
+                    $endTs   = ! empty($c['end_at']) && $c['end_at'] !== '0000-00-00 00:00:00' ? strtotime((string) $c['end_at']) : false;
+                    $dayStr  = $startTs ? date('d', $startTs) : date('d');
+                    $monStr  = $startTs ? ($bulanIndo[(int) date('n', $startTs)] ?? date('M', $startTs)) : ($bulanIndo[(int) date('n')] ?? 'NOW');
+                    if ($startTs && $endTs && date('Y-m-d', $startTs) !== date('Y-m-d', $endTs)) {
+                        $dateRange = date('d', $startTs) . '–' . date('d', $endTs) . ' ' . ($bulanIndo[(int) date('n', $endTs)] ?? date('M', $endTs)) . ' ' . date('Y', $endTs);
+                    } elseif ($startTs) {
+                        $dateRange = date('d', $startTs) . ' ' . ($bulanIndo[(int) date('n', $startTs)] ?? date('M', $startTs)) . ' ' . date('Y', $startTs);
+                    } else {
+                        $dateRange = 'Jadwal Fleksibel';
+                    }
+
+                    $modulesCnt  = (int) ($c['modules_count'] ?? 0);
+                    $trainerList = array_slice((array) ($c['trainers'] ?? []), 0, 2);
+                    $trainerName = ! empty($trainerList) ? implode(', ', $trainerList) : 'Tim Instruktur PBJ';
+                    $quotaLabel  = $cap > 0
+                        ? ($remaining > 0 ? 'Sisa ' . number_format((int) $remaining) . '/' . number_format($cap) . ' Kursi' : 'Kuota Penuh')
+                        : ($enrolled > 0 ? number_format($enrolled) . ' Peserta' : 'Kuota Terbuka');
+                ?>
+                    <div class="hm-class-slide">
+                        <article class="evt-gal-card evt-gal-card--compact <?= esc($cardTone) ?> hm-card-clickable" data-card-href="<?= esc($classUrl, 'attr') ?>">
+                            <a href="<?= esc($classUrl, 'attr') ?>" class="evt-gal-card__media">
+                                <?php if ($thumbImg !== ''): ?>
+                                    <img src="<?= esc($thumbImg, 'attr') ?>"
+                                         alt="<?= esc($c['name'] ?? $c['title']) ?>"
+                                         loading="lazy"
+                                         onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                    <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern" style="display: none;">
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--b"></div>
+                                        <div class="evt-gal-date" aria-hidden="true">
+                                            <span class="day"><?= esc($dayStr) ?></span>
+                                            <span class="mon"><?= esc($monStr) ?></span>
+                                        </div>
+                                        <div class="evt-card-placeholder__icon"><iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon></div>
+                                        <strong class="evt-card-placeholder__brand"><?= esc($clsCode) ?></strong>
+                                        <small class="evt-card-placeholder__sub"><?= esc($methodText) ?></small>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern">
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--b"></div>
+                                        <div class="evt-gal-date" aria-hidden="true">
+                                            <span class="day"><?= esc($dayStr) ?></span>
+                                            <span class="mon"><?= esc($monStr) ?></span>
+                                        </div>
+                                        <div class="evt-card-placeholder__icon"><iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon></div>
+                                        <strong class="evt-card-placeholder__brand"><?= esc($clsCode) ?></strong>
+                                        <small class="evt-card-placeholder__sub"><?= esc($methodText) ?></small>
+                                    </div>
                                 <?php endif; ?>
-                                <span class="course-level-badge"><?= esc($lvlText) ?></span>
-                                <span class="course-duration-badge">
-                                    <iconify-icon icon="solar:clock-circle-linear"></iconify-icon>
-                                    <?= $durationJp ?> JP
-                                </span>
-                                <a href="<?= $classUrl ?>" class="course-overlay-cta">
-                                    <iconify-icon icon="solar:play-circle-bold"></iconify-icon>
-                                    <span>Lihat Detail Kelas</span>
-                                </a>
-                            </div>
-                            <div class="course-body-modern">
-                                <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
-                                    <span class="course-program-tag mb-0"><?= esc($c['course_title'] ?? $c['program_title'] ?? 'Arena Belajar') ?></span>
-                                    <span class="badge-soft-info px-2 py-0 text-2xs fw-bold radius-4"><?= esc($methodText) ?></span>
-                                </div>
-                                <h3 class="course-title-modern">
-                                    <a href="<?= $classUrl ?>"><?= esc($c['name'] ?? $c['title']) ?></a>
-                                </h3>
-                                <p class="course-summary-snippet"><?= esc(! empty($c['summary']) ? $c['summary'] : (! empty($cleanDesc) ? character_limiter($cleanDesc, 110) : 'Materi pembelajaran terstruktur berbasis kurikulum aplikatif UKPBJ Provinsi Lampung.')) ?></p>
-                                <div class="course-meta-row">
-                                    <span class="text-xs text-muted d-flex align-items-center gap-1">
-                                        <iconify-icon icon="solar:users-group-rounded-linear"></iconify-icon>
-                                        <?= $enrolled > 0 ? $enrolled . ' Peserta Terdaftar' : 'Pendaftaran Dibuka' ?>
+                                <?php if (! empty($c['featured'])): ?>
+                                    <span class="evt-card-badge evt-card-badge--amber">
+                                        <iconify-icon icon="solar:star-bold" class="me-1"></iconify-icon>Unggulan
                                     </span>
-                                    <a href="<?= $classUrl ?>" class="btn btn-sm btn-primary px-3 py-1 radius-6">Buka Kelas</a>
+                                <?php endif; ?>
+                                <span class="hm-media-lvl"><?= esc($lvlText) ?></span>
+                                <span class="hm-media-code">
+                                    <iconify-icon icon="solar:hashtag-bold"></iconify-icon>
+                                    <?= esc($clsCode) ?>
+                                </span>
+                            </a>
+
+                            <div class="evt-gal-card__body">
+                                <div class="evt-gal-card__meta">
+                                    <span class="evt-status-inline min-w-0">
+                                        <span class="evt-dot <?= esc($dotClass) ?>"></span>
+                                        <span class="st-text"><?= esc($statusWord) ?></span>
+                                        <span class="sep">&middot;</span>
+                                        <span class="type-text text-truncate"><?= esc($methodText) ?></span>
+                                    </span>
+                                    <span class="evt-gal-card__cert flex-shrink-0">
+                                        <iconify-icon icon="solar:clock-circle-bold"></iconify-icon> <?= $durationJp ?> JP
+                                    </span>
+                                </div>
+
+                                <h3 class="evt-gal-card__title" title="<?= esc($c['name'] ?? $c['title']) ?>">
+                                    <a href="<?= esc($classUrl, 'attr') ?>"><?= esc($c['name'] ?? $c['title']) ?></a>
+                                </h3>
+
+                                <div class="hm-card-sub d-flex align-items-center gap-1 text-truncate mb-2" title="<?= esc($c['course_title'] ?? $c['program_title'] ?? '') ?>">
+                                    <iconify-icon icon="solar:book-bookmark-bold" class="flex-shrink-0"></iconify-icon>
+                                    <span class="text-truncate"><?= esc($c['course_title'] ?? $c['program_title'] ?? 'Arena Belajar PBJ') ?></span>
+                                </div>
+
+                                <div class="evt-gal-card__facts">
+                                    <div class="evt-gal-card__fact">
+                                        <iconify-icon icon="solar:calendar-mark-bold" style="color: #0c5aa6;"></iconify-icon>
+                                        <span class="text-truncate"><?= esc($dateRange) ?></span>
+                                    </div>
+                                    <div class="evt-gal-card__fact">
+                                        <iconify-icon icon="solar:layers-minimalistic-bold" style="color: #10b981;"></iconify-icon>
+                                        <span class="text-truncate"><?= $modulesCnt > 0 ? $modulesCnt . ' Modul Pembelajaran' : 'Silabus Terstruktur' ?> &middot; <?= esc($lvlText) ?></span>
+                                    </div>
+                                    <div class="evt-gal-card__fact">
+                                        <iconify-icon icon="solar:user-speak-bold" style="color: #d97706;"></iconify-icon>
+                                        <span class="text-truncate"><?= esc($trainerName) ?></span>
+                                    </div>
+                                </div>
+
+                                <?php if ($cap > 0): ?>
+                                    <div class="evt-gal-microbar" aria-hidden="true">
+                                        <div class="evt-gal-microbar__fill <?= $quotaPct >= 90 ? 'is-full' : '' ?>" style="width: <?= $quotaPct ?>%;"></div>
+                                    </div>
+                                <?php endif; ?>
+
+                                <div class="evt-gal-card__footer">
+                                    <span class="evt-gal-card__quota">
+                                        <iconify-icon icon="solar:users-group-rounded-bold"></iconify-icon>
+                                        <?= esc($quotaLabel) ?>
+                                    </span>
+                                    <a href="<?= esc($classUrl, 'attr') ?>" class="evt-gal-cta <?= ! $canReg ? '' : 'is-primary' ?>">
+                                        <span><?= ! $canReg ? 'Detail' : 'Daftar' ?></span>
+                                        <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                                    </a>
                                 </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
-                <?php $ci++;
-                endforeach; ?>
-            <?php endif; ?>
-        </div>
+                <?php endforeach; ?>
+
+                <!-- Swipe Paling Ujung: Kartu Lihat Seluruh Kelas -->
+                <div class="hm-class-slide">
+                    <a href="<?= site_url('arena-belajar/kelas') ?>" class="hm-seeall-card">
+                        <div class="hm-seeall-card__ico">
+                            <iconify-icon icon="solar:square-academic-cap-2-bold"></iconify-icon>
+                        </div>
+                        <span class="hm-seeall-card__count">
+                            <iconify-icon icon="solar:layers-bold"></iconify-icon>
+                            <?= number_format((int) ($stats['total_classes'] ?? count($courses))) ?> Kelas Tersedia
+                        </span>
+                        <h3 class="hm-seeall-card__title">Lihat Seluruh Kelas</h3>
+                        <p class="hm-seeall-card__desc">Jelajahi katalog lengkap kelas aktif, batch terjadwal, dan seluruh program pembinaan PBJ.</p>
+                        <span class="hm-seeall-card__cta">
+                            <span>Buka Katalog</span>
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="hm-rail-pager d-none" id="classesRailPager" aria-label="Navigasi Halaman Kelas">
+                <div class="hm-rail-dots" id="classesRailDots" role="tablist"></div>
+                <span class="hm-rail-count" id="classesRailCount"></span>
+            </div>
+        <?php endif; ?>
     </div>
 </section>
 
 <!-- =========================================================
-     5. TAHAPAN SIKLUS PENGADAAN INTERAKTIF (TIMELINE)
+     5. TAHAPAN SIKLUS PENGADAAN INTERAKTIF (CONNECTED PATHWAY)
      ========================================================= -->
-<section class="section-spacious bg-white">
+<section class="hm-sec" id="section-pathway">
     <div class="container">
-        <div class="section-title-wrap text-center">
-            <div class="section-title-tag">
-                <iconify-icon icon="solar:refresh-circle-bold"></iconify-icon>
-                <span>Siklus Pengadaan Barang/Jasa</span>
+        <div class="hm-sec-head hm-sec-head--center">
+            <h2 class="hm-sec-title">Panduan Alur Kerja dari <span>Perencanaan hingga Serah Terima</span></h2>
+            <p class="hm-sec-desc">Ikuti tahapan pengadaan barang/jasa pemerintah, melalui Penyedia maupun Swakelola, beserta regulasi terkait.</p>
+            <div class="evt-view-tabs mt-2" id="pathwayModeTabs" role="tablist" aria-label="Mode Alur Kerja Pengadaan">
+                <button type="button" class="evt-view-tab pathway-tab-btn active" data-pathway-mode="penyedia" role="tab" aria-selected="true">
+                    <span>Melalui Penyedia</span>
+                </button>
+                <button type="button" class="evt-view-tab pathway-tab-btn" data-pathway-mode="swakelola" role="tab" aria-selected="false">
+                    <span>Swakelola</span>
+                </button>
             </div>
-            <h2 class="section-title-main">Panduan Alur Kerja dari Perencanaan hingga Serah Terima</h2>
-            <p class="section-title-desc mx-auto">Telusuri regulasi, standar dokumen, dan materi pembelajaran yang spesifik disesuaikan dengan setiap tahapan siklus PBJ.</p>
         </div>
 
         <?php
         $stageMetaByKey = [
-            'PLAN' => [
-                'accent' => '#0c5aa6',
-                'bg'     => '#eff6ff',
-                'tag'    => 'SiRUP & Identifikasi',
-                'desc'   => 'Identifikasi kebutuhan, penetapan barang/jasa, cara pengadaan, jadwal, dan pengumuman SiRUP.',
-            ],
-            'PREP' => [
-                'accent' => '#0284c7',
-                'bg'     => '#f0f9ff',
-                'tag'    => 'HPS & Spesifikasi/KAK',
-                'desc'   => 'Penyusunan Spesifikasi Teknis/KAK, Harga Perkiraan Sendiri (HPS), dan rancangan kontrak.',
-            ],
-            'SELECT' => [
-                'accent' => '#10b981',
-                'bg'     => '#ecfdf5',
-                'tag'    => 'E-Purchasing & Tender',
-                'desc'   => 'Pelaksanaan E-Purchasing (Katalog), Tender, Seleksi, Pengadaan Langsung, dan Evaluasi Penawaran.',
-            ],
-            'CONTRACT' => [
-                'accent' => '#f59e0b',
-                'bg'     => '#fffbeb',
-                'tag'    => 'SPPBJ & Kontrak',
-                'desc'   => 'Penerbitan SPPBJ, SPMK, pengawasan pekerjaan, addendum kontrak, dan mitigasi risiko.',
-            ],
-            'HANDOVER' => [
-                'accent'       => '#d97706',
-                'bg'           => '#fef3c7',
-                'tag'          => 'BAST & Pembayaran',
-                'display_name' => 'Serah Terima Hasil',
-                'desc'         => 'Pemeriksaan hasil pekerjaan, Berita Acara Serah Terima (BAST), pembayaran, dan evaluasi kinerja penyedia.',
-            ],
+            'PLAN'     => ['accent' => '#0c5aa6', 'bg' => '#eff6ff', 'icon' => 'solar:clipboard-list-bold', 'tag' => 'SiRUP & Identifikasi', 'desc' => 'Identifikasi kebutuhan, penetapan barang/jasa, cara pengadaan, jadwal, dan pengumuman SiRUP.'],
+            'PREP'     => ['accent' => '#0284c7', 'bg' => '#f0f9ff', 'icon' => 'solar:document-add-bold', 'tag' => 'HPS & Spesifikasi/KAK', 'desc' => 'Penyusunan Spesifikasi Teknis/KAK, Harga Perkiraan Sendiri (HPS), dan rancangan kontrak.'],
+            'SELECT'   => ['accent' => '#10b981', 'bg' => '#ecfdf5', 'icon' => 'solar:hand-shake-bold', 'tag' => 'E-Purchasing & Tender', 'desc' => 'Pelaksanaan E-Purchasing (Katalog), Tender, Seleksi, Pengadaan Langsung, dan Evaluasi Penawaran.'],
+            'CONTRACT' => ['accent' => '#f59e0b', 'bg' => '#fffbeb', 'icon' => 'solar:shield-check-bold', 'tag' => 'SPPBJ & Kontrak', 'desc' => 'Penerbitan SPPBJ, SPMK, pengawasan pekerjaan, addendum kontrak, dan mitigasi risiko.'],
+            'HANDOVER' => ['accent' => '#d97706', 'bg' => '#fef3c7', 'icon' => 'solar:verified-check-bold', 'tag' => 'BAST & Pembayaran', 'display_name' => 'Serah Terima Hasil', 'desc' => 'Pemeriksaan hasil pekerjaan, Berita Acara Serah Terima (BAST), pembayaran, dan evaluasi penyedia.'],
+        ];
+        $swakelolaSteps = [
+            ['tag' => 'SiRUP & Tipe Swakelola', 'title' => 'Perencanaan Swakelola', 'desc' => 'Identifikasi kebutuhan, penentuan tipe Swakelola, penyusunan KAK dan RAB, serta pengumuman SiRUP.'],
+            ['tag' => 'Tim & Rencana Kegiatan', 'title' => 'Persiapan Swakelola', 'desc' => 'Penetapan sasaran dan penyelenggara Swakelola, jadwal pelaksanaan, finalisasi RAB, dan rancangan kontrak.'],
+            ['tag' => 'Kontrak & Kegiatan', 'title' => 'Pelaksanaan Swakelola', 'desc' => 'Penandatanganan Kontrak Swakelola (Tipe II–IV), pelaksanaan pekerjaan, pembayaran, dan pelaporan progres.'],
+            ['tag' => 'Monitoring & Evaluasi', 'title' => 'Pengawasan Swakelola', 'desc' => 'Pengawasan fisik, administrasi, dan keuangan, evaluasi capaian, serta tindak lanjut hasil temuan.'],
+            ['tag' => 'BAST & Pelaporan', 'title' => 'Serah Terima Hasil', 'desc' => 'Penyerahan hasil pekerjaan dan laporan, penandatanganan BAST, serta penyerahan hasil kepada PA/KPA.'],
         ];
         $dynamicStages = ! empty($stages) ? $stages : [
             ['id' => 1, 'key' => 'PLAN', 'name' => 'Perencanaan Pengadaan', 'sort_order' => 1],
@@ -642,700 +715,784 @@ $bulanIndo = [
         ];
         $stageRegCounts = $stageRegCounts ?? [];
         ?>
-        <div class="timeline-rail-wrap">
-            <div class="timeline-progress-rail" aria-hidden="true"></div>
-            <div class="row g-3 row-cols-lg-5 row-cols-md-3 row-cols-sm-2 row-cols-1 timeline-grid">
-                <?php foreach ($dynamicStages as $stIdx => $st): ?>
-                    <?php
-                    $stId      = (int) ($st['id'] ?? ($stIdx + 1));
-                    $stKey     = strtoupper((string) ($st['key'] ?? ''));
-                    $stMeta    = $stageMetaByKey[$stKey] ?? ['accent' => '#0c5aa6', 'bg' => '#eff6ff', 'tag' => 'Siklus PBJ', 'desc' => (string) ($st['description'] ?? '')];
-                    $stTitle   = $stMeta['display_name'] ?? ($st['name'] ?? 'Tahapan PBJ');
-                    $stDesc    = ! empty($st['description']) && mb_strlen((string) $st['description']) > 35 ? $st['description'] : $stMeta['desc'];
-                    $stRegCnt  = (int) ($stageRegCounts[$stId] ?? 0);
-                    ?>
-                    <div class="col">
-                        <div class="stage-card-step timeline-step" style="--step-accent: <?= esc($stMeta['accent']) ?>; --step-accent-bg: <?= esc($stMeta['bg']) ?>;">
-                            <div class="stage-number-badge"><?= (int) ($st['sort_order'] ?? ($stIdx + 1)) ?></div>
-                            <span class="stage-step-tag"><?= esc($stMeta['tag']) ?></span>
-                            <h3 class="stage-step-title h5"><?= esc($stTitle) ?></h3>
-                            <p class="stage-step-desc"><?= esc($stDesc) ?></p>
-                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2 text-2xs text-slate-500">
-                                <span class="d-inline-flex align-items-center gap-1 fw-semibold">
-                                    <iconify-icon icon="solar:document-text-linear" class="text-primary"></iconify-icon>
-                                    <?= $stRegCnt ?> Regulasi
-                                </span>
-                                <span class="fw-semibold text-uppercase">Tahap <?= $stIdx + 1 ?></span>
-                            </div>
-                            <a href="<?= site_url('regulasi?stage_id=' . $stId) ?>" class="btn btn-sm btn-outline-primary w-100 radius-6">Regulasi Terkait</a>
+        <div class="hm-pathway" role="list" aria-label="Alur Kerja Siklus Pengadaan Barang/Jasa">
+            <?php foreach ($dynamicStages as $stIdx => $st): ?>
+                <?php
+                $stId     = (int) ($st['id'] ?? ($stIdx + 1));
+                $stKey    = strtoupper((string) ($st['key'] ?? ''));
+                $stMeta   = $stageMetaByKey[$stKey] ?? ['accent' => '#0c5aa6', 'bg' => '#eff6ff', 'icon' => 'solar:layers-bold', 'tag' => 'Siklus PBJ', 'desc' => (string) ($st['description'] ?? '')];
+                $stTitle  = $stMeta['display_name'] ?? ($st['name'] ?? 'Tahapan PBJ');
+                $stDesc   = ! empty($st['description']) && mb_strlen((string) $st['description']) > 35 ? $st['description'] : $stMeta['desc'];
+                $stRegCnt = (int) ($stageRegCounts[$stId] ?? 0);
+                $stepNo   = sprintf('%02d', (int) ($st['sort_order'] ?? ($stIdx + 1)));
+                $swMeta   = $swakelolaSteps[$stIdx] ?? ['tag' => $stMeta['tag'], 'title' => $stTitle, 'desc' => $stDesc];
+                ?>
+                <div class="hm-pathway-step" role="listitem" style="--step-accent: <?= esc($stMeta['accent']) ?>; --step-bg: <?= esc($stMeta['bg']) ?>;">
+                    <div class="hm-pathway-node">
+                        <div class="hm-pathway-node__circle">
+                            <iconify-icon icon="<?= esc($stMeta['icon']) ?>"></iconify-icon>
+                            <span class="hm-pathway-node__num"><?= esc($stepNo) ?></span>
                         </div>
+                        <span class="hm-pathway-node__arrow" aria-hidden="true">
+                            <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon>
+                        </span>
                     </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </div>
-</section>
 
-<!-- =========================================================
-     6. BANK NASKAH HUKUM PBJ: 3 REGULASI TERBARU (BERLAKU)
-     ========================================================= -->
-<section class="section-spacious bg-light">
-    <div class="container">
-        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
-            <div>
-                <div class="section-title-tag">
-                    <iconify-icon icon="solar:scale-bold"></iconify-icon>
-                    <span>Bank Naskah Hukum PBJ</span>
-                </div>
-                <h2 class="section-title-main mb-1">Regulasi &amp; Produk Hukum Terbaru</h2>
-                <p class="section-title-desc mb-0">Arsip resmi Peraturan Presiden, Peraturan LKPP, dan Peraturan Daerah Provinsi Lampung berdasarkan tanggal berlaku hukum terverifikasi.</p>
-            </div>
-            <a href="<?= site_url('regulasi') ?>" class="btn btn-outline-primary px-20 py-10 radius-8 fw-semibold d-inline-flex align-items-center gap-2">
-                <span>Buka Pusat Regulasi</span>
-                <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-            </a>
-        </div>
-
-        <div class="row g-3 g-md-4">
-            <?php if (empty($regulations)): ?>
-                <div class="col-12 text-center py-5">
-                    <div class="p-4 rounded-4 bg-white border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                        <iconify-icon icon="solar:document-text-broken" class="text-secondary-light" style="font-size: 48px;"></iconify-icon>
-                        <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Dokumen Regulasi</h5>
-                        <p class="text-muted small mb-3">Repositori produk hukum dan peraturan PBJ akan segera diperbarui.</p>
-                        <a href="<?= site_url('regulasi') ?>" class="btn btn-sm btn-outline-primary radius-8 px-3">Buka Pusat Regulasi</a>
-                    </div>
-                </div>
-            <?php else: ?>
-                <?php foreach ($regulations as $r): ?>
-                    <?php $legalStatus = strtolower((string) ($r['legal_status'] ?? 'active')); ?>
-                    <div class="col-12 col-md-6 col-lg-4">
-                        <div class="reg-card-modern">
-                            <div class="d-flex align-items-center justify-content-between mb-3">
-                                <?php if (in_array($legalStatus, ['active', 'berlaku'], true)): ?>
-                                    <span class="reg-status-badge badge-soft-success active">
-                                        <iconify-icon icon="solar:check-circle-bold"></iconify-icon> Berlaku
-                                    </span>
-                                <?php elseif (in_array($legalStatus, ['amended', 'diubah'], true)): ?>
-                                    <span class="reg-status-badge badge-soft-warning amended">
-                                        <iconify-icon icon="solar:pen-bold"></iconify-icon> Diubah
-                                    </span>
-                                <?php else: ?>
-                                    <span class="reg-status-badge badge-soft-danger revoked">
-                                        <iconify-icon icon="solar:close-circle-bold"></iconify-icon> Dicabut
-                                    </span>
-                                <?php endif; ?>
-
-                                <?php if (! empty($r['effective_date']) && $r['effective_date'] !== '0000-00-00 00:00:00'): ?>
-                                    <?php
-                                    $effTs = strtotime($r['effective_date']);
-                                    $effFormatted = date('d', $effTs) . ' ' . ($bulanIndo[(int) date('n', $effTs)] ?? date('M', $effTs)) . ' ' . date('Y', $effTs);
-                                    ?>
-                                    <span class="badge-soft-primary px-2 py-1 radius-6 text-2xs fw-bold" title="Tanggal Berlaku Regulasi">
-                                        <iconify-icon icon="solar:calendar-date-bold" class="me-1"></iconify-icon>
-                                        Berlaku: <?= esc($effFormatted) ?>
-                                    </span>
-                                <?php elseif (! empty($r['document_year'])): ?>
-                                    <span class="badge-soft-secondary px-2 py-1 radius-6 text-2xs fw-bold">
-                                        Tahun <?= esc($r['document_year']) ?>
-                                    </span>
-                                <?php endif; ?>
-                            </div>
-
-                            <span class="reg-doc-num"><?= esc($r['document_number'] ?? 'Naskah PBJ') ?></span>
-
-                            <?php if (! empty($r['category_name'])): ?>
-                                <span class="badge-soft-info px-2 py-1 radius-6 text-2xs fw-bold mb-2 d-inline-block" style="width: fit-content;">
-                                    <?= esc($r['category_name']) ?>
-                                </span>
-                            <?php endif; ?>
-
-                            <h3 class="reg-title-modern">
-                                <a href="<?= site_url('regulasi/' . esc($r['slug'])) ?>"><?= esc($r['title']) ?></a>
-                            </h3>
-                            <p class="reg-summary-text"><?= esc(! empty($r['summary']) ? $r['summary'] : 'Dokumen regulasi resmi pengadaan barang/jasa Pemerintah Provinsi Lampung.') ?></p>
-
-                            <div class="reg-actions-row">
-                                <span class="text-xs text-muted d-flex align-items-center gap-1">
-                                    <iconify-icon icon="solar:shield-check-linear"></iconify-icon>
-                                    <?= esc($r['issuer_name'] ?? 'Biro PBJ') ?>
-                                </span>
-                                <div class="d-flex align-items-center gap-2">
-                                    <a href="<?= site_url('regulasi/' . esc($r['slug'])) ?>" class="btn btn-sm btn-outline-primary px-3 py-1 radius-6" title="Lihat Detail Naskah">Naskah</a>
-                                    <a href="<?= site_url('regulasi/' . esc($r['slug']) . '/unduh') ?>" class="btn btn-sm btn-primary px-3 py-1 radius-6 d-inline-flex align-items-center gap-1" title="Unduh PDF">
-                                        <iconify-icon icon="solar:download-minimalistic-bold"></iconify-icon>
-                                        <span>Unduh</span>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-    </div>
-</section>
-
-<!-- =========================================================
-     7. BUNGA RAMPAI: MULTI-TAB KNOWLEDGE HUB
-     ========================================================= -->
-<section class="section-spacious bg-white">
-    <div class="container">
-        <div class="section-title-wrap text-center">
-            <div class="section-title-tag">
-                <iconify-icon icon="solar:book-bookmark-bold"></iconify-icon>
-                <span>Bunga Rampai Pengetahuan</span>
-            </div>
-            <h2 class="section-title-main">Pusat Literasi, Template Dokumen &amp; Studi Kasus</h2>
-            <p class="section-title-desc mx-auto">Akses instan referensi praktis, format template terstandar, dan pembahasan solusi kasus pengadaan nyata.</p>
-        </div>
-
-        <!-- Tab Controls -->
-        <div class="knowledge-tab-nav nav" role="tablist">
-            <button class="knowledge-tab-btn active" id="tab-art-btn" data-bs-toggle="pill" data-bs-target="#tab-articles" type="button" role="tab" aria-selected="true">
-                <iconify-icon icon="solar:document-text-bold"></iconify-icon>
-                <span>Artikel PBJ</span>
-                <span class="tab-counter"><?= (int) ($knowledgeCounts['articles'] ?? count($articles)) ?></span>
-            </button>
-            <button class="knowledge-tab-btn" id="tab-tpl-btn" data-bs-toggle="pill" data-bs-target="#tab-templates" type="button" role="tab" aria-selected="false">
-                <iconify-icon icon="solar:file-download-bold"></iconify-icon>
-                <span>Template Dokumen</span>
-                <span class="tab-counter"><?= (int) ($knowledgeCounts['templates'] ?? count($templates)) ?></span>
-            </button>
-            <button class="knowledge-tab-btn" id="tab-cs-btn" data-bs-toggle="pill" data-bs-target="#tab-cases" type="button" role="tab" aria-selected="false">
-                <iconify-icon icon="solar:shield-warning-bold"></iconify-icon>
-                <span>Studi Kasus</span>
-                <span class="tab-counter"><?= (int) ($knowledgeCounts['caseStudies'] ?? count($caseStudies)) ?></span>
-            </button>
-            <button class="knowledge-tab-btn" id="tab-faq-btn" data-bs-toggle="pill" data-bs-target="#tab-faqs" type="button" role="tab" aria-selected="false">
-                <iconify-icon icon="solar:question-circle-bold"></iconify-icon>
-                <span>Tanya Jawab (FAQ)</span>
-                <span class="tab-counter"><?= (int) ($knowledgeCounts['faqs'] ?? count($faqs)) ?></span>
-            </button>
-        </div>
-
-        <!-- Tab Panes -->
-        <div class="tab-content">
-            <!-- Pane 1: Artikel (3 Terbaru) -->
-            <div class="tab-pane fade show active" id="tab-articles" role="tabpanel">
-                <div class="row g-3 g-md-4">
-                    <?php if (empty($articles)): ?>
-                        <div class="col-12 text-center py-4">
-                            <p class="text-muted">Koleksi artikel wawasan PBJ dapat ditelusuri di portal Bunga Rampai.</p>
-                            <a href="<?= site_url('bunga-rampai/artikel') ?>" class="btn btn-primary radius-8 px-20">Lihat Semua Artikel</a>
-                        </div>
-                    <?php else: ?>
-                        <?php foreach ($articles as $art): ?>
-                            <div class="col-12 col-md-6 col-lg-4">
-                                <div class="article-card-modern">
-                                    <div class="article-thumb-modern">
-                                        <img src="<?= ! empty($art['cover_path']) ? site_url('file/' . (int) ($art['cover_file_id'] ?? 0)) : base_url('assets/main/images/blog/blog-1-1.jpg') ?>" alt="<?= esc($art['title']) ?>" loading="lazy" onerror="this.src='<?= base_url('assets/main/images/blog/blog-1-1.jpg') ?>'">
-                                    </div>
-                                    <div class="p-3 d-flex flex-column flex-grow-1">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="badge-soft-primary px-2 py-0 text-2xs fw-bold text-uppercase">Artikel PBJ</span>
-                                            <span class="text-xs text-muted"><?= (int) ($art['reading_time'] ?? 5) ?> mnt</span>
-                                        </div>
-                                        <h4 class="text-sm fw-bold mb-2" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;">
-                                            <a href="<?= site_url('bunga-rampai/artikel/' . esc($art['slug'])) ?>" class="text-dark text-decoration-none"><?= esc($art['title']) ?></a>
-                                        </h4>
-                                        <p class="text-xs text-slate-500 mb-3" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5;"><?= esc($art['summary'] ?? '') ?></p>
-                                        <div class="mt-auto d-flex align-items-center justify-content-between pt-2 border-top">
-                                            <small class="text-xs text-muted"><?= esc($art['author_name'] ?? 'Biro PBJ') ?></small>
-                                            <a href="<?= site_url('bunga-rampai/artikel/' . esc($art['slug'])) ?>" class="text-xs text-primary fw-bold text-decoration-none d-flex align-items-center gap-1">
-                                                <span>Baca</span>
-                                                <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-                <div class="text-center mt-4">
-                    <a href="<?= site_url('bunga-rampai/artikel') ?>" class="btn btn-outline-primary px-24 py-10 radius-8">Jelajahi Seluruh Artikel PBJ</a>
-                </div>
-            </div>
-
-            <!-- Pane 2: Template Dokumen (3 Terbaru) -->
-            <div class="tab-pane fade" id="tab-templates" role="tabpanel">
-                <div class="row g-3 g-md-3">
-                    <?php if (empty($templates)): ?>
-                        <div class="col-12 text-center py-5">
-                            <div class="p-4 rounded-4 bg-light border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                                <iconify-icon icon="solar:document-add-broken" class="text-secondary-light" style="font-size: 44px;"></iconify-icon>
-                                <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Template Dokumen</h5>
-                                <p class="text-muted small mb-0">Template KAK, HPS, dan format kontrak kerja akan segera diunggah.</p>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <?php foreach ($templates as $tpl): ?>
-                            <?php
-                            $isExcel = str_contains(strtolower($tpl['title'] . ($tpl['mime_type'] ?? '')), 'xlsx')
-                                || str_contains(strtolower($tpl['title']), 'kertas kerja')
-                                || str_contains(strtolower($tpl['title']), 'hps');
-                            ?>
-                            <div class="col-12 col-md-6 col-lg-4">
-                                <div class="template-item-card h-100">
-                                    <div class="template-file-icon <?= $isExcel ? 'excel' : '' ?>">
-                                        <iconify-icon icon="<?= $isExcel ? 'solar:file-spreadsheet-bold' : 'solar:document-bold' ?>"></iconify-icon>
-                                    </div>
-                                    <div class="flex-grow-1">
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <span class="badge-soft-<?= $isExcel ? 'success' : 'primary' ?> px-2 py-0 text-2xs fw-bold">
-                                                <?= $isExcel ? 'Spreadsheet (XLSX)' : 'Dokumen (DOCX)' ?>
-                                            </span>
-                                        </div>
-                                        <h5 class="text-sm fw-bold mb-1" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"><?= esc($tpl['title']) ?></h5>
-                                        <span class="text-xs text-muted" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"><?= esc($tpl['summary'] ?? 'Template Dokumen Kerja SPSE') ?></span>
-                                    </div>
-                                    <div class="d-flex flex-column gap-1">
-                                        <a href="<?= site_url('bunga-rampai/template-dokumen/' . esc($tpl['slug']) . '/unduh') ?>" class="btn btn-sm btn-primary px-3 py-1 radius-6">Unduh</a>
-                                        <a href="<?= site_url('bunga-rampai/template-dokumen/' . esc($tpl['slug'])) ?>" class="btn btn-sm btn-outline-secondary px-2 py-0 text-2xs radius-6">Detail</a>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-                <div class="text-center mt-4">
-                    <a href="<?= site_url('bunga-rampai/template-dokumen') ?>" class="btn btn-outline-primary px-24 py-10 radius-8">Lihat Semua Template Dokumen</a>
-                </div>
-            </div>
-
-            <!-- Pane 3: Studi Kasus (3 Terbaru) -->
-            <div class="tab-pane fade" id="tab-cases" role="tabpanel">
-                <div class="row g-3 g-md-4">
-                    <?php if (empty($caseStudies)): ?>
-                        <div class="col-12 text-center py-5">
-                            <div class="p-4 rounded-4 bg-light border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                                <iconify-icon icon="solar:case-round-minimalistic-broken" class="text-secondary-light" style="font-size: 44px;"></iconify-icon>
-                                <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Studi Kasus</h5>
-                                <p class="text-muted small mb-0">Pembahasan studi kasus nyata pengadaan akan segera ditambahkan.</p>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <?php foreach ($caseStudies as $cs): ?>
-                            <div class="col-12 col-md-6 col-lg-4">
-                                <div class="card p-20 radius-16 border bg-light h-100 d-flex flex-column">
-                                    <div class="d-flex align-items-center justify-content-between mb-2">
-                                        <span class="badge-soft-info px-2 py-1 text-xs fw-bold">
-                                            <?= esc($cs['procurement_stage'] ?? 'Mitigasi Risiko PBJ') ?>
-                                        </span>
-                                        <span class="badge-soft-secondary px-2 py-1 text-2xs fw-bold">Studi Kasus</span>
-                                    </div>
-                                    <h5 class="text-base fw-bold mb-2" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;"><?= esc($cs['title']) ?></h5>
-                                    <p class="text-sm text-slate-600 mb-3" style="display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5;"><?= esc($cs['summary'] ?? '') ?></p>
-                                    <a href="<?= site_url('bunga-rampai/studi-kasus/' . esc($cs['slug'])) ?>" class="text-primary text-sm fw-bold text-decoration-none d-flex align-items-center gap-1 mt-auto">
-                                        <span>Pelajari Solusi Kasus</span>
-                                        <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                                    </a>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-                <div class="text-center mt-4">
-                    <a href="<?= site_url('bunga-rampai/studi-kasus') ?>" class="btn btn-outline-primary px-24 py-10 radius-8">Jelajahi Seluruh Studi Kasus</a>
-                </div>
-            </div>
-
-            <!-- Pane 4: FAQ (3 Terbaru) -->
-            <div class="tab-pane fade" id="tab-faqs" role="tabpanel">
-                <div class="row g-3">
-                    <?php if (empty($faqs)): ?>
-                        <div class="col-12 text-center py-5">
-                            <div class="p-4 rounded-4 bg-light border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                                <iconify-icon icon="solar:chat-round-dots-broken" class="text-secondary-light" style="font-size: 44px;"></iconify-icon>
-                                <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Tanya Jawab (FAQ)</h5>
-                                <p class="text-muted small mb-0">Daftar pertanyaan umum seputar pengadaan barang dan jasa akan segera dimutakhirkan.</p>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <div class="col-12">
-                            <div class="accordion" id="homeFaqAccordion">
-                                <?php foreach ($faqs as $i => $fq): ?>
-                                    <div class="accordion-item radius-12 mb-2 border overflow-hidden">
-                                        <h2 class="accordion-header">
-                                            <button class="accordion-button <?= $i === 0 ? '' : 'collapsed' ?> fw-bold text-dark" type="button" data-bs-toggle="collapse" data-bs-target="#hfaq_<?= $i ?>">
-                                                <?= esc($fq['title']) ?>
-                                            </button>
-                                        </h2>
-                                        <div id="hfaq_<?= $i ?>" class="accordion-collapse collapse <?= $i === 0 ? 'show' : '' ?>" data-bs-parent="#homeFaqAccordion">
-                                            <div class="accordion-body text-slate-600 text-sm">
-                                                <?= esc(! empty($fq['content']) ? strip_tags($fq['content']) : ($fq['summary'] ?? 'Informasi tanya jawab regulasi pengadaan.')) ?>
-                                            </div>
-                                        </div>
-                                    </div>
-                                <?php endforeach; ?>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-                </div>
-                <div class="text-center mt-4">
-                    <a href="<?= site_url('bunga-rampai/faq') ?>" class="btn btn-outline-primary px-24 py-10 radius-8">Buka Halaman Tanya Jawab Lengkap</a>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- =========================================================
-     8. AGENDA & EVENT PBJ MENDATANG
-     ========================================================= -->
-<section class="section-spacious bg-light">
-    <div class="container">
-        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
-            <div>
-                <div class="section-title-tag">
-                    <iconify-icon icon="solar:calendar-bold"></iconify-icon>
-                    <span>Agenda &amp; Pelatihan PBJ</span>
-                </div>
-                <h2 class="section-title-main mb-1">Event, Webinar &amp; Bimtek Mendatang</h2>
-                <p class="section-title-desc mb-0">Ikuti kegiatan peningkatan kapasitas pengadaan bersama narasumber ahli dan praktisi senior UKPBJ Provinsi Lampung.</p>
-            </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <div class="nav nav-pills event-sub-filter radius-8 p-1 bg-white border shadow-xs" role="tablist">
-                    <button class="nav-link active px-3 py-1 text-xs fw-semibold radius-6" id="event-near-tab" data-bs-toggle="pill" data-bs-target="#events-near" type="button" role="tab" aria-selected="true">
-                        <iconify-icon icon="solar:alarm-play-bold" class="me-1"></iconify-icon>
-                        Terdekat &amp; Buka Daftar (<?= count($upcomingEventsNear) ?>)
-                    </button>
-                    <button class="nav-link px-3 py-1 text-xs fw-semibold radius-6" id="event-far-tab" data-bs-toggle="pill" data-bs-target="#events-far" type="button" role="tab" aria-selected="false">
-                        <iconify-icon icon="solar:calendar-mark-bold" class="me-1"></iconify-icon>
-                        Jadwal Baru &amp; Terjauh (<?= count($upcomingEventsFar) ?>)
-                    </button>
-                </div>
-                <a href="<?= site_url('event') ?>" class="btn btn-outline-primary px-3 py-10 radius-8 fw-semibold d-inline-flex align-items-center gap-2 text-xs">
-                    <span>Semua Event</span>
-                    <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                </a>
-            </div>
-        </div>
-
-        <?php
-        $renderEventCard = function ($evt, $bulanIndo) {
-            $eventTime = ! empty($evt['start_at']) && $evt['start_at'] !== '0000-00-00 00:00:00' ? strtotime($evt['start_at']) : time();
-            $endTime   = ! empty($evt['end_at']) && $evt['end_at'] !== '0000-00-00 00:00:00' ? strtotime($evt['end_at']) : $eventTime;
-            $dayNum    = date('d', $eventTime);
-            $monthNum  = (int) date('n', $eventTime);
-            $monthText = $bulanIndo[$monthNum] ?? date('M', $eventTime);
-            $mode      = strtolower((string) ($evt['mode'] ?? 'online'));
-            $modeBadge = match ($mode) {
-                'online'  => ['class' => 'badge-soft-success', 'label' => 'Online • Zoom'],
-                'offline' => ['class' => 'badge-soft-primary', 'label' => 'Tatap Muka • Luring'],
-                'hybrid'  => ['class' => 'badge-soft-warning', 'label' => 'Hybrid • Luring & Daring'],
-                default   => ['class' => 'badge-soft-secondary', 'label' => ucfirst($mode)]
-            };
-            $typeLabel = ucfirst((string) ($evt['type'] ?? 'Webinar'));
-
-            // Status & countdown badge (registration-aware)
-            $nowTs       = time();
-            $regCloseTs  = ! empty($evt['registration_close_at']) && $evt['registration_close_at'] !== '0000-00-00 00:00:00' ? strtotime($evt['registration_close_at']) : null;
-            $regOpenTs   = ! empty($evt['registration_open_at']) && $evt['registration_open_at'] !== '0000-00-00 00:00:00' ? strtotime($evt['registration_open_at']) : null;
-            $evtStatus   = strtolower((string) ($evt['status'] ?? 'open_registration'));
-            $isRegOpen   = in_array($evtStatus, ['open_registration', 'full'], true)
-                && ($regOpenTs === null || $nowTs >= $regOpenTs)
-                && ($regCloseTs === null || $nowTs <= $regCloseTs);
-
-            $todayMid = strtotime(date('Y-m-d 00:00:00'));
-            $eventMid = strtotime(date('Y-m-d 00:00:00', $eventTime));
-            $diffDays = (int) round(($eventMid - $todayMid) / 86400);
-
-            if ($nowTs >= $eventTime && $nowTs <= $endTime) {
-                $counterBadge = '<span class="badge-soft-danger px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><span class="badge-pulse-dot me-1" style="width: 6px; height: 6px; border-radius: 50%; background: #dc2626; display: inline-block;"></span> Sedang Berlangsung</span>';
-            } elseif ($evtStatus === 'full') {
-                $counterBadge = '<span class="badge-soft-warning px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:users-group-rounded-bold" class="me-1"></iconify-icon> Kuota Penuh • Waitlist</span>';
-            } elseif ($isRegOpen && $nowTs > $endTime) {
-                $counterBadge = '<span class="badge-soft-success px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:check-circle-bold" class="me-1"></iconify-icon> Pendaftaran Terbuka</span>';
-            } elseif ($diffDays === 0) {
-                $counterBadge = '<span class="badge-soft-warning px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:clock-circle-bold" class="me-1"></iconify-icon> Hari Ini</span>';
-            } elseif ($diffDays === 1) {
-                $counterBadge = '<span class="badge-soft-info px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:alarm-bold" class="me-1"></iconify-icon> Besok (H-1)</span>';
-            } elseif ($diffDays > 1) {
-                $counterBadge = '<span class="badge-soft-primary px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:hourglass-line-bold" class="me-1"></iconify-icon> ' . $diffDays . ' Hari Lagi</span>';
-            } else {
-                $counterBadge = '<span class="badge-soft-secondary px-2 py-0 text-2xs fw-bold d-inline-flex align-items-center"><iconify-icon icon="solar:calendar-check-bold" class="me-1"></iconify-icon> Selesai</span>';
-            }
-            ?>
-            <div class="col-12 col-md-6 col-lg-4">
-                <div class="event-card-modern">
-                    <div class="event-date-badge">
-                        <span class="event-date-day"><?= $dayNum ?></span>
-                        <span class="event-date-month"><?= $monthText ?></span>
-                    </div>
-                    <div class="flex-grow-1">
-                        <div class="d-flex align-items-center gap-1 mb-2 flex-wrap">
-                            <?= $counterBadge ?>
-                            <span class="<?= $modeBadge['class'] ?> px-2 py-0 text-2xs fw-bold">
-                                <?= $modeBadge['label'] ?>
+                    <div class="hm-pathway-card"
+                         data-penyedia-tag="<?= esc($stMeta['tag']) ?>"
+                         data-penyedia-title="<?= esc($stTitle) ?>"
+                         data-penyedia-desc="<?= esc($stDesc) ?>"
+                         data-swakelola-tag="<?= esc($swMeta['tag']) ?>"
+                         data-swakelola-title="<?= esc($swMeta['title']) ?>"
+                         data-swakelola-desc="<?= esc($swMeta['desc']) ?>">
+                        <div class="hm-card-sub hm-pathway-tag text-truncate mb-1"><?= esc($stMeta['tag']) ?></div>
+                        <h3 class="hm-card-title hm-pathway-title"><?= esc($stTitle) ?></h3>
+                        <p class="hm-card-detail hm-pathway-desc mb-2 flex-grow-1"><?= esc($stDesc) ?></p>
+                        <div class="hm-card-foot">
+                            <span class="hm-pathway-reg-meta">
+                                <iconify-icon icon="solar:scale-bold"></iconify-icon>
+                                <span><?= number_format($stRegCnt) ?> Regulasi</span>
                             </span>
-                            <span class="badge-soft-secondary px-2 py-0 text-2xs fw-bold">
-                                <?= esc($typeLabel) ?>
-                            </span>
-                        </div>
-                        <h4 class="text-base fw-bold mb-1" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;">
-                            <a href="<?= site_url('event/' . esc($evt['slug'])) ?>" class="text-dark text-decoration-none">
-                                <?= esc($evt['title']) ?>
-                            </a>
-                        </h4>
-                        <p class="text-xs text-muted mb-3" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5;">
-                            <?= esc(! empty($evt['summary']) ? $evt['summary'] : ($evt['location'] ?? 'Kegiatan peningkatan kapasitas pengadaan Provinsi Lampung.')) ?>
-                        </p>
-                        <div class="d-flex align-items-center justify-content-between pt-2 border-top gap-2">
-                            <span class="text-xs text-muted">
-                                <?php if ($regCloseTs && $nowTs <= $regCloseTs): ?>
-                                    Daftar s.d. <?= date('d', $regCloseTs) . ' ' . ($bulanIndo[(int) date('n', $regCloseTs)] ?? date('M', $regCloseTs)) ?>
-                                <?php else: ?>
-                                    <?= ! empty($evt['capacity']) ? 'Kuota: ' . (int) $evt['capacity'] : 'Terbuka' ?>
-                                <?php endif; ?>
-                            </span>
-                            <a href="<?= site_url('event/' . esc($evt['slug'])) ?>" class="btn btn-sm btn-primary px-3 py-1 radius-6 d-inline-flex align-items-center gap-1">
-                                <span>Detail Acara</span>
+                            <a href="<?= site_url('regulasi?stage_id=' . $stId) ?>" class="evt-gal-cta is-primary">
+                                <span>Telusuri</span>
                                 <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
                             </a>
                         </div>
                     </div>
                 </div>
-            </div>
-        <?php }; ?>
-
-        <div class="tab-content">
-            <!-- Pane 1: Terdekat Hari Ini & Sedang Berlangsung (3 Event) -->
-            <div class="tab-pane fade show active" id="events-near" role="tabpanel">
-                <div class="row g-3 g-md-4">
-                    <?php if (empty($upcomingEventsNear)): ?>
-                        <div class="col-12 text-center py-5">
-                            <div class="p-4 rounded-4 bg-white border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                                <iconify-icon icon="solar:calendar-broken" class="text-secondary-light" style="font-size: 48px;"></iconify-icon>
-                                <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Agenda Mendatang Terdekat</h5>
-                                <p class="text-muted small mb-3">Jadwal webinar, bimbingan teknis, dan pelatihan pengadaan akan segera diumumkan.</p>
-                                <a href="<?= site_url('event') ?>" class="btn btn-sm btn-outline-primary radius-8 px-3">Buka Halaman Event</a>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <?php foreach ($upcomingEventsNear as $evt) {
-                            $renderEventCard($evt, $bulanIndo);
-                        } ?>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <!-- Pane 2: Jadwal Baru & Terjauh (3 Event) -->
-            <div class="tab-pane fade" id="events-far" role="tabpanel">
-                <div class="row g-3 g-md-4">
-                    <?php if (empty($upcomingEventsFar)): ?>
-                        <div class="col-12 text-center py-5">
-                            <div class="p-4 rounded-4 bg-white border d-inline-block text-center shadow-xs" style="max-width: 480px;">
-                                <iconify-icon icon="solar:calendar-broken" class="text-secondary-light" style="font-size: 48px;"></iconify-icon>
-                                <h5 class="fw-bold text-dark mt-2 mb-1">Belum Ada Agenda Terjadwal Jauh</h5>
-                                <p class="text-muted small mb-3">Jadwal pengadaan periode mendatang akan segera diperbarui.</p>
-                                <a href="<?= site_url('event') ?>" class="btn btn-sm btn-outline-primary radius-8 px-3">Buka Halaman Event</a>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <?php foreach ($upcomingEventsFar as $evt) {
-                            $renderEventCard($evt, $bulanIndo);
-                        } ?>
-                    <?php endif; ?>
-                </div>
-            </div>
+            <?php endforeach; ?>
         </div>
     </div>
 </section>
 
 <!-- =========================================================
-     9. STATISTIK PENGUNJUNG & PEMANFAATAN PORTAL (COMPACT PORTAL STYLE)
+     6. BANK NASKAH HUKUM PBJ: REGULASI TERBARU (5 BOX DESKTOP / 10 SLIDE, TANPA GAMBAR)
      ========================================================= -->
-<section class="visitor-stats-section" id="visitor-stats">
+<section class="hm-sec hm-sec--alt" id="section-regulations">
     <div class="container">
-        <!-- Compact Section Header -->
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 pb-1">
+        <div class="hm-sec-head">
             <div>
-                <div class="d-inline-flex align-items-center gap-2 mb-1">
-                    <span class="badge bg-white border text-primary px-2 py-1 radius-20 text-2xs fw-bold">
-                        <iconify-icon icon="solar:chart-2-bold" class="me-1"></iconify-icon>
-                        Transparansi Akses Publik
-                    </span>
-                    <span class="visitor-pulse-indicator">
-                        <span class="visitor-pulse-dot"></span>
-                        <span>Real-Time Tracker</span>
-                    </span>
-                </div>
-                <h3 class="text-xl fw-bold text-dark mb-0">Statistik Trafik &amp; Kunjungan Portal</h3>
+                <h2 class="hm-sec-title">Regulasi &amp; <span>Produk Hukum Terbaru</span></h2>
+                <p class="hm-sec-desc">Arsip resmi peraturan perundang-undangan PBJ terbaru berurutan dari tanggal terbit terkini, siap dibaca dan diunduh.</p>
             </div>
-            <p class="text-xs text-muted mb-0 d-none d-md-block" style="max-width: 420px; line-height: 1.4;">
-                Pantauan berkala akses dan pemanfaatan sistem pengadaan terpadu Provinsi Lampung secara terbuka dan akuntabel.
-            </p>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <?php if (! empty($regulations)): ?>
+                    <div class="hm-nav-btns me-1" aria-label="Navigasi Geser Regulasi">
+                        <button type="button" class="hm-nav-btn is-disabled" id="regsSliderPrev" aria-label="Regulasi Sebelumnya">
+                            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                        </button>
+                        <button type="button" class="hm-nav-btn" id="regsSliderNext" aria-label="Regulasi Selanjutnya">
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </button>
+                    </div>
+                <?php endif; ?>
+                <a href="<?= site_url('regulasi') ?>" class="hm-head-action">
+                    <span>Buka Pusat Regulasi</span>
+                    <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                </a>
+            </div>
         </div>
 
-        <div class="row g-3 g-md-3 align-items-stretch">
-            <!-- Kolom 1: Akses Landing Page Utama (Home) -->
-            <div class="col-12 col-lg-5">
-                <div class="visitor-compact-card card-home">
-                    <div>
-                        <!-- Header -->
-                        <div class="visitor-card-header">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="visitor-card-header-icon" style="background: #eff6ff; color: #0c5aa6;">
-                                    <iconify-icon icon="solar:home-2-bold"></iconify-icon>
+        <?php if (empty($regulations)): ?>
+            <div class="hm-stat-panel text-center py-4">
+                <h3 class="hm-card-title">Belum Ada Dokumen Regulasi</h3>
+                <p class="hm-card-detail mb-3">Repositori produk hukum dan peraturan PBJ akan segera diperbarui.</p>
+                <a href="<?= site_url('regulasi') ?>" class="hm-head-action">Buka Pusat Regulasi</a>
+            </div>
+        <?php else: ?>
+            <div class="hm-regs-rail" id="regsRail" role="region" aria-label="Daftar Regulasi Terbaru">
+                <?php foreach ($regulations as $r): ?>
+                    <?php
+                    $legalStatus = strtolower((string) ($r['legal_status'] ?? 'active'));
+                    $statusInfo = match (true) {
+                        in_array($legalStatus, ['active', 'berlaku'], true) => ['dot' => 'is-green', 'tone' => 'evt-gal-card--open', 'txt' => 'Berlaku'],
+                        in_array($legalStatus, ['amended', 'diubah'], true) => ['dot' => 'is-amber', 'tone' => 'evt-gal-card--amber', 'txt' => 'Diubah'],
+                        default => ['dot' => 'is-red', 'tone' => 'evt-gal-card--closed', 'txt' => 'Dicabut'],
+                    };
+
+                    $regTitle = trim((string) ($r['document_number'] ?? ''));
+                    if ($regTitle === '') {
+                        $regTitle = (string) ($r['title'] ?? 'Dokumen Regulasi PBJ');
+                    }
+
+                    $regAbout = trim((string) ($r['title'] ?? ''));
+                    if ($regAbout === '' || $regAbout === $regTitle) {
+                        $regAbout = trim((string) ($r['summary'] ?? 'Dokumen peraturan resmi pengadaan barang/jasa pemerintah.'));
+                    }
+
+                    $regCat = trim((string) ($r['category_name'] ?? 'Regulasi PBJ'));
+
+                    $pubDateStr = '';
+                    $rawPubDate = ! empty($r['published_at']) && $r['published_at'] !== '0000-00-00 00:00:00'
+                        ? $r['published_at']
+                        : ((! empty($r['official_date']) && $r['official_date'] !== '0000-00-00')
+                            ? $r['official_date']
+                            : (! empty($r['effective_date']) && $r['effective_date'] !== '0000-00-00' ? $r['effective_date'] : null));
+                    if ($rawPubDate) {
+                        $pubTs = strtotime((string) $rawPubDate);
+                        if ($pubTs) {
+                            $pubDateStr = date('d', $pubTs) . ' ' . ($bulanIndo[(int) date('n', $pubTs)] ?? date('M', $pubTs)) . ' ' . date('Y', $pubTs);
+                        }
+                    } elseif (! empty($r['document_year'])) {
+                        $pubDateStr = 'Tahun ' . $r['document_year'];
+                    }
+
+                    $regReadUrl = site_url('regulasi/' . esc($r['slug']));
+                    $regDlUrl   = site_url('regulasi/' . esc($r['slug']) . '/unduh');
+                    ?>
+                    <div class="hm-reg-slide">
+                        <article class="evt-gal-card evt-gal-card--compact <?= esc($statusInfo['tone']) ?> hm-reg-box hm-card-clickable" data-card-href="<?= esc($regReadUrl, 'attr') ?>">
+                            <div class="evt-gal-card__body">
+                                <div class="evt-gal-card__meta">
+                                    <span class="evt-status-inline min-w-0">
+                                        <span class="evt-dot <?= esc($statusInfo['dot']) ?>"></span>
+                                        <span class="st-text"><?= esc($statusInfo['txt']) ?></span>
+                                    </span>
+                                    <?php if ($pubDateStr !== ''): ?>
+                                        <span class="hm-card-detail flex-shrink-0" title="Tanggal Terbit">
+                                            <?= esc($pubDateStr) ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
-                                <div>
-                                    <h4 class="visitor-card-title">Trafik Kunjungan Beranda</h4>
-                                    <p class="visitor-card-subtitle">Frekuensi pembukaan halaman utama BegawiPengadaan</p>
+
+                                <h3 class="evt-gal-card__title" title="<?= esc($regTitle) ?>">
+                                    <a href="<?= esc($regReadUrl) ?>"><?= esc($regTitle) ?></a>
+                                </h3>
+
+                                <p class="hm-reg-about" title="<?= esc($regAbout) ?>">
+                                    <?= esc($regAbout) ?>
+                                </p>
+
+                                <div class="hm-reg-cat" title="<?= esc($regCat) ?>">
+                                    <iconify-icon icon="solar:bookmark-square-bold" class="flex-shrink-0"></iconify-icon>
+                                    <span><?= esc($regCat) ?></span>
+                                </div>
+
+                                <div class="hm-reg-btn-row">
+                                    <a href="<?= esc($regReadUrl) ?>" class="evt-gal-cta hm-reg-action-btn">
+                                        <iconify-icon icon="solar:book-open-bold"></iconify-icon>
+                                        <span>Baca</span>
+                                    </a>
+                                    <a href="<?= esc($regDlUrl) ?>" class="evt-gal-cta is-primary hm-reg-action-btn">
+                                        <iconify-icon icon="solar:download-minimalistic-bold"></iconify-icon>
+                                        <span>Unduh</span>
+                                    </a>
                                 </div>
                             </div>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle text-2xs fw-bold px-2 py-1 radius-999 d-inline-flex align-items-center gap-1">
-                                <iconify-icon icon="solar:verified-check-bold"></iconify-icon> Akumulatif
+                        </article>
+                    </div>
+                <?php endforeach; ?>
+
+                <!-- Swipe Paling Ujung: Lihat Seluruh Regulasi -->
+                <div class="hm-reg-slide">
+                    <a href="<?= site_url('regulasi') ?>" class="hm-seeall-card hm-seeall-card--reg">
+                        <div class="hm-seeall-card__ico">
+                            <iconify-icon icon="solar:scale-bold"></iconify-icon>
+                        </div>
+                        <span class="hm-seeall-card__count">
+                            <iconify-icon icon="solar:documents-bold"></iconify-icon>
+                            <?= number_format((int) ($stats['total_regulations'] ?? count($regulations))) ?> Regulasi Terdata
+                        </span>
+                        <h3 class="hm-seeall-card__title">Lihat Seluruh Regulasi</h3>
+                        <p class="hm-seeall-card__desc">Telusuri indeks peraturan perundang-undangan PBJ lengkap &amp; pohon relasi aturan.</p>
+                        <span class="hm-seeall-card__cta">
+                            <span>Buka Direktori</span>
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="hm-rail-pager d-none" id="regsRailPager" aria-label="Navigasi Halaman Regulasi">
+                <div class="hm-rail-dots" id="regsRailDots" role="tablist"></div>
+                <span class="hm-rail-count" id="regsRailCount"></span>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
+
+<!-- =========================================================
+     7. ARTIKEL GRAFIS & MEDIA VISUAL PBJ (FULL IMAGE POSTER SLIDER + POPUP VIEW)
+     ========================================================= -->
+<section class="hm-sec" id="section-graphics">
+    <div class="container">
+        <div class="hm-sec-head">
+            <div>
+                <h2 class="hm-sec-title">Artikel Grafis &amp; <span>Media Visual PBJ</span></h2>
+                <p class="hm-sec-desc">Geser galeri visual infografik dan dokumentasi PBJ, klik kartu untuk membuka tampilan penuh beserta slider multi-gambar.</p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <?php if (! empty($mediaItems)): ?>
+                    <div class="hm-nav-btns me-1" aria-label="Navigasi Geser Artikel Grafis">
+                        <button type="button" class="hm-nav-btn is-disabled" id="graphicsSliderPrev" aria-label="Artikel Grafis Sebelumnya">
+                            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                        </button>
+                        <button type="button" class="hm-nav-btn" id="graphicsSliderNext" aria-label="Artikel Grafis Selanjutnya">
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </button>
+                    </div>
+                <?php endif; ?>
+                <a href="<?= site_url('bunga-rampai/multimedia') ?>" class="hm-head-action">
+                    <span>Lihat Seluruh Artikel Grafis</span>
+                    <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                </a>
+            </div>
+        </div>
+
+        <?php if (empty($mediaItems)): ?>
+            <div class="hm-stat-panel text-center py-4">
+                <h3 class="hm-card-title">Belum Ada Artikel Grafis</h3>
+                <p class="hm-card-detail mb-3">Infografik, galeri visual, dan materi edukasi bergambar sedang dipersiapkan oleh tim UKPBJ.</p>
+                <a href="<?= site_url('bunga-rampai/multimedia') ?>" class="hm-head-action">Buka Galeri Media</a>
+            </div>
+        <?php else: ?>
+            <div class="hm-graphics-rail" id="graphicsRail" role="region" aria-label="Daftar Artikel Grafis dan Media Visual Terbaru">
+                <?php foreach ($mediaItems as $m):
+                    $mType       = (string) ($m['type'] ?? 'image');
+                    $isVideo     = ! empty($m['is_video']);
+                    $slidesCount = (int) ($m['slides_count'] ?? count($m['slides'] ?? []));
+                    $typeLabel   = match ($mType) {
+                        'youtube', 'video_file' => 'Video PBJ',
+                        'gallery'               => 'Galeri Foto',
+                        default                 => 'Infografik',
+                    };
+                    $mTitle      = (string) ($m['title'] ?? 'Artikel Grafis PBJ');
+                    $modalPayload = json_encode([
+                        'id'             => (int) ($m['id'] ?? 0),
+                        'title'          => $mTitle,
+                        'caption'        => $m['caption'] ?? '',
+                        'type'           => $mType,
+                        'type_label'     => $typeLabel,
+                        'date'           => ! empty($m['published_at']) ? date('d M Y', strtotime((string) $m['published_at'])) : 'Terbaru',
+                        'location'       => $m['location'] ?? '',
+                        'likes_count'    => (int) ($m['likes_count'] ?? 24),
+                        'views_count'    => (int) ($m['views_count'] ?? 150),
+                        'external_url'   => $m['external_url'] ?? '',
+                        'preview_url'    => $m['preview_url'] ?? '',
+                        'embed_url'      => $m['embed_url'] ?? '',
+                        'video_file_url' => $m['video_file_url'] ?? '',
+                        'is_video'       => $isVideo,
+                        'slides'         => $m['slides'] ?? [],
+                        'hashtags'       => $m['hashtags'] ?? ['#PBJLampung'],
+                    ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+                ?>
+                    <div class="hm-graphic-slide">
+                        <article class="hm-media-poster"
+                                 role="button"
+                                 tabindex="0"
+                                 data-kr-media="<?= esc((string) $modalPayload, 'attr') ?>"
+                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(typeof openMediaModalFromEl==='function'){openMediaModalFromEl(this,0);}}"
+                                 aria-label="Lihat full view <?= esc($mTitle) ?>">
+                            <?php if (! empty($m['preview_url'])): ?>
+                                <img src="<?= esc((string) $m['preview_url'], 'attr') ?>"
+                                     alt="<?= esc($m['alt_text'] ?? $mTitle) ?>"
+                                     class="hm-media-poster__img"
+                                     loading="lazy"
+                                     onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                <div class="kr-gal-media--fallback" style="display: none;">
+                                    <i class="fas <?= $isVideo ? 'fa-play-circle' : 'fa-images' ?>"></i>
+                                    <span><?= esc($mTitle) ?></span>
+                                </div>
+                            <?php else: ?>
+                                <div class="kr-gal-media--fallback">
+                                    <i class="fas <?= $isVideo ? 'fa-play-circle' : 'fa-images' ?>"></i>
+                                    <span><?= esc($mTitle) ?></span>
+                                </div>
+                            <?php endif; ?>
+
+                            <span class="kr-media-type-badge <?= $isVideo ? 'is-video' : '' ?>">
+                                <i class="fas <?= $isVideo ? 'fa-play' : ($mType === 'gallery' ? 'fa-images' : 'fa-image') ?>"></i>
+                                <?= esc($typeLabel) ?>
                             </span>
-                        </div>
 
-                        <!-- Summary Total Box -->
-                        <div class="visitor-home-summary-box">
+                            <?php if ($slidesCount > 1): ?>
+                                <span class="kr-media-slides-badge" title="<?= $slidesCount ?> Slide Gambar">
+                                    <i class="fas fa-clone"></i> <?= $slidesCount ?>
+                                </span>
+                            <?php endif; ?>
+
+                            <?php if ($isVideo): ?>
+                                <span class="kr-media-play-badge" aria-hidden="true">
+                                    <i class="fas fa-play" style="margin-left: 2px;"></i>
+                                </span>
+                            <?php endif; ?>
+
+                            <div class="hm-media-poster__overlay">
+                                <h3 class="hm-media-poster__title" title="<?= esc($mTitle) ?>"><?= esc($mTitle) ?></h3>
+                                <div class="hm-media-poster__hint">
+                                    <span><?= $isVideo ? 'Putar di Full View' : ($slidesCount > 1 ? 'Full View &middot; ' . $slidesCount . ' Slide' : 'Klik untuk Full View') ?></span>
+                                    <span class="hm-media-poster__expand" aria-hidden="true">
+                                        <i class="fas <?= $isVideo ? 'fa-play' : 'fa-expand-alt' ?>"></i>
+                                    </span>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                <?php endforeach; ?>
+
+                <!-- Swipe Paling Ujung: Lihat Seluruh Artikel Grafis -->
+                <div class="hm-graphic-slide">
+                    <a href="<?= site_url('bunga-rampai/multimedia') ?>" class="hm-seeall-card hm-seeall-card--graphic">
+                        <div class="hm-seeall-card__ico">
+                            <iconify-icon icon="solar:gallery-wide-bold"></iconify-icon>
+                        </div>
+                        <span class="hm-seeall-card__count">
+                            <iconify-icon icon="solar:layers-bold"></iconify-icon>
+                            <?= number_format((int) ($stats['total_media'] ?? count($mediaItems))) ?> Media Visual
+                        </span>
+                        <h3 class="hm-seeall-card__title">Lihat Seluruh Artikel Grafis</h3>
+                        <p class="hm-seeall-card__desc">Jelajahi koleksi infografik, dokumentasi kegiatan, dan multimedia Bunga Rampai PBJ.</p>
+                        <span class="hm-seeall-card__cta">
+                            <span>Buka Galeri</span>
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="hm-rail-pager d-none" id="graphicsRailPager" aria-label="Navigasi Halaman Artikel Grafis">
+                <div class="hm-rail-dots" id="graphicsRailDots" role="tablist"></div>
+                <span class="hm-rail-count" id="graphicsRailCount"></span>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
+
+<!-- =========================================================
+     8. AGENDA & EVENT PBJ TERBARU (MATCHES GALERI EVENT, 4 DESKTOP / MAX 10)
+     ========================================================= -->
+<section class="hm-sec hm-sec--alt" id="section-events">
+    <div class="container">
+        <div class="hm-sec-head">
+            <div>
+                <h2 class="hm-sec-title">Event, Webinar &amp; <span>Bimtek Mendatang</span></h2>
+                <p class="hm-sec-desc">Geser kartu untuk menelusuri agenda peningkatan kapasitas pengadaan bersama narasumber ahli UKPBJ Provinsi Lampung.</p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <?php if (! empty($upcomingEvents)): ?>
+                    <div class="hm-nav-btns me-1" aria-label="Navigasi Geser Event">
+                        <button type="button" class="hm-nav-btn is-disabled" id="eventsSliderPrev" aria-label="Event Sebelumnya">
+                            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                        </button>
+                        <button type="button" class="hm-nav-btn" id="eventsSliderNext" aria-label="Event Selanjutnya">
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </button>
+                    </div>
+                <?php endif; ?>
+                <a href="<?= site_url('event') ?>" class="hm-head-action">
+                    <span>Lihat Seluruh Event</span>
+                    <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                </a>
+            </div>
+        </div>
+
+        <?php if (empty($upcomingEvents)): ?>
+            <div class="hm-stat-panel text-center py-4">
+                <h3 class="hm-card-title">Belum Ada Agenda Event Publik</h3>
+                <p class="hm-card-detail mb-3">Jadwal webinar, bimbingan teknis, dan pelatihan pengadaan akan segera diperbarui.</p>
+                <a href="<?= site_url('event') ?>" class="hm-head-action">Buka Galeri Event</a>
+            </div>
+        <?php else: ?>
+            <div class="hm-events-rail" id="eventsRail" role="region" aria-label="Daftar Event dan Agenda Terbaru">
+                <?php foreach ($upcomingEvents as $evt):
+                    $cap      = (int) ($evt['capacity'] ?? 0);
+                    $reg      = (int) ($evt['registered'] ?? 0);
+                    $rem      = $evt['remaining'] ?? null;
+                    $quotaPct = ($cap > 0) ? min(100, (int) round(($reg / $cap) * 100)) : 0;
+                    $regOpenTs = ! empty($evt['registration_open_at']) && $evt['registration_open_at'] !== '0000-00-00 00:00:00'
+                        ? strtotime((string) $evt['registration_open_at']) : null;
+
+                    if (! empty($evt['is_self_paced'])) {
+                        $dotClass   = 'is-blue';
+                        $cardTone   = 'evt-gal-card--info';
+                        $statusWord = 'Mandiri Buka';
+                    } elseif (! empty($evt['is_reg_open'])) {
+                        if ($cap > 0 && empty($evt['is_past']) && $rem !== null && $rem <= 0) {
+                            $dotClass   = ! empty($evt['waitlist_enabled']) ? 'is-amber' : 'is-slate';
+                            $cardTone   = ! empty($evt['waitlist_enabled']) ? 'evt-gal-card--amber' : 'evt-gal-card--closed';
+                            $statusWord = ! empty($evt['waitlist_enabled']) ? 'Waitlist' : 'Penuh';
+                        } else {
+                            $dotClass   = 'is-green';
+                            $cardTone   = 'evt-gal-card--open';
+                            $statusWord = 'Dibuka';
+                        }
+                    } elseif (($evt['status'] ?? '') === 'coming_soon' || ($regOpenTs !== null && $regOpenTs > time())) {
+                        $dotClass   = 'is-amber';
+                        $cardTone   = 'evt-gal-card--amber';
+                        $statusWord = 'Segera';
+                    } else {
+                        $dotClass   = 'is-slate';
+                        $cardTone   = 'evt-gal-card--closed';
+                        $statusWord = 'Selesai';
+                    }
+
+                    if (! empty($evt['is_self_paced'])) {
+                        $quotaLabel = 'Belajar Mandiri';
+                    } elseif (! empty($evt['is_reg_open'])) {
+                        if (! empty($evt['is_unlimited'])) {
+                            $quotaLabel = 'Kuota Terbuka';
+                        } elseif ($rem !== null && $rem > 0) {
+                            $quotaLabel = 'Sisa ' . number_format((int) $rem) . ' Kursi';
+                        } else {
+                            $quotaLabel = ! empty($evt['waitlist_enabled']) ? 'Waitlist' : 'Kuota Penuh';
+                        }
+                    } elseif (! empty($evt['is_past'])) {
+                        $quotaLabel = number_format($reg) . ' Peserta';
+                    } else {
+                        $quotaLabel = 'Terjadwal';
+                    }
+
+                    $eventUrl  = site_url('event/' . esc($evt['slug'] ?? ''));
+                    $typeLabel = (string) ($evt['type_label'] ?? ucfirst((string) ($evt['type'] ?? 'Webinar')));
+                    $startDay  = (string) ($evt['start_day'] ?? date('d'));
+                    $startMon  = (string) ($evt['start_month'] ?? date('M'));
+                    $startDate = (string) ($evt['start_date'] ?? '');
+                    $timeShort = substr((string) ($evt['time_range'] ?? '09:00'), 0, 5);
+                    $modeText  = ucfirst((string) ($evt['mode'] ?? 'online'));
+                    $locText   = (string) ($evt['location'] ?? 'Daring via Zoom / Platform Online');
+                ?>
+                    <div class="hm-event-slide">
+                        <article class="evt-gal-card evt-gal-card--compact <?= esc($cardTone) ?> hm-card-clickable" data-card-href="<?= esc($eventUrl, 'attr') ?>">
+                            <a href="<?= esc($eventUrl, 'attr') ?>" class="evt-gal-card__media">
+                                <?php if (! empty($evt['cover_url'])): ?>
+                                    <img src="<?= esc($evt['cover_url'], 'attr') ?>"
+                                         alt="<?= esc($evt['title']) ?>"
+                                         loading="lazy"
+                                         onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                    <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern" style="display: none;">
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--b"></div>
+                                        <div class="evt-gal-date" aria-hidden="true">
+                                            <span class="day"><?= esc($startDay) ?></span>
+                                            <span class="mon"><?= esc($startMon) ?></span>
+                                        </div>
+                                        <div class="evt-card-placeholder__icon"><i class="far fa-calendar-check"></i></div>
+                                        <strong class="evt-card-placeholder__brand"><?= esc($typeLabel) ?></strong>
+                                        <small class="evt-card-placeholder__sub">BegawiPengadaan</small>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern">
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
+                                        <div class="evt-card-placeholder__orb evt-card-placeholder__orb--b"></div>
+                                        <div class="evt-gal-date" aria-hidden="true">
+                                            <span class="day"><?= esc($startDay) ?></span>
+                                            <span class="mon"><?= esc($startMon) ?></span>
+                                        </div>
+                                        <div class="evt-card-placeholder__icon"><i class="far fa-calendar-check"></i></div>
+                                        <strong class="evt-card-placeholder__brand"><?= esc($typeLabel) ?></strong>
+                                        <small class="evt-card-placeholder__sub">BegawiPengadaan</small>
+                                    </div>
+                                <?php endif; ?>
+                            </a>
+
+                            <div class="evt-gal-card__body">
+                                <div class="evt-gal-card__meta">
+                                    <span class="evt-status-inline min-w-0">
+                                        <span class="evt-dot <?= esc($dotClass) ?>"></span>
+                                        <span class="st-text"><?= esc($statusWord) ?></span>
+                                        <span class="sep">&middot;</span>
+                                        <span class="type-text text-truncate"><?= esc($typeLabel) ?></span>
+                                    </span>
+                                    <?php if (! empty($evt['certificate_enabled'])): ?>
+                                        <span class="evt-gal-card__cert flex-shrink-0" title="E-Sertifikat Digital Resmi">
+                                            <i class="fas fa-certificate"></i>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+
+                                <h3 class="evt-gal-card__title" title="<?= esc($evt['title']) ?>">
+                                    <a href="<?= esc($eventUrl, 'attr') ?>"><?= esc($evt['title']) ?></a>
+                                </h3>
+
+                                <div class="evt-gal-card__facts">
+                                    <div class="evt-gal-card__fact">
+                                        <i class="far fa-clock text-primary"></i>
+                                        <span class="text-truncate"><?= esc($startDate) ?> &middot; <?= esc($timeShort) ?> WIB</span>
+                                    </div>
+                                    <div class="evt-gal-card__fact" title="<?= esc($locText) ?>">
+                                        <i class="fas fa-map-marker-alt text-danger"></i>
+                                        <span class="text-truncate"><?= esc($modeText) ?> &middot; <?= esc($locText) ?></span>
+                                    </div>
+                                </div>
+
+                                <?php if (empty($evt['is_unlimited']) && $cap > 0 && (empty($evt['is_past']) || ! empty($evt['is_reg_open']))): ?>
+                                    <div class="evt-gal-microbar" aria-hidden="true">
+                                        <div class="evt-gal-microbar__fill <?= $quotaPct >= 90 ? 'is-full' : '' ?>" style="width: <?= $quotaPct ?>%;"></div>
+                                    </div>
+                                <?php endif; ?>
+
+                                <div class="evt-gal-card__footer">
+                                    <span class="evt-gal-card__quota"><?= esc($quotaLabel) ?></span>
+                                    <a href="<?= esc($eventUrl, 'attr') ?>" class="evt-gal-cta <?= ! empty($evt['is_reg_open']) ? 'is-primary' : '' ?>">
+                                        <span><?= ! empty($evt['is_reg_open']) ? 'Daftar' : 'Detail' ?></span>
+                                        <i class="fas fa-arrow-right"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                <?php endforeach; ?>
+
+                <!-- Swipe Paling Ujung: Kartu Lihat Seluruh Event -->
+                <div class="hm-event-slide">
+                    <a href="<?= site_url('event') ?>" class="hm-seeall-card hm-seeall-card--event">
+                        <div class="hm-seeall-card__ico">
+                            <iconify-icon icon="solar:calendar-date-bold"></iconify-icon>
+                        </div>
+                        <span class="hm-seeall-card__count">
+                            <iconify-icon icon="solar:layers-bold"></iconify-icon>
+                            <?= number_format((int) ($stats['total_events'] ?? count($upcomingEvents))) ?> Event Terdata
+                        </span>
+                        <h3 class="hm-seeall-card__title">Lihat Seluruh Event</h3>
+                        <p class="hm-seeall-card__desc">Jelajahi galeri lengkap webinar, bimtek, workshop, serta kalender kegiatan PBJ Lampung.</p>
+                        <span class="hm-seeall-card__cta">
+                            <span>Buka Galeri</span>
+                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                        </span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="hm-rail-pager d-none" id="eventsRailPager" aria-label="Navigasi Halaman Event">
+                <div class="hm-rail-dots" id="eventsRailDots" role="tablist"></div>
+                <span class="hm-rail-count" id="eventsRailCount"></span>
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
+
+<!-- =========================================================
+     9. STATISTIK PENGUNJUNG & PEMANFAATAN PORTAL
+     ========================================================= -->
+<section class="hm-sec" id="visitor-stats">
+    <?php
+    $homeTotal        = (int) ($visitorStats['home']['total'] ?? 0);
+    $homeToday        = (int) ($visitorStats['home']['today'] ?? 0);
+    $homeWeek         = (int) ($visitorStats['home']['this_week'] ?? 0);
+    $homeMonth        = (int) ($visitorStats['home']['this_month'] ?? 0);
+    $homeYear         = (int) ($visitorStats['home']['this_year'] ?? 0);
+    $totalFeatureHits = (int) ($visitorStats['total_feature_hits'] ?? 0);
+    $combinedTotal    = $homeTotal + $totalFeatureHits;
+    $featuresList     = (array) ($visitorStats['features'] ?? []);
+    $trend7d          = (array) ($visitorStats['trend_7d'] ?? []);
+    $dailyAvg7d       = (int) ($visitorStats['daily_avg_7d'] ?? 0);
+    $sum7dTotal       = 0;
+    foreach ($trend7d as $tPt) {
+        $sum7dTotal += (int) ($tPt['total_hits'] ?? 0);
+    }
+
+    $featuresTodaySum = 0;
+    $featuresMonthSum = 0;
+    $topFeatureKey    = null;
+    $topFeatureHits   = -1;
+    foreach ($featuresList as $fKey => $fRow) {
+        $fHits = (int) ($fRow['hits_total'] ?? 0);
+        $featuresTodaySum += (int) ($fRow['hits_today'] ?? 0);
+        $featuresMonthSum += (int) ($fRow['hits_month'] ?? 0);
+        if ($fHits > $topFeatureHits && $fHits > 0) {
+            $topFeatureHits = $fHits;
+            $topFeatureKey  = $fKey;
+        }
+    }
+    $todayCombined = $homeToday + $featuresTodaySum;
+    ?>
+    <div class="container">
+        <div class="hm-sec-head">
+            <div>
+                <h2 class="hm-sec-title">Statistik Trafik &amp; <span>Kunjungan Portal</span></h2>
+                <p class="hm-sec-desc">Pantauan berkala akses dan pemanfaatan sistem pengadaan terpadu Provinsi Lampung secara terbuka.</p>
+            </div>
+            <div class="hm-vis-head-badges">
+                <span class="hm-vis-live-pill">
+                    <span class="hm-vis-live-dot" aria-hidden="true"></span>
+                    <span>Live &middot; +<?= number_format($todayCombined) ?> Hari Ini</span>
+                </span>
+                <span class="hm-vis-eco-pill">
+                    <iconify-icon icon="solar:chart-square-bold" class="text-primary"></iconify-icon>
+                    <span>Total Ekosistem: <?= number_format($combinedTotal) ?></span>
+                </span>
+            </div>
+        </div>
+
+        <div class="row g-2 g-md-3 align-items-stretch">
+            <div class="col-12 col-lg-5">
+                <div class="hm-vis-panel">
+                    <div class="hm-vis-panel__head">
+                        <div class="hm-vis-head-left">
+                            <span class="hm-vis-head-ico" aria-hidden="true">
+                                <iconify-icon icon="solar:graph-up-bold"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="hm-card-title mb-0 text-truncate">Trafik Kunjungan Beranda</h3>
+                                <div class="hm-card-sub">Akumulasi &amp; Tren 7 Hari Portal</div>
+                            </div>
+                        </div>
+                        <span class="hm-vis-live-pill py-1 px-2">
+                            <span class="hm-vis-live-dot" aria-hidden="true"></span>
+                            <span>Aktif</span>
+                        </span>
+                    </div>
+
+                    <div class="hm-vis-hero">
+                        <div class="hm-vis-hero__top">
                             <div>
-                                <div class="visitor-home-summary-label">Total Akumulasi Pembukaan</div>
-                                <div class="visitor-home-summary-num">
-                                    <?= number_format($visitorStats['home']['total'] ?? 0) ?>
-                                    <span class="fs-6 fw-semibold text-muted ms-1">kali dibuka</span>
+                                <div class="hm-vis-hero__eyebrow">Total Pembukaan Beranda</div>
+                                <div class="hm-vis-hero__val">
+                                    <span><?= number_format($homeTotal) ?></span>
+                                    <span class="hm-vis-hero__unit">kunjungan</span>
                                 </div>
                             </div>
-                            <div class="p-2 rounded-circle" style="background: #eff6ff; color: #0c5aa6; font-size: 20px;">
-                                <iconify-icon icon="solar:fire-bold"></iconify-icon>
+                            <div class="hm-vis-hero__deltas">
+                                <span class="hm-vis-delta-chip">
+                                    <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
+                                    <span>+<?= number_format($homeToday) ?> hari ini</span>
+                                </span>
+                                <?php if ($dailyAvg7d > 0): ?>
+                                    <span class="hm-vis-avg-chip">Rata-rata <?= number_format($dailyAvg7d) ?> akses/hr</span>
+                                <?php endif; ?>
                             </div>
                         </div>
 
-                        <!-- 4 Interval Grid: Hari Ini, Minggu Ini, Bulan Ini, Tahun Ini -->
-                        <div class="visitor-intervals-grid">
-                            <!-- Hari Ini -->
-                            <div class="visitor-interval-box">
-                                <div class="visitor-interval-icon" style="background: #fffbeb; color: #d97706;">
-                                    <iconify-icon icon="solar:sun-2-bold"></iconify-icon>
+                        <?php if (! empty($trend7d)): ?>
+                            <div class="hm-vis-spark" aria-label="Grafik tren kunjungan portal 7 hari terakhir">
+                                <div class="hm-vis-spark__head">
+                                    <span>Tren Aktivitas 7 Hari Terakhir</span>
+                                    <span><?= number_format($sum7dTotal) ?> total akses</span>
                                 </div>
-                                <div>
-                                    <div class="visitor-interval-val">
-                                        <?= number_format($visitorStats['home']['today'] ?? 0) ?>
-                                    </div>
-                                    <div class="visitor-interval-lbl">Hari Ini</div>
+                                <div class="hm-vis-spark__bars">
+                                    <?php foreach ($trend7d as $pt):
+                                        $isTodayBar = ! empty($pt['is_today']);
+                                        $barTitle   = sprintf(
+                                            '%s (%s): %s beranda · %s total modul & portal',
+                                            (string) ($pt['label'] ?? ''),
+                                            (string) ($pt['full_date'] ?? ''),
+                                            number_format((int) ($pt['home_hits'] ?? 0)),
+                                            number_format((int) ($pt['total_hits'] ?? 0))
+                                        );
+                                    ?>
+                                        <div class="hm-vis-spark__col <?= $isTodayBar ? 'is-today' : '' ?>" title="<?= esc($barTitle, 'attr') ?>">
+                                            <div class="hm-vis-spark__track">
+                                                <div class="hm-vis-spark__bar" style="height: <?= (int) ($pt['bar_pct'] ?? 14) ?>%;"></div>
+                                            </div>
+                                            <span class="hm-vis-spark__day"><?= esc($pt['label'] ?? '') ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
                                 </div>
                             </div>
+                        <?php endif; ?>
+                    </div>
 
-                            <!-- Minggu Ini -->
-                            <div class="visitor-interval-box">
-                                <div class="visitor-interval-icon" style="background: #eff6ff; color: #0284c7;">
-                                    <iconify-icon icon="solar:calendar-linear"></iconify-icon>
-                                </div>
-                                <div>
-                                    <div class="visitor-interval-val">
-                                        <?= number_format($visitorStats['home']['this_week'] ?? 0) ?>
-                                    </div>
-                                    <div class="visitor-interval-lbl">Minggu Ini</div>
-                                </div>
-                            </div>
-
-                            <!-- Bulan Ini -->
-                            <div class="visitor-interval-box">
-                                <div class="visitor-interval-icon" style="background: #ecfdf5; color: #059669;">
-                                    <iconify-icon icon="solar:calendar-mark-bold"></iconify-icon>
-                                </div>
-                                <div>
-                                    <div class="visitor-interval-val">
-                                        <?= number_format($visitorStats['home']['this_month'] ?? 0) ?>
-                                    </div>
-                                    <div class="visitor-interval-lbl">Bulan Ini (<?= ($bulanIndo[(int) date('n')] ?? date('M')) ?>)</div>
-                                </div>
-                            </div>
-
-                            <!-- Tahun Ini -->
-                            <div class="visitor-interval-box">
-                                <div class="visitor-interval-icon" style="background: #f5f3ff; color: #7c3aed;">
-                                    <iconify-icon icon="solar:chart-square-bold"></iconify-icon>
-                                </div>
-                                <div>
-                                    <div class="visitor-interval-val">
-                                        <?= number_format($visitorStats['home']['this_year'] ?? 0) ?>
-                                    </div>
-                                    <div class="visitor-interval-lbl">Tahun Ini (<?= date('Y') ?>)</div>
-                                </div>
-                            </div>
+                    <div class="hm-vis-kpi-grid">
+                        <div class="hm-vis-kpi" style="--vis-kpi-accent: #10b981;">
+                            <div class="hm-vis-kpi__lbl">Hari Ini</div>
+                            <div class="hm-vis-kpi__val"><?= number_format($homeToday) ?></div>
+                        </div>
+                        <div class="hm-vis-kpi" style="--vis-kpi-accent: #0284c7;">
+                            <div class="hm-vis-kpi__lbl">Minggu Ini</div>
+                            <div class="hm-vis-kpi__val"><?= number_format($homeWeek) ?></div>
+                        </div>
+                        <div class="hm-vis-kpi" style="--vis-kpi-accent: #0c5aa6;">
+                            <div class="hm-vis-kpi__lbl">Bulan (<?= esc($bulanIndo[(int) date('n')] ?? date('M')) ?>)</div>
+                            <div class="hm-vis-kpi__val"><?= number_format($homeMonth) ?></div>
+                        </div>
+                        <div class="hm-vis-kpi" style="--vis-kpi-accent: #f59e0b;">
+                            <div class="hm-vis-kpi__lbl">Tahun <?= date('Y') ?></div>
+                            <div class="hm-vis-kpi__val"><?= number_format($homeYear) ?></div>
                         </div>
                     </div>
 
-                    <!-- Footer -->
-                    <div class="visitor-card-footer">
-                        <iconify-icon icon="solar:shield-check-bold" class="text-success text-base flex-shrink-0"></iconify-icon>
-                        <span>Dihitung berbasis keunikan IP Client pengunjung per hari (Unique Daily IP Visits).</span>
+                    <div class="hm-vis-note">
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <iconify-icon icon="solar:shield-check-bold" class="text-success flex-shrink-0"></iconify-icon>
+                            <span>Validasi unik per IP Client/hari</span>
+                        </span>
+                        <span class="fw-semibold text-dark"><?= date('d') . ' ' . ($bulanIndo[(int) date('n')] ?? date('M')) . ' ' . date('Y') ?></span>
                     </div>
                 </div>
             </div>
 
-            <!-- Kolom 2: Distribusi Pemanfaatan Fitur Unggulan (5 Fitur) -->
             <div class="col-12 col-lg-7">
-                <div class="visitor-compact-card card-features">
-                    <div>
-                        <!-- Header -->
-                        <div class="visitor-card-header">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="visitor-card-header-icon" style="background: #ecfdf5; color: #059669;">
-                                    <iconify-icon icon="solar:chart-2-bold"></iconify-icon>
-                                </div>
-                                <div>
-                                    <h4 class="visitor-card-title">Frekuensi Akses Fitur Unggulan</h4>
-                                    <p class="visitor-card-subtitle">Aktivitas pembukaan modul portal pengadaan</p>
-                                </div>
-                            </div>
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-2xs fw-bold px-2 py-1 radius-999">
-                                Total <?= number_format($visitorStats['total_feature_hits'] ?? 0) ?> Akses
+                <div class="hm-vis-panel">
+                    <div class="hm-vis-panel__head">
+                        <div class="hm-vis-head-left">
+                            <span class="hm-vis-head-ico hm-vis-head-ico--emerald" aria-hidden="true">
+                                <iconify-icon icon="solar:layers-minimalistic-bold"></iconify-icon>
                             </span>
+                            <div class="min-w-0">
+                                <h3 class="hm-card-title mb-0 text-truncate">Distribusi Akses Layanan Portal</h3>
+                                <div class="hm-card-sub">Pemanfaatan 5 Modul Utama Pengadaan</div>
+                            </div>
                         </div>
-
-                        <!-- 5 Feature Items List -->
-                        <div class="visitor-features-list">
-                            <?php if (! empty($visitorStats['features'])): ?>
-                                <?php foreach ($visitorStats['features'] as $fKey => $fData): ?>
-                                    <a href="<?= esc($fData['url']) ?>" class="visitor-feature-row" style="--feat-color: <?= esc($fData['color']) ?>; --feat-border: <?= esc($fData['border']) ?>;">
-                                        <div class="d-flex align-items-center justify-content-between gap-2">
-                                            <div class="d-flex align-items-center gap-2 min-w-0">
-                                                <div class="visitor-feature-icon-box" style="background: <?= esc($fData['bg']) ?>; color: <?= esc($fData['color']) ?>;">
-                                                    <iconify-icon icon="<?= esc($fData['icon']) ?>"></iconify-icon>
-                                                </div>
-                                                <div class="text-truncate">
-                                                    <div class="visitor-feature-name text-truncate">
-                                                        <?= esc($fData['label']) ?>
-                                                        <span class="badge bg-light text-muted border text-2xs ms-1"><?= esc($fData['percentage']) ?>%</span>
-                                                    </div>
-                                                    <div class="visitor-feature-desc text-truncate">
-                                                        <?= esc($fData['description']) ?>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div class="text-end flex-shrink-0">
-                                                <div class="fw-bold text-dark text-xs">
-                                                    <?= number_format($fData['hits_total']) ?> <small class="text-muted fw-normal">tayang</small>
-                                                </div>
-                                                <?php if ((int) ($fData['hits_today'] ?? 0) > 0): ?>
-                                                    <span class="badge bg-success-subtle text-success text-2xs px-1 py-0">
-                                                        +<?= number_format($fData['hits_today']) ?> hari ini
-                                                    </span>
-                                                <?php else: ?>
-                                                    <span class="badge bg-light text-muted border text-2xs px-1 py-0">
-                                                        0 hari ini
-                                                    </span>
-                                                <?php endif; ?>
-                                            </div>
-                                        </div>
-                                        <div class="visitor-progress-track">
-                                            <div class="visitor-progress-fill" style="width: <?= esc($fData['percentage']) ?>%; background: <?= esc($fData['color']) ?>;"></div>
-                                        </div>
-                                    </a>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </div>
+                        <span class="hm-vis-eco-pill">
+                            <span><?= number_format($totalFeatureHits) ?> Akses</span>
+                        </span>
                     </div>
 
-                    <!-- Footer -->
-                    <div class="visitor-card-footer">
-                        <iconify-icon icon="solar:info-circle-bold" class="text-primary text-base flex-shrink-0"></iconify-icon>
-                        <span>Tercatat otomatis pada setiap kunjungan modul terkait secara transparan.</span>
+                    <div class="hm-vis-feat-list">
+                        <?php if (! empty($featuresList)): ?>
+                            <?php foreach ($featuresList as $fKey => $fData):
+                                $hitsToday = (int) ($fData['hits_today'] ?? 0);
+                                $hitsMonth = (int) ($fData['hits_month'] ?? 0);
+                                $hitsTotal = (int) ($fData['hits_total'] ?? 0);
+                                $pctVal    = (float) ($fData['percentage'] ?? 0);
+                                $isTop     = ($topFeatureKey !== null && $fKey === $topFeatureKey);
+                            ?>
+                                <a href="<?= esc($fData['url']) ?>" class="hm-vis-feat">
+                                    <div class="hm-vis-feat__row">
+                                        <div class="hm-vis-feat__left">
+                                            <span class="hm-vis-feat__ico" style="background: <?= esc($fData['bg']) ?>; color: <?= esc($fData['color']) ?>;">
+                                                <iconify-icon icon="<?= esc($fData['icon']) ?>"></iconify-icon>
+                                            </span>
+                                            <div class="min-w-0">
+                                                <div class="hm-vis-feat__name">
+                                                    <span class="text-truncate"><?= esc($fData['label']) ?></span>
+                                                    <?php if ($isTop): ?>
+                                                        <span class="hm-vis-feat__toptag">
+                                                            <iconify-icon icon="solar:star-bold"></iconify-icon>
+                                                            Teraktif
+                                                        </span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="hm-vis-feat__desc"><?= esc($fData['description']) ?></div>
+                                            </div>
+                                        </div>
+                                        <div class="hm-vis-feat__right">
+                                            <div class="hm-vis-feat__total"><?= number_format($hitsTotal) ?></div>
+                                            <div class="hm-vis-feat__sub">
+                                                <span class="hm-vis-feat__today <?= $hitsToday > 0 ? 'is-up' : '' ?>">
+                                                    <?= $hitsToday > 0 ? '+' . number_format($hitsToday) . ' hr ini' : '0 hr ini' ?>
+                                                </span>
+                                                <span>&middot;</span>
+                                                <span><?= number_format($hitsMonth) ?>/bln</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="hm-vis-feat__barwrap">
+                                        <div class="hm-vis-feat__track" aria-hidden="true">
+                                            <span class="hm-vis-feat__fill" style="width: <?= max(2, min(100, $pctVal)) ?>%; background: <?= esc($fData['color']) ?>;"></span>
+                                        </div>
+                                        <span class="hm-vis-feat__pct"><?= number_format($pctVal, 1) ?>%</span>
+                                    </div>
+                                </a>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="hm-vis-summary">
+                        <div class="hm-vis-summary__pills">
+                            <span class="hm-vis-mini-pill">
+                                <iconify-icon icon="solar:bolt-bold" class="text-success"></iconify-icon>
+                                <span>Hari Ini: +<?= number_format($featuresTodaySum) ?></span>
+                            </span>
+                            <span class="hm-vis-mini-pill">
+                                <iconify-icon icon="solar:calendar-mark-bold" class="text-primary"></iconify-icon>
+                                <span>Bulan Ini: <?= number_format($featuresMonthSum) ?></span>
+                            </span>
+                        </div>
+                        <span class="hm-card-detail d-inline-flex align-items-center gap-1">
+                            <iconify-icon icon="solar:info-circle-bold" class="text-primary flex-shrink-0"></iconify-icon>
+                            <span>Klik baris modul untuk mengakses langsung</span>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -1347,97 +1504,113 @@ $bulanIndo = [
      10. TESTIMONI PENGGUNA (TESTIMONIAL SPOTLIGHT)
      ========================================================= -->
 <?php if (!empty($testimonials)): ?>
-    <section class="testimonial-one section-testimonies" id="section-testimonies">
+    <section class="hm-sec hm-sec--alt section-testimonies" id="section-testimonies">
         <div class="container">
-            <!-- Section Title & Single Nav Arrows Header -->
-            <div class="testimony-header-wrap mb-4">
-                <div class="d-flex align-items-end justify-content-between flex-wrap gap-3">
-                    <div style="max-width: 820px;">
-                        <div class="section-title-tag">
-                            <iconify-icon icon="solar:chat-round-dots-bold"></iconify-icon>
-                            <span>Suara Pemangku Kepentingan</span>
-                        </div>
-                        <h2 class="section-title-main mb-1">Testimoni &amp; Pengalaman Nyata Pengguna BegawiPengadaan</h2>
-                        <p class="section-title-desc mb-0">Aspirasi, pengalaman, dan evaluasi langsung dari PPK, Pokja Pemilihan, Auditor APIP, dan Rekanan Penyedia di Provinsi Lampung.</p>
-                    </div>
-                    <!-- Single Nav Arrow Controller (No duplicates, no number pagination) -->
-                    <div class="testimony-slider-nav d-inline-flex align-items-center gap-2 ms-auto">
-                        <button type="button" class="team-nav-btn testimony-nav-prev" id="testimonySliderPrev" aria-label="Testimoni Sebelumnya">
-                            <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
-                        </button>
-                        <button type="button" class="team-nav-btn testimony-nav-next" id="testimonySliderNext" aria-label="Testimoni Selanjutnya">
-                            <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
-                        </button>
-                    </div>
+            <div class="hm-sec-head">
+                <div>
+                    <h2 class="hm-sec-title">Testimoni &amp; <span>Pengalaman Pengguna</span></h2>
+                    <p class="hm-sec-desc">Ulasan langsung dari PPK, Pokja Pemilihan, Auditor APIP, serta Penyedia Barang/Jasa di Provinsi Lampung.</p>
+                </div>
+                <div class="hm-nav-btns" aria-label="Navigasi Geser Testimoni">
+                    <button type="button" class="hm-nav-btn is-disabled" id="testimonySliderPrev" aria-label="Testimoni Sebelumnya">
+                        <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
+                    </button>
+                    <button type="button" class="hm-nav-btn" id="testimonySliderNext" aria-label="Testimoni Selanjutnya">
+                        <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                    </button>
                 </div>
             </div>
 
-
-            <!-- Testimonial Carousel (Bubble Chat Design, Multi-Card, Loop) -->
-            <div class="testimonial-one__inner">
-                <div class="testimonial-one__carousel owl-theme owl-carousel">
-                    <?php foreach ($testimonials as $tIdx => $t): ?>
-                        <?php
-                        $tId = 't' . ($tIdx + 1);
-                        $avatar = str_starts_with($t['avatar_url'] ?? '', 'http') ? $t['avatar_url'] : base_url($t['avatar_url'] ?? 'assets/main/images/users/user1.png');
-                        $rating = !empty($t['rating']) ? (float) $t['rating'] : 5.0;
-                        $tRole = $t['role_title'] ?? $t['role'] ?? '';
-                        $tImpact = $t['impact_statement'] ?? $t['impact_metric'] ?? '';
-                        $tCat = $t['category'] ?? $t['badge_category'] ?? '';
-                        ?>
-                        <div class="item">
-                            <div class="testimony-chat-card testimony-card spotlight-card" onclick="openTestimonyModal('<?= $tId ?>')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTestimonyModal('<?= $tId ?>');}" role="button" tabindex="0" title="Klik untuk ulasan lengkap">
-                                <!-- Chat Speech Bubble -->
-                                <div class="testimony-bubble">
-                                    <div class="d-flex align-items-center justify-content-between mb-3">
-                                        <div class="testimony-stars d-flex align-items-center gap-1">
-                                            <?php for ($star = 1; $star <= 5; $star++): ?>
-                                                <iconify-icon icon="solar:star-bold" class="<?= $star <= round($rating) ? 'text-warning' : 'text-slate-300' ?>"></iconify-icon>
-                                            <?php endfor; ?>
-                                            <span class="text-xs fw-bold text-dark ms-1"><?= number_format($rating, 1) ?></span>
-                                        </div>
-                                        <div class="testimony-quote-icon">
-                                            <iconify-icon icon="solar:chat-round-dots-bold"></iconify-icon>
-                                        </div>
+            <div class="hm-testi-rail" id="testiRail" role="region" aria-label="Daftar Testimoni Pengguna">
+                <?php foreach ($testimonials as $tIdx => $t):
+                    $tId     = 't' . ($tIdx + 1);
+                    $rawAv   = trim((string) ($t['avatar_url'] ?? ''));
+                    $avatar  = $rawAv !== ''
+                        ? (str_starts_with($rawAv, 'http') ? $rawAv : base_url($rawAv))
+                        : base_url('assets/main/images/users/user1.png');
+                    $rating  = ! empty($t['rating']) ? (float) $t['rating'] : 5.0;
+                    $tName   = (string) ($t['name'] ?? 'Pengguna Begawi');
+                    $tRole   = trim((string) ($t['role_title'] ?? $t['role'] ?? ''));
+                    $tOrg    = trim((string) ($t['organization'] ?? ''));
+                    $tSub    = $tRole !== '' ? $tRole : $tOrg;
+                    $tImpact = trim((string) ($t['impact_statement'] ?? $t['impact_metric'] ?? ''));
+                ?>
+                    <div class="hm-testi-slide">
+                        <article class="hm-chat-card"
+                                 role="button"
+                                 tabindex="0"
+                                 data-testi-id="<?= esc($tId, 'attr') ?>"
+                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(typeof openTestimonyModal==='function'){openTestimonyModal('<?= esc($tId, 'attr') ?>');}}"
+                                 title="Klik untuk buka detail percakapan"
+                                 aria-label="Testimoni dari <?= esc($tName) ?>">
+                            <div class="hm-chat-card__head">
+                                <div class="hm-chat-user">
+                                    <div class="hm-chat-avatar-wrap">
+                                        <img src="<?= esc($avatar, 'attr') ?>"
+                                             alt="<?= esc($tName) ?>"
+                                             class="hm-chat-avatar"
+                                             loading="lazy"
+                                             onerror="this.src='<?= base_url('assets/main/images/users/user1.png') ?>'">
+                                        <span class="hm-chat-online" aria-hidden="true"></span>
                                     </div>
-                                    <p class="testimony-bubble__text">
-                                        &ldquo;<?= esc($t['quote'] ?? '') ?>&rdquo;
-                                    </p>
-                                    <?php if (!empty($tImpact)): ?>
-                                        <div class="testimony-bubble__impact mt-auto">
-                                            <iconify-icon icon="solar:graph-up-bold" class="text-success text-xs"></iconify-icon>
-                                            <span><?= esc($tImpact) ?></span>
+                                    <div class="min-w-0">
+                                        <div class="hm-chat-user__name">
+                                            <span class="text-truncate"><?= esc($tName) ?></span>
+                                            <iconify-icon icon="solar:verified-check-bold" class="text-primary flex-shrink-0" style="font-size: 14px;" title="Pengguna Terverifikasi"></iconify-icon>
                                         </div>
-                                    <?php endif; ?>
-                                    <div class="testimony-bubble__tail"></div>
+                                        <div class="hm-chat-user__role"><?= esc($tSub !== '' ? $tSub : 'Pengguna Portal PBJ') ?></div>
+                                    </div>
                                 </div>
-
-                                <!-- Identitas Penulis -->
-                                <div class="testimony-author-bar d-flex align-items-center gap-3">
-                                    <div class="testimony-author__avatar spotlight-photo-frame">
-                                        <img src="<?= esc($avatar) ?>" alt="<?= esc($t['name'] ?? '') ?>" class="testimony-author__img" loading="lazy" onerror="this.src='<?= base_url('assets/main/images/users/user1.png') ?>'">
-                                    </div>
-                                    <div class="testimony-author__info">
-                                        <h4 class="testimony-author__name"><?= esc($t['name'] ?? '') ?></h4>
-                                        <span class="testimony-author__org"><?= esc($t['organization'] ?? '') ?></span>
-                                        <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                            <?php if (!empty($tRole)): ?>
-                                                <span class="badge-soft-primary px-2 py-0-5 radius-999 text-2xs fw-bold">
-                                                    <iconify-icon icon="solar:user-bold" class="me-1"></iconify-icon> <?= esc($tRole) ?>
-                                                </span>
-                                            <?php endif; ?>
-                                            <?php if (!empty($tCat)): ?>
-                                                <span class="badge-soft-success px-2 py-0-5 radius-999 text-2xs fw-bold d-none d-sm-inline-flex">
-                                                    <iconify-icon icon="solar:verified-check-bold" class="me-1"></iconify-icon> <?= esc($tCat) ?>
-                                                </span>
-                                            <?php endif; ?>
-                                        </div>
-                                    </div>
+                                <div class="hm-chat-stars" title="Rating <?= number_format($rating, 1) ?> dari 5">
+                                    <iconify-icon icon="solar:star-bold"></iconify-icon>
+                                    <span><?= number_format($rating, 1) ?></span>
                                 </div>
                             </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
+
+                            <div class="hm-chat-thread">
+                                <div class="hm-chat-thread__stamp">Ulasan Pengguna Terverifikasi</div>
+
+                                <div class="hm-chat-bubble hm-chat-bubble--in">
+                                    <p class="hm-chat-bubble__text">&ldquo;<?= esc($t['quote'] ?? '') ?>&rdquo;</p>
+                                    <?php if ($tImpact !== ''): ?>
+                                        <div class="hm-chat-metric">
+                                            <iconify-icon icon="solar:graph-up-bold"></iconify-icon>
+                                            <span class="text-truncate"><?= esc($tImpact) ?></span>
+                                        </div>
+                                    <?php endif; ?>
+                                    <div class="hm-chat-receipt">
+                                        <span>Pengalaman Layanan</span>
+                                        <span class="hm-chat-receipt__read">
+                                            <span>Terbaca</span>
+                                            <iconify-icon icon="solar:check-read-bold" style="font-size: 13px;"></iconify-icon>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="hm-chat-bubble hm-chat-bubble--out">
+                                    <div class="hm-chat-bubble--out__who">
+                                        <iconify-icon icon="solar:shield-check-bold"></iconify-icon>
+                                        <span>Tim UKPBJ Prov. Lampung</span>
+                                    </div>
+                                    <p class="hm-chat-bubble--out__msg">Terima kasih atas kepercayaannya dalam pengadaan transparan &amp; akuntabel.</p>
+                                </div>
+                            </div>
+
+                            <div class="hm-chat-card__foot">
+                                <span class="hm-chat-card__org"><?= esc($tOrg !== '' ? $tOrg : 'Ekosistem PBJ Lampung') ?></span>
+                                <span class="hm-chat-card__cta">
+                                    <span>Buka Detail</span>
+                                    <iconify-icon icon="solar:chat-round-line-bold"></iconify-icon>
+                                </span>
+                            </div>
+                        </article>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+
+            <div class="hm-rail-pager d-none" id="testiRailPager" aria-label="Navigasi Halaman Testimoni">
+                <div class="hm-rail-dots" id="testiRailDots" role="tablist"></div>
+                <span class="hm-rail-count" id="testiRailCount"></span>
             </div>
         </div>
     </section>
@@ -1447,151 +1620,160 @@ $bulanIndo = [
      11. TIM INOVATOR & PENGEMBANG (TEAM SPOTLIGHT)
      ========================================================= -->
 <?php if (!empty($teamMembers)): ?>
-    <section class="team-one section-team" id="section-team">
+    <section class="hm-sec team-one section-team" id="section-team">
         <div class="container">
-            <!-- Section Title & Single Nav Arrows Header -->
-            <div class="team-header-wrap mb-4">
-                <div class="d-flex align-items-end justify-content-between flex-wrap gap-3">
-                    <div style="max-width: 820px;">
-                        <div class="section-title-tag">
-                            <iconify-icon icon="solar:users-group-rounded-bold"></iconify-icon>
-                            <span>Kolaborator &amp; Pengembang</span>
-                        </div>
-                        <h2 class="section-title-main mb-1">Tim Inovator di Balik Ekosistem BegawiPengadaan</h2>
-                        <p class="section-title-desc mb-0">Sinergi kepemimpinan daerah, birokrasi profesional, tim perekayasa perangkat lunak, dan fasilitator ahli pengadaan barang/jasa.</p>
-                    </div>
-                    <!-- Single Nav Arrow Controller (No duplicates, no number pagination) -->
-                    <div class="team-slider-nav d-inline-flex align-items-center gap-2 ms-auto">
-                        <button type="button" class="team-nav-btn team-nav-prev" id="teamSliderPrev" aria-label="Slide Tim Sebelumnya">
+            <div class="hm-sec-head">
+                <div>
+                    <h2 class="hm-sec-title">Tim Inovator <span>BegawiPengadaan</span></h2>
+                    <p class="hm-sec-desc">Sinergi pimpinan daerah, birokrasi profesional, perekayasa perangkat lunak, dan fasilitator ahli PBJ.</p>
+                </div>
+                <?php if (count($teamMembers) > 1): ?>
+                    <div class="hm-nav-btns">
+                        <button type="button" class="hm-nav-btn" id="teamSliderPrev" aria-label="Slide Tim Sebelumnya">
                             <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
                         </button>
-                        <button type="button" class="team-nav-btn team-nav-next" id="teamSliderNext" aria-label="Slide Tim Selanjutnya">
+                        <button type="button" class="hm-nav-btn" id="teamSliderNext" aria-label="Slide Tim Selanjutnya">
                             <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
                         </button>
                     </div>
-                </div>
+                <?php endif; ?>
             </div>
 
-            <!-- Team Photo Card Slider Carousel (4-5 Cards Desktop, Loop, Photos with Badges) -->
-            <div class="team-one__inner">
-                <div class="team-spotlight__carousel owl-theme owl-carousel">
-                    <?php foreach ($teamMembers as $mIdx => $m): ?>
-                        <?php
-                        $tmId = 'tm' . ($mIdx + 1);
-                        $photo = str_starts_with($m['photo_url'] ?? '', 'http') ? $m['photo_url'] : base_url($m['photo_url'] ?? 'assets/main/images/users/user1.png');
-                        $soc = !empty($m['social_links']) ? (is_array($m['social_links']) ? $m['social_links'] : json_decode($m['social_links'], true)) : [];
-                        $mBadge = $m['badge_category'] ?? $soc['badge'] ?? '';
-                        $mRole = $m['role_title'] ?? $m['role'] ?? '';
-                        ?>
-                        <div class="item">
-                            <div class="team-photo-card team-card spotlight-card" onclick="openTestimonyModal('<?= $tmId ?>')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTestimonyModal('<?= $tmId ?>');}" role="button" tabindex="0" title="Klik untuk profil lengkap">
-                                <div class="team-photo-card__frame spotlight-photo-frame">
-                                    <img src="<?= esc($photo) ?>" alt="<?= esc($m['name'] ?? '') ?>" class="team-photo-card__img" loading="lazy" onerror="this.src='<?= base_url('assets/main/images/users/user1.png') ?>'">
-                                    <?php if (!empty($mBadge)): ?>
-                                        <div class="team-photo-card__badges">
-                                            <span class="team-photo-card__badge badge-soft-primary">
-                                                <iconify-icon icon="solar:star-bold" class="text-warning"></iconify-icon>
-                                                <span><?= esc($mBadge) ?></span>
-                                            </span>
-                                        </div>
-                                    <?php endif; ?>
-                                    <div class="team-photo-card__overlay">
-                                        <div class="team-photo-card__meta">
-                                            <h4 class="team-photo-card__name"><?= esc($m['name'] ?? '') ?></h4>
-                                            <span class="team-photo-card__role"><?= esc($mRole) ?></span>
-                                        </div>
-                                        <div class="team-photo-card__action">
-                                            <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </div>
+            <?php
+            $renderTeamPoster = static function (array $member, string $tmId): void {
+                $rawPhoto = trim((string) ($member['photo_url'] ?? ''));
+                $photo    = $rawPhoto !== ''
+                    ? (str_starts_with($rawPhoto, 'http') ? $rawPhoto : base_url($rawPhoto))
+                    : base_url('assets/main/images/users/user1.png');
+                $mName    = (string) ($member['name'] ?? '');
+                $mRole    = (string) ($member['role_title'] ?? $member['role'] ?? '');
+            ?>
+                <article class="hm-team-poster"
+                         role="button"
+                         tabindex="0"
+                         data-tm-id="<?= esc($tmId, 'attr') ?>"
+                         title="Klik untuk profil lengkap"
+                         aria-label="Profil <?= esc($mName) ?> — <?= esc($mRole) ?>">
+                    <img src="<?= esc($photo, 'attr') ?>"
+                         alt="<?= esc($mName) ?>"
+                         class="hm-team-poster__img"
+                         loading="lazy"
+                         onerror="this.src='<?= base_url('assets/main/images/users/user1.png') ?>'">
+                    <div class="hm-team-poster__overlay">
+                        <h4 class="hm-team-poster__name"><?= esc($mName) ?></h4>
+                        <div class="hm-team-poster__role"><?= esc($mRole) ?></div>
+                    </div>
+                </article>
+            <?php };
 
-            <!-- Team Values & Commitment Banner -->
-            <div class="team-values-banner">
-                <div class="row g-4 align-items-center">
-                    <div class="col-12 col-md-4">
-                        <div class="team-value-item">
-                            <div class="team-value-icon">
-                                <iconify-icon icon="solar:shield-check-bold"></iconify-icon>
-                            </div>
-                            <div>
-                                <h5 class="fw-bold text-white mb-1 text-sm">Budaya Kerja PATIK</h5>
-                                <p class="text-slate-300 mb-0 text-xs">Profesional, Akuntabel, Transparan, Integritas, dan Kredibel tanpa gratifikasi.</p>
+            $pinMember   = $teamMembers[0];
+            $restMembers = array_slice($teamMembers, 1);
+            $baseSet     = [];
+            if (! empty($restMembers)) {
+                $unitReps = count($restMembers) < 4 ? (int) ceil(4 / count($restMembers)) : 1;
+                for ($r = 0; $r < $unitReps; $r++) {
+                    foreach ($restMembers as $rIdx => $rm) {
+                        $baseSet[] = [
+                            'member' => $rm,
+                            'tmId'   => 'tm' . ($rIdx + 2),
+                        ];
+                    }
+                }
+            }
+            ?>
+
+            <div class="hm-team-shell">
+                <div class="hm-team-stage" id="teamStage">
+                    <div class="hm-team-pin" id="teamPinnedSlot">
+                        <?php $renderTeamPoster($pinMember, 'tm1'); ?>
+                    </div>
+
+                    <?php if (! empty($baseSet)): ?>
+                        <div class="hm-team-viewport" id="teamViewport" role="region" aria-label="Slider Tim Inovator Lainnya">
+                            <div class="hm-team-track" id="teamTrack" data-base-count="<?= count($baseSet) ?>">
+                                <?php for ($copy = 0; $copy < 3; $copy++): ?>
+                                    <?php foreach ($baseSet as $bItem): ?>
+                                        <div class="hm-team-slide">
+                                            <?php $renderTeamPoster($bItem['member'], $bItem['tmId']); ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endfor; ?>
                             </div>
                         </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="team-value-item">
-                            <div class="team-value-icon">
-                                <iconify-icon icon="solar:medal-star-bold"></iconify-icon>
-                            </div>
-                            <div>
-                                <h5 class="fw-bold text-white mb-1 text-sm">Standar Mutu UKPBJ Proaktif</h5>
-                                <p class="text-slate-300 mb-0 text-xs">UKPBJ Provinsi Lampung bertransformasi sebagai pusat keunggulan pengadaan barang dan jasa daerah.</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="team-value-item">
-                            <div class="team-value-icon">
-                                <iconify-icon icon="solar:shop-2-bold"></iconify-icon>
-                            </div>
-                            <div>
-                                <h5 class="fw-bold text-white mb-1 text-sm">Pemberdayaan UMKM Lokal</h5>
-                                <p class="text-slate-300 mb-0 text-xs">Mendorong penyerapan optimal produk buatan daerah dalam etalase e-katalog lokal.</p>
-                            </div>
-                        </div>
-                    </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
     </section>
 <?php endif; ?>
 
-<!-- Modal Detail Testimoni & Profil Tim Interaktif -->
-<div class="modal fade" id="testimonyDetailModal" tabindex="-1" aria-labelledby="testimonyModalLabel" aria-hidden="true">
+<!-- Modal Detail Testimoni & Profil Tim Interaktif (Rich Pop-up Chat) -->
+<div class="modal fade hm-chat-modal" id="testimonyDetailModal" tabindex="-1" aria-labelledby="testimonyModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content radius-16 border-0 shadow-lg">
-            <div class="modal-header border-0 pb-0 pt-4 px-4">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge-soft-primary px-3 py-1 radius-999 text-xs fw-bold" id="modalRoleBadge">Peran</span>
-                    <span class="badge-soft-success px-2 py-1 radius-999 text-2xs fw-bold" id="modalVerifiedBadge"><iconify-icon icon="solar:verified-check-bold"></iconify-icon> Terverifikasi</span>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body p-4">
+        <div class="modal-content lp-cmodal__content">
+            <div class="lp-cmodal__bar lp-cmodal__bar--primary"></div>
+            <div class="modal-header hm-chat-modal__header">
                 <span id="testimonyModalLabel" class="visually-hidden">Detail Profil &amp; Testimoni</span>
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <img src="" id="modalAvatarImg" class="showcase-avatar-photo" alt="Foto Profil" style="width: 54px; height: 54px; display: none; object-fit: cover; border-radius: 50%;" onerror="this.style.display='none'; var fb=document.getElementById('modalAvatar'); if(fb) fb.style.display='flex';">
-                    <div class="testimony-avatar" id="modalAvatar" style="width: 54px; height: 54px; font-size: 18px; background: #0c5aa6; color: #fff; display: none; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700;">AZ</div>
-                    <div>
-                        <h5 class="fw-bold text-dark mb-0" id="modalAuthorName">Nama Pengguna</h5>
-                        <p class="text-xs text-muted mb-0" id="modalAuthorOrg">Instansi / Organisasi</p>
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <div class="hm-chat-avatar-wrap">
+                        <img src="" id="modalAvatarImg" class="hm-chat-avatar" alt="Foto Profil" style="width: 46px; height: 46px; display: none; border-color: rgba(255,255,255,0.4);" onerror="this.style.display='none'; var fb=document.getElementById('modalAvatar'); if(fb) fb.style.display='flex';">
+                        <div class="testimony-avatar" id="modalAvatar" style="width: 46px; height: 46px; font-size: 16px; background: #fbbf24; color: #052244; display: none; align-items: center; justify-content: center; border-radius: 50%; font-weight: 800;">AZ</div>
+                        <span class="hm-chat-online" style="border-color: #082f5c;" aria-hidden="true"></span>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h5 class="fw-bold text-white mb-0 text-truncate" style="font-size: 15.5px;" id="modalAuthorName">Nama Pengguna</h5>
+                            <span class="text-2xs fw-bold text-warning" id="modalVerifiedBadge"><iconify-icon icon="solar:verified-check-bold"></iconify-icon> Terverifikasi</span>
+                        </div>
+                        <div class="text-xs text-white-50 text-truncate" id="modalAuthorOrg">Instansi / Organisasi</div>
+                        <div class="text-2xs fw-semibold text-warning mt-1" id="modalRoleBadge">Peran</div>
                     </div>
                 </div>
-                <div class="testimony-stars mb-3 text-warning" id="modalStarsRow">
-                    <iconify-icon icon="solar:star-bold"></iconify-icon>
-                    <iconify-icon icon="solar:star-bold"></iconify-icon>
-                    <iconify-icon icon="solar:star-bold"></iconify-icon>
-                    <iconify-icon icon="solar:star-bold"></iconify-icon>
-                    <iconify-icon icon="solar:star-bold"></iconify-icon>
+                <button type="button" class="btn-close btn-close-white flex-shrink-0" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+
+            <div class="modal-body hm-chat-modal__thread">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="hm-chat-thread__stamp mb-0">Percakapan &amp; Ulasan Resmi</span>
+                    <div class="testimony-stars text-warning d-inline-flex align-items-center gap-1" id="modalStarsRow">
+                        <iconify-icon icon="solar:star-bold"></iconify-icon>
+                        <iconify-icon icon="solar:star-bold"></iconify-icon>
+                        <iconify-icon icon="solar:star-bold"></iconify-icon>
+                        <iconify-icon icon="solar:star-bold"></iconify-icon>
+                        <iconify-icon icon="solar:star-bold"></iconify-icon>
+                    </div>
                 </div>
-                <blockquote class="p-3 bg-light radius-10 border mb-3 text-slate-700" id="modalQuoteText" style="font-size: 14px; line-height: 1.7; border-left: 4px solid #0c5aa6 !important;">
-                    Kutipan ulasan...
-                </blockquote>
-                <div class="p-3 bg-success-subtle radius-10 border border-success-subtle" id="modalImpactBox">
-                    <div class="text-2xs fw-bold text-uppercase text-success mb-1" id="modalImpactLabel"><iconify-icon icon="solar:graph-up-bold" class="me-1"></iconify-icon> Dampak Nyata Terukur:</div>
-                    <div class="text-xs fw-bold text-dark" id="modalImpactText">Dampak terukur</div>
+
+                <div class="hm-chat-bubble hm-chat-bubble--in" style="max-width: 100%;">
+                    <p class="hm-chat-bubble__text mb-2" id="modalQuoteText">Kutipan ulasan...</p>
+                    <div class="hm-chat-metric mb-2" id="modalImpactBox">
+                        <iconify-icon icon="solar:graph-up-bold"></iconify-icon>
+                        <div class="min-w-0">
+                            <div class="text-2xs text-uppercase" id="modalImpactLabel">Dampak Nyata Terukur:</div>
+                            <div class="text-xs fw-bold text-dark" id="modalImpactText">Dampak terukur</div>
+                        </div>
+                    </div>
+                    <div class="hm-chat-receipt">
+                        <span>Portal BegawiPengadaan Lampung</span>
+                        <span class="hm-chat-receipt__read">
+                            <span>Terverifikasi</span>
+                            <iconify-icon icon="solar:check-read-bold" style="font-size: 13px;"></iconify-icon>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="hm-chat-bubble hm-chat-bubble--out" id="modalReplyBubble">
+                    <div class="hm-chat-bubble--out__who">
+                        <iconify-icon icon="solar:shield-check-bold"></iconify-icon>
+                        <span>Tim UKPBJ Provinsi Lampung</span>
+                    </div>
+                    <p class="hm-chat-bubble--out__msg">Terima kasih atas partisipasi dan kepercayaannya. Masukan Anda menjadi bagian dari peningkatan mutu layanan pengadaan daerah.</p>
                 </div>
             </div>
-            <div class="modal-footer border-0 pt-0 pb-4 px-4">
-                <button type="button" class="btn btn-secondary radius-8 px-4 text-sm" data-bs-dismiss="modal">Tutup</button>
-                <a href="<?= site_url('arena-belajar') ?>" id="modalPrimaryAction" class="btn btn-primary radius-8 px-4 text-sm d-inline-flex align-items-center gap-2">
+
+            <div class="modal-footer border-top bg-white py-2 px-3">
+                <button type="button" class="btn btn-secondary radius-8 px-3 text-xs" data-bs-dismiss="modal">Tutup</button>
+                <a href="<?= site_url('arena-belajar') ?>" id="modalPrimaryAction" class="btn btn-primary radius-8 px-3 text-xs d-inline-flex align-items-center gap-2">
                     <span id="modalPrimaryActionText">Eksplorasi Modul</span>
                     <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
                 </a>
@@ -1601,157 +1783,156 @@ $bulanIndo = [
 </div>
 
 <!-- =========================================================
-     12. BIRO PBJ SETDA PROVINSI LAMPUNG & TAUTAN EKOSISTEM
+     12. PEMERINTAH PROVINSI LAMPUNG & PORTAL MITRA EKOSISTEM
      ========================================================= -->
-<section class="section-spacious biro-showcase-bg">
+<section class="hm-sec hm-sec--alt" id="section-ecosystem">
+    <?php
+    $defaultPortals = [
+        [
+            'name'         => 'LPSE Provinsi Lampung',
+            'description'  => 'Sistem Pengadaan Secara Elektronik (SPSE)',
+            'url'          => 'https://lpse.lampungprov.go.id',
+            'icon'         => 'solar:server-square-bold',
+            'category'     => 'daerah',
+            'accent_color' => '#0284c7',
+            'bg_color'     => '#eff6ff',
+        ],
+        [
+            'name'         => 'SiRUP LKPP',
+            'description'  => 'Sistem Informasi Rencana Umum Pengadaan',
+            'url'          => 'https://sirup.lkpp.go.id',
+            'icon'         => 'solar:document-add-bold',
+            'category'     => 'nasional',
+            'accent_color' => '#10b981',
+            'bg_color'     => '#ecfdf5',
+        ],
+        [
+            'name'         => 'Katalog Elektronik (E-Katalog LKPP)',
+            'description'  => 'Belanja pengadaan daring komoditas nasional & lokal',
+            'url'          => 'https://e-katalog.lkpp.go.id',
+            'icon'         => 'solar:cart-large-4-bold',
+            'category'     => 'nasional',
+            'accent_color' => '#f59e0b',
+            'bg_color'     => '#fffbeb',
+        ],
+    ];
+    $portalList = ! empty($externalPortals) ? $externalPortals : $defaultPortals;
+    ?>
     <div class="container">
-        <div class="row align-items-center g-3 g-md-4">
+        <div class="row g-3 align-items-stretch">
             <div class="col-12 col-lg-6">
-                <div class="section-title-tag">
-                    <iconify-icon icon="solar:city-bold"></iconify-icon>
-                    <span>Tentang Penyelenggara</span>
-                </div>
-                <h2 class="section-title-main"><?= esc(setting('organization.agency_name', 'Biro Pengadaan Barang & Jasa Sekretariat Daerah Provinsi Lampung')) ?></h2>
-                <p class="text-slate-600 mb-3" style="line-height: 1.7;">
-                    <?= esc(setting('organization.description', 'Sebagai Unit Kerja Pengadaan Barang/Jasa (UKPBJ) Pemerintah Provinsi Lampung, kami berkomitmen mewujudkan pengadaan yang kredibel, transparan, akuntabel, dan bebas gratifikasi berlandaskan budaya kerja PATIK (Profesional, Akuntabel, Transparan, Integritas, Kredibel).')) ?>
-                </p>
-                <?php
-                $patikChips = array_values(array_filter($featureHighlights ?? [], fn($h) => ($h['section_key'] ?? '') === 'budaya_patik'));
-                ?>
-                <div class="d-flex flex-wrap gap-2 mb-4">
-                    <?php if (! empty($patikChips)): ?>
-                        <?php foreach ($patikChips as $pch): ?>
-                            <span class="patik-chip">
-                                <iconify-icon icon="<?= esc(! empty($pch['icon_class']) ? $pch['icon_class'] : 'solar:star-bold') ?>" style="color: <?= esc(! empty($pch['color_hex']) ? $pch['color_hex'] : '#0c5aa6') ?>"></iconify-icon>
-                                <strong><?= esc(! empty($pch['code']) ? $pch['code'] : mb_substr($pch['title'], 0, 1)) ?></strong> &middot; <?= esc($pch['title']) ?>
+                <div class="hm-eco-card">
+                    <div class="hm-eco-eyebrow">Pemerintah Provinsi Lampung</div>
+
+                    <div class="hm-eco-org-head">
+                        <span class="hm-eco-org-emblem" aria-hidden="true">
+                            <iconify-icon icon="solar:shield-star-bold"></iconify-icon>
+                        </span>
+                        <h2 class="hm-eco-org-title"><?= esc(setting('organization.agency_name', 'Biro Pengadaan Barang & Jasa Sekretariat Daerah Provinsi Lampung')) ?></h2>
+                    </div>
+
+                    <p class="hm-eco-org-desc">
+                        <?= esc(setting('organization.description', 'Sebagai Unit Kerja Pengadaan Barang/Jasa (UKPBJ) Pemerintah Provinsi Lampung, kami berkomitmen mewujudkan pengadaan yang kredibel, transparan, akuntabel, dan bebas gratifikasi berlandaskan budaya kerja PATIK (Profesional, Akuntabel, Transparan, Integritas, Kredibel).')) ?>
+                    </p>
+
+                    <div class="hm-eco-subgrid">
+                        <div class="hm-eco-subbox hm-eco-subbox--wide">
+                            <span class="hm-eco-subbox__ico" style="background: #eff6ff; color: #0c5aa6;">
+                                <iconify-icon icon="solar:shield-check-bold"></iconify-icon>
                             </span>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <span class="patik-chip"><iconify-icon icon="solar:star-bold" class="text-primary"></iconify-icon><strong>P</strong> &middot; Profesional</span>
-                        <span class="patik-chip"><iconify-icon icon="solar:shield-check-bold" class="text-info"></iconify-icon><strong>A</strong> &middot; Akuntabel</span>
-                        <span class="patik-chip"><iconify-icon icon="solar:eye-bold" class="text-success"></iconify-icon><strong>T</strong> &middot; Transparan</span>
-                        <span class="patik-chip"><iconify-icon icon="solar:lock-keyhole-bold" class="text-warning"></iconify-icon><strong>I</strong> &middot; Integritas</span>
-                        <span class="patik-chip"><iconify-icon icon="solar:medal-ribbon-star-bold" class="text-danger"></iconify-icon><strong>K</strong> &middot; Kredibel</span>
-                    <?php endif; ?>
-                </div>
-                <div class="row g-3">
-                    <div class="col-12 col-sm-6">
-                        <div class="d-flex align-items-center gap-3 p-3 bg-white border radius-12">
-                            <div class="text-warning text-2xl"><iconify-icon icon="solar:shield-check-bold"></iconify-icon></div>
-                            <div>
-                                <strong class="d-block text-sm text-dark">Zona Integritas</strong>
-                                <small class="text-slate-500">Bebas Korupsi &amp; Gratifikasi</small>
+                            <div class="min-w-0">
+                                <div class="hm-card-title mb-0">Budaya Kerja PATIK</div>
+                                <div class="hm-card-detail">Profesional, Akuntabel, Transparan, Integritas, Kredibel tanpa gratifikasi.</div>
                             </div>
                         </div>
-                    </div>
-                    <div class="col-12 col-sm-6">
-                        <div class="d-flex align-items-center gap-3 p-3 bg-white border radius-12">
-                            <div class="text-info text-2xl"><iconify-icon icon="solar:users-group-two-rounded-bold"></iconify-icon></div>
-                            <div>
-                                <strong class="d-block text-sm text-dark">Layanan Konsultasi</strong>
-                                <small class="text-slate-500">Pendampingan Pokja &amp; PPK</small>
+                        <div class="hm-eco-subbox">
+                            <span class="hm-eco-subbox__ico" style="background: #fffbeb; color: #d97706;">
+                                <iconify-icon icon="solar:medal-star-bold"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="hm-card-title mb-0">Standar Mutu UKPBJ Proaktif</div>
+                                <div class="hm-card-detail">UKPBJ Provinsi Lampung sebagai pusat keunggulan pengadaan daerah.</div>
+                            </div>
+                        </div>
+                        <div class="hm-eco-subbox">
+                            <span class="hm-eco-subbox__ico" style="background: #ecfdf5; color: #059669;">
+                                <iconify-icon icon="solar:shop-2-bold"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="hm-card-title mb-0">Pemberdayaan UMKM Lokal</div>
+                                <div class="hm-card-detail">Mendorong penyerapan optimal produk daerah pada katalog elektronik lokal.</div>
+                            </div>
+                        </div>
+                        <div class="hm-eco-subbox">
+                            <span class="hm-eco-subbox__ico" style="background: #fffbeb; color: #d97706;">
+                                <iconify-icon icon="solar:verified-check-bold"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="hm-card-title mb-0">Zona Integritas</div>
+                                <div class="hm-card-detail">Bebas Korupsi &amp; Gratifikasi</div>
+                            </div>
+                        </div>
+                        <div class="hm-eco-subbox">
+                            <span class="hm-eco-subbox__ico" style="background: #eff6ff; color: #0c5aa6;">
+                                <iconify-icon icon="solar:users-group-two-rounded-bold"></iconify-icon>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="hm-card-title mb-0">Layanan Konsultasi</div>
+                                <div class="hm-card-detail">Pendampingan Pokja &amp; PPK</div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
+
             <div class="col-12 col-lg-6">
-                <div class="ecosystem-portal-card">
-                    <div class="ecosystem-portal-header">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="ecosystem-portal-header-icon">
-                                <iconify-icon icon="solar:global-bold"></iconify-icon>
-                            </div>
-                            <div>
-                                <h4 class="ecosystem-portal-title">Portal Mitra Ekosistem Nasional &amp; Daerah</h4>
-                                <p class="ecosystem-portal-subtitle">Akses langsung ke sistem layanan pengadaan resmi pemerintah</p>
-                            </div>
-                        </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle text-2xs fw-bold px-2 py-1 radius-999 d-none d-sm-inline-flex align-items-center gap-1">
-                            <iconify-icon icon="solar:verified-check-bold"></iconify-icon> Resmi
-                        </span>
+                <div class="hm-eco-card hm-eco-card--portals">
+                    <div class="hm-eco-portals-head">
+                        <div class="hm-eco-eyebrow hm-eco-eyebrow--emerald">Integrasi Layanan Digital</div>
+                        <h3 class="hm-card-title mb-0">Portal Mitra Ekosistem Nasional &amp; Daerah</h3>
+                        <div class="hm-card-sub">Sistem Layanan Pengadaan Resmi Pemerintah</div>
                     </div>
 
-                    <div class="ecosystem-items-list">
-                        <?php if (!empty($externalPortals)): ?>
-                            <?php foreach ($externalPortals as $p): ?>
-                                <?php
-                                $pName = $p['name'] ?? $p['portal_name'] ?? '';
-                                $pDesc = $p['description'] ?? '';
-                                $rawUrl = trim((string) ($p['url'] ?? ''));
-                                $pUrl = preg_match('#^https?://#i', $rawUrl) ? $rawUrl : '#';
-                                $pIcon = !empty($p['logo_url']) ? $p['logo_url'] : (!empty($p['icon']) ? $p['icon'] : 'solar:global-bold');
-                                $pCat = $p['category'] ?? 'nasional';
-                                $rawAccent = trim((string) ($p['accent_color'] ?? ''));
-                                $pAccent = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawAccent) ? $rawAccent : ($pCat === 'daerah' ? '#0284c7' : '#10b981');
-                                $rawBg = trim((string) ($p['bg_color'] ?? ''));
-                                $pBg = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawBg) ? $rawBg : ($pCat === 'daerah' ? '#eff6ff' : '#ecfdf5');
-                                ?>
-                                <a href="<?= esc($pUrl) ?>" target="_blank" rel="noopener noreferrer" class="ecosystem-item-link" style="--item-accent: <?= esc($pAccent) ?>; --item-bg: <?= esc($pBg) ?>;">
-                                    <div class="ecosystem-item-icon">
-                                        <?php if (str_contains($pIcon, '/') || str_contains($pIcon, '.')): ?>
-                                            <img src="<?= esc(str_starts_with($pIcon, 'http') ? $pIcon : base_url($pIcon)) ?>" alt="<?= esc($pName) ?>" style="width: 22px; height: 22px; object-fit: contain;">
+                    <div class="hm-eco-portals-list">
+                        <?php foreach ($portalList as $p):
+                            $pName     = (string) ($p['name'] ?? $p['portal_name'] ?? '');
+                            $pDesc     = (string) ($p['description'] ?? '');
+                            $rawUrl    = trim((string) ($p['url'] ?? ''));
+                            $pUrl      = preg_match('#^https?://#i', $rawUrl) ? $rawUrl : '#';
+                            $pIcon     = ! empty($p['logo_url']) ? $p['logo_url'] : (! empty($p['icon']) ? $p['icon'] : 'solar:global-bold');
+                            $pCat      = (string) ($p['category'] ?? 'nasional');
+                            $rawAccent = trim((string) ($p['accent_color'] ?? ''));
+                            $pAccent   = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawAccent) ? $rawAccent : ($pCat === 'daerah' ? '#0284c7' : '#10b981');
+                            $rawBg     = trim((string) ($p['bg_color'] ?? ''));
+                            $pBg       = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawBg) ? $rawBg : ($pCat === 'daerah' ? '#eff6ff' : '#ecfdf5');
+                        ?>
+                            <a href="<?= esc($pUrl) ?>" target="_blank" rel="noopener noreferrer" class="hm-eco-portal-item">
+                                <div class="hm-eco-portal-item__left">
+                                    <span class="hm-eco-portal-item__ico" style="background: <?= esc($pBg) ?>; color: <?= esc($pAccent) ?>;">
+                                        <?php if (str_contains((string) $pIcon, '/') || str_contains((string) $pIcon, '.')): ?>
+                                            <img src="<?= esc(str_starts_with((string) $pIcon, 'http') ? $pIcon : base_url((string) $pIcon)) ?>" alt="<?= esc($pName) ?>" style="width: 20px; height: 20px; object-fit: contain;">
                                         <?php else: ?>
-                                            <iconify-icon icon="<?= esc($pIcon) ?>"></iconify-icon>
+                                            <iconify-icon icon="<?= esc((string) $pIcon) ?>"></iconify-icon>
                                         <?php endif; ?>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="hm-eco-portal-item__title text-truncate"><?= esc($pName) ?></div>
+                                        <div class="hm-eco-portal-item__desc"><?= esc($pDesc) ?></div>
                                     </div>
-                                    <div class="ecosystem-item-content">
-                                        <strong class="ecosystem-item-name"><?= esc($pName) ?></strong>
-                                        <span class="ecosystem-item-desc"><?= esc($pDesc) ?></span>
-                                    </div>
-                                    <div class="ecosystem-item-action">
-                                        <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
-                                    </div>
-                                </a>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <!-- Portal 1: LPSE Lampung -->
-                            <a href="https://lpse.lampungprov.go.id" target="_blank" rel="noopener noreferrer" class="ecosystem-item-link" style="--item-accent: #0284c7; --item-bg: #eff6ff;">
-                                <div class="ecosystem-item-icon">
-                                    <iconify-icon icon="solar:server-square-bold"></iconify-icon>
                                 </div>
-                                <div class="ecosystem-item-content">
-                                    <strong class="ecosystem-item-name">LPSE Provinsi Lampung</strong>
-                                    <span class="ecosystem-item-desc">Sistem Pengadaan Secara Elektronik (SPSE)</span>
-                                </div>
-                                <div class="ecosystem-item-action">
+                                <span class="hm-eco-portal-item__arrow" aria-hidden="true">
                                     <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
-                                </div>
+                                </span>
                             </a>
-
-                            <!-- Portal 2: SiRUP LKPP -->
-                            <a href="https://sirup.lkpp.go.id" target="_blank" rel="noopener noreferrer" class="ecosystem-item-link" style="--item-accent: #10b981; --item-bg: #ecfdf5;">
-                                <div class="ecosystem-item-icon">
-                                    <iconify-icon icon="solar:document-add-bold"></iconify-icon>
-                                </div>
-                                <div class="ecosystem-item-content">
-                                    <strong class="ecosystem-item-name">SiRUP LKPP</strong>
-                                    <span class="ecosystem-item-desc">Sistem Informasi Rencana Umum Pengadaan</span>
-                                </div>
-                                <div class="ecosystem-item-action">
-                                    <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
-                                </div>
-                            </a>
-
-                            <!-- Portal 3: E-Katalog LKPP -->
-                            <a href="https://e-katalog.lkpp.go.id" target="_blank" rel="noopener noreferrer" class="ecosystem-item-link" style="--item-accent: #f59e0b; --item-bg: #fffbeb;">
-                                <div class="ecosystem-item-icon">
-                                    <iconify-icon icon="solar:cart-large-4-bold"></iconify-icon>
-                                </div>
-                                <div class="ecosystem-item-content">
-                                    <strong class="ecosystem-item-name">Katalog Elektronik (E-Katalog LKPP)</strong>
-                                    <span class="ecosystem-item-desc">Belanja pengadaan daring komoditas nasional &amp; lokal</span>
-                                </div>
-                                <div class="ecosystem-item-action">
-                                    <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
-                                </div>
-                            </a>
-                        <?php endif; ?>
+                        <?php endforeach; ?>
                     </div>
 
-                    <div class="ecosystem-portal-footer">
-                        <iconify-icon icon="solar:shield-check-bold" class="text-success text-base flex-shrink-0"></iconify-icon>
-                        <span>Tautan resmi terenkripsi SSL/TLS langsung ke domain pemerintah (.go.id).</span>
+                    <div class="hm-eco-ssl-foot">
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <iconify-icon icon="solar:shield-check-bold" class="text-success flex-shrink-0"></iconify-icon>
+                            <span>Tautan resmi terenkripsi SSL/TLS langsung ke domain pemerintah (.go.id).</span>
+                        </span>
+                        <span class="fw-bold text-primary flex-shrink-0"><?= count($portalList) ?> Portal Terhubung</span>
                     </div>
                 </div>
             </div>
@@ -1760,26 +1941,25 @@ $bulanIndo = [
 </section>
 
 <!-- =========================================================
-     10. CALL TO ACTION (CTA) BANNER
+     13. CALL TO ACTION (CTA) BANNER (UNIFIED EVENT/BERITA STYLE)
      ========================================================= -->
-<section class="section-spacious bg-white">
+<section class="hm-sec">
     <div class="container">
-        <div class="cta-banner-modern">
-            <div class="row align-items-center">
+        <div class="berita-cta">
+            <div class="row align-items-center g-3 position-relative" style="z-index: 1;">
                 <div class="col-12 col-lg-8">
-                    <span class="badge bg-warning text-dark px-3 py-1 radius-6 text-xs fw-bold mb-3 text-uppercase">Mari Bergabung Bersama BegawiPengadaan</span>
-                    <h3 class="text-3xl fw-bold text-white mb-3">Tingkatkan Profesionalisme &amp; Kepatuhan Pengadaan Anda</h3>
-                    <p class="text-slate-300 mb-0" style="max-width: 600px; font-size: 16px;">
-                        Daftar akun sebagai aparatur pemerintah, staf pengadaan, atau penyedia barang/jasa untuk mengikuti kelas terstruktur, mengunduh template dokumen, dan memperoleh sertifikat tanda lulus kegiatan belajar.
+                    <h3 class="berita-cta__title mb-2">Tingkatkan Profesionalisme &amp; Kepatuhan Pengadaan Anda</h3>
+                    <p class="berita-cta__lead mb-0">
+                        Daftar akun sebagai aparatur pemerintah, staf pengadaan, atau penyedia barang/jasa untuk mengikuti kelas terstruktur, mengunduh template dokumen, dan memperoleh sertifikat resmi kegiatan belajar.
                     </p>
                 </div>
-                <div class="col-12 col-lg-4 text-center text-lg-end mt-3 mt-lg-0">
-                    <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-lg-end">
-                        <a href="<?= route_to('dashboard.auth.register') ?>" class="btn btn-warning px-24 py-12 radius-10 fw-bold text-dark d-inline-flex align-items-center gap-2">
-                            <span>Daftar Akun Baru</span>
+                <div class="col-12 col-lg-4">
+                    <div class="berita-cta__actions">
+                        <a href="<?= route_to('dashboard.auth.register') ?>" class="berita-cta__btn berita-cta__btn--primary">
+                            <span>Daftar Akun</span>
                             <iconify-icon icon="solar:user-plus-bold"></iconify-icon>
                         </a>
-                        <a href="<?= site_url('kontak') ?>" class="btn btn-outline-light px-20 py-12 radius-10 fw-semibold d-inline-flex align-items-center gap-2">
+                        <a href="<?= site_url('kontak') ?>" class="berita-cta__btn berita-cta__btn--ghost">
                             <span>Hubungi Kami</span>
                         </a>
                     </div>
@@ -1788,8 +1968,6 @@ $bulanIndo = [
         </div>
     </div>
 </section>
-
-<?= $this->include('landing/components/home_promo_popup') ?>
 
 <?= $this->endSection() ?>
 
@@ -1833,6 +2011,14 @@ $bulanIndo = [
             searchInput.name = cfg.name;
             searchInput.placeholder = cfg.placeholder;
         }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !searchInput) return;
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+            e.preventDefault();
+            searchInput.focus();
+        });
 
         if (searchForm && targetSelect) {
             targetSelect.addEventListener('change', syncSearchTarget);
@@ -1902,7 +2088,10 @@ $bulanIndo = [
         document.getElementById('modalQuoteText').textContent = isTeam ? data.quote : ('“' + data.quote + '”');
 
         const starsRow = document.getElementById('modalStarsRow');
-        if (starsRow) starsRow.style.display = isTeam ? 'none' : 'block';
+        if (starsRow) starsRow.style.display = isTeam ? 'none' : 'inline-flex';
+
+        const replyBubble = document.getElementById('modalReplyBubble');
+        if (replyBubble) replyBubble.style.display = isTeam ? 'none' : 'block';
 
         const verifiedBadge = document.getElementById('modalVerifiedBadge');
         if (verifiedBadge) {
@@ -1916,12 +2105,12 @@ $bulanIndo = [
         const impactText = document.getElementById('modalImpactText');
         if (impactBox && impactText) {
             if (data.impact && data.impact.trim() !== '') {
-                impactBox.style.display = 'block';
+                impactBox.style.display = 'flex';
                 impactText.textContent = data.impact;
                 if (impactLabel) {
                     impactLabel.innerHTML = isTeam
-                        ? '<iconify-icon icon="solar:star-shine-bold" class="me-1"></iconify-icon> Fokus &amp; Kontribusi:'
-                        : '<iconify-icon icon="solar:graph-up-bold" class="me-1"></iconify-icon> Dampak Nyata Terukur:';
+                        ? 'Fokus &amp; Kontribusi:'
+                        : 'Dampak Nyata Terukur:';
                 }
             } else {
                 impactBox.style.display = 'none';
@@ -1952,137 +2141,514 @@ $bulanIndo = [
         }
 
         const modalEl = document.getElementById('testimonyDetailModal');
-        if (modalEl && typeof bootstrap !== 'undefined') {
-            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            const modal = (typeof bootstrap.Modal.getInstance === 'function' ? bootstrap.Modal.getInstance(modalEl) : null)
+                || new bootstrap.Modal(modalEl);
             modal.show();
         }
     }
 
-    // FiStudy Carousel Initialization for Testimonials & Team
+    // Native Smooth Scroll-Snap Rails (Classes & Regulations) + OwlCarousel (Testimonials & Team)
     $(document).ready(function() {
-        if (typeof $.fn.owlCarousel !== 'undefined') {
-            if ($('.testimonial-one__carousel').length) {
-                if ($('.testimonial-one__carousel').hasClass('owl-loaded')) {
-                    $('.testimonial-one__carousel').trigger('destroy.owl.carousel');
-                    $('.testimonial-one__carousel').removeClass('owl-loaded');
-                }
-                const testimonyCarousel = $('.testimonial-one__carousel').owlCarousel({
-                    loop: true,
-                    margin: 20,
-                    nav: false,
-                    dots: false,
-                    smartSpeed: 600,
-                    autoplay: true,
-                    autoplayTimeout: 4500,
-                    autoplayHoverPause: true,
-                    responsive: {
-                        0: {
-                            items: 1,
-                            margin: 14
-                        },
-                        576: {
-                            items: 1.2,
-                            margin: 16
-                        },
-                        768: {
-                            items: 2,
-                            margin: 18
-                        },
-                        1024: {
-                            items: 3,
-                            margin: 20
-                        },
-                        1400: {
-                            items: 3,
-                            margin: 24
-                        }
-                    }
-                });
+        function setupScrollRail(cfg) {
+            const rail = document.getElementById(cfg.railId);
+            const prevBtn = document.getElementById(cfg.prevId);
+            const nextBtn = document.getElementById(cfg.nextId);
+            const pager = document.getElementById(cfg.pagerId);
+            const dotsWrap = document.getElementById(cfg.dotsId);
+            const countLabel = document.getElementById(cfg.countId);
+            if (!rail) return;
 
-                $('#testimonySliderPrev').on('click', function() {
-                    testimonyCarousel.trigger('prev.owl.carousel');
+            const slides = Array.from(rail.querySelectorAll(cfg.slideSelector));
+            const gapPx = cfg.gap || 14;
+            let scrollRaf = 0;
+
+            const getMetrics = function() {
+                const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+                const firstSlide = slides[0];
+                const stepW = firstSlide ? (firstSlide.getBoundingClientRect().width + gapPx) : rail.clientWidth;
+                const visCount = Math.max(1, Math.round(rail.clientWidth / Math.max(1, stepW)));
+                const pageCount = maxScroll <= 6 ? 1 : Math.max(2, Math.ceil((slides.length - visCount) / 1) + 1);
+                const dotCount = Math.min(pageCount, 8);
+                return { maxScroll, stepW, visCount, pageCount, dotCount };
+            };
+
+            const buildDots = function() {
+                if (!pager || !dotsWrap) return;
+                const m = getMetrics();
+                if (m.maxScroll <= 6) {
+                    pager.classList.add('d-none');
+                    dotsWrap.innerHTML = '';
+                    if (prevBtn) prevBtn.classList.add('is-disabled');
+                    if (nextBtn) nextBtn.classList.add('is-disabled');
+                    return;
+                }
+                pager.classList.remove('d-none');
+                dotsWrap.innerHTML = '';
+                for (let i = 0; i < m.dotCount; i++) {
+                    const dot = document.createElement('button');
+                    dot.type = 'button';
+                    dot.className = 'hm-rail-dot' + (i === 0 ? ' is-active' : '');
+                    dot.setAttribute('aria-label', 'Geser ke bagian ' + (i + 1));
+                    dot.addEventListener('click', function() {
+                        const mNow = getMetrics();
+                        const ratio = mNow.dotCount > 1 ? (i / (mNow.dotCount - 1)) : 0;
+                        rail.scrollTo({ left: Math.round(ratio * mNow.maxScroll), behavior: 'smooth' });
+                    });
+                    dotsWrap.appendChild(dot);
+                }
+            };
+
+            const syncUI = function() {
+                const m = getMetrics();
+                const sl = rail.scrollLeft;
+                if (prevBtn) prevBtn.classList.toggle('is-disabled', sl <= 4);
+                if (nextBtn) nextBtn.classList.toggle('is-disabled', sl >= m.maxScroll - 4);
+
+                if (m.maxScroll > 6 && dotsWrap) {
+                    const dots = dotsWrap.querySelectorAll('.hm-rail-dot');
+                    const progress = m.maxScroll > 0 ? Math.min(1, Math.max(0, sl / m.maxScroll)) : 0;
+                    const activeIdx = dots.length > 1 ? Math.round(progress * (dots.length - 1)) : 0;
+                    dots.forEach(function(d, idx) {
+                        d.classList.toggle('is-active', idx === activeIdx);
+                    });
+                    if (countLabel) {
+                        countLabel.textContent = (activeIdx + 1) + ' / ' + dots.length;
+                    }
+                }
+            };
+
+            if (prevBtn) {
+                prevBtn.addEventListener('click', function() {
+                    const m = getMetrics();
+                    const jump = Math.max(m.stepW, rail.clientWidth * 0.78);
+                    rail.scrollBy({ left: -jump, behavior: 'smooth' });
                 });
-                $('#testimonySliderNext').on('click', function() {
-                    testimonyCarousel.trigger('next.owl.carousel');
+            }
+            if (nextBtn) {
+                nextBtn.addEventListener('click', function() {
+                    const m = getMetrics();
+                    const jump = Math.max(m.stepW, rail.clientWidth * 0.78);
+                    rail.scrollBy({ left: jump, behavior: 'smooth' });
                 });
             }
 
-            if ($('.team-spotlight__carousel').length) {
-                if ($('.team-spotlight__carousel').hasClass('owl-loaded')) {
-                    $('.team-spotlight__carousel').trigger('destroy.owl.carousel');
-                    $('.team-spotlight__carousel').removeClass('owl-loaded');
-                }
-                const teamCarousel = $('.team-spotlight__carousel').owlCarousel({
-                    loop: true,
-                    margin: 18,
-                    nav: false,
-                    dots: false,
-                    smartSpeed: 600,
-                    autoplay: true,
-                    autoplayTimeout: 4000,
-                    autoplayHoverPause: true,
-                    responsive: {
-                        0: {
-                            items: 1.2,
-                            margin: 12
-                        },
-                        480: {
-                            items: 2,
-                            margin: 14
-                        },
-                        768: {
-                            items: 3,
-                            margin: 16
-                        },
-                        992: {
-                            items: 4,
-                            margin: 18
-                        },
-                        1200: {
-                            items: 5,
-                            margin: 20
-                        }
-                    }
-                });
+            rail.addEventListener('dragstart', function(e) {
+                e.preventDefault();
+            });
 
-                $('#teamSliderPrev').on('click', function() {
-                    teamCarousel.trigger('prev.owl.carousel');
-                });
-                $('#teamSliderNext').on('click', function() {
-                    teamCarousel.trigger('next.owl.carousel');
-                });
-            }
+            // Desktop cursor drag-to-swipe + guard against accidental click while swiping
+            let isPointerDown = false;
+            let hasDragged = false;
+            let startX = 0;
+            let startScrollLeft = 0;
+            let suppressClickUntil = 0;
+
+            rail.addEventListener('mousedown', function(e) {
+                if (e.button !== 0) return;
+                if (e.target.closest('input, textarea, select')) return;
+                isPointerDown = true;
+                hasDragged = false;
+                startX = e.clientX;
+                startScrollLeft = rail.scrollLeft;
+            });
+
+            window.addEventListener('mousemove', function(e) {
+                if (!isPointerDown) return;
+                const dx = e.clientX - startX;
+                if (!hasDragged && Math.abs(dx) > 5) {
+                    hasDragged = true;
+                    rail.classList.add('is-dragging');
+                    window.__bpSuppressNavProgressUntil = Date.now() + 450;
+                }
+                if (hasDragged) {
+                    rail.scrollLeft = startScrollLeft - dx;
+                    window.__bpSuppressNavProgressUntil = Date.now() + 450;
+                }
+            });
+
+            const finishCursorDrag = function() {
+                if (!isPointerDown) return;
+                isPointerDown = false;
+                if (!hasDragged) return;
+                hasDragged = false;
+                suppressClickUntil = Date.now() + 260;
+                window.__bpSuppressNavProgressUntil = Date.now() + 350;
+
+                const m = getMetrics();
+                const snapLeft = Math.max(0, Math.min(m.maxScroll, Math.round(rail.scrollLeft / m.stepW) * m.stepW));
+                rail.classList.remove('is-dragging');
+                rail.scrollTo({ left: snapLeft, behavior: 'smooth' });
+            };
+
+            window.addEventListener('mouseup', finishCursorDrag);
+            window.addEventListener('blur', finishCursorDrag);
+
+            rail.addEventListener('click', function(e) {
+                if (Date.now() < suppressClickUntil) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }, true);
+
+            rail.addEventListener('click', function(e) {
+                if (Date.now() < suppressClickUntil) return;
+                if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                const poster = e.target.closest('.hm-media-poster[data-kr-media]');
+                if (poster && !e.target.closest('a')) {
+                    if (typeof window.openMediaModalFromEl === 'function') {
+                        window.openMediaModalFromEl(poster, 0);
+                    }
+                    return;
+                }
+                const testiCard = e.target.closest('.hm-chat-card[data-testi-id]');
+                if (testiCard && !e.target.closest('a')) {
+                    if (typeof window.openTestimonyModal === 'function') {
+                        window.openTestimonyModal(testiCard.getAttribute('data-testi-id'));
+                    }
+                    return;
+                }
+                if (e.target.closest('a, button')) return;
+                const card = e.target.closest('.hm-card-clickable[data-card-href]');
+                if (!card) return;
+                const href = card.getAttribute('data-card-href');
+                if (href) {
+                    window.location.href = href;
+                }
+            });
+
+            rail.addEventListener('scroll', function() {
+                if (scrollRaf) cancelAnimationFrame(scrollRaf);
+                scrollRaf = requestAnimationFrame(syncUI);
+            }, { passive: true });
+
+            window.addEventListener('resize', function() {
+                buildDots();
+                syncUI();
+            });
+
+            buildDots();
+            syncUI();
         }
 
-        // Bunga Rampai Tab Switcher (Robust & Bulletproof)
-        $('.knowledge-tab-btn').on('click', function(e) {
-            e.preventDefault();
-            const targetSelector = $(this).attr('data-bs-target');
-            if (!targetSelector) return;
-
-            $('.knowledge-tab-btn').removeClass('active').attr('aria-selected', 'false');
-            $(this).addClass('active').attr('aria-selected', 'true');
-
-            $('.tab-content > .tab-pane').filter(function() {
-                const pid = $(this).attr('id') || '';
-                return pid.startsWith('tab-');
-            }).removeClass('show active');
-
-            $(targetSelector).addClass('show active');
+        setupScrollRail({
+            railId: 'servicesRail',
+            pagerId: 'servicesRailPager',
+            dotsId: 'servicesRailDots',
+            countId: 'servicesRailCount',
+            slideSelector: '.hm-svc-card',
+            gap: 12
         });
 
-        // Event & Agenda Sub-Filter Switcher
-        $('.event-sub-filter button[data-bs-toggle="pill"]').on('click', function(e) {
-            e.preventDefault();
-            const targetSelector = $(this).attr('data-bs-target');
-            if (!targetSelector) return;
+        setupScrollRail({
+            railId: 'classesRail',
+            prevId: 'classesSliderPrev',
+            nextId: 'classesSliderNext',
+            pagerId: 'classesRailPager',
+            dotsId: 'classesRailDots',
+            countId: 'classesRailCount',
+            slideSelector: '.hm-class-slide',
+            gap: 14
+        });
 
-            $('.event-sub-filter .nav-link').removeClass('active').attr('aria-selected', 'false');
+        setupScrollRail({
+            railId: 'regsRail',
+            prevId: 'regsSliderPrev',
+            nextId: 'regsSliderNext',
+            pagerId: 'regsRailPager',
+            dotsId: 'regsRailDots',
+            countId: 'regsRailCount',
+            slideSelector: '.hm-reg-slide',
+            gap: 12
+        });
+
+        setupScrollRail({
+            railId: 'eventsRail',
+            prevId: 'eventsSliderPrev',
+            nextId: 'eventsSliderNext',
+            pagerId: 'eventsRailPager',
+            dotsId: 'eventsRailDots',
+            countId: 'eventsRailCount',
+            slideSelector: '.hm-event-slide',
+            gap: 14
+        });
+
+        setupScrollRail({
+            railId: 'graphicsRail',
+            prevId: 'graphicsSliderPrev',
+            nextId: 'graphicsSliderNext',
+            pagerId: 'graphicsRailPager',
+            dotsId: 'graphicsRailDots',
+            countId: 'graphicsRailCount',
+            slideSelector: '.hm-graphic-slide',
+            gap: 14
+        });
+
+        setupScrollRail({
+            railId: 'testiRail',
+            prevId: 'testimonySliderPrev',
+            nextId: 'testimonySliderNext',
+            pagerId: 'testiRailPager',
+            dotsId: 'testiRailDots',
+            countId: 'testiRailCount',
+            slideSelector: '.hm-testi-slide',
+            gap: 14
+        });
+
+        // Locked-#1 + Seamless Infinity Tuck-Under Team Slider
+        (function initTeamInfinityRail() {
+            const stage    = document.getElementById('teamStage');
+            const pinSlot  = document.getElementById('teamPinnedSlot');
+            const viewport = document.getElementById('teamViewport');
+            const track    = document.getElementById('teamTrack');
+            const prevBtn  = document.getElementById('teamSliderPrev');
+            const nextBtn  = document.getElementById('teamSliderNext');
+            if (!stage || !pinSlot) return;
+
+            pinSlot.addEventListener('click', function(e) {
+                const card = e.target.closest('.hm-team-poster[data-tm-id]');
+                if (card && typeof window.openTestimonyModal === 'function') {
+                    window.openTestimonyModal(card.getAttribute('data-tm-id'));
+                }
+            });
+
+            pinSlot.addEventListener('keydown', function(e) {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                const card = e.target.closest('.hm-team-poster[data-tm-id]');
+                if (!card) return;
+                e.preventDefault();
+                if (typeof window.openTestimonyModal === 'function') {
+                    window.openTestimonyModal(card.getAttribute('data-tm-id'));
+                }
+            });
+
+            if (!viewport || !track) return;
+
+            const baseCount = parseInt(track.getAttribute('data-base-count') || '0', 10);
+            if (!baseCount) return;
+
+            let stepW = 224;
+            let setW  = stepW * baseCount;
+            let pos   = 0;
+            let isHovered = false;
+            let isDragging = false;
+            let dragMoved  = false;
+            let dragStartX = 0;
+            let dragStartPos = 0;
+            let suppressClickUntil = 0;
+            let animState = null;
+            let lastTs = 0;
+
+            const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            const wrapPos = function() {
+                if (setW <= 0) return;
+                while (pos >= setW * 2) pos -= setW;
+                while (pos < setW) pos += setW;
+            };
+
+            const applyTransform = function() {
+                track.style.transform = 'translate3d(' + (-pos) + 'px, 0, 0)';
+            };
+
+            const syncDimensions = function(resetPos) {
+                const prevSetW = setW;
+                const pinW = pinSlot.getBoundingClientRect().width;
+                if (pinW <= 0) return;
+                const isMobile = window.innerWidth <= 767.98;
+                const wagonW   = Math.round(pinW * (isMobile ? 0.88 : 0.82));
+                const gapPx    = isMobile ? 10 : 12;
+                stage.style.setProperty('--tm-wagon-w', wagonW + 'px');
+                stepW = wagonW + gapPx;
+                setW  = stepW * baseCount;
+
+                if (resetPos || prevSetW <= 0) {
+                    pos = setW;
+                } else {
+                    pos = (pos / prevSetW) * setW;
+                    wrapPos();
+                }
+                applyTransform();
+            };
+
+            const animateStep = function(deltaPx) {
+                animState = {
+                    from: pos,
+                    delta: deltaPx,
+                    start: performance.now(),
+                    duration: 420
+                };
+            };
+
+            const tick = function(now) {
+                const dt = lastTs ? Math.min(50, now - lastTs) : 16;
+                lastTs = now;
+
+                if (animState) {
+                    const t = Math.min(1, (now - animState.start) / animState.duration);
+                    const eased = 1 - Math.pow(1 - t, 3);
+                    pos = animState.from + animState.delta * eased;
+                    wrapPos();
+                    applyTransform();
+                    if (t >= 1) {
+                        animState = null;
+                    }
+                } else if (!isHovered && !isDragging && !prefersReduced) {
+                    const modalEl = document.getElementById('testimonyDetailModal');
+                    const isModalOpen = modalEl && modalEl.classList.contains('show');
+                    if (!isModalOpen) {
+                        pos += (34 * dt) / 1000;
+                        wrapPos();
+                        applyTransform();
+                    }
+                }
+
+                requestAnimationFrame(tick);
+            };
+
+            viewport.addEventListener('dragstart', function(e) {
+                e.preventDefault();
+            });
+
+            viewport.addEventListener('mouseenter', function() { isHovered = true; });
+            viewport.addEventListener('mouseleave', function() { isHovered = false; });
+
+            viewport.addEventListener('mousedown', function(e) {
+                if (e.button !== 0) return;
+                isDragging = true;
+                dragMoved  = false;
+                animState  = null;
+                dragStartX = e.clientX;
+                dragStartPos = pos;
+            });
+
+            window.addEventListener('mousemove', function(e) {
+                if (!isDragging) return;
+                const dx = e.clientX - dragStartX;
+                if (!dragMoved && Math.abs(dx) > 5) {
+                    dragMoved = true;
+                    viewport.classList.add('is-dragging');
+                    window.__bpSuppressNavProgressUntil = Date.now() + 450;
+                }
+                if (dragMoved) {
+                    pos = dragStartPos - dx;
+                    wrapPos();
+                    applyTransform();
+                    window.__bpSuppressNavProgressUntil = Date.now() + 450;
+                }
+            });
+
+            const finishMouseDrag = function() {
+                if (!isDragging) return;
+                isDragging = false;
+                viewport.classList.remove('is-dragging');
+                if (dragMoved) {
+                    dragMoved = false;
+                    suppressClickUntil = Date.now() + 260;
+                    window.__bpSuppressNavProgressUntil = Date.now() + 350;
+                }
+            };
+
+            window.addEventListener('mouseup', finishMouseDrag);
+            window.addEventListener('blur', finishMouseDrag);
+
+            // Touch Swipe Support for Mobile
+            let touchDragging = false;
+            let touchMoved = false;
+            let touchStartX = 0;
+            let touchStartPos = 0;
+
+            viewport.addEventListener('touchstart', function(e) {
+                if (!e.touches || e.touches.length !== 1) return;
+                touchDragging = true;
+                touchMoved = false;
+                animState = null;
+                touchStartX = e.touches[0].clientX;
+                touchStartPos = pos;
+            }, { passive: true });
+
+            viewport.addEventListener('touchmove', function(e) {
+                if (!touchDragging || !e.touches || e.touches.length !== 1) return;
+                const dx = e.touches[0].clientX - touchStartX;
+                if (!touchMoved && Math.abs(dx) > 5) {
+                    touchMoved = true;
+                }
+                if (touchMoved) {
+                    pos = touchStartPos - dx;
+                    wrapPos();
+                    applyTransform();
+                }
+            }, { passive: true });
+
+            viewport.addEventListener('touchend', function() {
+                if (!touchDragging) return;
+                touchDragging = false;
+                if (touchMoved) {
+                    touchMoved = false;
+                    suppressClickUntil = Date.now() + 260;
+                }
+            }, { passive: true });
+
+            viewport.addEventListener('click', function(e) {
+                if (Date.now() < suppressClickUntil) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
+                }
+                const card = e.target.closest('.hm-team-poster[data-tm-id]');
+                if (card && typeof window.openTestimonyModal === 'function') {
+                    window.openTestimonyModal(card.getAttribute('data-tm-id'));
+                }
+            });
+
+            viewport.addEventListener('keydown', function(e) {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                const card = e.target.closest('.hm-team-poster[data-tm-id]');
+                if (!card) return;
+                e.preventDefault();
+                if (typeof window.openTestimonyModal === 'function') {
+                    window.openTestimonyModal(card.getAttribute('data-tm-id'));
+                }
+            });
+
+            if (prevBtn) {
+                prevBtn.addEventListener('click', function() {
+                    animateStep(-stepW);
+                });
+            }
+            if (nextBtn) {
+                nextBtn.addEventListener('click', function() {
+                    animateStep(stepW);
+                });
+            }
+
+            window.addEventListener('resize', function() {
+                syncDimensions(false);
+            });
+
+            syncDimensions(true);
+            requestAnimationFrame(tick);
+        })();
+
+        // Pathway Mode Switcher (Melalui Penyedia <-> Swakelola, zero reload)
+        $('.pathway-tab-btn').on('click', function() {
+            const mode = $(this).data('pathway-mode');
+            if (!mode) return;
+
+            $('.pathway-tab-btn').removeClass('active').attr('aria-selected', 'false');
             $(this).addClass('active').attr('aria-selected', 'true');
 
-            $('#events-near, #events-far').removeClass('show active');
-            $(targetSelector).addClass('show active');
+            $('#section-pathway .hm-pathway-card').each(function() {
+                const $card = $(this);
+                const nextTag = $card.attr('data-' + mode + '-tag');
+                const nextTitle = $card.attr('data-' + mode + '-title');
+                const nextDesc = $card.attr('data-' + mode + '-desc');
+                if (nextTag) $card.find('.hm-pathway-tag').text(nextTag);
+                if (nextTitle) $card.find('.hm-pathway-title').text(nextTitle);
+                if (nextDesc) $card.find('.hm-pathway-desc').text(nextDesc);
+            });
         });
     });
 </script>
+<?= view('landing/components/knowledge_media_modal') ?>
 <?= $this->endSection() ?>

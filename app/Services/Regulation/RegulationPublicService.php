@@ -49,10 +49,11 @@ class RegulationPublicService
                       rc.id AS category_id, rc.name AS category_name, rc.slug AS category_slug,
                       v.version_number AS current_version_number, v.file_id AS current_file_id,
                       fa.size_bytes AS file_size, fa.extension AS file_ext, fa.mime_type AS file_mime,
-                      (SELECT COUNT(rd.id) FROM regulation_downloads rd WHERE rd.regulation_id = r.id) AS download_count')
+                      COALESCE(rdc.dl_count, 0) AS download_count', false)
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
             ->join('regulation_versions v', 'v.id = r.current_version_id', 'left')
             ->join('file_assets fa', 'fa.id = v.file_id', 'left')
+            ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
             ->where('r.workflow_status', 'published')
             ->where('r.visibility', 'public')
             ->where('r.deleted_at', null);
@@ -92,12 +93,16 @@ class RegulationPublicService
             $builder->where("EXISTS (SELECT 1 FROM regulation_procurement_stages rps WHERE rps.regulation_id = r.id AND rps.procurement_stage_id = " . (int) $stageId . ")", null, false);
         }
 
-        // Sorting
+        // Sorting: default memprioritaskan regulasi unggulan lalu tanggal terbit terbaru
         match ($sort) {
-            'year_desc' => $builder->orderBy('r.document_year', 'DESC')->orderBy('r.document_number', 'DESC'),
+            'year_desc' => $builder->orderBy('r.is_featured', 'DESC')->orderBy('r.document_year', 'DESC')->orderBy('r.document_number', 'DESC'),
             'downloads' => $builder->orderBy('download_count', 'DESC')->orderBy('r.published_at', 'DESC'),
             'title'     => $builder->orderBy('r.title', 'ASC'),
-            default     => $builder->orderBy('r.published_at', 'DESC')->orderBy('r.created_at', 'DESC'),
+            default     => $builder
+                ->orderBy('r.is_featured', 'DESC')
+                ->orderBy('CASE WHEN r.is_featured = 1 THEN COALESCE(r.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+                ->orderBy('COALESCE(r.published_at, r.official_date, r.created_at)', 'DESC', false)
+                ->orderBy('r.id', 'DESC'),
         };
 
         $total = (clone $builder)->countAllResults();
@@ -221,8 +226,9 @@ class RegulationPublicService
                       r.issuer_name, r.official_date, r.effective_date, r.summary,
                       r.cover_file_id, r.cover_image_path, r.is_featured, r.carousel_enabled, r.carousel_order,
                       rc.name AS category_name,
-                      (SELECT COUNT(rd.id) FROM regulation_downloads rd WHERE rd.regulation_id = r.id) AS download_count')
+                      COALESCE(rdc.dl_count, 0) AS download_count', false)
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
+            ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
             ->where('r.workflow_status', 'published')
             ->where('r.visibility', 'public')
             ->where('r.deleted_at', null)
@@ -247,12 +253,13 @@ class RegulationPublicService
                       r.cover_file_id, r.cover_image_path, r.is_featured, r.carousel_enabled, r.carousel_order,
                       r.published_at,
                       rc.name AS category_name, rc.slug AS category_slug,
-                      (SELECT COUNT(rd.id) FROM regulation_downloads rd WHERE rd.regulation_id = r.id) AS download_count';
+                      COALESCE(rdc.dl_count, 0) AS download_count';
 
         // 1. Priority 1: Manual active slider regulations (carousel_enabled = 1)
         $manualBuilder = $db->table('regulations r')
-            ->select($selectCols)
+            ->select($selectCols, false)
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
+            ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
             ->where('r.workflow_status', 'published')
             ->where('r.visibility', 'public')
             ->where('r.deleted_at', null)
@@ -276,8 +283,9 @@ class RegulationPublicService
             $usedIds   = array_column($finalResults, 'id');
 
             $fillerBuilder = $db->table('regulations r')
-                ->select($selectCols)
+                ->select($selectCols, false)
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
+                ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
                 ->where('r.workflow_status', 'published')
                 ->where('r.visibility', 'public')
                 ->where('r.deleted_at', null);
@@ -314,7 +322,7 @@ class RegulationPublicService
      */
     public function detail(string $slug): ?array
     {
-        $regulation = $this->regulations->select('regulations.*, rc.name AS category_name,
+        $regulation = $this->regulations->select('regulations.*, rc.name AS category_name, rc.slug AS category_slug,
                                                 v.version_number AS current_version_number,
                                                 v.file_id AS current_file_id,
                                                 v.changelog AS current_changelog,
@@ -417,13 +425,18 @@ class RegulationPublicService
     public function relatedRegulations(int $regulationId, int $categoryId, int $limit = 3): array
     {
         return $this->regulations
-            ->select('id, slug, title, document_number, document_year')
-            ->where('category_id', $categoryId)
-            ->where('id !=', $regulationId)
-            ->where('workflow_status', 'published')
-            ->where('visibility', 'public')
-            ->where('deleted_at', null)
-            ->orderBy('published_at', 'DESC')
+            ->select('regulations.id, regulations.slug, regulations.title, regulations.document_number,
+                      regulations.document_year, regulations.issuer_name, regulations.legal_status,
+                      regulations.cover_file_id, regulations.cover_image_path,
+                      rc.name AS category_name, v.version_number AS current_version_number')
+            ->join('regulation_categories rc', 'rc.id = regulations.category_id', 'left')
+            ->join('regulation_versions v', 'v.id = regulations.current_version_id', 'left')
+            ->where('regulations.category_id', $categoryId)
+            ->where('regulations.id !=', $regulationId)
+            ->where('regulations.workflow_status', 'published')
+            ->where('regulations.visibility', 'public')
+            ->where('regulations.deleted_at', null)
+            ->orderBy('regulations.published_at', 'DESC')
             ->limit($limit)
             ->findAll();
     }

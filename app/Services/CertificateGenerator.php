@@ -389,8 +389,15 @@ class CertificateGenerator
             ->get()
             ->getRowArray();
 
+        $canReissueExisting = false;
         if ($existing) {
-            throw new RuntimeException('Sertifikat untuk kegiatan ini sudah pernah diterbitkan (No: ' . ($existing['certificate_number'] ?? '—') . ').');
+            $existingStatus = (string) ($existing['status'] ?? '');
+            $allowReissue   = ! empty($options['reissue_revoked']) || $existingStatus === 'pending';
+            if ($existingStatus !== 'issued' && $allowReissue) {
+                $canReissueExisting = true;
+            } else {
+                throw new RuntimeException('Sertifikat untuk kegiatan ini sudah pernah diterbitkan (No: ' . ($existing['certificate_number'] ?? '—') . ').');
+            }
         }
 
         $source     = $this->resolveSourceDirect($sourceType, $sourceId);
@@ -415,28 +422,66 @@ class CertificateGenerator
 
         $this->db->transBegin();
         try {
-            $inserted = $this->db->table('certificates')->insert([
-                'source_type'             => $sourceType,
-                'source_id'               => $sourceId,
-                'user_id'                 => $userId,
-                'template_id'             => (int) $template['id'],
-                'certificate_number'      => $certNumber,
-                'verification_token_hash' => $tokenHash,
-                'status'                  => 'issued',
-                'issued_at'               => $now,
-                'issued_by'               => $actorId,
-                'created_at'              => $now,
-                'updated_at'              => $now,
-            ], true);
+            if ($canReissueExisting && $existing) {
+                $certificateId = (int) $existing['id'];
+                $oldPdfFileId  = ! empty($existing['pdf_file_id']) ? (int) $existing['pdf_file_id'] : null;
+                $oldCertNumber = (string) ($existing['certificate_number'] ?? '');
 
-            if (! $inserted) {
-                $dbErr = $this->db->error();
-                throw new RuntimeException('Gagal menyimpan sertifikat ke database: ' . ($dbErr['message'] ?? ''));
-            }
+                $this->db->table('certificates')->where('id', $certificateId)->update([
+                    'user_id'                 => $userId,
+                    'template_id'             => (int) $template['id'],
+                    'certificate_number'      => $certNumber,
+                    'verification_token_hash' => $tokenHash,
+                    'status'                  => 'issued',
+                    'issued_at'               => $now,
+                    'revoked_at'              => null,
+                    'revoked_by'              => null,
+                    'revocation_reason'       => null,
+                    'pdf_file_id'             => null,
+                    'issued_by'               => $actorId,
+                    'updated_at'              => $now,
+                ]);
 
-            $certificateId = (int) $this->db->insertID();
-            if ($certificateId < 1) {
-                throw new RuntimeException('ID sertifikat tidak valid.');
+                if ($oldPdfFileId) {
+                    $oldAsset = $this->db->table('file_assets')->where('id', $oldPdfFileId)->get()->getRowArray();
+                    if ($oldAsset && ! empty($oldAsset['path'])) {
+                        $oldPhysical = WRITEPATH . ltrim((string) $oldAsset['path'], '/\\');
+                        if (is_file($oldPhysical)) {
+                            @unlink($oldPhysical);
+                        }
+                    }
+                    $this->db->table('file_assets')->where('id', $oldPdfFileId)->delete();
+                }
+
+                $this->auditService->log($actorId, 'certificate.reissued_from_revoked', 'certificate', 'certificate', $certificateId, [
+                    'old_certificate_number' => $oldCertNumber,
+                    'new_certificate_number' => $certNumber,
+                    'previous_status'        => $existing['status'] ?? '',
+                ]);
+            } else {
+                $inserted = $this->db->table('certificates')->insert([
+                    'source_type'             => $sourceType,
+                    'source_id'               => $sourceId,
+                    'user_id'                 => $userId,
+                    'template_id'             => (int) $template['id'],
+                    'certificate_number'      => $certNumber,
+                    'verification_token_hash' => $tokenHash,
+                    'status'                  => 'issued',
+                    'issued_at'               => $now,
+                    'issued_by'               => $actorId,
+                    'created_at'              => $now,
+                    'updated_at'              => $now,
+                ], true);
+
+                if (! $inserted) {
+                    $dbErr = $this->db->error();
+                    throw new RuntimeException('Gagal menyimpan sertifikat ke database: ' . ($dbErr['message'] ?? ''));
+                }
+
+                $certificateId = (int) $this->db->insertID();
+                if ($certificateId < 1) {
+                    throw new RuntimeException('ID sertifikat tidak valid.');
+                }
             }
 
             // Build certificate data for renderer

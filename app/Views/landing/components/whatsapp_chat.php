@@ -11,22 +11,16 @@ if ($waEnabled !== '1' && $waEnabled !== 1 && $waEnabled !== true && $waEnabled 
 
 $waPhoneRaw     = setting('helpdesk.wa_phone', '6285117779783');
 $waPhone        = preg_replace('/[^0-9]/', '', $waPhoneRaw);
-$welcomeMsg     = setting('helpdesk.wa_welcome_text', 'Halo! Selamat datang di <strong>BegawiPengadaan</strong> 👋<br><br>Ada yang bisa kami bantu terkait regulasi PBJ, pelatihan di Arena Belajar, atau template dokumen kerja?');
+$waTitle        = trim((string) setting('helpdesk.wa_title', 'Helpdesk BegawiPengadaan')) ?: 'Helpdesk BegawiPengadaan';
+$waSubtitle     = trim((string) setting('helpdesk.wa_subtitle', 'Biro PBJ Prov. Lampung')) ?: 'Biro PBJ Prov. Lampung';
+$welcomeRaw     = (string) setting('helpdesk.wa_welcome_text', "Halo! Selamat datang di BegawiPengadaan 👋\n\nAda yang bisa kami bantu terkait regulasi PBJ, pelatihan di Arena Belajar, atau template dokumen kerja?");
+$welcomeMsg     = nl2br(esc(trim(strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $welcomeRaw)))));
 $teaserText     = setting('helpdesk.wa_teaser_text', 'Butuh bantuan seputar PBJ? Chat kami! 👋');
 $defaultMessage = 'Halo Helpdesk BegawiPengadaan Provinsi Lampung, saya ingin berkonsultasi mengenai pengadaan barang dan jasa.';
 $defaultWaUrl   = 'https://wa.me/' . $waPhone . '?text=' . rawurlencode($defaultMessage);
 
-// Load helpdesk topics from database
-$db = \Config\Database::connect();
-$helpdeskTopics = [];
-try {
-    $helpdeskTopics = $db->table('helpdesk_topics')
-        ->where('is_active', 1)
-        ->orderBy('sort_order', 'ASC')
-        ->get()->getResultArray();
-} catch (\Throwable) {
-    $helpdeskTopics = [];
-}
+// Load helpdesk topics once per request
+$helpdeskTopics = \App\Services\Landing\LandingChromeService::getHelpdeskTopics();
 ?>
 
 <!-- =========================================================
@@ -34,7 +28,7 @@ try {
      ========================================================= -->
 <div class="bp-wa-widget" id="bpWaWidget">
     <!-- Chat Pop-up Box Window -->
-    <div class="bp-wa-box" id="bpWaBox" aria-hidden="true">
+    <div class="bp-wa-box" id="bpWaBox" role="dialog" aria-label="Chat Helpdesk BegawiPengadaan" aria-hidden="true">
         <!-- Header -->
         <div class="bp-wa-header">
             <div class="bp-wa-header-avatar">
@@ -44,21 +38,21 @@ try {
                 <span class="bp-wa-status-dot" title="Online"></span>
             </div>
             <div class="bp-wa-header-info">
-                <h6 class="bp-wa-title">Helpdesk BegawiPengadaan</h6>
+                <h6 class="bp-wa-title"><?= esc($waTitle) ?></h6>
                 <p class="bp-wa-subtitle">
                     <span class="bp-wa-badge-online">Online</span>
-                    Biro PBJ Setda Prov. Lampung
+                    <span><?= esc($waSubtitle) ?></span>
                 </p>
             </div>
             <button type="button" class="bp-wa-close-btn" id="bpWaCloseBtn" aria-label="Tutup Chat WhatsApp">
-                <iconify-icon icon="solar:close-circle-bold"></iconify-icon>
+                <iconify-icon icon="solar:close-circle-linear"></iconify-icon>
             </button>
         </div>
 
         <!-- Chat Conversation Area -->
         <div class="bp-wa-body">
             <div class="bp-wa-time-badge">
-                <span>Hari ini &bull; Biro PBJ Siap Melayani</span>
+                <span>Layanan Konsultasi Resmi &bull; Hari Ini</span>
             </div>
 
             <!-- Inbound Chat Bubble -->
@@ -75,26 +69,46 @@ try {
 
             <!-- Quick Question Chips -->
             <div class="bp-wa-quick-chips">
-                <p class="bp-wa-chips-title">Pilih topik cepat:</p>
+                <p class="bp-wa-chips-title">Pilih topik bantuan cepat:</p>
                 <?php if (!empty($helpdeskTopics)): ?>
                     <?php foreach ($helpdeskTopics as $topic): ?>
                         <?php $topicIcon = !empty($topic['icon_class']) ? $topic['icon_class'] : (!empty($topic['icon']) ? $topic['icon'] : 'solar:chat-round-dots-bold'); ?>
                         <button type="button" class="bp-wa-chip" data-msg="<?= esc($topic['default_message'] ?? '') ?>">
-                            <iconify-icon icon="<?= esc($topicIcon) ?>"></iconify-icon> <?= esc($topic['topic_title'] ?? '') ?>
+                            <span class="bp-wa-chip__left">
+                                <iconify-icon icon="<?= esc($topicIcon) ?>"></iconify-icon>
+                                <span><?= esc($topic['topic_title'] ?? '') ?></span>
+                            </span>
+                            <iconify-icon icon="solar:arrow-right-linear" class="bp-wa-chip__go"></iconify-icon>
                         </button>
                     <?php endforeach; ?>
                 <?php else: ?>
                     <button type="button" class="bp-wa-chip" data-msg="Halo Helpdesk BegawiPengadaan, saya ingin konsultasi mengenai regulasi PBJ terbaru (Perpres/PerLKPP).">
-                        <iconify-icon icon="solar:document-text-bold"></iconify-icon> Regulasi &amp; Payung Hukum
+                        <span class="bp-wa-chip__left">
+                            <iconify-icon icon="solar:document-text-bold"></iconify-icon>
+                            <span>Regulasi &amp; Payung Hukum</span>
+                        </span>
+                        <iconify-icon icon="solar:arrow-right-linear" class="bp-wa-chip__go"></iconify-icon>
                     </button>
                     <button type="button" class="bp-wa-chip" data-msg="Halo Helpdesk BegawiPengadaan, saya butuh informasi seputar kursus dan sertifikasi di Arena Belajar.">
-                        <iconify-icon icon="solar:graduation-cap-bold"></iconify-icon> Arena Belajar &amp; Kursus
+                        <span class="bp-wa-chip__left">
+                            <iconify-icon icon="solar:graduation-cap-bold"></iconify-icon>
+                            <span>Arena Belajar &amp; Kursus</span>
+                        </span>
+                        <iconify-icon icon="solar:arrow-right-linear" class="bp-wa-chip__go"></iconify-icon>
                     </button>
                     <button type="button" class="bp-wa-chip" data-msg="Halo Helpdesk BegawiPengadaan, saya ingin bertanya tentang template dokumen kerja di Bunga Rampai.">
-                        <iconify-icon icon="solar:folder-with-files-bold"></iconify-icon> Template Bunga Rampai
+                        <span class="bp-wa-chip__left">
+                            <iconify-icon icon="solar:folder-with-files-bold"></iconify-icon>
+                            <span>Template Bunga Rampai</span>
+                        </span>
+                        <iconify-icon icon="solar:arrow-right-linear" class="bp-wa-chip__go"></iconify-icon>
                     </button>
                     <button type="button" class="bp-wa-chip" data-msg="Halo Helpdesk BegawiPengadaan, saya butuh bantuan teknis terkait akun atau portal LPSE/SPSE.">
-                        <iconify-icon icon="solar:shield-check-bold"></iconify-icon> Bantuan Akun &amp; SPSE
+                        <span class="bp-wa-chip__left">
+                            <iconify-icon icon="solar:shield-check-bold"></iconify-icon>
+                            <span>Bantuan Akun &amp; SPSE</span>
+                        </span>
+                        <iconify-icon icon="solar:arrow-right-linear" class="bp-wa-chip__go"></iconify-icon>
                     </button>
                 <?php endif; ?>
             </div>
@@ -103,28 +117,29 @@ try {
         <!-- Footer / Input Form -->
         <div class="bp-wa-footer">
             <div class="bp-wa-input-wrap">
-                <input type="text" class="bp-wa-input" id="bpWaInput" placeholder="Ketik pesan Anda di sini..." autocomplete="off">
+                <input type="text" class="bp-wa-input" id="bpWaInput" placeholder="Ketik pertanyaan Anda..." autocomplete="off">
                 <button type="button" class="bp-wa-send-btn" id="bpWaSendBtn" aria-label="Kirim ke WhatsApp">
                     <iconify-icon icon="solar:plain-bold"></iconify-icon>
                 </button>
             </div>
             <a href="<?= $defaultWaUrl ?>" target="_blank" rel="noopener noreferrer" class="bp-wa-direct-link" id="bpWaDirectLink">
                 <iconify-icon icon="logos:whatsapp-icon" class="bp-wa-logo-sm"></iconify-icon>
-                <span>Buka Percakapan WhatsApp Langsung</span>
+                <span>Lanjut di WhatsApp Web / Aplikasi</span>
+                <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
             </a>
         </div>
     </div>
 
     <!-- Floating Trigger Button (Bottom-Left) -->
     <div class="bp-wa-trigger-wrap">
-        <button type="button" class="bp-wa-trigger-btn" id="bpWaTriggerBtn" aria-label="Buka Chat WhatsApp Helpdesk PBJ">
-            <span class="bp-wa-pulse-ring"></span>
+        <button type="button" class="bp-wa-trigger-btn" id="bpWaTriggerBtn" aria-expanded="false" aria-controls="bpWaBox" aria-label="Buka Chat WhatsApp Helpdesk PBJ">
+            <span class="bp-wa-pulse-ring" aria-hidden="true"></span>
             <span class="bp-wa-unread-badge" id="bpWaBadge">1</span>
             <iconify-icon icon="logos:whatsapp-icon" class="bp-wa-icon-main"></iconify-icon>
             <span class="bp-wa-trigger-label d-none d-md-inline-block">Chat Helpdesk</span>
         </button>
 
-        <!-- Teaser Speech Bubble (Displays briefly or until closed) -->
+        <!-- Teaser Speech Bubble (Desktop only, auto-dismiss) -->
         <div class="bp-wa-teaser" id="bpWaTeaser">
             <span><?= esc($teaserText) ?></span>
             <button type="button" class="bp-wa-teaser-close" id="bpWaTeaserClose" aria-label="Tutup Pesan">&times;</button>
@@ -154,20 +169,39 @@ document.addEventListener('DOMContentLoaded', function () {
         timeEl.textContent = hours + ':' + minutes;
     }
 
-    // Toggle Box
+    function openWaBox() {
+        if (!waBox) return;
+        waBox.classList.add('active');
+        waBox.setAttribute('aria-hidden', 'false');
+        if (triggerBtn) triggerBtn.setAttribute('aria-expanded', 'true');
+        if (unreadBadge) unreadBadge.style.display = 'none';
+        if (teaser) teaser.style.display = 'none';
+        setTimeout(() => {
+            if (inputEl && window.innerWidth >= 768) inputEl.focus();
+        }, 200);
+    }
+
+    function closeWaBox(restoreFocus) {
+        if (!waBox) return;
+        if (document.activeElement && waBox.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
+        waBox.classList.remove('active');
+        waBox.setAttribute('aria-hidden', 'true');
+        if (triggerBtn) {
+            triggerBtn.setAttribute('aria-expanded', 'false');
+            if (restoreFocus && typeof triggerBtn.focus === 'function') {
+                triggerBtn.focus({ preventScroll: true });
+            }
+        }
+    }
+
     function toggleBox() {
-        const isActive = waBox.classList.contains('active');
-        if (isActive) {
-            waBox.classList.remove('active');
-            waBox.setAttribute('aria-hidden', 'true');
+        if (!waBox) return;
+        if (waBox.classList.contains('active')) {
+            closeWaBox(false);
         } else {
-            waBox.classList.add('active');
-            waBox.setAttribute('aria-hidden', 'false');
-            if (unreadBadge) unreadBadge.style.display = 'none';
-            if (teaser) teaser.style.display = 'none';
-            setTimeout(() => {
-                if (inputEl) inputEl.focus();
-            }, 200);
+            openWaBox();
         }
     }
 
@@ -181,8 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (closeBtn) {
         closeBtn.addEventListener('click', function (e) {
             e.stopPropagation();
-            waBox.classList.remove('active');
-            waBox.setAttribute('aria-hidden', 'true');
+            closeWaBox(true);
         });
     }
 
@@ -200,7 +233,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const waUrl = 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent(textToSend);
         window.open(waUrl, '_blank', 'noopener,noreferrer');
         if (inputEl) inputEl.value = '';
-        waBox.classList.remove('active');
+        closeWaBox(false);
     }
 
     if (sendBtn) {
@@ -230,8 +263,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('click', function (e) {
         if (waBox && waBox.classList.contains('active')) {
             if (!waBox.contains(e.target) && !triggerBtn.contains(e.target)) {
-                waBox.classList.remove('active');
-                waBox.setAttribute('aria-hidden', 'true');
+                closeWaBox(false);
             }
         }
     });
@@ -239,8 +271,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Close on Escape key
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && waBox && waBox.classList.contains('active')) {
-            waBox.classList.remove('active');
-            waBox.setAttribute('aria-hidden', 'true');
+            closeWaBox(true);
         }
     });
 

@@ -289,21 +289,6 @@ class OperatorController extends BaseController
         }
         $pendingAttendance = $attBuilder->countAllResults();
 
-        $issuedCertRows  = $this->db->table('certificates')
-            ->select('source_id')
-            ->where('source_type', 'learning_enrollment')
-            ->where('status', 'issued')
-            ->get()->getResultArray();
-        $issuedSourceIds = array_filter(array_column($issuedCertRows, 'source_id'));
-        $certBuilder     = $this->db->table('enrollments')->where('certificate_eligible_at IS NOT NULL');
-        if ($assignedClassIds !== null) {
-            $certBuilder->whereIn('class_id', $assignedClassIds);
-        }
-        if (! empty($issuedSourceIds)) {
-            $certBuilder->whereNotIn('id', $issuedSourceIds);
-        }
-        $pendingCertificates = $certBuilder->countAllResults();
-
         // 4 Feeds Aktivitas Terkini
         $recentApprovals = $this->db->table('approvals a')
             ->select('a.id, a.resource_type, a.requested_action, a.status, a.created_at, u.name AS requester_name')
@@ -353,9 +338,8 @@ class OperatorController extends BaseController
                 'userPendingVerif'    => $pendingVerif,
                 'activeClasses'       => $activeClasses,
                 'activeTrainers'      => $activeTrainers,
-                'ongoingEvents'       => $activeEvents,
-                'pendingAttendance'   => $pendingAttendance,
-                'pendingCertificates' => $pendingCertificates,
+                'ongoingEvents'     => $activeEvents,
+                'pendingAttendance' => $pendingAttendance,
             ],
             'recentApprovals'   => $recentApprovals,
             'recentAssignments' => $recentAssignments,
@@ -376,10 +360,10 @@ class OperatorController extends BaseController
         $rejected = $this->db->table('approvals')->where('status', 'rejected')->countAllResults();
 
         $list = $this->db->table('approvals a')
-            ->select('a.id, a.resource_type, a.requested_action, a.status, a.reason, a.created_at, u.name AS requester_name')
+            ->select('a.id, a.requested_by AS user_id, a.resource_type, a.requested_action, a.status, a.reason, a.created_at, u.name AS requester_name')
             ->join('users u', 'u.id = a.requested_by', 'left')
             ->orderBy('a.created_at', 'DESC')
-            ->limit(25)
+            ->limit(200)
             ->get()->getResultArray();
 
         $rows = [];
@@ -401,8 +385,8 @@ class OperatorController extends BaseController
                 $rejectUrl  = route_to('workspace.operator.approvals.reject', $item['id']);
                 $csrf       = csrf_field();
                 $actionBtn  = '<div class="d-flex gap-1">' .
-                    '<form action="' . $approveUrl . '" method="post" class="d-inline">' . $csrf . '<button type="submit" class="btn btn-sm btn-success py-0 px-2">Setujui</button></form>' .
-                    '<form action="' . $rejectUrl . '" method="post" class="d-inline">' . $csrf . '<input type="hidden" name="reason" value="Approval ditolak oleh Operator."><button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="return confirm(\'Tolak approval ini?\')">Tolak</button></form>' .
+                    '<form action="' . $approveUrl . '" method="post" class="d-inline">' . $csrf . '<button type="submit" class="btn btn-sm btn-success py-0 px-2" data-confirm="Setujui permohonan approval #' . (int) $item['id'] . ' ini?" data-title="Setujui Permohonan" data-type="success" data-btn-text="Ya, Setujui">Setujui</button></form>' .
+                    '<form action="' . $rejectUrl . '" method="post" class="d-inline">' . $csrf . '<input type="hidden" name="reason" value="Approval ditolak oleh Operator."><button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" data-confirm="Tolak permohonan approval #' . (int) $item['id'] . ' ini?" data-title="Tolak Permohonan" data-type="danger" data-btn-text="Ya, Tolak">Tolak</button></form>' .
                     '</div>';
             }
 
@@ -411,7 +395,7 @@ class OperatorController extends BaseController
                 '#' . $item['id'],
                 '<span class="badge bg-light text-dark">' . esc($item['resource_type'] ?? '-') . '</span>',
                 '<strong>' . esc($item['requested_action'] ?? '-') . '</strong>',
-                esc($item['requester_name'] ?? 'Sistem'),
+                $this->userTriggerHtml((int) ($item['user_id'] ?? 0), (string) ($item['requester_name'] ?? 'Sistem')),
                 $badge,
                 esc(date('d/m/Y H:i', strtotime($item['created_at']))),
                 $actionBtn,
@@ -421,7 +405,7 @@ class OperatorController extends BaseController
         $sectionContent = [
             'eyebrow'     => 'Antrean Persetujuan',
             'title'       => 'Antrean Approval',
-            'description' => 'Persetujuan operasional sertifikat, verifikasi profil, dan perubahan hak akses.',
+            'description' => 'Persetujuan operasional verifikasi profil dan perubahan hak akses.',
             'bulkConfig'  => [
                 'url'        => route_to('workspace.operator.approvals.bulk'),
                 'entityName' => 'Pengajuan Approval',
@@ -441,7 +425,6 @@ class OperatorController extends BaseController
                 'rows'    => $rows,
             ],
             'items'       => [
-                ['label' => 'Buka Verifikasi Sertifikat Pembelajaran', 'url' => route_to('workspace.operator.certificates'), 'btn' => 'Buka Sertifikat'],
                 ['label' => 'Buka Permohonan Perubahan Profil Pengguna', 'url' => route_to('workspace.operator.profile-change-requests'), 'btn' => 'Buka Perubahan Profil'],
             ],
         ];
@@ -554,12 +537,6 @@ class OperatorController extends BaseController
                 }
 
                 $certNum = null;
-                if ($action === 'approve' && ($app['resource_type'] ?? '') === 'certificate' && ($app['requested_action'] ?? '') === 'issue_certificate') {
-                    $generator = new \App\Services\CertificateGenerator();
-                    $certRes = $generator->generateFromApproval($appId, $actorId);
-                    $certNum = $certRes['certificate_number'] ?? 'BGW-CERT';
-                    $certCount++;
-                }
 
                 $this->db->transComplete();
 
@@ -662,16 +639,6 @@ class OperatorController extends BaseController
         }
 
         $certMessage = '';
-        if (($approval['resource_type'] ?? '') === 'certificate' && ($approval['requested_action'] ?? '') === 'issue_certificate') {
-            try {
-                $generator = new \App\Services\CertificateGenerator();
-                $result = $generator->generateFromApproval($approvalId, $actorId);
-                $certMessage = ' dan Sertifikat #' . ($result['certificate_number'] ?? '') . ' berhasil diterbitkan.';
-            } catch (\Throwable $e) {
-                $this->db->transRollback();
-                return redirect()->back()->with('error', 'Approval disetujui, namun pembuatan berkas sertifikat mengalami kendala: ' . $e->getMessage());
-            }
-        }
 
         $this->db->transComplete();
 
@@ -745,10 +712,10 @@ class OperatorController extends BaseController
         $rejected = $this->db->table('profile_verifications')->where('status', 'rejected')->countAllResults();
 
         $list = $this->db->table('profile_verifications pv')
-            ->select('pv.id, pv.verification_type, pv.status, pv.created_at, u.name, u.email')
+            ->select('pv.id, pv.user_id, pv.verification_type, pv.status, pv.created_at, u.name, u.email')
             ->join('users u', 'u.id = pv.user_id')
             ->orderBy('pv.created_at', 'DESC')
-            ->limit(25)
+            ->limit(200)
             ->get()->getResultArray();
 
         $rows = [];
@@ -770,15 +737,15 @@ class OperatorController extends BaseController
                 $rejectUrl  = route_to('workspace.operator.profile-verifications.reject', $item['id']);
                 $csrf       = csrf_field();
                 $actionBtn  = '<div class="d-flex gap-1">' .
-                    '<form action="' . $approveUrl . '" method="post" class="d-inline">' . $csrf . '<button type="submit" class="btn btn-sm btn-success py-0 px-2">Setujui</button></form>' .
-                    '<form action="' . $rejectUrl . '" method="post" class="d-inline">' . $csrf . '<input type="hidden" name="reason" value="Data profil ditolak oleh Operator."><button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="return confirm(\'Tolak verifikasi ini?\')">Tolak</button></form>' .
+                    '<form action="' . $approveUrl . '" method="post" class="d-inline">' . $csrf . '<button type="submit" class="btn btn-sm btn-success py-0 px-2" data-confirm="Setujui verifikasi identitas pengguna ini?" data-title="Setujui Verifikasi" data-type="success" data-btn-text="Ya, Verifikasi">Setujui</button></form>' .
+                    '<form action="' . $rejectUrl . '" method="post" class="d-inline">' . $csrf . '<input type="hidden" name="reason" value="Data profil ditolak oleh Operator."><button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" data-confirm="Tolak verifikasi identitas pengguna ini?" data-title="Tolak Verifikasi" data-type="danger" data-btn-text="Ya, Tolak">Tolak</button></form>' .
                     '</div>';
             }
 
             $rows[] = [
                 $chkHtml,
                 '#' . $item['id'],
-                '<strong>' . esc($item['name'] ?? '-') . '</strong><br><small class="text-muted">' . esc($item['email'] ?? '') . '</small>',
+                $this->userTriggerHtml((int) ($item['user_id'] ?? 0), (string) ($item['name'] ?? '-'), (string) ($item['email'] ?? '')),
                 '<span class="badge bg-light text-dark">' . esc($item['verification_type'] ?? 'umum') . '</span>',
                 $badge,
                 esc(date('d/m/Y H:i', strtotime($item['created_at']))),
@@ -1008,15 +975,15 @@ class OperatorController extends BaseController
                 '<a href="' . $detailUrl . '" class="btn btn-sm btn-outline-primary py-0 px-2" title="Tinjau Detail"><i class="fas fa-eye me-1"></i>Review</a>';
 
             if (in_array($item['status'], ['submitted', 'in_review'], true)) {
-                $actionBtn .= '<form action="' . $approveUrl . '" method="post" class="d-inline">' . $csrf . '<button type="submit" class="btn btn-sm btn-success py-0 px-2" onclick="return confirm(\'Setujui dan terapkan perubahan profil ini?\')">Setujui</button></form>' .
-                    '<form action="' . $rejectUrl . '" method="post" class="d-inline">' . $csrf . '<input type="hidden" name="reason" value="Perubahan profil tidak memenuhi ketentuan."><button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="return confirm(\'Tolak permohonan ini?\')">Tolak</button></form>';
+                $actionBtn .= '<form action="' . $approveUrl . '" method="post" class="d-inline">' . $csrf . '<button type="submit" class="btn btn-sm btn-success py-0 px-2" data-confirm="Setujui dan terapkan perubahan profil pengguna ini?" data-title="Setujui Perubahan Profil" data-type="success" data-btn-text="Ya, Terapkan">Setujui</button></form>' .
+                    '<form action="' . $rejectUrl . '" method="post" class="d-inline">' . $csrf . '<input type="hidden" name="reason" value="Perubahan profil tidak memenuhi ketentuan."><button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" data-confirm="Tolak permohonan perubahan profil ini?" data-title="Tolak Perubahan Profil" data-type="danger" data-btn-text="Ya, Tolak">Tolak</button></form>';
             }
 
             $actionBtn .= '</div>';
 
             $rows[] = [
                 '#' . $item['id'],
-                '<strong>' . esc($item['user_name'] ?? '-') . '</strong><br><small class="text-muted">' . esc($item['email'] ?? '') . '</small>',
+                $this->userTriggerHtml((int) ($item['user_id'] ?? 0), (string) ($item['user_name'] ?? '-'), (string) ($item['email'] ?? '')),
                 '<span class="badge bg-light text-dark">' . esc(strtoupper($item['profile_type'] ?? 'UMUM')) . '</span>',
                 esc(mb_strimwidth($item['reason'] ?: 'Pengajuan mandiri', 0, 40, '...')),
                 $badge,
@@ -2096,9 +2063,9 @@ class OperatorController extends BaseController
         $registrations = $regBuilder->countAllResults();
 
         $list = (clone $attBuilder)
-            ->select('a.id, a.status, a.recorded_at, a.notes, ev.title AS event_title, u.name AS user_name, u.email AS user_email')
+            ->select('a.id, u.id AS user_id, a.status, a.recorded_at, a.notes, ev.title AS event_title, u.name AS user_name, u.email AS user_email')
             ->orderBy('a.created_at', 'DESC')
-            ->limit(50)
+            ->limit(200)
             ->get()->getResultArray();
 
         $rows = [];
@@ -2120,7 +2087,7 @@ class OperatorController extends BaseController
             $rows[] = [
                 '#' . $item['id'],
                 esc($item['event_title'] ?? '-'),
-                '<strong>' . esc($item['user_name'] ?? '-') . '</strong><br><small class="text-muted">' . esc($item['user_email'] ?? '') . '</small>',
+                $this->userTriggerHtml((int) ($item['user_id'] ?? 0), (string) ($item['user_name'] ?? '-'), (string) ($item['user_email'] ?? '')),
                 $badge,
                 $item['recorded_at'] ? esc(date('d/m/Y H:i', strtotime($item['recorded_at']))) : '-',
                 $actionBtn,
@@ -2307,7 +2274,7 @@ class OperatorController extends BaseController
                 ->countAllResults();
 
             $trainers = $this->db->table('class_trainers ct')
-                ->select('u.name')
+                ->select('ct.user_id, u.name')
                 ->join('users u', 'u.id = ct.user_id')
                 ->where('ct.class_id', $cid)
                 ->where('ct.status', 'active')
@@ -2330,6 +2297,7 @@ class OperatorController extends BaseController
 
             $c['student_count'] = $studentCount;
             $c['passed_count']  = $passedCount;
+            $c['trainers']      = $trainers;
             $c['trainers_text'] = $trainersText;
             $c['avg_progress']  = $avgProgress;
 
@@ -2351,323 +2319,20 @@ class OperatorController extends BaseController
     }
 
     /**
-     * 8. VERIFIKASI SERTIFIKAT
+     * 8. PENERBITAN SERTIFIKAT (DIALIHKAN KE KELOLA SERTIFIKAT TERPADU ADMIN)
      */
     public function certificateVerification()
     {
         $this->assertOperatorAccess();
-        $assignedClassIds = $this->getAssignedClassIds();
-
-        $issuedCertRows  = $this->db->table('certificates')
-            ->select('source_id')
-            ->where('source_type', 'learning_enrollment')
-            ->where('status', 'issued')
-            ->get()->getResultArray();
-        $issuedSourceIds = array_filter(array_column($issuedCertRows, 'source_id'));
-
-        $pendingBuilder = $this->db->table('enrollments e')
-            ->select('e.id AS enrollment_id, e.final_score, e.certificate_eligible_at, u.name AS user_name, u.email AS user_email, lc.name AS class_name, c.title AS course_title')
-            ->join('users u', 'u.id = e.user_id')
-            ->join('learning_classes lc', 'lc.id = e.class_id')
-            ->join('courses c', 'c.id = lc.course_id')
-            ->where('e.certificate_eligible_at IS NOT NULL');
-
-        if ($assignedClassIds !== null) {
-            if ($assignedClassIds === []) {
-                $pendingBuilder->where('1', '0');
-            } else {
-                $pendingBuilder->whereIn('e.class_id', $assignedClassIds);
-            }
+        $roles   = (array) session()->get('roles');
+        $isAdmin = ! empty(array_intersect(['administrator', 'super_administrator'], $roles));
+        if ($isAdmin) {
+            return redirect()->to(route_to('workspace.admin.certificates'))
+                ->with('info', 'Penerbitan dan verifikasi sertifikat kini terpadu pada menu Admin > Kelola Sertifikat.');
         }
 
-        if (! empty($issuedSourceIds)) {
-            $pendingBuilder->whereNotIn('e.id', $issuedSourceIds);
-        }
-
-        $pendingQueue = $pendingBuilder->orderBy('e.certificate_eligible_at', 'DESC')->get()->getResultArray();
-
-        $issuedCertBuilder = $this->db->table('certificates cert')
-            ->select('cert.id, cert.certificate_number, cert.verification_token_hash, cert.status, cert.issued_at, u.name AS user_name, u.email AS user_email, issuer.name AS issuer_name')
-            ->join('users u', 'u.id = cert.user_id')
-            ->join('users issuer', 'issuer.id = cert.issued_by', 'left');
-
-        if ($assignedClassIds !== null) {
-            $issuedCertBuilder->join('enrollments e_cert', "e_cert.id = cert.source_id AND cert.source_type = 'learning_enrollment'", 'left');
-            if ($assignedClassIds === []) {
-                $issuedCertBuilder->where('1', '0');
-            } else {
-                $issuedCertBuilder->whereIn('e_cert.class_id', $assignedClassIds);
-            }
-        }
-
-        $issuedCertificates = $issuedCertBuilder
-            ->orderBy('cert.created_at', 'DESC')
-            ->limit(50)
-            ->get()->getResultArray();
-
-        $userName = (string) (session()->get('name') ?: session()->get('username') ?: 'Operator');
-
-        return view('main/workspace/pages/operator/certificates', [
-            'title'              => 'Verifikasi Sertifikat | Operator BegawiPengadaan',
-            'pageTitle'          => 'Verifikasi Sertifikat',
-            'breadcrumbTail'     => [['label' => 'Verifikasi Sertifikat']],
-            'userName'           => $userName,
-            'roles'              => ['operator'],
-            'primaryRole'        => 'operator',
-            'roleLabel'          => 'Operator',
-            'pendingQueue'       => $pendingQueue,
-            'issuedCertificates' => $issuedCertificates,
-        ]);
-    }
-
-    public function issueCertificate(string $enrollmentId)
-    {
-        $actorId       = $this->assertOperatorAccess();
-        $eid           = (int) $enrollmentId;
-        $justification = trim((string) $this->request->getPost('justification'));
-
-        try {
-            $certNumber = $this->issueSingleCertificate($eid, $actorId, $justification ?: null);
-            if (! $certNumber) {
-                return redirect()->back()->with('error', 'Enrollment peserta tidak ditemukan.');
-            }
-            return redirect()->back()->with('message', 'Sertifikat #' . $certNumber . ' berhasil diterbitkan dan status kelulusan peserta telah diverifikasi.');
-        } catch (\Throwable $e) {
-            return redirect()->back()->with('error', $e->getMessage());
-        }
-    }
-
-    /**
-     * TINDAKAN MASSAL (BULK ACTION): PENERBITAN SERTIFIKAT
-     */
-    public function bulkIssueCertificates()
-    {
-        if (function_exists('set_time_limit')) {
-            @set_time_limit(0);
-        }
-        @ini_set('max_execution_time', '0');
-        @ini_set('memory_limit', '512M');
-
-        $actorId       = $this->assertOperatorAccess();
-        $rawIds        = (array) $this->request->getPost('enrollment_ids');
-        $justification = trim((string) $this->request->getPost('justification'));
-
-        $ids = array_filter(array_map('intval', $rawIds), static fn($id) => $id > 0);
-        $isAjax = (method_exists($this->request, 'isAJAX') && $this->request->isAJAX()) || $this->request->getHeaderLine('X-Requested-With') === 'XMLHttpRequest' || $this->request->getPost('is_chunk') === '1';
-
-        if ($ids === []) {
-            if ($isAjax) {
-                return $this->response->setStatusCode(400)->setJSON([
-                    'ok'    => false,
-                    'error' => 'Tidak ada peserta yang dipilih untuk penerbitan sertifikat.',
-                ]);
-            }
-            return redirect()->back()->with('error', 'Tidak ada peserta yang dipilih untuk penerbitan sertifikat.');
-        }
-
-        $successCount = 0;
-        $failedCount = 0;
-        $results = [];
-
-        foreach ($ids as $eid) {
-            if (function_exists('set_time_limit')) {
-                @set_time_limit(120);
-            }
-
-            $enrRow = $this->db->table('enrollments e')
-                ->select('e.id, u.name as user_name')
-                ->join('users u', 'u.id = e.user_id', 'left')
-                ->where('e.id', $eid)
-                ->get()
-                ->getRowArray();
-            $userName = $enrRow['user_name'] ?? ('Peserta #' . $eid);
-
-            try {
-                $certNum = $this->issueSingleCertificate($eid, $actorId, $justification ?: null);
-                if ($certNum !== null) {
-                    $successCount++;
-                    $results[] = [
-                        'id'          => $eid,
-                        'name'        => $userName,
-                        'status'      => 'success',
-                        'cert_number' => $certNum,
-                        'message'     => 'Berhasil diterbitkan',
-                    ];
-                } else {
-                    $failedCount++;
-                    $results[] = [
-                        'id'      => $eid,
-                        'name'    => $userName,
-                        'status'  => 'failed',
-                        'message' => 'Belum memenuhi syarat atau sudah ada',
-                    ];
-                }
-            } catch (\Throwable $e) {
-                $failedCount++;
-                log_message('error', 'Bulk issue certificate failed for enrollment #{eid}: {message}', [
-                    'eid'     => $eid,
-                    'message' => $e->getMessage(),
-                ]);
-                $results[] = [
-                    'id'      => $eid,
-                    'name'    => $userName,
-                    'status'  => 'failed',
-                    'message' => 'Gagal: ' . $e->getMessage(),
-                ];
-            }
-        }
-
-        if ($isAjax) {
-            return $this->response->setJSON([
-                'ok'            => true,
-                'processed'     => count($results),
-                'success_count' => $successCount,
-                'skipped_count' => 0,
-                'failed_count'  => $failedCount,
-                'results'       => $results,
-            ]);
-        }
-
-        $msg = "Berhasil menerbitkan {$successCount} sertifikat kelulusan.";
-        if ($failedCount > 0) {
-            $msg .= " Sebanyak {$failedCount} peserta dilewati karena belum memenuhi syarat kelulusan atau data tidak valid.";
-        }
-
-        return redirect()->back()->with('message', $msg);
-    }
-
-    /**
-     * HELPER LOGIKA PENERBITAN SERTIFIKAT TUNGGAL
-     * H-2: Evaluasi kelayakan kelulusan & catat justifikasi override jika belum memenuhi syarat
-     */
-    private function issueSingleCertificate(int $eid, int $actorId, ?string $justification = null): ?string
-    {
-        $enrollment = $this->db->table('enrollments')->where('id', $eid)->get()->getRowArray();
-        if (! $enrollment) {
-            return null;
-        }
-
-        $this->assertCanManageClass((int) $enrollment['class_id']);
-
-        // H-2: Panggil evaluasi kelayakan riil via LearningService
-        try {
-            $learningService = new \App\Services\LearningService($this->db);
-            $learningService->evaluateCompletion($eid);
-        } catch (\Throwable $e) {
-            log_message('warning', 'Evaluasi kelayakan sertifikat enrollment #{eid} gagal: {message}', [
-                'eid'     => $eid,
-                'message' => $e->getMessage(),
-            ]);
-        }
-
-        // Ambil data enrollment terbaru setelah evaluasi
-        $freshEnrollment = $this->db->table('enrollments')->where('id', $eid)->get()->getRowArray();
-        $isEligible = ! empty($freshEnrollment['certificate_eligible_at']) && ($freshEnrollment['status'] ?? '') === 'completed';
-
-        $isOverride = false;
-        if (! $isEligible) {
-            // Anti self-issuance: non-admin operators cannot issue override certificates to themselves
-            $roles = (array) session()->get('roles');
-            $isAdmin = ! empty(array_intersect(['administrator', 'super_administrator'], $roles));
-            if (! $isAdmin && (int) ($freshEnrollment['user_id'] ?? $enrollment['user_id']) === $actorId) {
-                throw new \RuntimeException('Operator tidak diizinkan menerbitkan sertifikat override untuk diri sendiri.');
-            }
-
-            // H-2: Jika belum memenuhi syarat kelulusan, wajib ada justifikasi override minimal 10 karakter
-            if ($justification === null || mb_strlen($justification) < 10) {
-                throw new \RuntimeException("Peserta #{$eid} belum memenuhi syarat kelulusan kelas. Penerbitan hanya diizinkan dengan justifikasi override resmi (minimal 10 karakter).");
-            }
-            $isOverride = true;
-        }
-
-        $now = date('Y-m-d H:i:s');
-
-        // Pastikan status enrollment completed terlebih dahulu
-        $this->db->table('enrollments')->where('id', $eid)->update([
-            'status'                  => 'completed',
-            'completed_at'            => $freshEnrollment['completed_at'] ?? $now,
-            'passed_at'               => $freshEnrollment['passed_at'] ?? $now,
-            'certificate_eligible_at' => $freshEnrollment['certificate_eligible_at'] ?? $now,
-            'updated_at'              => $now,
-        ]);
-
-        $existing = $this->db->table('certificates')
-            ->where('source_type', 'learning_enrollment')
-            ->where('source_id', $eid)
-            ->get()->getRowArray();
-
-        $generator = new \App\Services\CertificateGenerator();
-        if ($existing) {
-            $this->db->table('certificates')->where('id', $existing['id'])->update([
-                'status'     => 'issued',
-                'issued_at'  => $now,
-                'issued_by'  => $actorId,
-                'updated_at' => $now,
-            ]);
-            if (empty($existing['pdf_file_id'])) {
-                $regen = $generator->regeneratePdfForCertificate((int) $existing['id'], $actorId, true);
-                $certNumber = $regen['certificate_number'];
-            } else {
-                $certNumber = $existing['certificate_number'];
-            }
-        } else {
-            $issued = $generator->generateDirect('learning_enrollment', $eid, $actorId);
-            $certNumber = $issued['certificate_number'];
-        }
-
-        $auditPayload = [
-            'enrollment_id'        => $eid,
-            'certificate_number'   => $certNumber,
-            'is_override'          => $isOverride,
-            'requires_admin_audit' => $isOverride,
-            'eligibility_snapshot' => [
-                'final_score' => $freshEnrollment['final_score'],
-                'status'      => $freshEnrollment['status'],
-            ],
-        ];
-
-        $this->logAudit(
-            $actorId,
-            $isOverride ? 'certificate.operator_override_issue' : 'certificate.operator_issue',
-            'certificate',
-            $eid,
-            $auditPayload,
-            $justification
-        );
-
-        return $certNumber;
-    }
-
-    public function revokeCertificate(string $certificateId)
-    {
-        $actorId = $this->assertOperatorAccess();
-        $cid     = (int) $certificateId;
-        $reason  = trim((string) $this->request->getPost('reason')) ?: 'Dibatalkan oleh Operator.';
-
-        $cert = $this->db->table('certificates')->where('id', $cid)->get()->getRowArray();
-        if (! $cert) {
-            return redirect()->back()->with('error', 'Sertifikat tidak ditemukan.');
-        }
-
-        $now = date('Y-m-d H:i:s');
-        $this->db->transStart();
-
-        $this->db->table('certificates')->where('id', $cid)->update([
-            'status'            => 'revoked',
-            'revoked_at'        => $now,
-            'revoked_by'        => $actorId,
-            'revocation_reason' => $reason,
-            'updated_at'        => $now,
-        ]);
-
-        $this->logAudit($actorId, 'certificate.operator_revoke', 'certificate', $cid, ['certificate_id' => $cid], $reason);
-        $this->db->transComplete();
-
-        if (! $this->db->transStatus()) {
-            return redirect()->back()->with('error', 'Gagal mencabut sertifikat.');
-        }
-
-        return redirect()->back()->with('message', 'Sertifikat #' . ($cert['certificate_number'] ?? $cid) . ' telah berhasil dicabut/dibatalkan.');
+        return redirect()->to(route_to('workspace.operator.home'))
+            ->with('info', 'Verifikasi dan penerbitan sertifikat kini dikelola terpusat oleh Administrator melalui menu Kelola Sertifikat.');
     }
 
     /**
@@ -2696,7 +2361,7 @@ class OperatorController extends BaseController
         $totalSubmissions = $applyClassScope($this->db->table('assignment_submissions'))->countAllResults();
 
         $listBuilder = $this->db->table('assignment_submissions s')
-            ->select('s.*, a.title AS assignment_title, lc.name AS class_name, lc.code AS class_code, u.name AS participant_name, u.email AS participant_email, grader.name AS grader_name')
+            ->select('s.*, a.title AS assignment_title, lc.name AS class_name, lc.code AS class_code, e.user_id AS participant_user_id, u.name AS participant_name, u.email AS participant_email, grader.name AS grader_name')
             ->join('assignments a', 'a.id = s.assignment_id')
             ->join('learning_classes lc', 'lc.id = a.class_id')
             ->join('enrollments e', 'e.id = s.enrollment_id')
@@ -2730,11 +2395,11 @@ class OperatorController extends BaseController
 
             $rows[] = [
                 '#' . $item['id'],
-                '<strong>' . esc($item['participant_name'] ?? 'Peserta') . '</strong><br><small class="text-muted">' . esc($item['participant_email'] ?? '') . '</small>',
+                $this->userTriggerHtml((int) ($item['participant_user_id'] ?? 0), (string) ($item['participant_name'] ?? 'Peserta'), (string) ($item['participant_email'] ?? '')),
                 '<strong>' . esc($item['assignment_title'] ?? '-') . '</strong><br><small class="text-muted">' . esc($item['class_name'] ?? '-') . '</small>',
                 $badge,
                 $item['score'] !== null ? '<strong>' . number_format((float) $item['score'], 1) . '</strong>' : '<span class="text-muted">-</span>',
-                esc($item['grader_name'] ?? 'Belum dinilai'),
+                $this->userTriggerHtml((int) ($item['graded_by'] ?? 0), (string) ($item['grader_name'] ?? 'Belum dinilai')),
                 $item['submitted_at'] ? esc(date('d/m/Y H:i', strtotime($item['submitted_at']))) : '-',
                 $actionBtn,
             ];
@@ -2757,7 +2422,6 @@ class OperatorController extends BaseController
             ],
             'items'       => [
                 ['label' => 'Monitoring Kelulusan Peserta pada Enrollment Kelas', 'url' => route_to('workspace.operator.enrollments'), 'btn' => 'Buka Enrollment'],
-                ['label' => 'Persetujuan Sertifikat & Hasil Kelulusan', 'url' => route_to('workspace.operator.certificates'), 'btn' => 'Buka Sertifikat'],
             ],
         ];
 
@@ -2988,7 +2652,7 @@ class OperatorController extends BaseController
             };
             $rows[] = [
                 '#' . $log['id'],
-                esc($log['actor_name'] ?: 'Sistem'),
+                $this->userTriggerHtml((int) ($log['actor_id'] ?? 0), (string) ($log['actor_name'] ?: 'Sistem')),
                 esc($log['action']),
                 esc($log['resource_type'] ? $log['resource_type'] . ' #' . $log['resource_id'] : '-'),
                 $badge,
@@ -3038,7 +2702,7 @@ class OperatorController extends BaseController
         $completed = $applyEnrollmentScope($this->db->table('enrollments')->where('status', 'completed'))->countAllResults();
 
         $listBuilder = $this->db->table('enrollments e')
-            ->select('e.id, e.status, e.enrolled_at, e.final_score, u.name, u.email, lc.name AS class_name')
+            ->select('e.id, e.user_id, e.status, e.enrolled_at, e.final_score, u.name, u.email, lc.name AS class_name')
             ->join('users u', 'u.id = e.user_id')
             ->join('learning_classes lc', 'lc.id = e.class_id');
 
@@ -3067,7 +2731,7 @@ class OperatorController extends BaseController
 
             $rows[] = [
                 '#' . $item['id'],
-                '<strong>' . esc($item['name'] ?? '-') . '</strong><br><small class="text-muted">' . esc($item['email'] ?? '') . '</small>',
+                $this->userTriggerHtml((int) ($item['user_id'] ?? 0), (string) ($item['name'] ?? '-'), (string) ($item['email'] ?? '')),
                 esc($item['class_name'] ?? '-'),
                 $badge,
                 $item['final_score'] !== null ? number_format((float) $item['final_score'], 1) : '-',
@@ -3117,6 +2781,18 @@ class OperatorController extends BaseController
         }
     }
 
+    private function userTriggerHtml(int $userId, string $name, string $subtitle = ''): string
+    {
+        if ($userId <= 0) {
+            return '<strong>' . esc($name) . '</strong>'
+                . ($subtitle !== '' ? '<br><small class="text-muted">' . esc($subtitle) . '</small>' : '');
+        }
+        return '<button type="button" class="ws-user-trigger" data-ws-user-id="' . $userId . '" title="Lihat Detail Profil Pengguna">'
+            . esc($name)
+            . ' <i class="fas fa-id-card ws-user-trigger-caret"></i></button>'
+            . ($subtitle !== '' ? '<br><small class="text-muted">' . esc($subtitle) . '</small>' : '');
+    }
+
     private function renderOperasional(string $title, array $sectionContent): string
     {
         $userName = (string) (session()->get('name') ?: session()->get('username') ?: 'Operator');
@@ -3148,7 +2824,6 @@ class OperatorController extends BaseController
                 ['label' => 'Operasional Event', 'url' => route_to('workspace.operator.events')],
                 ['label' => 'Presensi', 'url' => route_to('workspace.operator.attendance')],
                 ['label' => 'Monitoring Pembelajaran', 'url' => route_to('workspace.operator.learning-monitoring')],
-                ['label' => 'Verifikasi Sertifikat', 'url' => route_to('workspace.operator.certificates')],
                 ['label' => 'Evaluasi & Override', 'url' => route_to('workspace.operator.evaluations')],
                 ['label' => 'Profil', 'url' => route_to('workspace.profile.index')],
             ]],

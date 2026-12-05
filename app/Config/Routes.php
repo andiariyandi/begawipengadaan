@@ -115,6 +115,7 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
     $routes->get('section/(:segment)', 'WorkspaceHomeController::section/$1', ['as' => 'workspace.section']);
     $routes->get('aktivitas', 'WorkspaceHomeController::activity', ['as' => 'workspace.activity']);
     $routes->get('search/spotlight', 'WorkspaceHomeController::spotlightSearch', ['as' => 'workspace.search.spotlight']);
+    $routes->get('user-profile/(:num)', 'WorkspaceHomeController::userProfilePopup/$1', ['as' => 'workspace.user.profile-popup']);
 
     // Layanan Konsultasi & Ticketing Dua Arah (Helpdesk)
     $routes->group('konsultasi', static function ($routes) {
@@ -288,9 +289,6 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->post('kehadiran/(:segment)/update', 'OperatorController::updateAttendance/$1', ['as' => 'workspace.operator.attendance.update']);
         $routes->get('monitoring-pembelajaran', 'OperatorController::learningMonitoring', ['as' => 'workspace.operator.learning-monitoring']);
         $routes->get('verifikasi-sertifikat', 'OperatorController::certificateVerification', ['as' => 'workspace.operator.certificates']);
-        $routes->post('verifikasi-sertifikat/bulk-issue', 'OperatorController::bulkIssueCertificates', ['as' => 'workspace.operator.certificates.bulk-issue']);
-        $routes->post('verifikasi-sertifikat/(:segment)/terbitkan', 'OperatorController::issueCertificate/$1', ['as' => 'workspace.operator.certificates.issue']);
-        $routes->post('verifikasi-sertifikat/(:segment)/batalkan', 'OperatorController::revokeCertificate/$1', ['as' => 'workspace.operator.certificates.revoke']);
         $routes->get('enrollment', 'OperatorController::enrollments', ['as' => 'workspace.operator.enrollments']);
         $routes->post('enrollment/(:segment)/aktifkan', 'OperatorController::activateEnrollment/$1', ['as' => 'workspace.operator.enrollments.activate']);
         $routes->post('enrollment/(:segment)/override-nilai', 'OperatorController::overrideEnrollmentScore/$1', ['as' => 'workspace.operator.enrollments.override-score']);
@@ -302,6 +300,243 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
 
     $routes->group('admin', static function ($routes) {
         $routes->get('/', 'AdminWorkspaceController::index', ['as' => 'workspace.admin.home']);
+
+        // 1. Kelola Landing Page (Admin & Super Admin Only via WorkspaceAuthFilter)
+        $routes->group('landing', static function ($routes) {
+            $routes->get('/', 'AdminLandingController::index', ['as' => 'workspace.admin.landing']);
+            $routes->get('slider', 'AdminLandingController::sliders', ['as' => 'workspace.admin.landing.sliders']);
+            $routes->post('slider/simpan', 'AdminLandingController::saveSlider', ['as' => 'workspace.admin.landing.sliders.save']);
+            $routes->post('slider/(:num)/toggle', 'AdminLandingController::toggleSlider/$1', ['as' => 'workspace.admin.landing.sliders.toggle']);
+            $routes->post('slider/(:num)/duplikat', 'AdminLandingController::duplicateSlider/$1', ['as' => 'workspace.admin.landing.sliders.duplicate']);
+            $routes->post('slider/(:num)/hapus', 'AdminLandingController::deleteSlider/$1', ['as' => 'workspace.admin.landing.sliders.delete']);
+
+            $routes->get('pengumuman', 'AdminLandingController::announcements', ['as' => 'workspace.admin.landing.announcements']);
+            $routes->post('pengumuman/pengaturan', 'AdminLandingController::saveAnnouncementSettings', ['as' => 'workspace.admin.landing.announcements.settings']);
+            $routes->post('pengumuman/simpan', 'AdminLandingController::saveAnnouncement', ['as' => 'workspace.admin.landing.announcements.save']);
+            $routes->post('pengumuman/(:num)/toggle', 'AdminLandingController::toggleAnnouncement/$1', ['as' => 'workspace.admin.landing.announcements.toggle']);
+            $routes->post('pengumuman/(:num)/hapus', 'AdminLandingController::deleteAnnouncement/$1', ['as' => 'workspace.admin.landing.announcements.delete']);
+
+            $routes->get('profil-lembaga', 'AdminLandingController::institutionProfile', ['as' => 'workspace.admin.landing.profile']);
+            $routes->post('profil-lembaga/simpan', 'AdminLandingController::saveInstitutionProfile', ['as' => 'workspace.admin.landing.profile.save']);
+
+            $routes->get('banner-halaman', 'AdminLandingController::pageBanners', ['as' => 'workspace.admin.landing.banners']);
+            $routes->post('banner-halaman/simpan', 'AdminLandingController::savePageBanner', ['as' => 'workspace.admin.landing.banners.save']);
+
+            $routes->get('pilar-hierarki', 'AdminLandingController::highlights', ['as' => 'workspace.admin.landing.highlights']);
+            $routes->post('pilar-hierarki/simpan', 'AdminLandingController::saveHighlight', ['as' => 'workspace.admin.landing.highlights.save']);
+            $routes->post('pilar-hierarki/(:num)/toggle', 'AdminLandingController::toggleHighlight/$1', ['as' => 'workspace.admin.landing.highlights.toggle']);
+            $routes->post('pilar-hierarki/(:num)/hapus', 'AdminLandingController::deleteHighlight/$1', ['as' => 'workspace.admin.landing.highlights.delete']);
+
+            $routes->get('portal-eksternal', 'AdminLandingController::portals', ['as' => 'workspace.admin.landing.portals']);
+            $routes->post('portal-eksternal/simpan', 'AdminLandingController::savePortal', ['as' => 'workspace.admin.landing.portals.save']);
+            $routes->post('portal-eksternal/(:num)/toggle', 'AdminLandingController::togglePortal/$1', ['as' => 'workspace.admin.landing.portals.toggle']);
+            $routes->post('portal-eksternal/(:num)/hapus', 'AdminLandingController::deletePortal/$1', ['as' => 'workspace.admin.landing.portals.delete']);
+
+            $routes->get('testimoni', 'AdminLandingController::testimonials', ['as' => 'workspace.admin.landing.testimonials']);
+            $routes->post('testimoni/simpan', 'AdminLandingController::saveTestimonial', ['as' => 'workspace.admin.landing.testimonials.save']);
+            $routes->post('testimoni/(:num)/toggle', 'AdminLandingController::toggleTestimonial/$1', ['as' => 'workspace.admin.landing.testimonials.toggle']);
+            $routes->post('testimoni/(:num)/hapus', 'AdminLandingController::deleteTestimonial/$1', ['as' => 'workspace.admin.landing.testimonials.delete']);
+
+            $routes->get('tim', 'AdminLandingController::teamMembers', ['as' => 'workspace.admin.landing.team']);
+            $routes->post('tim/simpan', 'AdminLandingController::saveTeamMember', ['as' => 'workspace.admin.landing.team.save']);
+            $routes->post('tim/(:num)/toggle', 'AdminLandingController::toggleTeamMember/$1', ['as' => 'workspace.admin.landing.team.toggle']);
+            $routes->post('tim/(:num)/hapus', 'AdminLandingController::deleteTeamMember/$1', ['as' => 'workspace.admin.landing.team.delete']);
+
+            $routes->get('helpdesk', 'AdminLandingController::helpdesk', ['as' => 'workspace.admin.landing.helpdesk']);
+            $routes->post('helpdesk/pengaturan', 'AdminLandingController::saveHelpdeskSettings', ['as' => 'workspace.admin.landing.helpdesk.settings']);
+            $routes->post('helpdesk/topik/simpan', 'AdminLandingController::saveHelpdeskTopic', ['as' => 'workspace.admin.landing.helpdesk.topic.save']);
+            $routes->post('helpdesk/topik/(:num)/toggle', 'AdminLandingController::toggleHelpdeskTopic/$1', ['as' => 'workspace.admin.landing.helpdesk.topic.toggle']);
+            $routes->post('helpdesk/topik/(:num)/hapus', 'AdminLandingController::deleteHelpdeskTopic/$1', ['as' => 'workspace.admin.landing.helpdesk.topic.delete']);
+
+            $routes->get('sorotan-carousel', 'AdminLandingController::spotlight', ['as' => 'workspace.admin.landing.spotlight']);
+            $routes->post('sorotan-carousel/toggle', 'AdminLandingController::toggleSpotlight', ['as' => 'workspace.admin.landing.spotlight.toggle']);
+            $routes->post('sorotan-carousel/order', 'AdminLandingController::orderSpotlight', ['as' => 'workspace.admin.landing.spotlight.order']);
+            $routes->post('sorotan-carousel/pengaturan', 'AdminLandingController::saveSpotlightSettings', ['as' => 'workspace.admin.landing.spotlight.settings']);
+            $routes->post('sorotan-carousel/bulk', 'AdminLandingController::bulkSpotlight', ['as' => 'workspace.admin.landing.spotlight.bulk']);
+        });
+
+        // 2. Manajemen Akses, Pengguna, Verifikasi, OPD & Peran Pengadaan (Admin & Super Admin Only)
+        $routes->group('akses', static function ($routes) {
+            $routes->get('/', 'AdminAccessController::users', ['as' => 'workspace.admin.access']);
+            $routes->get('pengguna', 'AdminAccessController::users', ['as' => 'workspace.admin.access.users']);
+            $routes->get('pengguna/tambah', 'AdminAccessController::userForm', ['as' => 'workspace.admin.access.users.create']);
+            $routes->post('pengguna/simpan', 'AdminAccessController::saveUser', ['as' => 'workspace.admin.access.users.save']);
+            $routes->get('pengguna/(:num)/ubah', 'AdminAccessController::userForm/$1', ['as' => 'workspace.admin.access.users.edit']);
+            $routes->get('pengguna/(:num)', 'AdminAccessController::userDetail/$1', ['as' => 'workspace.admin.access.users.detail']);
+            $routes->post('pengguna/(:num)/aktifkan', 'AdminAccessController::activateUser/$1', ['as' => 'workspace.admin.access.users.activate']);
+            $routes->post('pengguna/(:num)/tolak', 'AdminAccessController::rejectUser/$1', ['as' => 'workspace.admin.access.users.reject']);
+            $routes->post('pengguna/(:num)/revisi', 'AdminAccessController::revisionUser/$1', ['as' => 'workspace.admin.access.users.revision']);
+            $routes->post('pengguna/(:num)/suspend', 'AdminAccessController::suspendUser/$1', ['as' => 'workspace.admin.access.users.suspend']);
+            $routes->post('pengguna/(:num)/reset-password', 'AdminAccessController::resetPassword/$1', ['as' => 'workspace.admin.access.users.reset-password']);
+            $routes->post('pengguna/(:num)/roles', 'AdminAccessController::syncUserRoles/$1', ['as' => 'workspace.admin.access.users.roles']);
+            $routes->post('pengguna/(:num)/peran-pengadaan', 'AdminAccessController::assignUserProcurementRole/$1', ['as' => 'workspace.admin.access.users.procurement-assign']);
+            $routes->post('pengguna/(:num)/hapus', 'AdminAccessController::deleteUser/$1', ['as' => 'workspace.admin.access.users.delete']);
+            $routes->post('pengguna/bulk-verifikasi', 'AdminAccessController::bulkVerification', ['as' => 'workspace.admin.access.users.bulk-verif']);
+
+            $routes->get('verifikasi-profil', 'AdminAccessController::verifications', ['as' => 'workspace.admin.access.verifications']);
+            $routes->post('verifikasi-profil/(:num)/setujui', 'AdminAccessController::approveVerification/$1', ['as' => 'workspace.admin.access.verifications.approve']);
+            $routes->post('verifikasi-profil/(:num)/tolak', 'AdminAccessController::rejectVerification/$1', ['as' => 'workspace.admin.access.verifications.reject']);
+            $routes->post('verifikasi-profil/(:num)/revisi', 'AdminAccessController::revisionVerification/$1', ['as' => 'workspace.admin.access.verifications.revision']);
+
+            $routes->get('perubahan-profil', 'AdminAccessController::changeRequests', ['as' => 'workspace.admin.access.change-requests']);
+            $routes->get('perubahan-profil/(:num)', 'AdminAccessController::changeRequestDetail/$1', ['as' => 'workspace.admin.access.change-requests.detail']);
+            $routes->post('perubahan-profil/(:num)/setujui', 'AdminAccessController::approveChangeRequest/$1', ['as' => 'workspace.admin.access.change-requests.approve']);
+            $routes->post('perubahan-profil/(:num)/tolak', 'AdminAccessController::rejectChangeRequest/$1', ['as' => 'workspace.admin.access.change-requests.reject']);
+            $routes->post('perubahan-profil/(:num)/revisi', 'AdminAccessController::revisionChangeRequest/$1', ['as' => 'workspace.admin.access.change-requests.revision']);
+
+            $routes->get('opd', 'AdminAccessController::organizations', ['as' => 'workspace.admin.access.opd']);
+            $routes->post('opd/simpan', 'AdminAccessController::saveOrganization', ['as' => 'workspace.admin.access.opd.save']);
+            $routes->post('opd/(:num)/toggle', 'AdminAccessController::toggleOrganization/$1', ['as' => 'workspace.admin.access.opd.toggle']);
+            $routes->post('opd/reconcile-asn', 'AdminAccessController::reconcileAsnOpd', ['as' => 'workspace.admin.access.opd.reconcile']);
+
+            $routes->get('peran-pengadaan', 'AdminAccessController::procurementRoles', ['as' => 'workspace.admin.access.procurement']);
+            $routes->post('peran-pengadaan/simpan', 'AdminAccessController::saveProcurementRole', ['as' => 'workspace.admin.access.procurement.save']);
+            $routes->post('peran-pengadaan/(:num)/toggle', 'AdminAccessController::toggleProcurementRole/$1', ['as' => 'workspace.admin.access.procurement.toggle']);
+            $routes->post('peran-pengadaan/(:num)/hapus', 'AdminAccessController::deleteProcurementRole/$1', ['as' => 'workspace.admin.access.procurement.delete']);
+            $routes->post('peran-pengadaan/penugasan/simpan', 'AdminAccessController::storeProcurementAssignment', ['as' => 'workspace.admin.access.procurement.assign']);
+            $routes->post('peran-pengadaan/penugasan/(:num)/verifikasi', 'AdminAccessController::verifyProcurementAssignment/$1', ['as' => 'workspace.admin.access.procurement.verify']);
+
+            $routes->get('permohonan-role', 'AdminAccessController::roleRequests', ['as' => 'workspace.admin.access.role-requests']);
+            $routes->post('permohonan-role/(:num)/setujui', 'AdminAccessController::approveRoleRequest/$1', ['as' => 'workspace.admin.access.role-requests.approve']);
+            $routes->post('permohonan-role/(:num)/tolak', 'AdminAccessController::rejectRoleRequest/$1', ['as' => 'workspace.admin.access.role-requests.reject']);
+            $routes->post('permohonan-role/(:num)/revisi', 'AdminAccessController::revisionRoleRequest/$1', ['as' => 'workspace.admin.access.role-requests.revision']);
+
+            $routes->get('role', 'AdminAccessController::rolesMatrix', ['as' => 'workspace.admin.access.roles']);
+            $routes->post('role/simpan', 'AdminAccessController::saveRole', ['as' => 'workspace.admin.access.roles.save']);
+            $routes->post('role/matrix', 'AdminAccessController::syncRoleMatrix', ['as' => 'workspace.admin.access.roles.matrix']);
+            $routes->post('role/(:num)/hapus', 'AdminAccessController::deleteRole/$1', ['as' => 'workspace.admin.access.roles.delete']);
+
+            $routes->post('rekonsiliasi', 'AdminAccessController::reconcileIntegrity', ['as' => 'workspace.admin.access.reconcile']);
+        });
+
+        // 3. Kelola Arena Belajar (Program, Course, Kelas, Materi, Quiz, Tugas - Admin & Super Admin Only)
+        $routes->group('pembelajaran', static function ($routes) {
+            $routes->get('/', 'AdminLearningController::index', ['as' => 'workspace.admin.learning']);
+            $routes->post('rekonsiliasi', 'AdminLearningController::reconcileIntegrity', ['as' => 'workspace.admin.learning.reconcile']);
+
+            // Program
+            $routes->get('program', 'AdminLearningController::programs', ['as' => 'workspace.admin.learning.programs']);
+            $routes->get('program/tambah', 'AdminLearningController::programForm', ['as' => 'workspace.admin.learning.programs.create']);
+            $routes->get('program/(:num)/ubah', 'AdminLearningController::programForm/$1', ['as' => 'workspace.admin.learning.programs.edit']);
+            $routes->post('program/simpan', 'AdminLearningController::saveProgram', ['as' => 'workspace.admin.learning.programs.save']);
+            $routes->post('program/(:num)/toggle', 'AdminLearningController::toggleProgramStatus/$1', ['as' => 'workspace.admin.learning.programs.toggle']);
+            $routes->post('program/(:num)/hapus', 'AdminLearningController::deleteProgram/$1', ['as' => 'workspace.admin.learning.programs.delete']);
+
+            // Course
+            $routes->get('course', 'AdminLearningController::courses', ['as' => 'workspace.admin.learning.courses']);
+            $routes->get('course/tambah', 'AdminLearningController::courseForm', ['as' => 'workspace.admin.learning.courses.create']);
+            $routes->get('course/(:num)/ubah', 'AdminLearningController::courseForm/$1', ['as' => 'workspace.admin.learning.courses.edit']);
+            $routes->post('course/simpan', 'AdminLearningController::saveCourse', ['as' => 'workspace.admin.learning.courses.save']);
+            $routes->post('course/(:num)/toggle', 'AdminLearningController::toggleCourseStatus/$1', ['as' => 'workspace.admin.learning.courses.toggle']);
+            $routes->post('course/(:num)/hapus', 'AdminLearningController::deleteCourse/$1', ['as' => 'workspace.admin.learning.courses.delete']);
+
+            // Kelas / Batch + Studio Kurikulum Admin
+            $routes->get('kelas', 'AdminLearningController::classes', ['as' => 'workspace.admin.learning.classes']);
+            $routes->get('kelas/tambah', 'AdminLearningController::classForm', ['as' => 'workspace.admin.learning.classes.create']);
+            $routes->get('kelas/(:num)/ubah', 'AdminLearningController::classForm/$1', ['as' => 'workspace.admin.learning.classes.edit']);
+            $routes->post('kelas/simpan', 'AdminLearningController::saveClass', ['as' => 'workspace.admin.learning.classes.save']);
+            $routes->post('kelas/(:num)/duplikat', 'AdminLearningController::duplicateClass/$1', ['as' => 'workspace.admin.learning.classes.duplicate']);
+            $routes->post('kelas/(:num)/hapus', 'AdminLearningController::deleteClass/$1', ['as' => 'workspace.admin.learning.classes.delete']);
+            $routes->get('kelas/(:num)', 'AdminLearningController::classDetail/$1', ['as' => 'workspace.admin.learning.classes.detail']);
+
+            // Trainer, Enrollment, Modul, Lesson, Quiz, Soal, Tugas di Kelas Admin
+            $routes->post('kelas/(:num)/trainer/assign', 'AdminLearningController::assignTrainer/$1', ['as' => 'workspace.admin.learning.classes.trainer.assign']);
+            $routes->post('kelas/(:num)/trainer/(:num)/cabut', 'AdminLearningController::revokeTrainer/$1/$2', ['as' => 'workspace.admin.learning.classes.trainer.revoke']);
+
+            $routes->post('kelas/(:num)/peserta/tambah', 'AdminLearningController::addEnrollment/$1', ['as' => 'workspace.admin.learning.classes.enrollment.add']);
+            $routes->post('kelas/(:num)/peserta/(:num)/status', 'AdminLearningController::updateEnrollmentStatus/$1/$2', ['as' => 'workspace.admin.learning.classes.enrollment.status']);
+
+            $routes->post('kelas/(:num)/modul/simpan', 'AdminLearningController::saveModule/$1', ['as' => 'workspace.admin.learning.classes.module.save']);
+            $routes->post('kelas/(:num)/modul/(:num)/toggle', 'AdminLearningController::toggleModule/$1/$2', ['as' => 'workspace.admin.learning.classes.module.toggle']);
+            $routes->post('kelas/(:num)/modul/(:num)/hapus', 'AdminLearningController::deleteModule/$1/$2', ['as' => 'workspace.admin.learning.classes.module.delete']);
+
+            $routes->post('kelas/(:num)/lesson/simpan', 'AdminLearningController::saveLesson/$1', ['as' => 'workspace.admin.learning.classes.lesson.save']);
+            $routes->post('kelas/(:num)/lesson/(:num)/toggle', 'AdminLearningController::toggleLesson/$1/$2', ['as' => 'workspace.admin.learning.classes.lesson.toggle']);
+            $routes->post('kelas/(:num)/lesson/(:num)/hapus', 'AdminLearningController::deleteLesson/$1/$2', ['as' => 'workspace.admin.learning.classes.lesson.delete']);
+
+            $routes->post('kelas/(:num)/quiz/simpan', 'AdminLearningController::saveQuiz/$1', ['as' => 'workspace.admin.learning.classes.quiz.save']);
+            $routes->post('kelas/(:num)/quiz/(:num)/toggle', 'AdminLearningController::toggleQuiz/$1/$2', ['as' => 'workspace.admin.learning.classes.quiz.toggle']);
+            $routes->post('kelas/(:num)/quiz/(:num)/hapus', 'AdminLearningController::deleteQuiz/$1/$2', ['as' => 'workspace.admin.learning.classes.quiz.delete']);
+            $routes->get('kelas/(:num)/quiz/(:num)', 'AdminLearningController::quizDetail/$1/$2', ['as' => 'workspace.admin.learning.classes.quiz.detail']);
+            $routes->get('kelas/(:num)/quiz/(:num)/soal/template', 'AdminLearningController::downloadQuestionTemplate/$1/$2', ['as' => 'workspace.admin.learning.classes.quiz.template']);
+            $routes->post('kelas/(:num)/quiz/(:num)/soal/import', 'AdminLearningController::importQuestions/$1/$2', ['as' => 'workspace.admin.learning.classes.quiz.import']);
+            $routes->post('kelas/(:num)/quiz/(:num)/soal/simpan', 'AdminLearningController::saveQuestion/$1/$2', ['as' => 'workspace.admin.learning.classes.quiz.question.save']);
+            $routes->post('kelas/(:num)/quiz/(:num)/soal/(:num)/hapus', 'AdminLearningController::deleteQuestion/$1/$2/$3', ['as' => 'workspace.admin.learning.classes.quiz.question.delete']);
+
+            $routes->post('kelas/(:num)/tugas/simpan', 'AdminLearningController::saveAssignment/$1', ['as' => 'workspace.admin.learning.classes.assignment.save']);
+            $routes->post('kelas/(:num)/tugas/(:num)/hapus', 'AdminLearningController::deleteAssignment/$1/$2', ['as' => 'workspace.admin.learning.classes.assignment.delete']);
+            $routes->post('kelas/(:num)/submisi/(:num)/nilai', 'AdminLearningController::gradeSubmission/$1/$2', ['as' => 'workspace.admin.learning.classes.submission.grade']);
+        });
+
+        // 4. Kelola Event PBJ (Admin & Super Admin Only)
+        $routes->group('event', static function ($routes) {
+            $routes->get('/', 'AdminEventController::index', ['as' => 'workspace.admin.events']);
+            $routes->post('rekonsiliasi', 'AdminEventController::reconcileIntegrity', ['as' => 'workspace.admin.events.reconcile']);
+            $routes->get('tambah', 'AdminEventController::eventForm', ['as' => 'workspace.admin.events.create']);
+            $routes->get('(:num)/ubah', 'AdminEventController::eventForm/$1', ['as' => 'workspace.admin.events.edit']);
+            $routes->post('simpan', 'AdminEventController::saveEvent', ['as' => 'workspace.admin.events.save']);
+            $routes->post('(:num)/status', 'AdminEventController::updateStatus/$1', ['as' => 'workspace.admin.events.status']);
+            $routes->post('(:num)/hapus', 'AdminEventController::deleteEvent/$1', ['as' => 'workspace.admin.events.delete']);
+            $routes->get('(:num)', 'AdminEventController::detail/$1', ['as' => 'workspace.admin.events.detail']);
+
+            $routes->post('(:num)/rundown', 'AdminEventController::saveRundown/$1', ['as' => 'workspace.admin.events.rundown']);
+            $routes->post('(:num)/materi/upload', 'AdminEventController::uploadMaterial/$1', ['as' => 'workspace.admin.events.material.upload']);
+            $routes->post('(:num)/materi/(:num)/hapus', 'AdminEventController::deleteMaterial/$1/$2', ['as' => 'workspace.admin.events.material.delete']);
+            $routes->post('(:num)/assessment', 'AdminEventController::saveAssessment/$1', ['as' => 'workspace.admin.events.assessment']);
+
+            $routes->get('(:num)/presensi/live', 'AdminEventController::attendanceLiveStats/$1', ['as' => 'workspace.admin.events.attendance.live']);
+            $routes->post('(:num)/presensi/generate', 'AdminEventController::generateAttendanceCode/$1', ['as' => 'workspace.admin.events.attendance.generate']);
+            $routes->post('(:num)/presensi/buka', 'AdminEventController::openAttendance/$1', ['as' => 'workspace.admin.events.attendance.open']);
+            $routes->post('(:num)/presensi/tutup', 'AdminEventController::closeAttendance/$1', ['as' => 'workspace.admin.events.attendance.close']);
+
+            $routes->post('(:num)/peserta/(:num)/status', 'AdminEventController::updateRegistrationStatus/$1/$2', ['as' => 'workspace.admin.events.registration.status']);
+            $routes->post('(:num)/peserta/(:num)/hadir', 'AdminEventController::recordAttendance/$1/$2', ['as' => 'workspace.admin.events.registration.attendance']);
+        });
+
+        // 6. Kelola Berita & Kategori PBJ (Admin & Super Admin Only)
+        $routes->group('berita', static function ($routes) {
+            $routes->get('/', 'AdminNewsController::index', ['as' => 'workspace.admin.news']);
+            $routes->post('rekonsiliasi', 'AdminNewsController::reconcileIntegrity', ['as' => 'workspace.admin.news.reconcile']);
+            $routes->get('tambah', 'AdminNewsController::newsForm', ['as' => 'workspace.admin.news.create']);
+            $routes->get('(:num)/ubah', 'AdminNewsController::newsForm/$1', ['as' => 'workspace.admin.news.edit']);
+            $routes->post('simpan', 'AdminNewsController::saveNews', ['as' => 'workspace.admin.news.save']);
+            $routes->post('(:num)/toggle-status', 'AdminNewsController::toggleStatus/$1', ['as' => 'workspace.admin.news.toggle-status']);
+            $routes->post('(:num)/toggle-unggulan', 'AdminNewsController::toggleSpotlight/$1', ['as' => 'workspace.admin.news.toggle-spotlight']);
+            $routes->post('(:num)/hapus', 'AdminNewsController::deleteNews/$1', ['as' => 'workspace.admin.news.delete']);
+
+            $routes->get('kategori', 'AdminNewsController::categories', ['as' => 'workspace.admin.news.categories']);
+            $routes->post('kategori/simpan', 'AdminNewsController::saveCategory', ['as' => 'workspace.admin.news.categories.save']);
+            $routes->post('kategori/(:num)/toggle', 'AdminNewsController::toggleCategory/$1', ['as' => 'workspace.admin.news.categories.toggle']);
+            $routes->post('kategori/(:num)/hapus', 'AdminNewsController::deleteCategory/$1', ['as' => 'workspace.admin.news.categories.delete']);
+        });
+
+        // 7. Kelola Sertifikat Terpadu: Arsip, Desain Template Visual & Batch Progress (Admin & Super Admin Only)
+        $routes->group('sertifikat', static function ($routes) {
+            $routes->get('/', 'AdminCertificateController::index', ['as' => 'workspace.admin.certificates']);
+            $routes->post('verifikasi/cari', 'AdminCertificateController::verifyLookup', ['as' => 'workspace.admin.certificates.verify']);
+
+            $routes->get('batch', 'AdminCertificateController::batch', ['as' => 'workspace.admin.certificates.batch']);
+            $routes->post('batch/learning', 'AdminCertificateController::processLearningBatch', ['as' => 'workspace.admin.certificates.batch.learning']);
+            $routes->post('batch/event', 'AdminCertificateController::processEventBatch', ['as' => 'workspace.admin.certificates.batch.event']);
+
+            $routes->get('template', 'AdminCertificateController::templates', ['as' => 'workspace.admin.certificates.templates']);
+            $routes->get('template/tambah', 'AdminCertificateController::templateForm', ['as' => 'workspace.admin.certificates.templates.create']);
+            $routes->get('template/(:num)/ubah', 'AdminCertificateController::templateForm/$1', ['as' => 'workspace.admin.certificates.templates.edit']);
+            $routes->post('template/simpan', 'AdminCertificateController::saveTemplate', ['as' => 'workspace.admin.certificates.templates.save']);
+            $routes->post('template/inspect-pdf', 'AdminCertificateController::inspectPdf', ['as' => 'workspace.admin.certificates.templates.inspect-pdf']);
+            $routes->post('template/live-preview-pdf', 'AdminCertificateController::livePreviewPdf', ['as' => 'workspace.admin.certificates.templates.live-preview-pdf']);
+            $routes->get('template/(:num)/background-file', 'AdminCertificateController::serveBackgroundFile/$1', ['as' => 'workspace.admin.certificates.templates.background-file']);
+            $routes->get('template/(:num)/preview-pdf', 'AdminCertificateController::previewTemplatePdf/$1', ['as' => 'workspace.admin.certificates.templates.preview-pdf']);
+            $routes->post('template/(:num)/aktifkan', 'AdminCertificateController::toggleTemplate/$1/1', ['as' => 'workspace.admin.certificates.templates.activate']);
+            $routes->post('template/(:num)/nonaktifkan', 'AdminCertificateController::toggleTemplate/$1/0', ['as' => 'workspace.admin.certificates.templates.deactivate']);
+            $routes->post('template/(:num)/hapus', 'AdminCertificateController::deleteTemplate/$1', ['as' => 'workspace.admin.certificates.templates.delete']);
+
+            $routes->get('(:num)', 'AdminCertificateController::detail/$1', ['as' => 'workspace.admin.certificates.detail']);
+            $routes->get('(:num)/preview', 'AdminCertificateController::previewPdf/$1', ['as' => 'workspace.admin.certificates.preview']);
+            $routes->get('(:num)/unduh', '\App\Controllers\Certificate\CertificateDownloadController::download/$1', ['as' => 'workspace.admin.certificates.download']);
+            $routes->post('(:num)/cabut', 'AdminCertificateController::revoke/$1', ['as' => 'workspace.admin.certificates.revoke']);
+            $routes->post('(:num)/hapus-requeue', 'AdminCertificateController::deleteAndRequeue/$1', ['as' => 'workspace.admin.certificates.delete-requeue']);
+        });
     });
 
     // Universal SIRUP Compliance Engine v3.1 (Audit RUP Otomatis)
@@ -312,7 +547,7 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->get('api-row-detail/(:num)', 'RupAuditController::apiRowDetail/$1', ['as' => 'workspace.rup-audit.api-row-detail']);
         $routes->get('export-excel/(:segment)', 'RupAuditController::exportExcel/$1', ['as' => 'workspace.rup-audit.export-excel']);
         $routes->get('export-pdf/(:segment)/(:any)', 'RupAuditController::exportPdf/$1/$2', ['as' => 'workspace.rup-audit.export-pdf']);
-        $routes->get('delete/(:segment)', 'RupAuditController::deleteBatch/$1', ['as' => 'workspace.rup-audit.delete']);
+        $routes->post('delete/(:segment)', 'RupAuditController::deleteBatch/$1', ['as' => 'workspace.rup-audit.delete']);
     });
 });
 

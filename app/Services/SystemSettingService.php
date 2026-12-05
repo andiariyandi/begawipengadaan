@@ -20,16 +20,26 @@ class SystemSettingService
             'hero_description' => 'Integrasi Arena Belajar aparatur, repositori dokumen Bunga Rampai, dan pusat regulasi PBJ terpadu Pemerintah Provinsi Lampung.',
         ],
         'organization' => [
-            'agency_name'      => 'Biro Pengadaan Barang & Jasa Sekretariat Daerah Provinsi Lampung',
-            'agency_code'      => 'PEMPROV-LPG',
-            'address'          => 'Jl. Wolter Monginsidi No. 69, Teluk Betung, Kota Bandar Lampung, Lampung 35211',
-            'phone'            => '+62 851-1777-9783',
-            'email'            => 'biropbj@lampungprov.go.id',
-            'provincial_unit'  => 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung',
+            'agency_name'       => 'Biro Pengadaan Barang & Jasa Sekretariat Daerah Provinsi Lampung',
+            'agency_code'       => 'PEMPROV-LPG',
+            'description'       => 'BEGAWI PBJ (Bimbingan Edukasi & Gerakan Akselerasi Wawasan PBJ) Pemerintah Provinsi Lampung mewujudkan tata kelola pengadaan yang kompeten, transparan, dan akuntabel.',
+            'address'           => 'Jl. Wolter Monginsidi No. 69, Teluk Betung, Kota Bandar Lampung, Lampung 35211',
+            'phone'             => '+62 851-1777-9783',
+            'email'             => 'biropbj@lampungprov.go.id',
+            'email_alt'         => 'provlampunglpse@gmail.com',
+            'provincial_unit'   => 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung',
             'operational_hours' => 'Senin - Jumat, 08.00 - 16.00 WIB',
+            'hours_weekday'     => 'Senin – Kamis: 08.00 – 16.00 WIB',
+            'hours_friday'      => 'Jumat: 08.00 – 16.30 WIB',
+            'hours_weekend'     => 'Sabtu – Minggu & Hari Libur Nasional: Tutup',
             'institution_level' => 'UKPBJ Level Proaktif (Tingkat Kematangan Proaktif)',
-            'institution_zone' => 'Zona Integritas Wilayah Bebas Korupsi & Gratifikasi',
-            'google_maps_url'  => 'https://maps.google.com/?q=Biro+Pengadaan+Barang+dan+Jasa+Provinsi+Lampung',
+            'institution_zone'  => 'Zona Integritas Wilayah Bebas Korupsi & Gratifikasi',
+            'logo_url'          => 'assets/main/images/resources/logo-1.png',
+            'logo_footer_url'   => 'assets/main/images/resources/site-footer-logo-2.png',
+            'seal_url'          => 'assets/main/images/resources/seal-prov-lampung.png',
+            'google_maps_url'   => 'https://maps.google.com/?q=Biro+Pengadaan+Barang+dan+Jasa+Provinsi+Lampung',
+            'maps_dir_link'     => 'https://maps.google.com/?q=Kantor+Gubernur+Lampung',
+            'maps_embed_url'    => 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3971.970891823157!2d105.2570003!3d-5.4388889!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e40da4ea912bb29%3A0x633da4b46c645479!2sKantor%20Gubernur%20Lampung!5e0!3m2!1sid!2sid!4v1700000000000',
         ],
         'social' => [
             'facebook_url'  => 'https://facebook.com/biropbjlampung',
@@ -156,7 +166,18 @@ class SystemSettingService
 
         $all = $this->defaults;
 
-        // 1. Try reading from database table site_settings
+        // 1. Read legacy JSON baseline if present (DB remains authoritative)
+        if (file_exists($this->storagePath)) {
+            $raw = @file_get_contents($this->storagePath);
+            if ($raw) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    $all = array_replace_recursive($all, $decoded);
+                }
+            }
+        }
+
+        // 2. Database site_settings is the authoritative source of truth
         try {
             $db = \Config\Database::connect();
             if ($db->tableExists('site_settings')) {
@@ -173,19 +194,7 @@ class SystemSettingService
                 }
             }
         } catch (\Throwable $e) {
-            // Log or ignore if db unavailable, fall back to JSON
             log_message('warning', 'SystemSettingService db read error: ' . $e->getMessage());
-        }
-
-        // 2. Read from legacy JSON file if exists for any overrides
-        if (file_exists($this->storagePath)) {
-            $raw = @file_get_contents($this->storagePath);
-            if ($raw) {
-                $decoded = json_decode($raw, true);
-                if (is_array($decoded)) {
-                    $all = array_replace_recursive($all, $decoded);
-                }
-            }
         }
 
         self::$runtimeCache = $all;
@@ -270,11 +279,12 @@ class SystemSettingService
                                 'updated_at'    => date('Y-m-d H:i:s'),
                             ]);
                     } else {
+                        $fieldType = is_array($val) ? 'json' : (str_contains($k, '_enabled') || str_contains($k, 'require_') || $k === 'maintenance_mode' ? 'boolean' : (strlen($valString) > 120 || str_contains($valString, "\n") ? 'textarea' : 'text'));
                         $db->table('site_settings')->insert([
                             'setting_group' => $group,
                             'setting_key'   => $k,
                             'setting_value' => $valString,
-                            'field_type'    => 'text',
+                            'field_type'    => $fieldType,
                             'description'   => ucfirst(str_replace('_', ' ', $k)),
                             'created_at'    => date('Y-m-d H:i:s'),
                         ]);

@@ -108,14 +108,22 @@ class CertificateQrGenerator
     }
 
     /**
+     * Generate QR Code PNG Data URI untuk URL sembarang (mis. Smart Check-In Event).
+     */
+    public function generateUrlDataUri(string $url, int $size = 260): string
+    {
+        return $this->generateDataUri($url, $size);
+    }
+
+    /**
      * Render QR PNG menjadi data URI (base64 inline image).
      *
      * Dioptimalkan:
      * - Refresh set_time_limit(120) agar eksekusi batch masal tidak pernah terputus di tengah proses.
-     * - Ukuran 160px margin 4 ideal untuk kontainer tampilan 140px pada template sertifikat.
+     * - Ukuran default 160px margin 4 ideal untuk kontainer tampilan 140px pada template sertifikat.
      * - Mengurangi beban kalkulasi penalti matrix (MaskUtil) dan GD encoding hingga >60%.
      */
-    private function generateDataUri(string $data): string
+    private function generateDataUri(string $data, int $size = 160): string
     {
         if (function_exists('set_time_limit')) {
             @set_time_limit(120);
@@ -125,7 +133,7 @@ class CertificateQrGenerator
             $data,
             new Encoding('UTF-8'),
             ErrorCorrectionLevel::Low,
-            160,
+            max(120, min(512, $size)),
             4,
             RoundBlockSizeMode::Margin,
             new Color(0, 0, 0),
