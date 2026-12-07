@@ -6,12 +6,17 @@ on:
     branches:
       - main
 
+concurrency:
+  group: begawi-production-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
-      - name: Setup SSH with Retry
+      - name: Setup SSH
         env:
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
@@ -20,29 +25,39 @@ jobs:
           set -e
 
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
 
-          echo "=== Setup SSH Known Hosts ==="
+          touch ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          echo "=== SSH Keyscan ==="
 
           for attempt in $(seq 1 20); do
-            echo "SSH Keyscan Attempt $attempt/20"
+            echo "Keyscan Attempt $attempt/20"
 
-            if ssh-keyscan -T 10 -p "$SERVER_PORT" "$SERVER_HOST" > /tmp/known_hosts 2>/dev/null && [ -s /tmp/known_hosts ]; then
-              cat /tmp/known_hosts >> ~/.ssh/known_hosts
-              echo "SSH Known Hosts configured!"
-              break
+            if ssh-keyscan -T 10 -p "$SERVER_PORT" "$SERVER_HOST" \
+              > /tmp/begawi_known_hosts 2>/dev/null \
+              && [ -s /tmp/begawi_known_hosts ]; then
+
+              cat /tmp/begawi_known_hosts >> ~/.ssh/known_hosts
+              sort -u ~/.ssh/known_hosts -o ~/.ssh/known_hosts
+
+              echo "SSH Keyscan successful!"
+              exit 0
             fi
 
             if [ "$attempt" -eq 20 ]; then
-              echo "SSH Keyscan failed after 20 attempts."
+              echo "SSH Keyscan failed."
               exit 1
             fi
 
             sleep 5
           done
 
-      - name: Deploy with SSH Retry
+      - name: Test SSH Connection
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
@@ -50,10 +65,8 @@ jobs:
         run: |
           set -e
 
-          echo "=== Test SSH Connection ==="
-
           for attempt in $(seq 1 20); do
-            echo "SSH Attempt $attempt/20"
+            echo "SSH Test Attempt $attempt/20"
 
             if ssh -i ~/.ssh/begawi_deploy \
               -p "$SERVER_PORT" \
@@ -62,52 +75,79 @@ jobs:
               -o ServerAliveInterval=30 \
               -o ServerAliveCountMax=3 \
               "$SERVER_USER@$SERVER_HOST" "true"; then
-              echo "SSH connected!"
-              break
+
+              echo "SSH connection successful!"
+              exit 0
             fi
 
             if [ "$attempt" -eq 20 ]; then
-              echo "SSH failed after 20 attempts."
+              echo "SSH connection failed after 20 attempts."
               exit 1
             fi
 
             sleep 5
           done
 
-          echo "=== Starting Deployment ==="
-
-          ssh -i ~/.ssh/begawi_deploy \
-            -p "$SERVER_PORT" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
-
+      - name: Deploy to Production
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
           set -e
+
+          for attempt in $(seq 1 20); do
+            echo "======================================"
+            echo "Deployment SSH Attempt $attempt/20"
+            echo "======================================"
+
+            set +e
+
+            ssh -i ~/.ssh/begawi_deploy \
+              -p "$SERVER_PORT" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=30 \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=5 \
+              "$SERVER_USER@$SERVER_HOST" 'bash -se' <<'REMOTE'
+
+          set -Eeuo pipefail
 
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Git Pull with Retry ==="
+          retry() {
+            max_attempts="$1"
+            delay="$2"
+            shift 2
 
-          for attempt in $(seq 1 20); do
-            echo "Git Pull Attempt $attempt/20"
+            for attempt in $(seq 1 "$max_attempts"); do
+              echo "Attempt $attempt/$max_attempts: $*"
 
-            if timeout 60s git pull --ff-only origin main; then
-              echo "Git Pull successful!"
-              break
-            fi
+              if "$@"; then
+                return 0
+              fi
 
-            if [ "$attempt" -eq 20 ]; then
-              echo "Git Pull failed after 20 attempts."
-              exit 1
-            fi
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "Command failed after $max_attempts attempts."
+                return 1
+              fi
 
-            echo "Git Pull failed. Retrying in 5 seconds..."
-            sleep 5
-          done
+              echo "Retrying in ${delay}s..."
+              sleep "$delay"
+            done
+          }
+
+          echo "=== Git Pull ==="
+
+          retry 20 5 git pull --ff-only origin main
+
+          echo "=== Build Application Image ==="
+
+          retry 5 10 docker compose build app
 
           echo "=== Composer Install ==="
 
-          docker compose run --rm app \
+          retry 5 10 docker compose run --rm app \
             composer install \
             --no-dev \
             --optimize-autoloader \
@@ -116,15 +156,42 @@ jobs:
           echo "=== Fix Permissions ==="
 
           chown -R www-data:www-data writable
+
           find writable -type d -exec chmod 775 {} \;
           find writable -type f -exec chmod 664 {} \;
 
-          echo "=== Docker Build & Deploy ==="
+          echo "=== Start Application ==="
 
-          docker compose up -d --build
+          docker compose up -d --no-build
 
           echo "=== Container Status ==="
 
           docker compose ps
 
-          EOF
+          echo "=== Deployment Completed ==="
+
+          REMOTE
+
+            ssh_status=$?
+            set -e
+
+            if [ "$ssh_status" -eq 0 ]; then
+              echo "Deployment completed successfully!"
+              exit 0
+            fi
+
+            if [ "$ssh_status" -ne 255 ]; then
+              echo "Deployment command failed with exit code $ssh_status."
+              exit "$ssh_status"
+            fi
+
+            echo "SSH connection interrupted during deployment."
+
+            if [ "$attempt" -eq 20 ]; then
+              echo "Deployment failed after 20 SSH attempts."
+              exit 1
+            fi
+
+            echo "Reconnecting in 10 seconds..."
+            sleep 10
+          done
