@@ -11,14 +11,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
       - name: Setup SSH
         env:
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
           mkdir -p ~/.ssh
@@ -26,81 +24,52 @@ jobs:
           chmod 600 ~/.ssh/begawi_deploy
           ssh-keyscan -H -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts
 
-      - name: Check SSH Connection
+      - name: Deploy with SSH Retry
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
-          for attempt in 1 2 3 4 5; do
+
+          for attempt in $(seq 1 20); do
+            echo "=== SSH Attempt $attempt/20 ==="
+
             if ssh -i ~/.ssh/begawi_deploy \
               -p "$SERVER_PORT" \
               -o BatchMode=yes \
               -o ConnectTimeout=20 \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=3 \
               "$SERVER_USER@$SERVER_HOST" "true"; then
-              echo "SSH connection successful!"
-              exit 0
+              echo "SSH connected!"
+              break
             fi
-            sleep 15
+
+            if [ "$attempt" -eq 20 ]; then
+              echo "SSH failed after 20 attempts."
+              exit 1
+            fi
+
+            echo "Connection failed. Retrying in 15 seconds..."
           done
-          echo "SSH connection failed."
-          exit 1
 
-      - name: Sync Source to Server
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          set -e
-
-          TARGET="/opt/docker/apps/begawi-pengadaan"
+          echo "=== Starting Deployment ==="
 
           ssh -i ~/.ssh/begawi_deploy \
             -p "$SERVER_PORT" \
-            "$SERVER_USER@$SERVER_HOST" \
-            "mkdir -p $TARGET"
-
-          rsync -az \
-            --exclude='/.git/' \
-            --exclude='/.env' \
-            --exclude='/writable/' \
-            --exclude='/vendor/' \
-            --exclude='/node_modules/' \
-            -e "ssh -i ~/.ssh/begawi_deploy -p $SERVER_PORT" \
-            ./ "$SERVER_USER@$SERVER_HOST:$TARGET/"
-
-      - name: Build and Deploy
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          set -e
-
-          ssh -i ~/.ssh/begawi_deploy \
-            -p "$SERVER_PORT" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
             "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
 
           set -e
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Validate Required Files ==="
-          test -f Dockerfile
-          test -f docker-compose.yml
-          test -f docker/nginx/default.conf
-          test -f .env
-          test -d writable
-
-          echo "=== Validate Docker Compose ==="
-          docker compose -f docker-compose.yml config -q
-
-          echo "=== Build Application Image ==="
-          docker compose -f docker-compose.yml build app
+          echo "=== Git Pull ==="
+          git pull origin main
 
           echo "=== Composer Install ==="
-          docker compose -f docker-compose.yml run --rm app \
+          docker compose run --rm app \
             composer install \
             --no-dev \
             --optimize-autoloader \
@@ -110,10 +79,10 @@ jobs:
           chown -R www-data:www-data writable
           chmod -R 775 writable
 
-          echo "=== Start Containers ==="
-          docker compose -f docker-compose.yml up -d
+          echo "=== Docker Build & Deploy ==="
+          docker compose up -d --build
 
           echo "=== Container Status ==="
-          docker compose -f docker-compose.yml ps
+          docker compose ps
 
           EOF
