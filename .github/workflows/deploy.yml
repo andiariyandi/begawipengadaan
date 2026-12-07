@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Setup SSH
+      - name: Setup SSH with Retry
         env:
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
@@ -19,10 +19,33 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
+
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
-          ssh-keyscan -H -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts
+
+          echo "=== SSH Keyscan (Retry 20x) ==="
+
+          for attempt in $(seq 1 20); do
+            echo "SSH Keyscan Attempt $attempt/20"
+
+            if ssh-keyscan -T 10 -p "$SERVER_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then
+              echo "SSH host key retrieved!"
+              break
+            fi
+
+            if [ "$attempt" -eq 20 ]; then
+              echo "SSH keyscan failed after 20 attempts."
+              exit 1
+            fi
+
+            echo "Keyscan failed. Retrying in 5 seconds..."
+            sleep 5
+          done
+
+          chmod 600 ~/.ssh/known_hosts
 
       - name: Deploy with SSH Retry
         env:
@@ -32,8 +55,10 @@ jobs:
         run: |
           set -e
 
+          echo "=== SSH Connection Test (Retry 20x) ==="
+
           for attempt in $(seq 1 20); do
-            echo "=== SSH Attempt $attempt/20 ==="
+            echo "SSH Attempt $attempt/20"
 
             if ssh -i ~/.ssh/begawi_deploy \
               -p "$SERVER_PORT" \
@@ -51,7 +76,8 @@ jobs:
               exit 1
             fi
 
-            echo "SSH failed. Retrying immediately..."
+            echo "SSH failed. Retrying in 5 seconds..."
+            sleep 5
           done
 
           echo "=== Starting Deployment ==="
@@ -63,6 +89,7 @@ jobs:
             "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
 
           set -e
+
           cd /opt/docker/apps/begawi-pengadaan
 
           echo "=== Git Pull (Retry 20x) ==="
@@ -80,10 +107,12 @@ jobs:
               exit 1
             fi
 
-            echo "Git Pull failed. Retrying immediately..."
+            echo "Git Pull failed. Retrying in 5 seconds..."
+            sleep 5
           done
 
           echo "=== Composer Install ==="
+
           docker compose run --rm app \
             composer install \
             --no-dev \
@@ -91,13 +120,16 @@ jobs:
             --no-interaction
 
           echo "=== Fix Permissions ==="
+
           chown -R www-data:www-data writable
           chmod -R 775 writable
 
           echo "=== Docker Build & Deploy ==="
+
           docker compose up -d --build
 
           echo "=== Container Status ==="
+
           docker compose ps
 
           EOF
