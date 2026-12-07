@@ -21,12 +21,9 @@ jobs:
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
         run: |
           set -e
-
           mkdir -p ~/.ssh
-
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
-
           ssh-keyscan -H -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts
 
       - name: Check SSH Connection
@@ -36,10 +33,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
-
           for attempt in 1 2 3 4 5; do
-            echo "SSH attempt $attempt/5"
-
             if ssh -i ~/.ssh/begawi_deploy \
               -p "$SERVER_PORT" \
               -o BatchMode=yes \
@@ -48,10 +42,8 @@ jobs:
               echo "SSH connection successful!"
               exit 0
             fi
-
             sleep 15
           done
-
           echo "SSH connection failed."
           exit 1
 
@@ -70,7 +62,7 @@ jobs:
             "$SERVER_USER@$SERVER_HOST" \
             "mkdir -p $TARGET"
 
-          rsync -az --delete \
+          rsync -az \
             --exclude='/.git/' \
             --exclude='/.env' \
             --exclude='/writable/' \
@@ -92,14 +84,23 @@ jobs:
             "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
 
           set -e
-
           cd /opt/docker/apps/begawi-pengadaan
 
+          echo "=== Validate Required Files ==="
+          test -f Dockerfile
+          test -f docker-compose.yml
+          test -f docker/nginx/default.conf
+          test -f .env
+          test -d writable
+
+          echo "=== Validate Docker Compose ==="
+          docker compose -f docker-compose.yml config -q
+
           echo "=== Build Application Image ==="
-          docker compose build app
+          docker compose -f docker-compose.yml build app
 
           echo "=== Composer Install ==="
-          docker compose run --rm app \
+          docker compose -f docker-compose.yml run --rm app \
             composer install \
             --no-dev \
             --optimize-autoloader \
@@ -110,9 +111,9 @@ jobs:
           chmod -R 775 writable
 
           echo "=== Start Containers ==="
-          docker compose up -d
+          docker compose -f docker-compose.yml up -d
 
           echo "=== Container Status ==="
-          docker compose ps
+          docker compose -f docker-compose.yml ps
 
           EOF
