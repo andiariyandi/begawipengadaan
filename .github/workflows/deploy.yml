@@ -11,57 +11,92 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
       - name: Setup SSH
+        env:
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
         run: |
           set -e
 
           mkdir -p ~/.ssh
 
-          printf '%s\n' "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/begawi_deploy
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
 
-          ssh-keyscan -H -p "${{ secrets.SERVER_PORT }}" "${{ secrets.SERVER_HOST }}" >> ~/.ssh/known_hosts
+          ssh-keyscan -H -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy to server
+      - name: Check SSH Connection
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
-
-          SSH="ssh -i ~/.ssh/begawi_deploy \
-            -p ${{ secrets.SERVER_PORT }} \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=3 \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}"
-
-          echo "=== Checking SSH Connection ==="
 
           for attempt in 1 2 3 4 5; do
             echo "SSH attempt $attempt/5"
 
-            if $SSH "true"; then
+            if ssh -i ~/.ssh/begawi_deploy \
+              -p "$SERVER_PORT" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=20 \
+              "$SERVER_USER@$SERVER_HOST" "true"; then
               echo "SSH connection successful!"
-              break
+              exit 0
             fi
 
-            if [ "$attempt" -eq 5 ]; then
-              echo "SSH connection failed after 5 attempts."
-              exit 1
-            fi
-
-            echo "Connection failed. Retrying in 15 seconds..."
             sleep 15
           done
 
-          echo "=== Starting Deployment ==="
+          echo "SSH connection failed."
+          exit 1
 
-          $SSH 'bash -se' << 'EOF'
+      - name: Sync Source to Server
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -e
+
+          TARGET="/opt/docker/apps/begawi-pengadaan"
+
+          ssh -i ~/.ssh/begawi_deploy \
+            -p "$SERVER_PORT" \
+            "$SERVER_USER@$SERVER_HOST" \
+            "mkdir -p $TARGET"
+
+          rsync -az --delete \
+            --exclude='/.git/' \
+            --exclude='/.env' \
+            --exclude='/writable/' \
+            --exclude='/vendor/' \
+            --exclude='/node_modules/' \
+            -e "ssh -i ~/.ssh/begawi_deploy -p $SERVER_PORT" \
+            ./ "$SERVER_USER@$SERVER_HOST:$TARGET/"
+
+      - name: Build and Deploy
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -e
+
+          ssh -i ~/.ssh/begawi_deploy \
+            -p "$SERVER_PORT" \
+            "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
+
           set -e
 
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Git Pull ==="
-          git pull origin main
+          echo "=== Build Application Image ==="
+          docker compose build app
 
           echo "=== Composer Install ==="
           docker compose run --rm app \
@@ -74,8 +109,8 @@ jobs:
           chown -R www-data:www-data writable
           chmod -R 775 writable
 
-          echo "=== Docker Build & Deploy ==="
-          docker compose up -d --build
+          echo "=== Start Containers ==="
+          docker compose up -d
 
           echo "=== Container Status ==="
           docker compose ps
