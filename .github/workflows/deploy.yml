@@ -51,7 +51,7 @@ jobs:
               exit 1
             fi
 
-            echo "Connection failed. Retrying in 15 seconds..."
+            echo "SSH failed. Retrying immediately..."
           done
 
           echo "=== Starting Deployment ==="
@@ -65,8 +65,23 @@ jobs:
           set -e
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Git Pull ==="
-          git pull origin main
+          echo "=== Git Pull (Retry 20x) ==="
+
+          for attempt in $(seq 1 20); do
+            echo "Git Pull Attempt $attempt/20"
+
+            if timeout 30s git pull origin main; then
+              echo "Git Pull successful!"
+              break
+            fi
+
+            if [ "$attempt" -eq 20 ]; then
+              echo "Git Pull failed after 20 attempts."
+              exit 1
+            fi
+
+            echo "Git Pull failed. Retrying immediately..."
+          done
 
           echo "=== Composer Install ==="
           docker compose run --rm app \
