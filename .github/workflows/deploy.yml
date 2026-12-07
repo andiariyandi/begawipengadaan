@@ -12,56 +12,76 @@ jobs:
 
     steps:
       - name: Setup SSH
+        env:
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
-
           mkdir -p ~/.ssh
-
-          printf '%s\n' "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/begawi_deploy
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
+          ssh-keyscan -H -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts
 
-          ssh-keyscan -H -p "${{ secrets.SERVER_PORT }}" "${{ secrets.SERVER_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Deploy to server
+      - name: Deploy with SSH Retry
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
 
-          SSH="ssh -i ~/.ssh/begawi_deploy \
-            -p ${{ secrets.SERVER_PORT }} \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=3 \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}"
+          for attempt in $(seq 1 20); do
+            echo "=== SSH Attempt $attempt/20 ==="
 
-          echo "=== Checking SSH Connection ==="
-
-          for attempt in 1 2 3 4 5; do
-            echo "SSH attempt $attempt/5"
-
-            if $SSH "true"; then
-              echo "SSH connection successful!"
+            if ssh -i ~/.ssh/begawi_deploy \
+              -p "$SERVER_PORT" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=20 \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=3 \
+              "$SERVER_USER@$SERVER_HOST" "true"; then
+              echo "SSH connected!"
               break
             fi
 
-            if [ "$attempt" -eq 5 ]; then
-              echo "SSH connection failed after 5 attempts."
+            if [ "$attempt" -eq 20 ]; then
+              echo "SSH failed after 20 attempts."
               exit 1
             fi
 
-            echo "Connection failed. Retrying in 15 seconds..."
-            sleep 15
+            echo "SSH failed. Retrying immediately..."
           done
 
           echo "=== Starting Deployment ==="
 
-          $SSH 'bash -se' << 'EOF'
-          set -e
+          ssh -i ~/.ssh/begawi_deploy \
+            -p "$SERVER_PORT" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
 
+          set -e
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Git Pull ==="
-          git pull origin main
+          echo "=== Git Pull (Retry 20x) ==="
+
+          for attempt in $(seq 1 20); do
+            echo "Git Pull Attempt $attempt/20"
+
+            if timeout 30s git pull origin main; then
+              echo "Git Pull successful!"
+              break
+            fi
+
+            if [ "$attempt" -eq 20 ]; then
+              echo "Git Pull failed after 20 attempts."
+              exit 1
+            fi
+
+            echo "Git Pull failed. Retrying immediately..."
+          done
 
           echo "=== Composer Install ==="
           docker compose run --rm app \
