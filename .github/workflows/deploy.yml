@@ -16,36 +16,31 @@ jobs:
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
           set -e
 
           mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
 
-          echo "=== SSH Keyscan (Retry 20x) ==="
+          echo "=== Setup SSH Known Hosts ==="
 
           for attempt in $(seq 1 20); do
             echo "SSH Keyscan Attempt $attempt/20"
 
-            if ssh-keyscan -T 10 -p "$SERVER_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then
-              echo "SSH host key retrieved!"
+            if ssh-keyscan -T 10 -p "$SERVER_PORT" "$SERVER_HOST" > /tmp/known_hosts 2>/dev/null && [ -s /tmp/known_hosts ]; then
+              cat /tmp/known_hosts >> ~/.ssh/known_hosts
+              echo "SSH Known Hosts configured!"
               break
             fi
 
             if [ "$attempt" -eq 20 ]; then
-              echo "SSH keyscan failed after 20 attempts."
+              echo "SSH Keyscan failed after 20 attempts."
               exit 1
             fi
 
-            echo "Keyscan failed. Retrying in 5 seconds..."
             sleep 5
           done
-
-          chmod 600 ~/.ssh/known_hosts
 
       - name: Deploy with SSH Retry
         env:
@@ -55,7 +50,7 @@ jobs:
         run: |
           set -e
 
-          echo "=== SSH Connection Test (Retry 20x) ==="
+          echo "=== Test SSH Connection ==="
 
           for attempt in $(seq 1 20); do
             echo "SSH Attempt $attempt/20"
@@ -76,7 +71,6 @@ jobs:
               exit 1
             fi
 
-            echo "SSH failed. Retrying in 5 seconds..."
             sleep 5
           done
 
@@ -92,12 +86,12 @@ jobs:
 
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Git Pull (Retry 20x) ==="
+          echo "=== Git Pull with Retry ==="
 
           for attempt in $(seq 1 20); do
             echo "Git Pull Attempt $attempt/20"
 
-            if timeout 30s git pull origin main; then
+            if timeout 60s git pull --ff-only origin main; then
               echo "Git Pull successful!"
               break
             fi
@@ -122,7 +116,8 @@ jobs:
           echo "=== Fix Permissions ==="
 
           chown -R www-data:www-data writable
-          chmod -R 775 writable
+          find writable -type d -exec chmod 775 {} \;
+          find writable -type f -exec chmod 664 {} \;
 
           echo "=== Docker Build & Deploy ==="
 
