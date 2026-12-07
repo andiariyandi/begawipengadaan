@@ -4,129 +4,124 @@ if ($popupEnabled !== '1' && $popupEnabled !== 1 && $popupEnabled !== true && $p
     return;
 }
 
-// Announcements fallback
-if (!isset($announcements) || empty($announcements)) {
-    $db = \Config\Database::connect();
-    try {
-        $announcements = $db->table('site_announcements')->where('is_active', 1)->orderBy('sort_order', 'ASC')->get()->getResultArray();
-    } catch (\Throwable) {
-        $announcements = [];
-    }
+// Announcements fallback (request-memoized)
+if (! isset($announcements) || empty($announcements)) {
+    $announcements = \App\Services\Landing\LandingChromeService::getActiveAnnouncements();
 }
 
 if (empty($announcements)) {
     return;
 }
+$isHomePage = ! empty($isHome) || url_is('/') || url_is('index.php');
+$promoCount = count($announcements);
 ?>
 
 <!-- =========================================================
-     BEGAWIPENGADAAN — POPUP PROMO & PENGUMUMAN KHUSUS HOMEPAGE
-     Responsive Image Slider Carousel dengan Tombol Close
+     BEGAWIPENGADAAN — POPUP PENGUMUMAN SWIPEABLE CARD DECK
      ========================================================= -->
-<div id="homePromoOverlay" class="home-promo-overlay" role="dialog" aria-modal="true" aria-labelledby="homePromoTitle" style="display: none;">
+<div id="homePromoOverlay" class="home-promo-overlay" role="dialog" aria-modal="true" aria-labelledby="homePromoTitle" aria-hidden="true" style="display: none;">
     <div class="home-promo-backdrop" id="homePromoBackdrop"></div>
 
     <div class="home-promo-dialog">
-        <div class="home-promo-card">
-            <!-- Close Button Corner -->
+        <div class="home-promo-topbar">
             <button type="button" class="home-promo-close" id="homePromoCloseBtn" aria-label="Tutup Pengumuman">
-                <i class="fas fa-times"></i>
+                <iconify-icon icon="solar:close-circle-bold"></iconify-icon>
             </button>
+        </div>
 
-            <!-- Popup Header Bar -->
-            <div class="home-promo-header">
-                <div class="home-promo-header-badge">
-                    <span class="home-promo-pulse"></span>
-                    <span class="home-promo-badge-text"><?= esc(setting('announcement.popup_badge', 'PENGUMUMAN RESMI PBJ PROVINSI LAMPUNG')) ?></span>
-                </div>
-            </div>
-
-            <!-- Responsive Image Slider (Bootstrap Carousel) -->
-            <div id="homePromoCarousel" class="carousel slide home-promo-carousel" data-bs-ride="carousel" data-bs-interval="5500" data-bs-pause="hover">
-                <!-- Carousel Indicators -->
-                <div class="carousel-indicators home-promo-indicators">
-                    <?php foreach ($announcements as $index => $item): ?>
-                        <button type="button" data-bs-target="#homePromoCarousel" data-bs-slide-to="<?= $index ?>" class="<?= $index === 0 ? 'active' : '' ?>" <?= $index === 0 ? 'aria-current="true"' : '' ?> aria-label="Slide <?= $index + 1 ?>"></button>
-                    <?php endforeach; ?>
-                </div>
-
-                <!-- Carousel Slides -->
-                <div class="carousel-inner home-promo-slides">
-                    <?php foreach ($announcements as $index => $item): ?>
-                        <?php
-                        $imgSrc = str_starts_with($item['image_url'] ?? '', 'http') ? $item['image_url'] : base_url($item['image_url'] ?? 'assets/main/images/event/event-details-top-img-1.jpg');
-                        $actionUrl = $item['cta_url'] ?? $item['action_url'] ?? '/';
-                        $actionHref = str_starts_with($actionUrl, 'http') ? $actionUrl : site_url($actionUrl);
-                        $badge = !empty($item['badge_label']) ? $item['badge_label'] : (!empty($item['badge_text']) ? $item['badge_text'] : (!empty($item['badge_category']) ? $item['badge_category'] : 'PENGUMUMAN'));
-                        $content = !empty($item['description']) ? $item['description'] : ($item['message'] ?? $item['content'] ?? '');
-                        $actionText = !empty($item['cta_label']) ? $item['cta_label'] : (!empty($item['action_text']) ? $item['action_text'] : 'Lihat Detail');
-                        ?>
-                        <div class="carousel-item <?= $index === 0 ? 'active' : '' ?>">
-                            <div class="home-promo-slide-media">
-                                <img src="<?= esc($imgSrc) ?>" class="home-promo-img" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy">
-                                <div class="home-promo-img-gradient"></div>
-                                <span class="home-promo-category-pill bg-amber"><?= esc($badge) ?></span>
-                            </div>
-                            <div class="home-promo-content">
-                                <h3 class="home-promo-title" <?= $index === 0 ? 'id="homePromoTitle"' : '' ?>><?= esc($item['title'] ?? '') ?></h3>
-                                <p class="home-promo-desc">
-                                    <?= esc($content) ?>
-                                </p>
-                                <div class="home-promo-actions">
-                                    <a href="<?= esc($actionHref) ?>" class="home-promo-btn-primary">
-                                        <i class="fas fa-calendar-check"></i>
-                                        <span><?= esc($actionText) ?></span>
-                                    </a>
-                                    <button type="button" class="home-promo-btn-dismiss home-promo-dismiss-action">Tutup</button>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-
-                <!-- Carousel Controls (Prev & Next) -->
-                <?php if (count($announcements) > 1): ?>
-                    <button class="carousel-control-prev home-promo-nav-btn home-promo-prev" type="button" data-bs-target="#homePromoCarousel" data-bs-slide="prev" aria-label="Slide Sebelumnya">
-                        <i class="fas fa-chevron-left"></i>
-                    </button>
-                    <button class="carousel-control-next home-promo-nav-btn home-promo-next" type="button" data-bs-target="#homePromoCarousel" data-bs-slide="next" aria-label="Slide Selanjutnya">
-                        <i class="fas fa-chevron-right"></i>
-                    </button>
-                <?php endif; ?>
-            </div>
-
-            <!-- Popup Footer Controls -->
-            <div class="home-promo-footer">
-                <label class="home-promo-dont-show">
-                    <input type="checkbox" id="homePromoDontShowToday">
-                    <span>Jangan tampilkan lagi hari ini</span>
-                </label>
-                <button type="button" class="home-promo-footer-close home-promo-dismiss-action">
-                    <i class="fas fa-check"></i>
-                    <span>Tutup Pengumuman</span>
+        <div class="home-promo-stage">
+            <?php if ($promoCount > 1): ?>
+                <button type="button" class="home-promo-nav-btn home-promo-prev d-none d-md-inline-flex" id="homePromoPrevBtn" aria-label="Pengumuman Sebelumnya">
+                    <iconify-icon icon="solar:alt-arrow-left-linear"></iconify-icon>
                 </button>
+            <?php endif; ?>
+
+            <div class="home-promo-track<?= $promoCount === 1 ? ' is-single' : '' ?>" id="homePromoTrack" aria-label="Daftar Kartu Pengumuman">
+                <?php foreach ($announcements as $index => $item):
+                    $imgSrc = str_starts_with($item['image_url'] ?? '', 'http')
+                        ? $item['image_url']
+                        : base_url($item['image_url'] ?? 'assets/main/images/event/event-details-top-img-1.jpg');
+                    $titleText = (string) ($item['title'] ?? '');
+                    $content = ! empty($item['description']) ? $item['description'] : ($item['message'] ?? $item['content'] ?? '');
+                    $actionUrl = $item['cta_url'] ?? $item['action_url'] ?? '/';
+                    $actionHref = str_starts_with($actionUrl, 'http') ? $actionUrl : site_url($actionUrl);
+                    $actionText = ! empty($item['cta_label']) ? $item['cta_label'] : (! empty($item['action_text']) ? $item['action_text'] : 'Lihat Detail');
+                ?>
+                    <article class="home-promo-card-item<?= $index === 0 ? ' is-active' : '' ?>" data-promo-index="<?= $index ?>">
+                        <div class="home-promo-card-media">
+                            <img src="<?= esc($imgSrc) ?>" alt="<?= esc($titleText) ?>" loading="lazy" draggable="false">
+                        </div>
+                        <div class="home-promo-card-body">
+                            <h3 class="home-promo-card-title" <?= $index === 0 ? 'id="homePromoTitle"' : '' ?>><?= esc($titleText) ?></h3>
+                            <?php if ($content !== ''): ?>
+                                <p class="home-promo-card-desc"><?= esc($content) ?></p>
+                            <?php endif; ?>
+                            <a href="<?= esc($actionHref) ?>" class="home-promo-card-btn">
+                                <span><?= esc($actionText) ?></span>
+                                <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
+                            </a>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
             </div>
+
+            <?php if ($promoCount > 1): ?>
+                <button type="button" class="home-promo-nav-btn home-promo-next d-none d-md-inline-flex" id="homePromoNextBtn" aria-label="Pengumuman Berikutnya">
+                    <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon>
+                </button>
+            <?php endif; ?>
+        </div>
+
+        <div class="home-promo-bottom">
+            <?php if ($promoCount > 1): ?>
+                <div class="home-promo-dots" id="homePromoDots" aria-label="Navigasi Pengumuman">
+                    <?php foreach ($announcements as $index => $item): ?>
+                        <button type="button"
+                                class="home-promo-dot<?= $index === 0 ? ' is-active' : '' ?>"
+                                data-promo-target="<?= $index ?>"
+                                aria-label="Pengumuman <?= $index + 1 ?>"></button>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+
+            <label class="home-promo-dont-show">
+                <input type="checkbox" id="homePromoDontShowToday">
+                <span>Jangan tampilkan otomatis hari ini</span>
+            </label>
         </div>
     </div>
 </div>
 
-<!-- Discreet Re-Open Trigger Pill on Bottom Right -->
-<button type="button" id="homePromoReopenBtn" class="home-promo-reopen-btn" style="display: none;" title="Buka Pengumuman BegawiPengadaan" aria-label="Buka Pengumuman">
-    <span class="home-promo-reopen-icon"><i class="fas fa-bullhorn"></i></span>
-    <span class="home-promo-reopen-label">Info &amp; Pengumuman</span>
-</button>
+<!-- Floating Info & Pengumuman Trigger Button (Tampil di Semua Landing Page) -->
+<div class="bp-promo-float" id="bpPromoFloat">
+    <button type="button" class="bp-promo-trigger-btn" id="homePromoTriggerBtn" aria-controls="homePromoOverlay" aria-expanded="false" aria-label="Buka Info &amp; Pengumuman Resmi" title="Info &amp; Pengumuman">
+        <span class="bp-promo-badge"><?= $promoCount ?></span>
+        <iconify-icon icon="solar:bell-bing-bold" class="bp-promo-ico"></iconify-icon>
+        <span class="bp-promo-label d-none d-md-inline-block">Pengumuman</span>
+    </button>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const overlay = document.getElementById('homePromoOverlay');
     const backdrop = document.getElementById('homePromoBackdrop');
     const closeBtn = document.getElementById('homePromoCloseBtn');
-    const reopenBtn = document.getElementById('homePromoReopenBtn');
-    const dismissBtns = document.querySelectorAll('.home-promo-dismiss-action');
+    const floatWrap = document.getElementById('bpPromoFloat');
+    const triggerBtn = document.getElementById('homePromoTriggerBtn');
     const dontShowCheckbox = document.getElementById('homePromoDontShowToday');
+    const track = document.getElementById('homePromoTrack');
+    const prevBtn = document.getElementById('homePromoPrevBtn');
+    const nextBtn = document.getElementById('homePromoNextBtn');
+    const cards = track ? Array.prototype.slice.call(track.querySelectorAll('.home-promo-card-item')) : [];
+    const dots = Array.prototype.slice.call(document.querySelectorAll('.home-promo-dot'));
+    const isHomePage = <?= $isHomePage ? 'true' : 'false' ?>;
 
     const STORAGE_KEY_DISMISSED = 'begawi_home_promo_dismissed_date';
     const SESSION_KEY_CLOSED = 'begawi_home_promo_closed_session';
+    let lastTriggerEl = null;
+    let activeIdx = 0;
+    let suppressCardClickUntil = 0;
+    let scrollSyncRaf = null;
 
     function getTodayString() {
         const now = new Date();
@@ -135,8 +130,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function isDismissedToday() {
         try {
-            const savedDate = localStorage.getItem(STORAGE_KEY_DISMISSED);
-            return savedDate === getTodayString();
+            return localStorage.getItem(STORAGE_KEY_DISMISSED) === getTodayString();
         } catch (e) {
             return false;
         }
@@ -150,23 +144,80 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function openPromoPopup(dockedMode = false) {
+    function setFloatVisible(show) {
+        if (!floatWrap) return;
+        floatWrap.style.display = show ? 'block' : 'none';
+    }
+
+    function updateActiveCardUI(idx) {
+        activeIdx = idx;
+        cards.forEach(function (card, i) {
+            card.classList.toggle('is-active', i === idx);
+        });
+        dots.forEach(function (dot, i) {
+            dot.classList.toggle('is-active', i === idx);
+        });
+        if (prevBtn) prevBtn.disabled = idx <= 0;
+        if (nextBtn) nextBtn.disabled = idx >= cards.length - 1;
+    }
+
+    function getCenteredScrollLeft(card) {
+        if (!track || !card) return 0;
+        return card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
+    }
+
+    function scrollToCard(idx, smooth) {
+        if (!track || !cards.length) return;
+        const targetIdx = Math.max(0, Math.min(cards.length - 1, idx));
+        const targetCard = cards[targetIdx];
+        track.scrollTo({
+            left: getCenteredScrollLeft(targetCard),
+            behavior: smooth === false ? 'auto' : 'smooth'
+        });
+        updateActiveCardUI(targetIdx);
+    }
+
+    function syncActiveFromScroll() {
+        if (!track || !cards.length) return;
+        const centerX = track.scrollLeft + track.clientWidth / 2;
+        let closestIdx = 0;
+        let minDist = Infinity;
+        cards.forEach(function (card, idx) {
+            const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+            const dist = Math.abs(cardCenter - centerX);
+            if (dist < minDist) {
+                minDist = dist;
+                closestIdx = idx;
+            }
+        });
+        updateActiveCardUI(closestIdx);
+    }
+
+    function openPromoPopup(invoker) {
         if (!overlay) return;
-        overlay.classList.toggle('is-docked', dockedMode);
-        overlay.setAttribute('aria-modal', dockedMode ? 'false' : 'true');
+        lastTriggerEl = invoker || null;
+        overlay.setAttribute('aria-hidden', 'false');
+        overlay.setAttribute('aria-modal', 'true');
         overlay.style.display = 'flex';
-        // Force reflow
         void overlay.offsetWidth;
         overlay.classList.add('is-active');
         overlay.classList.remove('is-closing');
-        if (reopenBtn) reopenBtn.style.display = 'none';
-        document.body.style.overflow = dockedMode ? '' : 'hidden';
+        if (triggerBtn) triggerBtn.setAttribute('aria-expanded', 'true');
+        setFloatVisible(false);
+        document.body.style.overflow = 'hidden';
+        scrollToCard(0, false);
+        if (closeBtn) closeBtn.focus({ preventScroll: true });
     }
 
     function closePromoPopup() {
         if (!overlay) return;
+        if (document.activeElement && overlay.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
         overlay.classList.add('is-closing');
         overlay.classList.remove('is-active');
+        overlay.setAttribute('aria-hidden', 'true');
+        if (triggerBtn) triggerBtn.setAttribute('aria-expanded', 'false');
 
         try {
             sessionStorage.setItem(SESSION_KEY_CLOSED, 'true');
@@ -177,37 +228,113 @@ document.addEventListener('DOMContentLoaded', function () {
 
         setTimeout(function () {
             overlay.style.display = 'none';
-            overlay.classList.remove('is-closing', 'is-docked');
+            overlay.classList.remove('is-closing');
             document.body.style.overflow = '';
-            if (reopenBtn) reopenBtn.style.display = 'inline-flex';
-        }, 300);
+            setFloatVisible(true);
+            if (lastTriggerEl && typeof lastTriggerEl.focus === 'function' && document.body.contains(lastTriggerEl)) {
+                lastTriggerEl.focus({ preventScroll: true });
+            }
+        }, 280);
     }
 
-    // Auto-show non-blocking announcement card in corner after user settles
-    if (!isDismissedToday() && !isClosedThisSession()) {
+    // Track scroll & mouse drag-to-swipe
+    if (track && cards.length > 1) {
+        track.addEventListener('scroll', function () {
+            if (scrollSyncRaf) cancelAnimationFrame(scrollSyncRaf);
+            scrollSyncRaf = requestAnimationFrame(syncActiveFromScroll);
+        }, { passive: true });
+
+        let isDown = false;
+        let startX = 0;
+        let startScroll = 0;
+        let movedPx = 0;
+
+        track.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            isDown = true;
+            movedPx = 0;
+            startX = e.clientX;
+            startScroll = track.scrollLeft;
+            track.classList.add('is-dragging');
+        });
+
+        window.addEventListener('mousemove', function (e) {
+            if (!isDown) return;
+            const dx = e.clientX - startX;
+            movedPx = Math.max(movedPx, Math.abs(dx));
+            track.scrollLeft = startScroll - dx;
+        });
+
+        function endDrag() {
+            if (!isDown) return;
+            isDown = false;
+            track.classList.remove('is-dragging');
+            if (movedPx > 8) {
+                suppressCardClickUntil = Date.now() + 260;
+            }
+            syncActiveFromScroll();
+            scrollToCard(activeIdx, true);
+        }
+
+        window.addEventListener('mouseup', endDrag);
+        track.addEventListener('mouseleave', endDrag);
+
+        track.addEventListener('click', function (e) {
+            if (Date.now() < suppressCardClickUntil) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
+    }
+
+    if (prevBtn) {
+        prevBtn.addEventListener('click', function () {
+            scrollToCard(activeIdx - 1, true);
+        });
+    }
+
+    if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+            scrollToCard(activeIdx + 1, true);
+        });
+    }
+
+    dots.forEach(function (dot) {
+        dot.addEventListener('click', function () {
+            const idx = Number(dot.getAttribute('data-promo-target'));
+            scrollToCard(isNaN(idx) ? 0 : idx, true);
+        });
+    });
+
+    // Show floating icon on every landing page; auto-open centered blocking modal once per session on Home
+    setFloatVisible(true);
+    if (isHomePage && !isDismissedToday() && !isClosedThisSession()) {
         setTimeout(function () {
-            openPromoPopup(true);
-        }, 1800);
-    } else {
-        if (reopenBtn) reopenBtn.style.display = 'inline-flex';
+            openPromoPopup(null);
+        }, 1200);
+    }
+
+    if (triggerBtn) {
+        triggerBtn.addEventListener('click', function () {
+            openPromoPopup(triggerBtn);
+        });
     }
 
     if (closeBtn) closeBtn.addEventListener('click', closePromoPopup);
     if (backdrop) backdrop.addEventListener('click', closePromoPopup);
-    dismissBtns.forEach(function (btn) {
-        btn.addEventListener('click', closePromoPopup);
-    });
 
-    if (reopenBtn) {
-        reopenBtn.addEventListener('click', function () {
-            openPromoPopup(false);
-        });
-    }
-
-    // Close on Escape key
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && overlay && overlay.classList.contains('is-active')) {
+        if (!overlay || !overlay.classList.contains('is-active')) return;
+        if (e.key === 'Tab' && typeof window.lpTrapModalTab === 'function') {
+            window.lpTrapModalTab(e, overlay);
+            return;
+        }
+        if (e.key === 'Escape') {
             closePromoPopup();
+        } else if (e.key === 'ArrowLeft' && cards.length > 1) {
+            scrollToCard(activeIdx - 1, true);
+        } else if (e.key === 'ArrowRight' && cards.length > 1) {
+            scrollToCard(activeIdx + 1, true);
         }
     });
 });

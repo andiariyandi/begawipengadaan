@@ -28,6 +28,66 @@ class OrganizationService
             ->getResultArray();
     }
 
+    public function listWithCounts(): array
+    {
+        $db = db_connect();
+        $rows = $this->listTree();
+        $cntRows = $db->table('asn_profiles ap')
+            ->select('ap.organization_unit_id, COUNT(DISTINCT ap.user_id) AS asn_count')
+            ->join('users u', 'u.id = ap.user_id')
+            ->where('u.deleted_at IS NULL')
+            ->where('ap.organization_unit_id IS NOT NULL')
+            ->groupBy('ap.organization_unit_id')
+            ->get()->getResultArray();
+        $cntMap = array_column($cntRows, 'asn_count', 'organization_unit_id');
+        foreach ($rows as &$r) {
+            $r['asn_count'] = (int) ($cntMap[$r['id']] ?? 0);
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
+     * Tautkan asn_profiles.organization_unit_id berdasarkan kesamaan nama OPD resmi tanpa DDL.
+     */
+    public function reconcileAsnUnits(?int $actorId = null): int
+    {
+        $db   = db_connect();
+        $now  = date('Y-m-d H:i:s');
+        $units = $db->table('organization_units')->select('id, name')->get()->getResultArray();
+        $nameMap = [];
+        foreach ($units as $u) {
+            $norm = strtolower(preg_replace('/\s+/', ' ', trim((string) $u['name'])));
+            if ($norm !== '') {
+                $nameMap[$norm] = ['id' => (int) $u['id'], 'name' => (string) $u['name']];
+            }
+        }
+
+        $candidates = $db->table('asn_profiles')
+            ->select('id, unit_name')
+            ->where('organization_unit_id IS NULL')
+            ->where('unit_name IS NOT NULL')
+            ->where('unit_name !=', '')
+            ->get()->getResultArray();
+
+        $matched = 0;
+        foreach ($candidates as $c) {
+            $normUnit = strtolower(preg_replace('/\s+/', ' ', trim((string) ($c['unit_name'] ?? ''))));
+            if ($normUnit !== '' && isset($nameMap[$normUnit])) {
+                $db->table('asn_profiles')->where('id', $c['id'])->update([
+                    'organization_unit_id' => $nameMap[$normUnit]['id'],
+                    'unit_name'            => $nameMap[$normUnit]['name'],
+                    'updated_at'           => $now,
+                ]);
+                $matched++;
+            }
+        }
+        if ($matched > 0) {
+            $this->audit->log($actorId, 'organization_unit.reconcile_asn', 'asn_profiles', 'organization_unit', null, ['matched' => $matched]);
+        }
+        return $matched;
+    }
+
     public function find(int $id): ?array
     {
         return $this->units->find($id);
@@ -106,7 +166,7 @@ class OrganizationService
     private function payload(array $data, bool $isUpdate = false): array
     {
         $payload = [];
-        foreach (['code', 'name', 'type', 'parent_id', 'address'] as $field) {
+        foreach (['code', 'name', 'type', 'parent_id'] as $field) {
             if (array_key_exists($field, $data)) {
                 $payload[$field] = $data[$field] === '' ? null : $data[$field];
             }

@@ -55,64 +55,53 @@ class ArenaBelajarController extends BaseController
                 ->get()->getRowArray()['cnt'] ?? 0,
         ];
 
-        // 2. Featured Programs for Showcase (prioritize featured badge)
-        $featuredPrograms = $programModel
-            ->where('status', 'published')
-            ->where('visibility', 'public')
-            ->orderBy('featured', 'DESC')
-            ->orderBy('id', 'DESC')
-            ->findAll(4);
+        $request = $this->request ?? service('request');
+        $q       = trim((string) $request->getGet('q'));
 
-        $progIds = array_column($featuredPrograms, 'id');
-        $progCourseCounts = [];
-        if (! empty($progIds)) {
-            $cCounts = $db->table('courses')
-                ->select('program_id, COUNT(*) as cnt')
-                ->whereIn('program_id', $progIds)
-                ->where('status', 'published')
-                ->where('visibility', 'public')
-                ->groupBy('program_id')
-                ->get()->getResultArray();
-            foreach ($cCounts as $cc) {
-                $progCourseCounts[(int) $cc['program_id']] = (int) $cc['cnt'];
+        $classPerPage   = 12; // 4x3 grid
+        $programPerPage = 4;
+        $coursePerPage  = 4;
+
+        $reqClassPage   = max(1, (int) ($request->getGet('page_class') ?: 1));
+        $reqProgramPage = max(1, (int) ($request->getGet('page_program') ?: 1));
+        $reqCoursePage  = max(1, (int) ($request->getGet('page_course') ?: 1));
+
+        // 2. Paginated Active & Scheduled Classes Ready to Enroll (12 per page / 4x3 grid)
+        $buildClassQuery = static function (LearningClassModel $m) use ($q): LearningClassModel {
+            $m->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, programs.title AS program_title, programs.slug AS program_slug')
+                ->join('courses', 'courses.id = learning_classes.course_id')
+                ->join('programs', 'programs.id = courses.program_id', 'left')
+                ->where('courses.deleted_at IS NULL', null, false)
+                ->where('(programs.deleted_at IS NULL OR programs.id IS NULL)', null, false)
+                ->whereIn('learning_classes.status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
+                ->where('courses.status', 'published')
+                ->where('courses.visibility', 'public');
+            if ($q !== '') {
+                $m->groupStart()
+                    ->like('learning_classes.name', $q)
+                    ->orLike('learning_classes.code', $q)
+                    ->orLike('courses.title', $q)
+                    ->orLike('programs.title', $q)
+                    ->groupEnd();
             }
-        }
-        foreach ($featuredPrograms as &$prog) {
-            $prog['course_count'] = $progCourseCounts[(int) $prog['id']] ?? 0;
-        }
-        unset($prog);
+            return $m;
+        };
 
-        // 3. Featured & Top Courses for Showcase (prioritize featured badge)
-        $featuredCourses = $courseModel
-            ->select('courses.*, programs.title AS program_title, programs.slug AS program_slug')
-            ->join('programs', 'programs.id = courses.program_id')
-            ->where('courses.status', 'published')
-            ->where('courses.visibility', 'public')
-            ->where('programs.status', 'published')
-            ->where('programs.visibility', 'public')
-            ->orderBy('courses.featured', 'DESC')
-            ->orderBy('courses.id', 'DESC')
-            ->findAll(6);
+        $classTotalItems = (int) $buildClassQuery(new LearningClassModel())->countAllResults();
+        $classTotalPages = max(1, (int) ceil($classTotalItems / $classPerPage));
+        $classPage       = min($reqClassPage, $classTotalPages);
 
-        $popularCourses = $featuredCourses;
-
-        // 4. Active & Scheduled Classes Ready to Enroll for Showcase (prioritize featured badge)
-        $activeClasses = $classModel
-            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.cover_url AS course_cover_url, programs.title AS program_title')
-            ->join('courses', 'courses.id = learning_classes.course_id')
-            ->join('programs', 'programs.id = courses.program_id', 'left')
-            ->where('courses.deleted_at IS NULL', null, false)
-            ->where('(programs.deleted_at IS NULL OR programs.id IS NULL)', null, false)
-            ->whereIn('learning_classes.status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
-            ->where('courses.status', 'published')
-            ->where('courses.visibility', 'public')
+        $activeClasses = $buildClassQuery(new LearningClassModel())
             ->orderBy('learning_classes.featured', 'DESC')
-            ->orderBy('learning_classes.start_at', 'ASC')
-            ->findAll(6);
+            ->orderBy('CASE WHEN learning_classes.featured = 1 THEN COALESCE(learning_classes.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(learning_classes.start_at, learning_classes.created_at)', 'DESC', false)
+            ->orderBy('learning_classes.id', 'DESC')
+            ->findAll($classPerPage, ($classPage - 1) * $classPerPage);
 
-        $activeClassIds = array_column($activeClasses, 'id');
-        $classTrainersMap = [];
+        $activeClassIds     = array_column($activeClasses, 'id');
+        $classTrainersMap   = [];
         $classEnrollmentMap = [];
+        $classModulesMap    = [];
         if (! empty($activeClassIds)) {
             $trainersRows = $db->table('class_trainers ct')
                 ->select('ct.class_id, users.name, users.username, ct.role')
@@ -133,20 +122,171 @@ class ArenaBelajarController extends BaseController
             $enrollRows = $db->table('enrollments')
                 ->select('class_id, COUNT(*) as cnt')
                 ->whereIn('class_id', $activeClassIds)
-                ->whereIn('status', ['active', 'completed'])
+                ->whereIn('status', ['pending', 'active', 'completed'])
                 ->groupBy('class_id')
                 ->get()->getResultArray();
             foreach ($enrollRows as $er) {
                 $classEnrollmentMap[(int) $er['class_id']] = (int) $er['cnt'];
             }
+
+            $modRows = $db->table('learning_modules')
+                ->select('class_id, COUNT(*) as cnt')
+                ->whereIn('class_id', $activeClassIds)
+                ->where('status', 'published')
+                ->groupBy('class_id')
+                ->get()->getResultArray();
+            foreach ($modRows as $mr) {
+                $classModulesMap[(int) $mr['class_id']] = (int) $mr['cnt'];
+            }
         }
 
         foreach ($activeClasses as &$cl) {
-            $cid = (int) $cl['id'];
+            $cid                  = (int) $cl['id'];
             $cl['trainers']       = $classTrainersMap[$cid] ?? [];
             $cl['enrolled_count'] = $classEnrollmentMap[$cid] ?? 0;
+            $cl['remaining_quota'] = max(0, (int) ($cl['capacity'] ?? 0) - $cl['enrolled_count']);
+            $cl['modules_count']  = $classModulesMap[$cid] ?? 0;
         }
         unset($cl);
+
+        // 3. Paginated Programs (4 per page)
+        $buildProgramQuery = static function (ProgramModel $m) use ($q): ProgramModel {
+            $m->where('status', 'published')
+                ->where('visibility', 'public');
+            if ($q !== '') {
+                $m->groupStart()
+                    ->like('title', $q)
+                    ->orLike('summary', $q)
+                    ->orLike('description', $q)
+                    ->groupEnd();
+            }
+            return $m;
+        };
+
+        $programTotalItems = (int) $buildProgramQuery(new ProgramModel())->countAllResults();
+        $programTotalPages = max(1, (int) ceil($programTotalItems / $programPerPage));
+        $programPage       = min($reqProgramPage, $programTotalPages);
+
+        $featuredPrograms = $buildProgramQuery(new ProgramModel())
+            ->orderBy('featured', 'DESC')
+            ->orderBy('CASE WHEN featured = 1 THEN COALESCE(carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(published_at, created_at)', 'DESC', false)
+            ->orderBy('id', 'DESC')
+            ->findAll($programPerPage, ($programPage - 1) * $programPerPage);
+
+        $progIds          = array_column($featuredPrograms, 'id');
+        $progCourseCounts = [];
+        $progClassCounts  = [];
+        $progEnrollCounts = [];
+        if (! empty($progIds)) {
+            $cCounts = $db->table('courses')
+                ->select('program_id, COUNT(*) as cnt')
+                ->whereIn('program_id', $progIds)
+                ->where('status', 'published')
+                ->where('visibility', 'public')
+                ->where('deleted_at IS NULL', null, false)
+                ->groupBy('program_id')
+                ->get()->getResultArray();
+            foreach ($cCounts as $cc) {
+                $progCourseCounts[(int) $cc['program_id']] = (int) $cc['cnt'];
+            }
+
+            $pcCounts = $db->table('learning_classes lc')
+                ->select('c.program_id, COUNT(lc.id) as cnt')
+                ->join('courses c', 'c.id = lc.course_id')
+                ->whereIn('c.program_id', $progIds)
+                ->where('lc.deleted_at IS NULL', null, false)
+                ->where('c.deleted_at IS NULL', null, false)
+                ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
+                ->groupBy('c.program_id')
+                ->get()->getResultArray();
+            foreach ($pcCounts as $pcc) {
+                $progClassCounts[(int) $pcc['program_id']] = (int) $pcc['cnt'];
+            }
+
+            $peCounts = $db->table('enrollments e')
+                ->select('c.program_id, COUNT(e.id) as cnt')
+                ->join('learning_classes lc', 'lc.id = e.class_id')
+                ->join('courses c', 'c.id = lc.course_id')
+                ->whereIn('c.program_id', $progIds)
+                ->whereIn('e.status', ['active', 'completed'])
+                ->groupBy('c.program_id')
+                ->get()->getResultArray();
+            foreach ($peCounts as $pec) {
+                $progEnrollCounts[(int) $pec['program_id']] = (int) $pec['cnt'];
+            }
+        }
+        foreach ($featuredPrograms as &$prog) {
+            $pid                    = (int) $prog['id'];
+            $prog['course_count']   = $progCourseCounts[$pid] ?? 0;
+            $prog['class_count']    = $progClassCounts[$pid] ?? 0;
+            $prog['enrolled_count'] = $progEnrollCounts[$pid] ?? 0;
+        }
+        unset($prog);
+
+        // 4. Paginated Courses (4 per page)
+        $buildCourseQuery = static function (CourseModel $m) use ($q): CourseModel {
+            $m->select('courses.*, programs.title AS program_title, programs.slug AS program_slug')
+                ->join('programs', 'programs.id = courses.program_id')
+                ->where('courses.status', 'published')
+                ->where('courses.visibility', 'public')
+                ->where('programs.status', 'published')
+                ->where('programs.visibility', 'public');
+            if ($q !== '') {
+                $m->groupStart()
+                    ->like('courses.title', $q)
+                    ->orLike('courses.summary', $q)
+                    ->orLike('programs.title', $q)
+                    ->groupEnd();
+            }
+            return $m;
+        };
+
+        $courseTotalItems = (int) $buildCourseQuery(new CourseModel())->countAllResults();
+        $courseTotalPages = max(1, (int) ceil($courseTotalItems / $coursePerPage));
+        $coursePage       = min($reqCoursePage, $courseTotalPages);
+
+        $featuredCourses = $buildCourseQuery(new CourseModel())
+            ->orderBy('courses.featured', 'DESC')
+            ->orderBy('CASE WHEN courses.featured = 1 THEN COALESCE(courses.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(courses.published_at, courses.created_at)', 'DESC', false)
+            ->orderBy('courses.id', 'DESC')
+            ->findAll($coursePerPage, ($coursePage - 1) * $coursePerPage);
+
+        $courseIds          = array_column($featuredCourses, 'id');
+        $courseClassCounts  = [];
+        $courseEnrollCounts = [];
+        if (! empty($courseIds)) {
+            $ccRows = $db->table('learning_classes')
+                ->select('course_id, COUNT(id) as cnt')
+                ->whereIn('course_id', $courseIds)
+                ->where('deleted_at IS NULL', null, false)
+                ->whereIn('status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
+                ->groupBy('course_id')
+                ->get()->getResultArray();
+            foreach ($ccRows as $cr) {
+                $courseClassCounts[(int) $cr['course_id']] = (int) $cr['cnt'];
+            }
+
+            $ceRows = $db->table('enrollments e')
+                ->select('lc.course_id, COUNT(e.id) as cnt')
+                ->join('learning_classes lc', 'lc.id = e.class_id')
+                ->whereIn('lc.course_id', $courseIds)
+                ->whereIn('e.status', ['active', 'completed'])
+                ->groupBy('lc.course_id')
+                ->get()->getResultArray();
+            foreach ($ceRows as $cer) {
+                $courseEnrollCounts[(int) $cer['course_id']] = (int) $cer['cnt'];
+            }
+        }
+        foreach ($featuredCourses as &$crs) {
+            $crid                  = (int) $crs['id'];
+            $crs['class_count']    = $courseClassCounts[$crid] ?? 0;
+            $crs['enrolled_count'] = $courseEnrollCounts[$crid] ?? 0;
+        }
+        unset($crs);
+
+        $popularCourses = $featuredCourses;
 
         // 5. Featured Trainers / Instructors (limit 4)
         $trainersQuery = $db->table('class_trainers ct')
@@ -172,6 +312,7 @@ class ArenaBelajarController extends BaseController
             'title'            => 'Arena Belajar | BegawiPengadaan',
             'metaDescription'  => 'Pusat pembelajaran, program terstruktur, course mandiri, kelas aktif, dan pengajar Pengadaan Barang/Jasa Pemerintah Provinsi Lampung.',
             'metaKeywords'     => 'Arena Belajar, pembelajaran PBJ, pelatihan pengadaan, sertifikasi PBJ, BegawiPengadaan',
+            'q'                => $q,
             'stats'            => $stats,
             'sliderItems'      => $sliderItems,
             'featuredPrograms' => $featuredPrograms,
@@ -181,6 +322,24 @@ class ArenaBelajarController extends BaseController
             'featuredTrainers' => $trainersQuery,
             'spotlightMode'    => $spotlightMode,
             'spotlightLimit'   => $spotlightLimit,
+            'classPagination'  => [
+                'page'        => $classPage,
+                'per_page'    => $classPerPage,
+                'total_items' => $classTotalItems,
+                'total_pages' => $classTotalPages,
+            ],
+            'programPagination' => [
+                'page'        => $programPage,
+                'per_page'    => $programPerPage,
+                'total_items' => $programTotalItems,
+                'total_pages' => $programTotalPages,
+            ],
+            'coursePagination' => [
+                'page'        => $coursePage,
+                'per_page'    => $coursePerPage,
+                'total_items' => $courseTotalItems,
+                'total_pages' => $courseTotalPages,
+            ],
         ]);
     }
 
@@ -277,10 +436,7 @@ class ArenaBelajarController extends BaseController
             ->orderBy('id', 'DESC')
             ->get()->getResultArray();
 
-        foreach ($manualProgRaw as &$p) {
-            $p['course_count'] = (int) $db->table('courses')->where('program_id', (int) $p['id'])->where('status', 'published')->where('visibility', 'public')->where('deleted_at', null)->countAllResults();
-        }
-        unset($p);
+        $this->attachProgramCourseCounts($manualProgRaw);
 
         $manualCourseBuilder = $db->table('courses c')
             ->select('c.*, p.title AS program_title')
@@ -357,8 +513,8 @@ class ArenaBelajarController extends BaseController
                     $pQuery->whereNotIn('id', $usedProgIds);
                 }
                 $fillerProg = $pQuery->orderBy('id', 'DESC')->limit($remaining)->get()->getResultArray();
+                $this->attachProgramCourseCounts($fillerProg);
                 foreach ($fillerProg as $idx => $p) {
-                    $p['course_count'] = (int) $db->table('courses')->where('program_id', (int) $p['id'])->where('status', 'published')->where('visibility', 'public')->where('deleted_at', null)->countAllResults();
                     $finalSlides[] = $formatProgSlide($p, $idx);
                 }
             } elseif ($mode === 'course') {
@@ -396,9 +552,9 @@ class ArenaBelajarController extends BaseController
                     $pQuery->whereNotIn('id', $usedProgIds);
                 }
                 $fillerProgRaw = $pQuery->orderBy('id', 'DESC')->limit($remaining)->get()->getResultArray();
+                $this->attachProgramCourseCounts($fillerProgRaw);
                 $fillerProgSlides = [];
                 foreach ($fillerProgRaw as $idx => $p) {
-                    $p['course_count'] = (int) $db->table('courses')->where('program_id', (int) $p['id'])->where('status', 'published')->where('visibility', 'public')->where('deleted_at', null)->countAllResults();
                     $fillerProgSlides[] = $formatProgSlide($p, $idx);
                 }
 
@@ -472,7 +628,9 @@ class ArenaBelajarController extends BaseController
 
         $items = $builder
             ->orderBy('featured', 'DESC')
-            ->orderBy('title', 'ASC')
+            ->orderBy('CASE WHEN featured = 1 THEN COALESCE(carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(published_at, created_at)', 'DESC', false)
+            ->orderBy('id', 'DESC')
             ->paginate(12, 'default');
 
         $db          = \Config\Database::connect();
@@ -565,7 +723,10 @@ class ArenaBelajarController extends BaseController
         }
 
         $items = $builder
-            ->orderBy('courses.title', 'ASC')
+            ->orderBy('courses.featured', 'DESC')
+            ->orderBy('CASE WHEN courses.featured = 1 THEN COALESCE(courses.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(courses.published_at, courses.created_at)', 'DESC', false)
+            ->orderBy('courses.id', 'DESC')
             ->paginate($perPage, 'courses');
 
         $pager = $model->pager;
@@ -636,9 +797,9 @@ class ArenaBelajarController extends BaseController
         $q = trim((string) $request->getGet('q'));
         $status = trim((string) $request->getGet('status'));
         $courseSlug = trim((string) $request->getGet('course'));
-        $perPage = (int) ($request->getGet('per_page') ?: 8);
+        $perPage = (int) ($request->getGet('per_page') ?: 12);
         if ($perPage < 1 || $perPage > 24) {
-            $perPage = 8;
+            $perPage = 12;
         }
 
         $builder = $model
@@ -673,7 +834,10 @@ class ArenaBelajarController extends BaseController
         }
 
         $items = $builder
-            ->orderBy('learning_classes.start_at', 'ASC')
+            ->orderBy('learning_classes.featured', 'DESC')
+            ->orderBy('CASE WHEN learning_classes.featured = 1 THEN COALESCE(learning_classes.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(learning_classes.start_at, learning_classes.created_at)', 'DESC', false)
+            ->orderBy('learning_classes.id', 'DESC')
             ->paginate($perPage, 'classes');
 
         $pager = $model->pager;
@@ -703,7 +867,7 @@ class ArenaBelajarController extends BaseController
             $eCounts = $db->table('enrollments')
                 ->select('class_id, COUNT(id) AS total')
                 ->whereIn('class_id', $classIds)
-                ->whereIn('status', ['active', 'completed'])
+                ->whereIn('status', ['pending', 'active', 'completed'])
                 ->groupBy('class_id')
                 ->get()->getResultArray();
             foreach ($eCounts as $ec) {
@@ -894,9 +1058,9 @@ class ArenaBelajarController extends BaseController
 
         $request = $this->request ?? service('request');
         $courseSearch = trim((string) $request->getGet('q_course'));
-        $perPage = (int) ($request->getGet('per_page') ?: 3);
+        $perPage = (int) ($request->getGet('per_page') ?: 4);
         if ($perPage < 1 || $perPage > 24) {
-            $perPage = 3;
+            $perPage = 4;
         }
 
         $courseModel = new CourseModel();
@@ -913,9 +1077,11 @@ class ArenaBelajarController extends BaseController
                 ->groupEnd();
         }
 
-        // Paginate courses for this program
         $courses = $courseBuilder
-            ->orderBy('id', 'ASC')
+            ->orderBy('featured', 'DESC')
+            ->orderBy('CASE WHEN featured = 1 THEN COALESCE(carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(published_at, created_at)', 'DESC', false)
+            ->orderBy('id', 'DESC')
             ->paginate($perPage, 'courses');
 
         $coursePager = $courseModel->pager;
@@ -933,8 +1099,13 @@ class ArenaBelajarController extends BaseController
             ->where('c.program_id', (int) $program['id'])
             ->where('lc.deleted_at IS NULL', null, false)
             ->where('c.deleted_at IS NULL', null, false)
+            ->where('c.status', 'published')
+            ->where('c.visibility', 'public')
             ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
-            ->orderBy('lc.start_at', 'ASC')
+            ->orderBy('lc.featured', 'DESC')
+            ->orderBy('CASE WHEN lc.featured = 1 THEN COALESCE(lc.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(lc.start_at, lc.created_at)', 'DESC', false)
+            ->orderBy('lc.id', 'DESC')
             ->get()->getResultArray();
 
         $enrolledCount = (int) $db->table('enrollments e')
@@ -1007,6 +1178,7 @@ class ArenaBelajarController extends BaseController
             ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.cover_url AS course_cover_url')
             ->join('courses', 'courses.id = learning_classes.course_id')
             ->where('learning_classes.course_id', (int) $course['id'])
+            ->where('courses.deleted_at IS NULL', null, false)
             ->whereIn('learning_classes.status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
             ->where('courses.status', 'published');
 
@@ -1018,7 +1190,10 @@ class ArenaBelajarController extends BaseController
         }
 
         $classes = $classBuilder
-            ->orderBy('learning_classes.start_at', 'ASC')
+            ->orderBy('learning_classes.featured', 'DESC')
+            ->orderBy('CASE WHEN learning_classes.featured = 1 THEN COALESCE(learning_classes.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(learning_classes.start_at, learning_classes.created_at)', 'DESC', false)
+            ->orderBy('learning_classes.id', 'DESC')
             ->paginate($perPage, 'classes');
 
         $classPager = $classModel->pager;
@@ -1047,7 +1222,7 @@ class ArenaBelajarController extends BaseController
             $enrRows = $db->table('enrollments')
                 ->select('class_id, COUNT(*) as cnt')
                 ->whereIn('class_id', $cClassIds)
-                ->whereIn('status', ['active', 'completed'])
+                ->whereIn('status', ['pending', 'active', 'completed'])
                 ->groupBy('class_id')
                 ->get()->getResultArray();
             foreach ($enrRows as $er) {
@@ -1169,7 +1344,7 @@ class ArenaBelajarController extends BaseController
 
         $enrolledCount = (int) $db->table('enrollments')
             ->where('class_id', (int) $item['id'])
-            ->whereIn('status', ['active', 'completed'])
+            ->whereIn('status', ['pending', 'active', 'completed'])
             ->countAllResults();
 
         $isLoggedIn = session()->get('isLoggedIn') === true;
@@ -1279,18 +1454,15 @@ class ArenaBelajarController extends BaseController
         if ($class === null) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Kelas tidak ditemukan.');
         }
-        if (! in_array($class['status'] ?? null, ['scheduled', 'active', 'open', 'published', 'ongoing'], true)) {
+        // Evaluate registration_open_at & registration_close_at window + capacity strictly
+        $reservedCount = (int) db_connect()->table('enrollments')
+            ->where('class_id', (int) $class['id'])
+            ->whereIn('status', ['pending', 'active', 'completed'])
+            ->countAllResults();
+        $window = \App\Services\LearningService::evaluateClassWindow($class, $reservedCount);
+        if (! $window['can_enroll']) {
             return redirect()->to(route_to('public.learning.class.detail', $slug))
-                ->with('error', 'Kelas tidak dapat diikuti pada status saat ini.');
-        }
-        $now = time();
-        if (! empty($class['registration_open_at']) && strtotime((string) $class['registration_open_at']) > $now) {
-            return redirect()->to(route_to('public.learning.class.detail', $slug))
-                ->with('error', 'Pendaftaran untuk kelas ini belum dibuka.');
-        }
-        if (! empty($class['registration_close_at']) && strtotime((string) $class['registration_close_at']) < $now) {
-            return redirect()->to(route_to('public.learning.class.detail', $slug))
-                ->with('error', 'Pendaftaran untuk kelas ini sudah ditutup.');
+                ->with('error', $window['popup_message']);
         }
         if ((new \App\Models\EnrollmentModel())->alreadyEnrolled($userId, (int) $class['id'])) {
             return redirect()->to(route_to('public.learning.class.detail', $slug))
@@ -1507,5 +1679,36 @@ class ArenaBelajarController extends BaseController
     private function formatSlug(string $slug): string
     {
         return ucwords(str_replace(['-', '_'], ' ', $slug));
+    }
+
+    /**
+     * Attaches published public course counts to program rows using a single grouped query.
+     */
+    private function attachProgramCourseCounts(array &$programs): void
+    {
+        if (empty($programs)) {
+            return;
+        }
+        $ids = array_values(array_unique(array_filter(array_map(static fn($p) => (int) ($p['id'] ?? 0), $programs))));
+        if (empty($ids)) {
+            return;
+        }
+        $rows = db_connect()->table('courses')
+            ->select('program_id, COUNT(*) AS cnt')
+            ->whereIn('program_id', $ids)
+            ->where('status', 'published')
+            ->where('visibility', 'public')
+            ->where('deleted_at', null)
+            ->groupBy('program_id')
+            ->get()->getResultArray();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['program_id']] = (int) $row['cnt'];
+        }
+        foreach ($programs as &$program) {
+            $program['course_count'] = $map[(int) ($program['id'] ?? 0)] ?? 0;
+        }
+        unset($program);
     }
 }

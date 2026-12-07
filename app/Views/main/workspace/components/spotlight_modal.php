@@ -16,6 +16,7 @@
                     <i class="fas fa-times"></i>
                 </button>
                 <kbd class="bg-light text-muted border px-2 py-1 rounded small d-none d-sm-inline font-monospace" style="font-size: 0.72rem;">ESC</kbd>
+                <button type="button" class="btn-close d-sm-none flex-shrink-0 ms-1" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
 
             <!-- Spotlight Results Body -->
@@ -167,6 +168,22 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function safeUrl(url) {
+        var u = String(url || '').trim();
+        if (/^(https?:\/\/|\/)/i.test(u)) return u;
+        return '#';
+    }
+
     function renderResults(data, keyword) {
         selectedIndex = -1;
         allRenderedItems = [];
@@ -178,7 +195,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <i class="fas fa-search"></i>
                 </div>
                 <h6 class="fw-bold text-navy mb-1">Tidak Ditemukan Hasil</h6>
-                <p class="small text-muted mb-0">Tidak ada item yang sesuai dengan kata kunci "${keyword}". Coba kata kunci lainnya.</p>
+                <p class="small text-muted mb-0">Tidak ada item yang sesuai dengan kata kunci "${escapeHtml(keyword)}". Coba kata kunci lainnya.</p>
             `;
             listEl.innerHTML = '';
             return;
@@ -191,26 +208,26 @@ document.addEventListener('DOMContentLoaded', function () {
             html += `
                 <div class="ws-spotlight-category mb-3">
                     <div class="d-flex align-items-center gap-2 px-3 py-1 text-uppercase text-muted fw-bold" style="font-size: 0.68rem; letter-spacing: 0.5px;">
-                        <i class="${cat.icon} text-primary"></i>
-                        <span>${cat.name}</span>
+                        <i class="${escapeHtml(cat.icon || 'fas fa-folder')} text-primary"></i>
+                        <span>${escapeHtml(cat.name || '')}</span>
                     </div>
                     <div class="list-group list-group-flush rounded-3 overflow-hidden">
             `;
 
             cat.items.forEach(function (item) {
                 html += `
-                    <a href="${item.url}" class="list-group-item list-group-item-action ws-spotlight-item p-2 px-3 border-0 d-flex align-items-center justify-content-between gap-3">
+                    <a href="${escapeHtml(safeUrl(item.url))}" class="list-group-item list-group-item-action ws-spotlight-item p-2 px-3 border-0 d-flex align-items-center justify-content-between gap-3">
                         <div class="d-flex align-items-center gap-3 overflow-hidden">
                             <div class="avatar-circle flex-shrink-0 bg-light text-primary" style="width: 36px; height: 36px; font-size: 0.95rem;">
-                                <i class="${item.icon}"></i>
+                                <i class="${escapeHtml(item.icon || 'fas fa-arrow-right')}"></i>
                             </div>
                             <div class="overflow-hidden">
-                                <strong class="text-navy d-block text-truncate small" style="font-size: 0.85rem;">${item.title}</strong>
-                                <small class="text-muted d-block text-truncate" style="font-size: 0.72rem;">${item.subtitle || ''}</small>
+                                <strong class="text-navy d-block text-truncate small" style="font-size: 0.85rem;">${escapeHtml(item.title || '')}</strong>
+                                <small class="text-muted d-block text-truncate" style="font-size: 0.72rem;">${escapeHtml(item.subtitle || '')}</small>
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                            ${item.badge ? `<span class="badge bg-secondary-subtle text-secondary small rounded-pill px-2 py-1" style="font-size: 0.65rem;">${item.badge}</span>` : ''}
+                            ${item.badge ? `<span class="badge bg-secondary-subtle text-secondary small rounded-pill px-2 py-1" style="font-size: 0.65rem;">${escapeHtml(item.badge)}</span>` : ''}
                             <i class="fas fa-chevron-right text-muted opacity-50 small"></i>
                         </div>
                     </a>

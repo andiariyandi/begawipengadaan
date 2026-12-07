@@ -94,14 +94,11 @@ class EventPublicController extends BaseController
         $currentPage  = min($page, $totalPages);
         $offset       = ($currentPage - 1) * $perPage;
 
-        // Sorting: upcoming events first by start_at ASC, past by start_at DESC
-        if ($timeline === 'past') {
-            $builder->orderBy('e.start_at', 'DESC');
-        } else {
-            $nowEsc = $this->db->escape($now);
-            $builder->orderBy("CASE WHEN e.end_at >= {$nowEsc} THEN 0 ELSE 1 END", 'ASC', false)
-                ->orderBy('e.start_at', 'ASC');
-        }
+        // Sorting: item unggulan No. 1 terlebih dahulu, lalu urut berdasarkan tanggal terbaru
+        $builder->orderBy('e.is_featured', 'DESC')
+            ->orderBy('CASE WHEN e.is_featured = 1 THEN COALESCE(e.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('e.start_at', 'DESC')
+            ->orderBy('e.id', 'DESC');
 
         $rawItems = $builder->limit($perPage, $offset)->get()->getResultArray();
 
@@ -782,6 +779,13 @@ class EventPublicController extends BaseController
         } catch (\Throwable) {
         }
 
+        $postQrCheckinUrl = (string) session()->get('post_register_checkin_url_' . $event['id']);
+        if ($postQrCheckinUrl !== '' && $status === 'registered') {
+            session()->remove('post_register_checkin_url_' . $event['id']);
+            return redirect()->to($postQrCheckinUrl)
+                ->with('success', 'Pendaftaran berhasil! Melanjutkan ke proses check-in presensi QR...');
+        }
+
         if ($isSelfPacedActive && $status === 'registered') {
             return redirect()->to(site_url('workspace/peserta/event-saya/' . $event['slug']))
                 ->with('success', 'Pendaftaran berhasil! Anda kini terdaftar pada Mode Pembelajaran Mandiri. Simak rekaman sesi dan selesaikan kuis untuk klaim E-Sertifikat resmi.');
@@ -800,20 +804,21 @@ class EventPublicController extends BaseController
      */
     public function checkinByQr(string $slug)
     {
-        $code = trim((string) ($this->request->getGet('code') ?? ''));
+        $code      = trim((string) ($this->request->getGet('code') ?? ''));
         $targetUrl = site_url('event/' . rawurlencode($slug) . '/presensi' . ($code !== '' ? '?code=' . urlencode($code) : ''));
 
-        // 1. Cek Login
+        // 1. Cek Login: jika belum login, simpan target check-in & arahkan ke halaman login
         $userId = (int) session()->get('user_id');
         if ($userId < 1 || session()->get('isLoggedIn') !== true) {
             session()->set('redirect_url', $targetUrl);
-            return redirect()->to(site_url('masuk'))->with('message', 'Silakan masuk ke akun Anda terlebih dahulu untuk melakukan presensi kegiatan.');
+            return redirect()->to(site_url('dashboard/masuk'))
+                ->with('message', 'Silakan masuk ke akun Anda terlebih dahulu. Setelah masuk, sistem otomatis memeriksa pendaftaran dan mencatat kehadiran Anda.');
         }
 
-        // 2. Query Event (wajib publik & bukan draft/cancelled)
+        // 2. Query Event (wajib publik/internal & bukan draft/cancelled)
         $event = $this->db->table('events')
             ->where('slug', $slug)
-            ->where('visibility', 'public')
+            ->whereIn('visibility', ['public', 'internal'])
             ->where('deleted_at IS NULL')
             ->get()
             ->getRowArray();
@@ -824,45 +829,62 @@ class EventPublicController extends BaseController
 
         $eventId = (int) $event['id'];
 
-        // 3. Validasi Jendela Waktu Presensi (wajib sedang dibuka)
-        $nowTs = time();
-        $openAt  = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
-        $closeAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
-        if ($openAt === null || $openAt > $nowTs) {
-            return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
-                ->with('error', 'Sesi presensi kegiatan ini belum dibuka oleh panitia.');
-        }
-        if ($closeAt !== null && $closeAt <= $nowTs) {
-            return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
-                ->with('error', 'Sesi presensi untuk kegiatan ini sudah ditutup.');
-        }
-
-        // 4. Validasi Pendaftaran Peserta (Wajib Terdaftar / Confirmed / Promoted)
+        // 3. Cek Status Peserta Event terlebih dahulu:
+        //    - Belum terdaftar / dibatalkan / ditolak -> redirect ke detail event landing page untuk daftar
+        //    - Waitlist / pending -> redirect ke halaman status peserta event
         $reg = $this->db->table('event_registrations')
             ->where('event_id', $eventId)
             ->where('user_id', $userId)
             ->get()
             ->getRowArray();
 
-        if (! $reg || ! in_array($reg['status'], \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW, true)) {
-            $statusMsg = match ($reg['status'] ?? '') {
-                'waitlisted', 'waitlist', 'pending' => 'Pendaftaran Anda masih berstatus Waitlist (Antrian) dan belum disetujui panitia.',
-                'cancelled'                         => 'Pendaftaran Anda pada kegiatan ini telah dibatalkan.',
-                'rejected'                          => 'Pendaftaran Anda tidak disetujui panitia (Ditolak / No-Show).',
-                default                             => 'Anda belum terdaftar pada kegiatan "' . esc($event['title']) . '". Silakan melakukan pendaftaran terlebih dahulu untuk dapat presensi.',
-            };
-            return redirect()->to(site_url('event/' . $slug))->with('error', $statusMsg);
+        $participantStatusUrl = site_url('workspace/peserta/event-saya/' . $slug);
+        $landingDetailUrl     = site_url('event/' . $slug);
+
+        if (! $reg) {
+            session()->set('post_register_checkin_url_' . $eventId, $targetUrl);
+            return redirect()->to($landingDetailUrl)
+                ->with('error', 'Anda belum terdaftar pada kegiatan "' . esc($event['title']) . '". Silakan klik Daftar Event terlebih dahulu.');
         }
 
-        // 5. Validasi Wajib Kode Presensi (fail-closed: dilarang bypass tanpa parameter ?code=)
+        $regStatusLower = strtolower(trim((string) ($reg['status'] ?? '')));
+        if (in_array($regStatusLower, \App\Services\Communication\EventRegistrationStatus::PENDING_RAW, true)) {
+            return redirect()->to($participantStatusUrl)
+                ->with('error', 'Status pendaftaran Anda masih Waitlist (Menunggu Persetujuan Panitia), sehingga presensi belum dapat dicatat.');
+        }
+
+        if (! in_array($regStatusLower, \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW, true)) {
+            session()->set('post_register_checkin_url_' . $eventId, $targetUrl);
+            $statusMsg = match ($regStatusLower) {
+                'cancelled' => 'Pendaftaran Anda pada kegiatan ini sebelumnya dibatalkan. Silakan daftar ulang pada halaman event.',
+                'rejected'  => 'Pendaftaran Anda sebelumnya belum disetujui. Silakan periksa detail event pada halaman berikut.',
+                default     => 'Anda belum terdaftar aktif pada kegiatan "' . esc($event['title']) . '". Silakan mendaftar terlebih dahulu.',
+            };
+            return redirect()->to($landingDetailUrl)->with('error', $statusMsg);
+        }
+
+        // 4. Validasi Jendela Waktu Presensi (wajib sedang dibuka) -> arahkan ke status peserta event jika gagal
+        $nowTs   = time();
+        $openAt  = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
+        $closeAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
+        if ($openAt === null || $openAt > $nowTs) {
+            return redirect()->to($participantStatusUrl)
+                ->with('error', 'Sesi presensi kegiatan ini belum dibuka oleh panitia.');
+        }
+        if ($closeAt !== null && $closeAt <= $nowTs) {
+            return redirect()->to($participantStatusUrl)
+                ->with('error', 'Sesi presensi untuk kegiatan ini sudah ditutup.');
+        }
+
+        // 5. Validasi Wajib Kode Presensi (fail-closed)
         $expectedCode = trim((string) ($event['attendance_code'] ?? ''));
         if ($expectedCode === '' || $code === '' || ! hash_equals(strtoupper($expectedCode), strtoupper($code))) {
-            return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
-                ->with('error', 'Kode presensi tidak valid atau tidak disertakan. Silakan scan QR resmi atau masukkan kode presensi melalui Workspace.');
+            return redirect()->to($participantStatusUrl)
+                ->with('error', 'Kode presensi QR tidak valid atau tidak disertakan. Silakan scan QR resmi atau masukkan kode presensi melalui halaman ini.');
         }
 
-        // 5. Atomic Upsert Presensi Kehadiran dalam Transaksi Database
-        $now = date('Y-m-d H:i:s');
+        // 6. Atomic Upsert Presensi Kehadiran dalam Transaksi Database
+        $now   = date('Y-m-d H:i:s');
         $regId = (int) $reg['id'];
 
         $this->db->transBegin();
@@ -896,12 +918,23 @@ class EventPublicController extends BaseController
             $this->db->transCommit();
         } catch (\Throwable $e) {
             $this->db->transRollback();
-            return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
+            return redirect()->to($participantStatusUrl)
                 ->with('error', 'Terjadi kesalahan pencatatan presensi: ' . $e->getMessage());
         }
 
-        return redirect()->to(site_url('workspace/peserta/event-saya/' . $slug))
-            ->with('success', 'Presensi berhasil! Kehadiran Anda pada kegiatan "' . esc($event['title']) . '" telah tercatat secara resmi.');
+        try {
+            $this->auditService->log($userId, 'attendance.checkin_qr', 'attendances', 'event_registration', $regId, ['event_id' => $eventId]);
+        } catch (\Throwable) {
+        }
+
+        return redirect()->to($participantStatusUrl)
+            ->with('success', 'Presensi berhasil! Kehadiran Anda pada kegiatan "' . esc($event['title']) . '" telah tercatat secara resmi.')
+            ->with('ws_status_modal', [
+                'type'    => 'success',
+                'title'   => 'Check-In QR Berhasil!',
+                'message' => 'Kehadiran Anda pada agenda <strong>' . esc($event['title']) . '</strong> telah tercatat secara resmi.',
+                'badge'   => 'Hadir (QR)',
+            ]);
     }
 
     private function formatTypeLabel(string $type): string

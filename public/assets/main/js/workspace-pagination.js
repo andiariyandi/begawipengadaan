@@ -1,58 +1,51 @@
 /**
- * BegawiPengadaan Workspace Smart Table, Pagination & Micro-Interaction Engine
+ * BegawiPengadaan Workspace Smart DataTable, Pagination & User Profile Pop-up Engine
  *
- * 1. Standardized Data Table Engine for `.workspace-content table`:
- *    - Live Search & Multi-Filtering (Status/Category + Date filter)
- *    - Multi-Column Sorting (Click header; Shift+Click for multi-column sort)
- *    - Pagination with Rows-per-Page selector (5, 10, 25, 50, 100, Semua)
- *    - Export to CSV (UTF-8 BOM) & Export to PDF (Official Biro PBJ Lampung Report)
+ * 1. Unified Smart DataTable Engine for `.workspace-content table`:
+ *    - Compact, non-bleeding responsive wrapper + Mobile Card Stack (<768px)
+ *    - Live Search ("Cari data...")
+ *    - Auto multi-category Filter Show dropdowns (Status / Kategori / Tipe / Jenis / dll)
+ *    - Page size selector: 10, 25, 50, 100, 500, Semua Data
+ *    - Sorting on ALL data columns (Header click + Shift multi-sort + Mobile sort select)
+ *    - Export CSV (UTF-8 BOM) & Export PDF (Official Print Report)
+ *    - Clean pagination controls
  * 2. Modular Card/List Pagination Engine for `.ws-paginated-container`
- * 3. Bootstrap Tooltip & Modal Body Portal Initializer
+ * 3. Clickable User Name -> User Detail Profile Modal Pop-up (`#wsUserProfileModal`)
+ * 4. Bootstrap Tooltips & Modal Portal Fix
  */
 (function () {
     'use strict';
 
     /* ==========================================================================
-       PART 1: MODULAR CONTAINER PAGINATION (.ws-paginated-container)
+       PART 1: MODULAR CARD CONTAINER PAGINATION (.ws-paginated-container)
        ========================================================================== */
     function initWsPagination() {
         var containers = document.querySelectorAll('.ws-paginated-container');
         if (!containers || containers.length === 0) return;
 
         containers.forEach(function (container) {
-            if (container.dataset.wsPaginationInitialized === 'true') {
-                return;
-            }
+            if (container.dataset.wsPaginationInitialized === 'true') return;
 
-            // If this container wraps a table that will be handled by Smart Data Table, skip card pagination
-            if (container.querySelector('table thead') && !container.querySelector('.ws-paginated-item:not(tr)')) {
-                // Let Smart Table handle <tr> pagination if it's a table, or enhance it below
-            }
-
-            var pageSize = parseInt(container.getAttribute('data-page-size') || '6', 10);
-            if (isNaN(pageSize) || pageSize < 1) pageSize = 6;
+            var pageSize = parseInt(container.getAttribute('data-page-size') || '10', 10);
+            if (isNaN(pageSize) || pageSize < 1) pageSize = 10;
 
             var items = Array.prototype.slice.call(container.querySelectorAll('.ws-paginated-item'));
-            // If items are <tr> inside a table that Smart Table will enhance, let Smart Table handle it
             if (items.length > 0 && items[0].tagName === 'TR' && items[0].closest('table')) {
-                return;
+                return; // Handled by Smart DataTable
             }
 
             var totalItems = items.length;
-            var existingControls = container.querySelector('.ws-pagination-controls');
-            if (existingControls) {
-                existingControls.remove();
-            }
+            var nextSiblingEl = container.nextElementSibling;
+            var existingControls = container.querySelector('.ws-pagination-controls')
+                || (nextSiblingEl && nextSiblingEl.classList && nextSiblingEl.classList.contains('ws-pagination-controls') ? nextSiblingEl : null);
+            if (existingControls) existingControls.remove();
 
-            if (totalItems <= pageSize) {
-                items.forEach(function (item) {
-                    item.style.display = '';
-                });
+            if (totalItems === 0 || (totalItems <= pageSize && container.getAttribute('data-always-paginate') !== 'true')) {
+                items.forEach(function (item) { item.style.display = ''; });
                 return;
             }
 
             var currentPage = 1;
-
             var controls = document.createElement('div');
             controls.className = 'ws-pagination-controls d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top';
 
@@ -65,10 +58,10 @@
             var sizeSelect = document.createElement('select');
             sizeSelect.className = 'ws-dt-select';
             sizeSelect.title = 'Jumlah item per halaman';
-            [4, 6, 8, 12, 24, 999].forEach(function (sz) {
+            [6, 12, 24, 48, 9999].forEach(function (sz) {
                 var opt = document.createElement('option');
                 opt.value = String(sz);
-                opt.textContent = sz === 999 ? 'Semua' : sz + ' / hal';
+                opt.textContent = sz === 9999 ? 'Semua' : sz + ' / hal';
                 if (sz === pageSize) opt.selected = true;
                 sizeSelect.appendChild(opt);
             });
@@ -82,12 +75,12 @@
             var prevBtn = document.createElement('button');
             prevBtn.type = 'button';
             prevBtn.className = 'ws-page-btn ws-page-btn-nav';
-            prevBtn.innerHTML = '<i class="fas fa-chevron-left me-1"></i> Prev';
+            prevBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';
 
             var nextBtn = document.createElement('button');
             nextBtn.type = 'button';
             nextBtn.className = 'ws-page-btn ws-page-btn-nav';
-            nextBtn.innerHTML = 'Next <i class="fas fa-chevron-right ms-1"></i>';
+            nextBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
 
             var pagesSpan = document.createElement('span');
             pagesSpan.className = 'd-inline-flex gap-1 align-items-center';
@@ -95,23 +88,36 @@
             nav.appendChild(prevBtn);
             nav.appendChild(pagesSpan);
             nav.appendChild(nextBtn);
-
             controls.appendChild(leftWrap);
             controls.appendChild(nav);
-            container.appendChild(controls);
+
+            if (container.classList.contains('wsh-swipe-row') && container.parentNode) {
+                container.parentNode.insertBefore(controls, container.nextSibling);
+            } else {
+                container.appendChild(controls);
+            }
 
             function renderPage(page) {
-                var totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-                currentPage = Math.max(1, Math.min(page, totalPages));
-                var startIndex = (currentPage - 1) * pageSize;
-                var endIndex = startIndex + pageSize;
+                var activeItems = items.filter(function (el) {
+                    return el.dataset.wsFilterHidden !== '1';
+                });
+                var totalActive = activeItems.length;
+                var totalPages  = Math.max(1, Math.ceil(totalActive / pageSize));
+                currentPage     = Math.max(1, Math.min(page, totalPages));
+                var startIndex  = (currentPage - 1) * pageSize;
+                var endIndex    = startIndex + pageSize;
 
-                items.forEach(function (item, idx) {
-                    item.style.display = (idx >= startIndex && idx < endIndex) ? '' : 'none';
+                items.forEach(function (item) { item.style.display = 'none'; });
+                activeItems.forEach(function (item, idx) {
+                    if (idx >= startIndex && idx < endIndex) {
+                        item.style.display = '';
+                    }
                 });
 
-                var visibleEnd = Math.min(endIndex, totalItems);
-                infoSpan.textContent = (startIndex + 1) + '-' + visibleEnd + ' dari ' + totalItems;
+                var visibleEnd = Math.min(endIndex, totalActive);
+                infoSpan.textContent = totalActive > 0
+                    ? (startIndex + 1) + '-' + visibleEnd + ' dari ' + totalActive
+                    : '0 data';
 
                 prevBtn.disabled = (currentPage === 1);
                 nextBtn.disabled = (currentPage === totalPages);
@@ -130,13 +136,11 @@
                     var pBtn = document.createElement('button');
                     pBtn.type = 'button';
                     pBtn.className = 'ws-page-btn' + (p === currentPage ? ' active' : '');
-                    pBtn.textContent = p;
+                    pBtn.textContent = String(p);
                     (function (targetPage) {
                         pBtn.addEventListener('click', function (e) {
                             e.preventDefault();
-                            if (targetPage !== currentPage) {
-                                renderPage(targetPage);
-                            }
+                            if (targetPage !== currentPage) renderPage(targetPage);
                         });
                     })(p);
                     pagesSpan.appendChild(pBtn);
@@ -144,18 +148,21 @@
             }
 
             sizeSelect.addEventListener('change', function () {
-                pageSize = parseInt(sizeSelect.value, 10) || 6;
+                pageSize = parseInt(sizeSelect.value, 10) || 10;
                 renderPage(1);
             });
-
             prevBtn.addEventListener('click', function (e) {
                 e.preventDefault();
                 if (currentPage > 1) renderPage(currentPage - 1);
             });
-
             nextBtn.addEventListener('click', function (e) {
                 e.preventDefault();
                 renderPage(currentPage + 1);
+            });
+            container.addEventListener('ws:refresh-order', function () {
+                items = Array.prototype.slice.call(container.querySelectorAll('.ws-paginated-item'));
+                totalItems = items.length;
+                renderPage(1);
             });
 
             container.dataset.wsPaginationInitialized = 'true';
@@ -163,13 +170,29 @@
         });
     }
 
+    window.BegawiRefreshPagination = function (selector) {
+        var el = typeof selector === 'string' ? document.querySelector(selector) : selector;
+        if (!el) return;
+        el.dataset.wsPaginationInitialized = 'false';
+        initWsPagination();
+    };
+
     /* ==========================================================================
-       PART 2: SMART DATA TABLE ENGINE (Search, Multi-Filter, Multi-Sort, Export)
+       PART 2: UNIFIED SMART DATATABLE ENGINE
        ========================================================================== */
+    function escapeHtml(str) {
+        return String(str === undefined || str === null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     function cleanCellText(cell) {
         if (!cell) return '';
         var clone = cell.cloneNode(true);
-        var ignored = clone.querySelectorAll('button, form, .dropdown-menu, script, style, .no-export');
+        var ignored = clone.querySelectorAll('button.btn, form, .dropdown-menu, script, style, .no-export, .ws-user-trigger-caret');
         ignored.forEach(function (el) { el.remove(); });
         return (clone.textContent || '').replace(/\s+/g, ' ').trim();
     }
@@ -179,10 +202,12 @@
             return { type: 'number', val: rawText };
         }
         var str = String(rawText !== undefined && rawText !== null ? rawText : '').trim();
-        if (!str || str === '-') return { type: 'empty', val: '' };
+        if (!str || str === '-' || str === '–' || str === '—') {
+            return { type: 'empty', val: '' };
+        }
 
-        // Check dd/mm/yyyy or dd-mm-yyyy with optional HH:mm
-        var dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+        // 1. Date dd/mm/yyyy or dd-mm-yyyy with optional HH:mm[:ss]
+        var dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[,\s]+(\d{1,2}):(\d{2}))?/);
         if (dmy) {
             var ts = new Date(
                 parseInt(dmy[3], 10),
@@ -194,12 +219,12 @@
             if (!isNaN(ts)) return { type: 'number', val: ts };
         }
 
-        // Check dd Mmm yyyy (e.g., 24 Okt 2026 or 24 Oct 2026)
+        // 2. Indonesian / English month date (24 Okt 2026, 05 Des 2026)
         var months = {
             jan: 0, feb: 1, mar: 2, apr: 3, mei: 4, may: 4, jun: 5,
-            jul: 6, agu: 7, aug: 7, sep: 8, okt: 9, oct: 9, nov: 10, des: 11, dec: 11
+            jul: 6, agu: 7, aug: 7, sep: 8, okt: 9, oct: 9, nop: 10, nov: 10, des: 11, dec: 11
         };
-        var dMonY = str.match(/(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})(?:[,\s]+(\d{1,2}):(\d{2}))?/);
+        var dMonY = str.match(/^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})(?:[,\s]+(\d{1,2}):(\d{2}))?/);
         if (dMonY) {
             var mKey = dMonY[2].toLowerCase().substring(0, 3);
             if (months[mKey] !== undefined) {
@@ -214,42 +239,56 @@
             }
         }
 
-        // Check numeric / percentage / ID (#123)
-        var numCandidate = str.replace(/^[#Rp\s]+/i, '').replace(/[%]/g, '').replace(/\s.*$/, '');
-        if (/^-?\d+([.,]\d+)?$/.test(numCandidate)) {
-            var numVal = parseFloat(numCandidate.replace(',', '.'));
-            if (!isNaN(numVal)) return { type: 'number', val: numVal };
+        // 3. Indonesian currency: Rp 1.250.000 or Rp 1.250.000,50
+        var rpMatch = str.match(/^rp\s*(-?\d[\d.]*(?:,\d+)?)/i);
+        if (rpMatch) {
+            var rpNum = parseFloat(rpMatch[1].replace(/\./g, '').replace(',', '.'));
+            if (!isNaN(rpNum)) return { type: 'number', val: rpNum };
+        }
+
+        // 4. Thousand-separated integers like 1.250 or 12.345.678
+        if (/^-?\d{1,3}(\.\d{3})+$/.test(str)) {
+            var intVal = parseInt(str.replace(/\./g, ''), 10);
+            if (!isNaN(intVal)) return { type: 'number', val: intVal };
+        }
+
+        // 5. Generic prefix numbers (#42, Ke-2, 85.5%, 4/10, +12.5)
+        var stripped = str.replace(/^(#|ke[-\s]*)/i, '').replace(/\s*(%|wib|orang|peserta|soal|modul|materi|data|paket|kali|submission|menit|mnt)\b.*$/i, '').trim();
+        if (/^[+-]?\d+([.,]\d+)?$/.test(stripped)) {
+            var gNum = parseFloat(stripped.replace(',', '.'));
+            if (!isNaN(gNum)) return { type: 'number', val: gNum };
         }
 
         return { type: 'string', val: str.toLowerCase() };
     }
 
     function detectTableTitle(table) {
-        var card = table.closest('.card, .workspace-panel, .ws-section-card');
-        if (card) {
-            var heading = card.querySelector('h2, h3, h4, h5, h6, .card-title');
+        var explicit = table.getAttribute('data-ws-title') || table.getAttribute('data-export-title');
+        if (explicit && explicit.trim()) return explicit.trim();
+
+        var panel = table.closest('.wsp-panel, .card, .workspace-panel, .ws-section-card, .wsh-panel');
+        if (panel) {
+            var heading = panel.querySelector('.wsp-panel__title, .wsh-panel__title, h2, h3, h4, h5, .card-title');
             if (heading && heading.textContent.trim()) {
                 return heading.textContent.replace(/\s+/g, ' ').trim();
             }
         }
-        var pageHeader = document.querySelector('.ws-page-header h1, .ws-page-header h2, .workspace-breadcrumb h2');
-        return pageHeader ? pageHeader.textContent.trim() : 'Data Tabel Workspace';
+        var heroTitle = document.querySelector('.wsp-hero__title, .ws-page-header h1, .workspace-breadcrumb h2');
+        return heroTitle ? heroTitle.textContent.replace(/\s+/g, ' ').trim() : 'Data Tabel Workspace';
     }
 
     function exportTableToCSV(table, headers, visibleRows, exportableCols, title) {
         var csvLines = [];
-        var headerRow = exportableCols.map(function (colIdx) {
+        csvLines.push(exportableCols.map(function (colIdx) {
             return '"' + (headers[colIdx] || '').replace(/"/g, '""') + '"';
-        });
-        csvLines.push(headerRow.join(','));
+        }).join(','));
 
         visibleRows.forEach(function (tr) {
             var cells = tr.querySelectorAll('td, th');
-            var line = exportableCols.map(function (colIdx) {
+            csvLines.push(exportableCols.map(function (colIdx) {
                 var text = cleanCellText(cells[colIdx]);
                 return '"' + text.replace(/"/g, '""') + '"';
-            });
-            csvLines.push(line.join(','));
+            }).join(','));
         });
 
         var csvContent = '\uFEFF' + csvLines.join('\r\n');
@@ -272,9 +311,9 @@
             day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
         });
 
-        var thHtml = '<th style="width:40px;text-align:center;">No</th>';
+        var thHtml = '<th style="width:36px;text-align:center;">No</th>';
         exportableCols.forEach(function (colIdx) {
-            thHtml += '<th>' + (headers[colIdx] || '') + '</th>';
+            thHtml += '<th>' + escapeHtml(headers[colIdx] || '') + '</th>';
         });
 
         var trHtml = '';
@@ -283,38 +322,35 @@
             trHtml += '<tr><td style="text-align:center;">' + (idx + 1) + '</td>';
             exportableCols.forEach(function (colIdx) {
                 var txt = cleanCellText(cells[colIdx]);
-                var safeTxt = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                trHtml += '<td>' + (safeTxt || '-') + '</td>';
+                trHtml += '<td>' + (escapeHtml(txt) || '-') + '</td>';
             });
             trHtml += '</tr>';
         });
 
         var html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">' +
-            '<title>Cetak PDF - ' + title + '</title>' +
+            '<title>Cetak PDF - ' + escapeHtml(title) + '</title>' +
             '<style>' +
-            'body { font-family: Arial, Helvetica, sans-serif; color: #111827; margin: 24px; font-size: 11pt; }' +
-            '.kop { text-align: center; border-bottom: 3px double #082f5c; padding-bottom: 12px; margin-bottom: 18px; }' +
-            '.kop h4 { margin: 0; font-size: 11pt; font-weight: 700; color: #334155; letter-spacing: 0.5px; text-transform: uppercase; }' +
-            '.kop h2 { margin: 4px 0; font-size: 14pt; font-weight: 800; color: #082f5c; text-transform: uppercase; }' +
-            '.kop p { margin: 2px 0 0; font-size: 9pt; color: #475569; }' +
-            '.meta { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 12px; font-size: 9.5pt; }' +
-            '.meta h3 { margin: 0; font-size: 12pt; color: #082f5c; }' +
-            'table { width: 100%; border-collapse: collapse; margin-top: 8px; }' +
-            'th, td { border: 1px solid #94a3b8; padding: 7px 9px; font-size: 9.5pt; text-align: left; vertical-align: top; }' +
-            'th { background: #082f5c; color: #ffffff; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-            'tr:nth-child(even) td { background: #f8fafc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-            '@media print { @page { size: A4 landscape; margin: 12mm; } body { margin: 0; } }' +
+            'body{font-family:Arial,Helvetica,sans-serif;color:#111827;margin:20px;font-size:10pt;}' +
+            '.kop{text-align:center;border-bottom:3px double #082f5c;padding-bottom:10px;margin-bottom:14px;}' +
+            '.kop h4{margin:0;font-size:10pt;font-weight:700;color:#334155;letter-spacing:.5px;text-transform:uppercase;}' +
+            '.kop h2{margin:3px 0;font-size:13pt;font-weight:800;color:#082f5c;text-transform:uppercase;}' +
+            '.kop p{margin:2px 0 0;font-size:8.5pt;color:#475569;}' +
+            '.meta{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;font-size:9.5pt;}' +
+            '.meta h3{margin:0;font-size:11.5pt;color:#082f5c;}' +
+            'table{width:100%;border-collapse:collapse;margin-top:6px;}' +
+            'th,td{border:1px solid #94a3b8;padding:6px 8px;font-size:8.8pt;text-align:left;vertical-align:top;word-break:break-word;}' +
+            'th{background:#082f5c;color:#fff;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+            'tr:nth-child(even) td{background:#f8fafc;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+            '@media print{@page{size:A4 landscape;margin:10mm;}body{margin:0;}}' +
             '</style></head><body>' +
             '<div class="kop">' +
             '<h4>Pemerintah Provinsi Lampung</h4>' +
             '<h2>Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung</h2>' +
-            '<p>Portal Ekosistem Pembelajaran &amp; Kinerja BegawiPengadaan &bull; Dicetak pada: ' + printedAt + ' WIB</p>' +
+            '<p>Portal BegawiPengadaan &bull; Dicetak pada: ' + escapeHtml(printedAt) + ' WIB</p>' +
             '</div>' +
-            '<div class="meta">' +
-            '<div><h3>' + title + '</h3><span>Total Baris Tercetak: <strong>' + visibleRows.length + ' Data</strong></span></div>' +
-            '</div>' +
+            '<div class="meta"><div><h3>' + escapeHtml(title) + '</h3></div><div>Total: <strong>' + visibleRows.length + ' Data</strong></div></div>' +
             '<table><thead><tr>' + thHtml + '</tr></thead><tbody>' + trHtml + '</tbody></table>' +
-            '<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script>' +
+            '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
             '</body></html>';
 
         var win = window.open('', '_blank');
@@ -322,17 +358,51 @@
             win.document.open();
             win.document.write(html);
             win.document.close();
+        } else {
+            var blockMsg = 'Browser memblokir jendela pratinjau cetak PDF. Mohon izinkan pop-up untuk situs ini lalu coba lagi.';
+            if (window.BegawiModal && typeof window.BegawiModal.warning === 'function') {
+                window.BegawiModal.warning(blockMsg, 'Pop-up Cetak PDF Terblokir');
+            } else {
+                alert(blockMsg);
+            }
         }
     }
 
+    function extractCellFilterValues(cell) {
+        if (!cell) return [];
+        var vals = [];
+        var badges = cell.querySelectorAll('.badge, .wsp-badge-code');
+        if (badges.length > 0) {
+            badges.forEach(function (b) {
+                var txt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+                if (txt && txt.length >= 2 && txt.length <= 40 && !/^\d+(\.\d+)?$/.test(txt)) {
+                    vals.push(txt);
+                }
+            });
+        }
+        if (vals.length === 0) {
+            var raw = cleanCellText(cell);
+            if (raw && raw !== '-' && raw !== '–' && raw.length >= 2 && raw.length <= 42) {
+                vals.push(raw);
+            }
+        }
+        return vals;
+    }
+
     function initWsSmartTables() {
-        var contentArea = document.querySelector('.workspace-content');
+        var contentArea = document.querySelector('.workspace-content, .workspace-shell');
         if (!contentArea) return;
 
         var tables = contentArea.querySelectorAll('table');
         tables.forEach(function (table) {
             if (table.dataset.wsSmartTableInitialized === 'true') return;
-            if (table.classList.contains('ws-no-datatable') || table.classList.contains('ws-print-table')) return;
+            if (table.classList.contains('ws-no-datatable') ||
+                table.classList.contains('ws-print-table') ||
+                table.classList.contains('transcript-table') ||
+                table.classList.contains('table-roster')) {
+                return;
+            }
+            if (table.closest('.modal')) return;
 
             var thead = table.querySelector('thead');
             var tbody = table.querySelector('tbody');
@@ -341,15 +411,25 @@
             var headerCells = Array.prototype.slice.call(thead.querySelectorAll('tr:first-child > th, tr:first-child > td'));
             if (headerCells.length < 2) return;
 
-            var allBodyRows = Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr'));
-            // Filter out single "empty state" row that spans all columns
-            var dataRows = allBodyRows.filter(function (tr) {
+            // Collect primary rows & keep any sibling tr.collapse paired with its primary row
+            var rawBodyRows = Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr'));
+            var dataRows = [];
+            for (var r = 0; r < rawBodyRows.length; r++) {
+                var tr = rawBodyRows[r];
+                if (tr.classList.contains('collapse')) {
+                    if (dataRows.length > 0) {
+                        dataRows[dataRows.length - 1]._wsCollapsePartner = tr;
+                    }
+                    continue;
+                }
                 var tds = tr.querySelectorAll('td');
                 if (tds.length === 1 && parseInt(tds[0].getAttribute('colspan') || '1', 10) > 1) {
-                    return false;
+                    continue;
                 }
-                return tds.length > 0;
-            });
+                if (tds.length > 0) {
+                    dataRows.push(tr);
+                }
+            }
 
             if (dataRows.length === 0) {
                 table.dataset.wsSmartTableInitialized = 'true';
@@ -357,52 +437,107 @@
             }
 
             table.dataset.wsSmartTableInitialized = 'true';
+            table.classList.add('ws-datatable');
 
             var headers = headerCells.map(function (th) {
                 return (th.textContent || '').replace(/\s+/g, ' ').trim();
             });
 
+            // All data columns (except checkbox-only & action buttons) are sortable and exportable
+            var sortableCols = [];
             var exportableCols = [];
             headerCells.forEach(function (th, idx) {
                 var label = headers[idx].toLowerCase();
                 var hasCheckbox = !!th.querySelector('input[type="checkbox"]');
-                if (!hasCheckbox && label !== 'aksi' && label !== 'aksi cepat' && label !== 'tindakan' && label !== 'action' && label !== '') {
-                    exportableCols.push(idx);
+                var isActionCol = (label === 'aksi' || label === 'aksi cepat' || label === 'aksi manajemen' || label === 'tindakan' || label === 'action' || label === 'opsi');
+                if (!hasCheckbox && !isActionCol) {
+                    sortableCols.push(idx);
+                    if (label !== '') {
+                        exportableCols.push(idx);
+                    }
                 }
             });
 
-            // Collect distinct badge/status values for auto-filter
-            var statusSet = {};
-            dataRows.forEach(function (tr) {
-                var badges = tr.querySelectorAll('.badge');
-                badges.forEach(function (b) {
-                    var txt = (b.textContent || '').replace(/\s+/g, ' ').trim();
-                    if (txt && txt.length >= 2 && txt.length <= 32 && !/^\d+$/.test(txt) && !/^#/.test(txt)) {
-                        statusSet[txt] = (statusSet[txt] || 0) + 1;
+            // Auto-detect up to 2 categorical Filter Show columns (kategori/type/status/jenis/metode/dll)
+            var filterKeywordRegex = /(status|kategori|type|tipe|jenis|metode|peran|role|risiko|zona|kelulusan|review|diff|format|program|kelas|bidang|pelaksanaan)/i;
+            var filterConfigs = [];
+            if (dataRows.length >= 2) {
+                var candidateCols = [];
+                sortableCols.forEach(function (colIdx) {
+                    var hdr = headers[colIdx] || '';
+                    if (!hdr || hdr === '#' || /^no\.?$/i.test(hdr)) return;
+
+                    var valueMap = {};
+                    var badgeHits = 0;
+                    dataRows.forEach(function (tr) {
+                        var cell = tr.querySelectorAll('td, th')[colIdx];
+                        if (!cell) return;
+                        if (cell.querySelector('.badge')) badgeHits++;
+                        extractCellFilterValues(cell).forEach(function (v) {
+                            valueMap[v] = (valueMap[v] || 0) + 1;
+                        });
+                    });
+
+                    var keys = Object.keys(valueMap);
+                    var isKeywordCol = filterKeywordRegex.test(hdr);
+                    if (keys.length >= 2 && keys.length <= 25 && (isKeywordCol || badgeHits >= Math.ceil(dataRows.length * 0.4))) {
+                        candidateCols.push({
+                            colIdx: colIdx,
+                            label: hdr,
+                            priority: (isKeywordCol ? 10 : 0) + (badgeHits > 0 ? 5 : 0) - keys.length * 0.1,
+                            options: keys.sort(),
+                            counts: valueMap
+                        });
                     }
                 });
-            });
-            var statusOptions = Object.keys(statusSet).sort();
 
-            var defaultPageSize = parseInt(table.getAttribute('data-page-size') || '10', 10) || 10;
+                candidateCols.sort(function (a, b) { return b.priority - a.priority; });
+                filterConfigs = candidateCols.slice(0, 2);
+            }
+
+            // Fallback: scan general badges if no column header matched
+            if (filterConfigs.length === 0 && dataRows.length >= 2) {
+                var fallbackMap = {};
+                dataRows.forEach(function (tr) {
+                    tr.querySelectorAll('.badge').forEach(function (b) {
+                        var t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (t && t.length >= 2 && t.length <= 32 && !/^\d+$/.test(t) && !/^#/.test(t)) {
+                            fallbackMap[t] = (fallbackMap[t] || 0) + 1;
+                        }
+                    });
+                });
+                var fbKeys = Object.keys(fallbackMap).sort();
+                if (fbKeys.length >= 2 && fbKeys.length <= 25) {
+                    filterConfigs.push({
+                        colIdx: -1,
+                        label: 'Status / Kategori',
+                        options: fbKeys,
+                        counts: fallbackMap
+                    });
+                }
+            }
+
+            var attrSize = parseInt(table.getAttribute('data-page-size') || '10', 10);
+            var allowedSizes = [10, 25, 50, 100, 500, 999999];
+            var defaultPageSize = allowedSizes.indexOf(attrSize) !== -1 ? attrSize : 10;
+
             var state = {
                 search: '',
-                statusFilter: '',
+                colFilters: {}, // { colIdxStr: selectedLowerValue }
                 pageSize: defaultPageSize,
                 currentPage: 1,
-                sortStack: [] // [{ colIdx: number, dir: 'asc'|'desc' }]
+                sortStack: [] // [{ colIdx, dir }]
             };
 
-            // Store original index on each row for stable reset
             dataRows.forEach(function (tr, i) {
                 tr.dataset.wsOrigIndex = String(i);
             });
 
-            // Setup Sortable Headers
+            // Enable sorting on ALL sortable columns
             headerCells.forEach(function (th, colIdx) {
-                if (exportableCols.indexOf(colIdx) === -1) return;
+                if (sortableCols.indexOf(colIdx) === -1) return;
                 th.classList.add('ws-sortable-th');
-                th.setAttribute('title', 'Klik untuk mengurutkan kolom (Shift + Klik untuk multi-kolom)');
+                th.setAttribute('title', 'Urutkan kolom ini (Shift+Klik multi-kolom)');
 
                 var icon = document.createElement('i');
                 icon.className = 'fas fa-sort ws-sort-icon';
@@ -423,7 +558,6 @@
                     }
 
                     if (ev.shiftKey) {
-                        // Multi-column sort
                         if (existingIdx === -1) {
                             state.sortStack.push({ colIdx: colIdx, dir: 'asc' });
                         } else if (state.sortStack[existingIdx].dir === 'asc') {
@@ -432,63 +566,25 @@
                             state.sortStack.splice(existingIdx, 1);
                         }
                     } else {
-                        // Single-column sort
-                        var defaultDir = th.getAttribute('data-default-sort-dir') || 'asc';
+                        var defDir = th.getAttribute('data-default-sort-dir') || 'asc';
                         if (existingIdx !== -1 && state.sortStack.length === 1) {
-                            if (state.sortStack[0].dir === defaultDir) {
-                                state.sortStack[0].dir = (defaultDir === 'asc' ? 'desc' : 'asc');
+                            if (state.sortStack[0].dir === defDir) {
+                                state.sortStack[0].dir = (defDir === 'asc' ? 'desc' : 'asc');
                             } else {
                                 state.sortStack = [];
                             }
                         } else {
-                            state.sortStack = [{ colIdx: colIdx, dir: defaultDir }];
+                            state.sortStack = [{ colIdx: colIdx, dir: defDir }];
                         }
                     }
 
-                    updateSortHeaderUI();
+                    updateSortUI();
                     state.currentPage = 1;
                     refreshTable();
                 });
             });
 
-            function updateSortHeaderUI() {
-                headerCells.forEach(function (th, colIdx) {
-                    var icon = th.querySelector('.ws-sort-icon');
-                    var badge = th.querySelector('.ws-sort-order-badge');
-                    if (!icon) return;
-
-                    var entry = null;
-                    var orderNum = 0;
-                    for (var i = 0; i < state.sortStack.length; i++) {
-                        if (state.sortStack[i].colIdx === colIdx) {
-                            entry = state.sortStack[i];
-                            orderNum = i + 1;
-                            break;
-                        }
-                    }
-
-                    if (!entry) {
-                        th.removeAttribute('data-sort-dir');
-                        icon.className = 'fas fa-sort ws-sort-icon';
-                        if (badge) badge.classList.add('d-none');
-                    } else {
-                        th.setAttribute('data-sort-dir', entry.dir);
-                        icon.className = entry.dir === 'asc'
-                            ? 'fas fa-sort-up ws-sort-icon'
-                            : 'fas fa-sort-down ws-sort-icon';
-                        if (badge) {
-                            if (state.sortStack.length > 1) {
-                                badge.textContent = String(orderNum);
-                                badge.classList.remove('d-none');
-                            } else {
-                                badge.classList.add('d-none');
-                            }
-                        }
-                    }
-                });
-            }
-
-            // Build Toolbar
+            // Build Toolbar: Cari Data, Filter Show, Sort Mobile, Show 10/25/50/100/500/Semua Data, Export CSV & PDF
             var toolbar = document.createElement('div');
             toolbar.className = 'ws-dt-toolbar no-print';
 
@@ -501,39 +597,86 @@
             var searchInput = document.createElement('input');
             searchInput.type = 'search';
             searchInput.className = 'ws-dt-search-input';
-            searchInput.placeholder = 'Cari di tabel ini...';
+            searchInput.placeholder = 'Cari data...';
+            searchInput.setAttribute('aria-label', 'Cari data tabel');
             searchWrap.appendChild(searchInput);
             leftBar.appendChild(searchWrap);
 
-            var statusSelect = null;
-            if (statusOptions.length > 1) {
-                statusSelect = document.createElement('select');
-                statusSelect.className = 'ws-dt-select';
-                statusSelect.title = 'Filter berdasarkan Status / Kategori';
-                var defaultOpt = document.createElement('option');
-                defaultOpt.value = '';
-                defaultOpt.textContent = 'Semua Status / Kategori';
-                statusSelect.appendChild(defaultOpt);
+            // Render Filter Show selects
+            filterConfigs.forEach(function (cfg) {
+                var sel = document.createElement('select');
+                sel.className = 'ws-dt-select ws-dt-filter-select';
+                sel.title = 'Filter ' + cfg.label;
+                sel.setAttribute('aria-label', 'Filter ' + cfg.label);
 
-                statusOptions.forEach(function (st) {
-                    var opt = document.createElement('option');
-                    opt.value = st.toLowerCase();
-                    opt.textContent = st + ' (' + statusSet[st] + ')';
-                    statusSelect.appendChild(opt);
+                var defOpt = document.createElement('option');
+                defOpt.value = '';
+                defOpt.textContent = 'Semua ' + cfg.label;
+                sel.appendChild(defOpt);
+
+                cfg.options.forEach(function (optVal) {
+                    var o = document.createElement('option');
+                    o.value = optVal.toLowerCase();
+                    o.textContent = optVal + ' (' + cfg.counts[optVal] + ')';
+                    sel.appendChild(o);
                 });
-                leftBar.appendChild(statusSelect);
-            }
+
+                sel.addEventListener('change', function () {
+                    state.colFilters[String(cfg.colIdx)] = sel.value;
+                    state.currentPage = 1;
+                    refreshTable();
+                });
+
+                leftBar.appendChild(sel);
+            });
+
+            // Mobile Sort selector (since thead is hidden on <768px card view)
+            var mobSortSelect = document.createElement('select');
+            mobSortSelect.className = 'ws-dt-select ws-dt-mob-sort';
+            mobSortSelect.title = 'Urutkan kolom';
+            mobSortSelect.setAttribute('aria-label', 'Urutkan kolom');
+            var mobDef = document.createElement('option');
+            mobDef.value = '';
+            mobDef.textContent = 'Urutkan: Default';
+            mobSortSelect.appendChild(mobDef);
+            sortableCols.forEach(function (colIdx) {
+                var hName = headers[colIdx] || ('Kolom ' + (colIdx + 1));
+                var optAsc = document.createElement('option');
+                optAsc.value = colIdx + ':asc';
+                optAsc.textContent = hName + ' (A-Z / Kecil)';
+                mobSortSelect.appendChild(optAsc);
+
+                var optDesc = document.createElement('option');
+                optDesc.value = colIdx + ':desc';
+                optDesc.textContent = hName + ' (Z-A / Besar)';
+                mobSortSelect.appendChild(optDesc);
+            });
+            mobSortSelect.addEventListener('change', function () {
+                var v = mobSortSelect.value;
+                if (!v) {
+                    state.sortStack = [];
+                } else {
+                    var parts = v.split(':');
+                    state.sortStack = [{ colIdx: parseInt(parts[0], 10), dir: parts[1] }];
+                }
+                updateSortUI();
+                state.currentPage = 1;
+                refreshTable();
+            });
 
             var rightBar = document.createElement('div');
             rightBar.className = 'ws-dt-toolbar-right';
+            rightBar.appendChild(mobSortSelect);
 
+            // Row Count selector: 10 / 25 / 50 / 100 / 500 / Semua Data
             var pageSizeSelect = document.createElement('select');
             pageSizeSelect.className = 'ws-dt-select';
-            pageSizeSelect.title = 'Jumlah baris per halaman';
-            [5, 10, 25, 50, 100, 9999].forEach(function (sz) {
+            pageSizeSelect.title = 'Jumlah data yang ditampilkan';
+            pageSizeSelect.setAttribute('aria-label', 'Jumlah data yang ditampilkan');
+            allowedSizes.forEach(function (sz) {
                 var opt = document.createElement('option');
                 opt.value = String(sz);
-                opt.textContent = sz === 9999 ? 'Semua Baris' : sz + ' baris';
+                opt.textContent = sz === 999999 ? 'Semua Data' : sz + ' Data';
                 if (sz === defaultPageSize) opt.selected = true;
                 pageSizeSelect.appendChild(opt);
             });
@@ -542,25 +685,26 @@
             var csvBtn = document.createElement('button');
             csvBtn.type = 'button';
             csvBtn.className = 'ws-dt-export-btn ws-dt-export-btn--csv';
-            csvBtn.title = 'Unduh data tabel dalam format CSV (Excel)';
+            csvBtn.title = 'Ekspor ke CSV';
             csvBtn.innerHTML = '<i class="fas fa-file-csv text-success"></i> <span>CSV</span>';
             rightBar.appendChild(csvBtn);
 
             var pdfBtn = document.createElement('button');
             pdfBtn.type = 'button';
             pdfBtn.className = 'ws-dt-export-btn ws-dt-export-btn--pdf';
-            pdfBtn.title = 'Ekspor / Cetak data tabel ke PDF resmi';
+            pdfBtn.title = 'Ekspor / Cetak PDF';
             pdfBtn.innerHTML = '<i class="fas fa-file-pdf text-danger"></i> <span>PDF</span>';
             rightBar.appendChild(pdfBtn);
 
             toolbar.appendChild(leftBar);
             toolbar.appendChild(rightBar);
 
-            // Insert Toolbar before table or its .table-responsive wrapper
+            // Wrap tableContainer inside unified card shell (.ws-dt-shell) or insert toolbar + footer cleanly
             var tableContainer = table.closest('.table-responsive') || table;
+            tableContainer.classList.add('ws-dt-table-wrap');
             tableContainer.parentNode.insertBefore(toolbar, tableContainer);
 
-            // Remove any old static pagination controls inside parent container
+            // Remove old card pagination if present
             var parentPaginated = table.closest('.ws-paginated-container');
             if (parentPaginated) {
                 var oldCtrl = parentPaginated.querySelector('.ws-pagination-controls');
@@ -581,20 +725,21 @@
             var prevBtn = document.createElement('button');
             prevBtn.type = 'button';
             prevBtn.className = 'ws-page-btn ws-page-btn-nav';
-            prevBtn.innerHTML = '<i class="fas fa-chevron-left me-1"></i> Prev';
+            prevBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';
+            prevBtn.title = 'Sebelumnya';
 
             var pagesWrap = document.createElement('span');
-            pagesWrap.className = 'd-inline-flex gap-1 align-items-center';
+            pagesWrap.className = 'd-inline-flex gap-1 align-items-center flex-wrap';
 
             var nextBtn = document.createElement('button');
             nextBtn.type = 'button';
             nextBtn.className = 'ws-page-btn ws-page-btn-nav';
-            nextBtn.innerHTML = 'Next <i class="fas fa-chevron-right ms-1"></i>';
+            nextBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
+            nextBtn.title = 'Berikutnya';
 
             navEl.appendChild(prevBtn);
             navEl.appendChild(pagesWrap);
             navEl.appendChild(nextBtn);
-
             footer.appendChild(infoEl);
             footer.appendChild(navEl);
             tableContainer.parentNode.insertBefore(footer, tableContainer.nextSibling);
@@ -606,35 +751,93 @@
             var emptyTd = document.createElement('td');
             emptyTd.colSpan = headerCells.length;
             emptyTd.className = 'text-center py-4 text-muted small';
-            emptyTd.innerHTML = '<i class="fas fa-search me-1"></i> Tidak ada baris data yang cocok dengan filter pencarian.';
+            emptyTd.innerHTML = '<i class="fas fa-search me-1"></i> Tidak ada data yang cocok dengan pencarian atau filter.';
             emptyFilterRow.appendChild(emptyTd);
             tbody.appendChild(emptyFilterRow);
+
+            function updateSortUI() {
+                headerCells.forEach(function (th, colIdx) {
+                    var iconEl = th.querySelector('.ws-sort-icon');
+                    var badgeEl = th.querySelector('.ws-sort-order-badge');
+                    if (!iconEl) return;
+
+                    var entry = null;
+                    var orderNum = 0;
+                    for (var i = 0; i < state.sortStack.length; i++) {
+                        if (state.sortStack[i].colIdx === colIdx) {
+                            entry = state.sortStack[i];
+                            orderNum = i + 1;
+                            break;
+                        }
+                    }
+
+                    if (!entry) {
+                        th.removeAttribute('data-sort-dir');
+                        iconEl.className = 'fas fa-sort ws-sort-icon';
+                        if (badgeEl) badgeEl.classList.add('d-none');
+                    } else {
+                        th.setAttribute('data-sort-dir', entry.dir);
+                        iconEl.className = entry.dir === 'asc'
+                            ? 'fas fa-sort-up ws-sort-icon'
+                            : 'fas fa-sort-down ws-sort-icon';
+                        if (badgeEl) {
+                            if (state.sortStack.length > 1) {
+                                badgeEl.textContent = String(orderNum);
+                                badgeEl.classList.remove('d-none');
+                            } else {
+                                badgeEl.classList.add('d-none');
+                            }
+                        }
+                    }
+                });
+
+                if (mobSortSelect) {
+                    if (state.sortStack.length === 1) {
+                        mobSortSelect.value = state.sortStack[0].colIdx + ':' + state.sortStack[0].dir;
+                    } else if (state.sortStack.length === 0) {
+                        mobSortSelect.value = '';
+                    }
+                }
+            }
 
             var currentFilteredRows = dataRows.slice();
 
             function refreshTable() {
                 var q = state.search.toLowerCase().trim();
-                var stFilter = state.statusFilter.toLowerCase().trim();
+                var activeFilterKeys = Object.keys(state.colFilters).filter(function (k) {
+                    return state.colFilters[k] !== '';
+                });
 
                 // 1. Filter
                 currentFilteredRows = dataRows.filter(function (tr) {
+                    if (tr.dataset.wsExtHidden === '1') return false;
                     if (q !== '') {
                         var rowTxt = (tr.textContent || '').toLowerCase();
                         if (rowTxt.indexOf(q) === -1) return false;
                     }
-                    if (stFilter !== '') {
-                        var matchedBadge = false;
-                        var badges = tr.querySelectorAll('.badge');
-                        badges.forEach(function (b) {
-                            var bTxt = (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                            if (bTxt === stFilter) matchedBadge = true;
-                        });
-                        if (!matchedBadge) return false;
+                    for (var f = 0; f < activeFilterKeys.length; f++) {
+                        var colKey = activeFilterKeys[f];
+                        var expected = state.colFilters[colKey];
+                        var cIdx = parseInt(colKey, 10);
+                        var matched = false;
+                        if (cIdx === -1) {
+                            tr.querySelectorAll('.badge').forEach(function (b) {
+                                if ((b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase() === expected) matched = true;
+                            });
+                        } else {
+                            var cell = tr.querySelectorAll('td, th')[cIdx];
+                            if (cell) {
+                                extractCellFilterValues(cell).forEach(function (v) {
+                                    if (v.toLowerCase() === expected) matched = true;
+                                });
+                            }
+                        }
+                        if (!matched) return false;
                     }
                     return true;
                 });
 
-                // 2. Multi-column Sort
+                // 2. Sort
                 if (state.sortStack.length > 0) {
                     currentFilteredRows.sort(function (rowA, rowB) {
                         var cellsA = rowA.querySelectorAll('td, th');
@@ -671,20 +874,26 @@
                     });
                 }
 
-                // Re-append in sorted order
+                // Re-append in sorted order, keeping any collapse partner immediately following its row
                 currentFilteredRows.forEach(function (tr) {
                     tbody.insertBefore(tr, emptyFilterRow);
+                    if (tr._wsCollapsePartner) {
+                        tbody.insertBefore(tr._wsCollapsePartner, emptyFilterRow);
+                    }
                 });
 
-                // Hide all first
                 dataRows.forEach(function (tr) {
                     tr.style.display = 'none';
+                    if (tr._wsCollapsePartner) {
+                        tr._wsCollapsePartner.classList.remove('show');
+                        tr._wsCollapsePartner.style.display = 'none';
+                    }
                 });
 
                 var totalFiltered = currentFilteredRows.length;
                 if (totalFiltered === 0) {
                     emptyFilterRow.style.display = '';
-                    infoEl.textContent = 'Menampilkan 0 dari ' + dataRows.length + ' data';
+                    infoEl.textContent = '0 dari ' + dataRows.length + ' data';
                     prevBtn.disabled = true;
                     nextBtn.disabled = true;
                     pagesWrap.innerHTML = '';
@@ -701,7 +910,11 @@
                 var endIdx = Math.min(startIdx + state.pageSize, totalFiltered);
 
                 for (var i = startIdx; i < endIdx; i++) {
-                    currentFilteredRows[i].style.display = '';
+                    var visibleTr = currentFilteredRows[i];
+                    visibleTr.style.display = '';
+                    if (visibleTr._wsCollapsePartner) {
+                        visibleTr._wsCollapsePartner.style.display = '';
+                    }
                 }
 
                 infoEl.textContent = 'Menampilkan ' + (startIdx + 1) + '–' + endIdx + ' dari ' + totalFiltered + ' data' +
@@ -714,42 +927,33 @@
                 for (var p = 1; p <= totalPages; p++) {
                     if (totalPages > 7 && p > 2 && p < totalPages - 1 && Math.abs(p - state.currentPage) > 1) {
                         if (p === 3 || p === totalPages - 2) {
-                            var ellipsis = document.createElement('span');
-                            ellipsis.className = 'px-1 text-muted small';
-                            ellipsis.textContent = '...';
-                            pagesWrap.appendChild(ellipsis);
+                            var dots = document.createElement('span');
+                            dots.className = 'px-1 text-muted small';
+                            dots.textContent = '...';
+                            pagesWrap.appendChild(dots);
                         }
                         continue;
                     }
-                    var btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'ws-page-btn' + (p === state.currentPage ? ' active' : '');
-                    btn.textContent = String(p);
+                    var pBtn = document.createElement('button');
+                    pBtn.type = 'button';
+                    pBtn.className = 'ws-page-btn' + (p === state.currentPage ? ' active' : '');
+                    pBtn.textContent = String(p);
                     (function (targetP) {
-                        btn.addEventListener('click', function (ev) {
+                        pBtn.addEventListener('click', function (ev) {
                             ev.preventDefault();
                             state.currentPage = targetP;
                             refreshTable();
                         });
                     })(p);
-                    pagesWrap.appendChild(btn);
+                    pagesWrap.appendChild(pBtn);
                 }
             }
 
-            // Events
             searchInput.addEventListener('input', function () {
                 state.search = searchInput.value;
                 state.currentPage = 1;
                 refreshTable();
             });
-
-            if (statusSelect) {
-                statusSelect.addEventListener('change', function () {
-                    state.statusFilter = statusSelect.value;
-                    state.currentPage = 1;
-                    refreshTable();
-                });
-            }
 
             pageSizeSelect.addEventListener('change', function () {
                 state.pageSize = parseInt(pageSizeSelect.value, 10) || 10;
@@ -772,13 +976,16 @@
             });
 
             csvBtn.addEventListener('click', function () {
-                var title = detectTableTitle(table);
-                exportTableToCSV(table, headers, currentFilteredRows, exportableCols, title);
+                exportTableToCSV(table, headers, currentFilteredRows, exportableCols, detectTableTitle(table));
             });
 
             pdfBtn.addEventListener('click', function () {
-                var title = detectTableTitle(table);
-                exportTableToPDF(table, headers, currentFilteredRows, exportableCols, title);
+                exportTableToPDF(table, headers, currentFilteredRows, exportableCols, detectTableTitle(table));
+            });
+
+            table.addEventListener('ws:refresh', function () {
+                state.currentPage = 1;
+                refreshTable();
             });
 
             refreshTable();
@@ -786,14 +993,141 @@
     }
 
     /* ==========================================================================
-       PART 3: TOOLTIPS & MODAL FIXES
+       PART 3: CLICKABLE USER PROFILE MODAL POP-UP
+       ========================================================================== */
+    function openUserProfileModal(userId) {
+        var modalEl   = document.getElementById('wsUserProfileModal');
+        var bodyEl    = document.getElementById('wsUserProfileModalBody');
+        var avatarEl  = document.getElementById('wsUpmAvatar');
+        var titleEl   = document.getElementById('wsUserProfileModalLabel');
+        var subEl     = document.getElementById('wsUpmSubhead');
+        var adminEl   = document.getElementById('wsUpmAdminLink');
+        if (!modalEl || !bodyEl || typeof bootstrap === 'undefined') return;
+
+        var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        if (titleEl) titleEl.textContent = 'Detail Profil Pengguna';
+        if (subEl) subEl.textContent = 'Mengambil informasi profil...';
+        if (avatarEl) avatarEl.textContent = '...';
+        if (adminEl) adminEl.classList.add('d-none');
+
+        bodyEl.innerHTML =
+            '<div class="text-center py-5 text-muted">' +
+            '  <div class="spinner-border text-primary mb-2" role="status"></div>' +
+            '  <p class="small mb-0">Memuat profil pengguna...</p>' +
+            '</div>';
+
+        modal.show();
+
+        var baseUrl = window.BEGAWI_WS_USER_PROFILE_BASE || '/workspace/user-profile';
+        fetch(baseUrl + '/' + encodeURIComponent(String(userId)), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then(function (res) { return res.json(); })
+            .then(function (payload) {
+                if (!payload || !payload.success || !payload.data) {
+                    bodyEl.innerHTML = '<div class="alert alert-danger rounded-3 mb-0 small">' +
+                        escapeHtml((payload && payload.message) ? payload.message : 'Gagal memuat profil pengguna.') +
+                        '</div>';
+                    return;
+                }
+
+                var d = payload.data;
+                var u = d.user || {};
+                var loc = d.location || {};
+                var stats = d.stats || {};
+                var details = d.details || [];
+
+                var initial = (u.name || 'U').trim().charAt(0).toUpperCase() || 'U';
+                if (avatarEl) avatarEl.textContent = initial;
+                if (titleEl) titleEl.textContent = u.name || 'Pengguna';
+                if (subEl) subEl.textContent = '@' + (u.username || '-') + ' • ' + (u.profile_type_label || 'Pengguna');
+
+                if (adminEl) {
+                    if (d.admin_detail_url) {
+                        adminEl.setAttribute('href', d.admin_detail_url);
+                        adminEl.classList.remove('d-none');
+                    } else {
+                        adminEl.classList.add('d-none');
+                    }
+                }
+
+                var roleBadges = (u.roles && u.roles.length > 0)
+                    ? u.roles.map(function (r) {
+                        return '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1" style="font-size:11px;">' + escapeHtml(r) + '</span>';
+                    }).join(' ')
+                    : '<span class="badge bg-light text-secondary border rounded-pill px-2 py-1" style="font-size:11px;">Peserta</span>';
+
+                var toneClass = 'bg-' + (u.status_tone || 'secondary') + '-subtle text-' + (u.status_tone || 'secondary');
+
+                var statHtml =
+                    '<div class="ws-upm-stats mb-3">' +
+                    '  <div class="ws-upm-stat"><span>Kelas Diikuti</span><strong>' + escapeHtml(stats.enrolled || 0) + '</strong></div>' +
+                    '  <div class="ws-upm-stat"><span>Lulus / Selesai</span><strong class="text-success">' + escapeHtml(stats.completed || 0) + '</strong></div>' +
+                    '  <div class="ws-upm-stat"><span>Sertifikat</span><strong class="text-primary">' + escapeHtml(stats.certs || 0) + '</strong></div>' +
+                    (stats.teaching > 0
+                        ? '<div class="ws-upm-stat"><span>Kelas Diampu</span><strong class="text-navy">' + escapeHtml(stats.teaching) + '</strong></div>'
+                        : '<div class="ws-upm-stat"><span>Bergabung</span><strong>' + escapeHtml(u.joined_at || '-') + '</strong></div>') +
+                    '</div>';
+
+                var detailRowsHtml = details.map(function (item) {
+                    return '<div class="ws-upm-kv"><span>' + escapeHtml(item.label) + '</span><strong>' + escapeHtml(item.value || '-') + '</strong></div>';
+                }).join('');
+
+                bodyEl.innerHTML =
+                    '<div class="d-flex flex-wrap align-items-center gap-2 mb-3">' +
+                    '  <span class="badge ' + toneClass + ' rounded-pill px-3 py-1 fw-semibold" style="font-size:11px;">Status: ' + escapeHtml(u.status_label || '-') + '</span>' +
+                    '  <span class="badge bg-light text-navy border rounded-pill px-3 py-1 fw-semibold" style="font-size:11px;">' + escapeHtml(u.profile_type_label || 'Umum') + '</span>' +
+                    roleBadges +
+                    '</div>' +
+                    statHtml +
+                    '<div class="row g-3">' +
+                    '  <div class="col-12 col-md-6">' +
+                    '    <div class="bg-white border rounded-3 p-3 h-100">' +
+                    '      <div class="small fw-bold text-navy mb-2"><i class="fas fa-id-badge text-primary me-1"></i> Identitas &amp; Kontak</div>' +
+                    '      <div class="ws-upm-kv"><span>Email</span><strong>' + escapeHtml(u.email || '-') + '</strong></div>' +
+                    '      <div class="ws-upm-kv"><span>No. HP / WA</span><strong>' + escapeHtml(u.phone || '-') + '</strong></div>' +
+                    '      <div class="ws-upm-kv"><span>Wilayah</span><strong>' + escapeHtml(loc.region || '-') + '</strong></div>' +
+                    '      <div class="ws-upm-kv"><span>Alamat</span><strong>' + escapeHtml(loc.address || '-') + '</strong></div>' +
+                    '    </div>' +
+                    '  </div>' +
+                    '  <div class="col-12 col-md-6">' +
+                    '    <div class="bg-white border rounded-3 p-3 h-100">' +
+                    '      <div class="small fw-bold text-navy mb-2"><i class="fas fa-briefcase text-primary me-1"></i> Profil Khusus (' + escapeHtml((u.profile_type || 'UMUM').toUpperCase()) + ')</div>' +
+                    (detailRowsHtml || '<p class="small text-muted mb-0">Belum ada atribut profil tambahan.</p>') +
+                    '    </div>' +
+                    '  </div>' +
+                    '</div>';
+            })
+            .catch(function () {
+                bodyEl.innerHTML = '<div class="alert alert-danger rounded-3 mb-0 small">Terjadi kesalahan jaringan saat mengambil detail profil pengguna.</div>';
+            });
+    }
+
+    window.BegawiOpenUserProfile = openUserProfileModal;
+
+    function initUserProfileTriggers() {
+        if (document.documentElement.dataset.wsUserTriggerBound === 'true') return;
+        document.documentElement.dataset.wsUserTriggerBound = 'true';
+
+        document.addEventListener('click', function (ev) {
+            var trigger = ev.target && ev.target.closest ? ev.target.closest('.ws-user-trigger[data-ws-user-id]') : null;
+            if (!trigger) return;
+            ev.preventDefault();
+            var uid = parseInt(trigger.getAttribute('data-ws-user-id') || '0', 10);
+            if (uid > 0) {
+                openUserProfileModal(uid);
+            }
+        });
+    }
+
+    /* ==========================================================================
+       PART 4: TOOLTIPS, MODAL PORTAL FIX & INITIALIZATION
        ========================================================================== */
     function initWsTooltips() {
         if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
-            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-            tooltipTriggerList.forEach(function (tooltipTriggerEl) {
-                if (!bootstrap.Tooltip.getInstance(tooltipTriggerEl)) {
-                    new bootstrap.Tooltip(tooltipTriggerEl);
+            [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]')).forEach(function (el) {
+                if (!bootstrap.Tooltip.getInstance(el)) {
+                    new bootstrap.Tooltip(el);
                 }
             });
         }
@@ -802,6 +1136,7 @@
     function bootWorkspaceEnhancements() {
         initWsSmartTables();
         initWsPagination();
+        initUserProfileTriggers();
         initWsTooltips();
     }
 
@@ -813,16 +1148,16 @@
         bootWorkspaceEnhancements();
     }
 
-    // Re-init on Bootstrap tab switches
     document.addEventListener('shown.bs.tab', function () {
         bootWorkspaceEnhancements();
     });
 
-    // Universal fix for Bootstrap modals in workspace:
-    // Move any modal element to document.body when shown so it is never trapped behind .modal-backdrop
     document.addEventListener('show.bs.modal', function (e) {
         if (e.target && e.target.parentElement !== document.body) {
             document.body.appendChild(e.target);
         }
+        document.querySelectorAll('.wsp-room-sidebar.is-open, .wsp-cls-rail.is-open, .wsp-drawer-backdrop.is-open').forEach(function (el) {
+            el.classList.remove('is-open');
+        });
     });
 })();

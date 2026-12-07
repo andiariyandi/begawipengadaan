@@ -16,13 +16,13 @@ class BungaRampaiController extends BaseController
         $this->db = db_connect();
     }
 
-    private const ARTICLES_PER_PAGE = 9;
-    private const FAQS_PER_PAGE     = 10;
-    private const CASES_PER_PAGE    = 9;
-    private const TEMPLATES_PER_PAGE = 9;
-    private const MEDIA_PER_PAGE    = 9;
-    private const GALLERY_PER_PAGE  = 12;
-    private const VIDEOS_PER_PAGE   = 9;
+    private const ARTICLES_PER_PAGE   = 12;
+    private const FAQS_PER_PAGE       = 10;
+    private const CASES_PER_PAGE      = 12;
+    private const TEMPLATES_PER_PAGE  = 12;
+    private const MEDIA_PER_PAGE      = 12;
+    private const GALLERY_PER_PAGE    = 12;
+    private const VIDEOS_PER_PAGE     = 12;
     private const MULTIMEDIA_PER_PAGE = 12;
 
     public function initController(
@@ -46,6 +46,17 @@ class BungaRampaiController extends BaseController
     public function index(): string
     {
         $stats = $this->getKnowledgeStats();
+        $q     = $this->getQueryParam('q');
+
+        $mediaPerPage    = 12; // 4x3 grid
+        $articlePerPage  = 4;
+        $casePerPage     = 4;
+        $templatePerPage = 4;
+
+        $reqMediaPage    = $this->getQueryInt('page_media', 1);
+        $reqArticlePage  = $this->getQueryInt('page_article', 1);
+        $reqCasePage     = $this->getQueryInt('page_case', 1);
+        $reqTemplatePage = $this->getQueryInt('page_template', 1);
 
         // Featured items across articles, cases, and templates
         $featured = $this->db->table('knowledge_articles ka')
@@ -56,12 +67,12 @@ class BungaRampaiController extends BaseController
             ->where('ka.visibility', 'public')
             ->where('ka.deleted_at IS NULL', null, false)
             ->where('ka.featured', 1)
-            ->orderBy('ka.published_at', 'DESC')
-            ->orderBy('ka.updated_at', 'DESC')
+            ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(ka.published_at, ka.created_at)', 'DESC', false)
+            ->orderBy('ka.id', 'DESC')
             ->limit(4)
             ->get()->getResultArray();
 
-        // If no items explicitly marked as featured, fallback to newest articles/cases
         if (empty($featured)) {
             $featured = $this->db->table('knowledge_articles ka')
                 ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name')
@@ -76,31 +87,84 @@ class BungaRampaiController extends BaseController
                 ->get()->getResultArray();
         }
 
-        $articles       = $this->publishedArticlesByType('article', 6);
-        $caseStudies    = $this->publishedArticlesByType('case_study', 4);
-        $templates      = $this->publishedArticlesByType('template', 4);
+        // 1. Multimedia (12 per page / 4x3 grid)
+        [$mediaItems, $mediaTotal] = $this->paginateMedia(null, $q, $reqMediaPage, $mediaPerPage, 'media');
+        $mediaTotalPages = max(1, (int) ceil($mediaTotal / $mediaPerPage));
+        if ($reqMediaPage > $mediaTotalPages && $mediaTotal > 0) {
+            $reqMediaPage = $mediaTotalPages;
+            [$mediaItems, $mediaTotal] = $this->paginateMedia(null, $q, $reqMediaPage, $mediaPerPage, 'media');
+        }
+
+        // 2. Artikel PBJ (4 per page)
+        [$articles, $articleTotal] = $this->paginateArticles('article', $q, '', $reqArticlePage, $articlePerPage, 'articles');
+        $articleTotalPages = max(1, (int) ceil($articleTotal / $articlePerPage));
+        if ($reqArticlePage > $articleTotalPages && $articleTotal > 0) {
+            $reqArticlePage = $articleTotalPages;
+            [$articles, $articleTotal] = $this->paginateArticles('article', $q, '', $reqArticlePage, $articlePerPage, 'articles');
+        }
+
+        // 3. Studi Kasus (4 per page)
+        [$caseStudies, $caseTotal] = $this->paginateArticles('case_study', $q, '', $reqCasePage, $casePerPage, 'cases');
+        $caseTotalPages = max(1, (int) ceil($caseTotal / $casePerPage));
+        if ($reqCasePage > $caseTotalPages && $caseTotal > 0) {
+            $reqCasePage = $caseTotalPages;
+            [$caseStudies, $caseTotal] = $this->paginateArticles('case_study', $q, '', $reqCasePage, $casePerPage, 'cases');
+        }
+
+        // 4. Template Dokumen (4 per page)
+        [$templates, $templateTotal] = $this->paginateArticles('template', $q, '', $reqTemplatePage, $templatePerPage, 'templates');
+        $templateTotalPages = max(1, (int) ceil($templateTotal / $templatePerPage));
+        if ($reqTemplatePage > $templateTotalPages && $templateTotal > 0) {
+            $reqTemplatePage = $templateTotalPages;
+            [$templates, $templateTotal] = $this->paginateArticles('template', $q, '', $reqTemplatePage, $templatePerPage, 'templates');
+        }
+
         $faqs           = $this->publishedArticlesByType('faq', 6);
-        $mediaItems     = $this->publishedMedia(null, 6);
         $spotlightMode  = (string) setting('knowledge.spotlight_mode', 'all');
         $spotlightLimit = (int) setting('knowledge.spotlight_limit', 6);
         $carouselSlides = $this->getCarouselSlides($spotlightMode, $spotlightLimit);
 
         return view('landing/pages/knowledge', [
-            'title'           => 'Bunga Rampai PBJ Lampung | Pusat Pengetahuan & Praktik Baik',
-            'metaDescription' => 'Pusat repositori pengetahuan, artikel teknis, studi kasus audit, FAQ pengadaan, template dokumen, dan multimedia Pengadaan Barang/Jasa Pemerintah Provinsi Lampung.',
-            'metaKeywords'    => 'Bunga Rampai, artikel PBJ, regulasi pengadaan, studi kasus PBJ, template dokumen pengadaan, FAQ pengadaan, BegawiPengadaan Lampung',
-            'pageTitle'       => 'Bunga Rampai',
-            'description'     => 'Referensi pengetahuan Pengadaan Barang/Jasa terlengkap untuk aparatur pemerintah daerah, pokja pemilihan, penyedia, dan pemangku kepentingan.',
-            'stats'           => $stats,
-            'carouselSlides'  => $carouselSlides,
-            'spotlightMode'   => $spotlightMode,
-            'spotlightLimit'  => $spotlightLimit,
-            'featured'        => $featured,
-            'articles'        => $articles,
-            'caseStudies'     => $caseStudies,
-            'templates'       => $templates,
-            'faqs'            => $faqs,
-            'mediaItems'      => $mediaItems,
+            'title'              => 'Bunga Rampai PBJ Lampung | Pusat Pengetahuan & Praktik Baik',
+            'metaDescription'    => 'Pusat repositori pengetahuan, multimedia edukasi, artikel teknis, studi kasus audit, template dokumen, dan FAQ Pengadaan Barang/Jasa Pemerintah Provinsi Lampung.',
+            'metaKeywords'       => 'Bunga Rampai, artikel PBJ, multimedia PBJ, studi kasus PBJ, template dokumen pengadaan, FAQ pengadaan, BegawiPengadaan Lampung',
+            'pageTitle'          => 'Bunga Rampai',
+            'description'        => 'Referensi pengetahuan Pengadaan Barang/Jasa terlengkap untuk aparatur pemerintah daerah, pokja pemilihan, penyedia, dan pemangku kepentingan.',
+            'q'                  => $q,
+            'stats'              => $stats,
+            'carouselSlides'     => $carouselSlides,
+            'spotlightMode'      => $spotlightMode,
+            'spotlightLimit'     => $spotlightLimit,
+            'featured'           => $featured,
+            'mediaItems'         => $mediaItems,
+            'articles'           => $articles,
+            'caseStudies'        => $caseStudies,
+            'templates'          => $templates,
+            'faqs'               => $faqs,
+            'mediaPagination'    => [
+                'page'        => min($reqMediaPage, $mediaTotalPages),
+                'per_page'    => $mediaPerPage,
+                'total_items' => $mediaTotal,
+                'total_pages' => $mediaTotalPages,
+            ],
+            'articlePagination'  => [
+                'page'        => min($reqArticlePage, $articleTotalPages),
+                'per_page'    => $articlePerPage,
+                'total_items' => $articleTotal,
+                'total_pages' => $articleTotalPages,
+            ],
+            'casePagination'     => [
+                'page'        => min($reqCasePage, $caseTotalPages),
+                'per_page'    => $casePerPage,
+                'total_items' => $caseTotal,
+                'total_pages' => $caseTotalPages,
+            ],
+            'templatePagination' => [
+                'page'        => min($reqTemplatePage, $templateTotalPages),
+                'per_page'    => $templatePerPage,
+                'total_items' => $templateTotal,
+                'total_pages' => $templateTotalPages,
+            ],
         ]);
     }
 
@@ -517,9 +581,10 @@ class BungaRampaiController extends BaseController
         array $extraFilters = []
     ): array {
         $builder = $this->db->table('knowledge_articles ka')
-            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name, fa.size_bytes AS file_size_bytes, fa.extension AS file_extension')
+            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name, COALESCE(fatt.size_bytes, fa.size_bytes) AS file_size_bytes, COALESCE(fatt.extension, fa.extension) AS file_extension, COALESCE(fatt.original_name, fa.original_name) AS attachment_original_name')
             ->join('users u', 'u.id = ka.author_id', 'left')
             ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
+            ->join('file_assets fatt', 'fatt.id = ka.attachment_file_id AND fatt.deleted_at IS NULL', 'left')
             ->where('ka.workflow_status', 'published')
             ->where('ka.visibility', 'public')
             ->where('ka.deleted_at IS NULL', null, false)
@@ -554,8 +619,9 @@ class BungaRampaiController extends BaseController
 
         $items = $builder
             ->orderBy('ka.featured', 'DESC')
-            ->orderBy('ka.published_at', 'DESC')
-            ->orderBy('ka.updated_at', 'DESC')
+            ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(ka.published_at, ka.created_at)', 'DESC', false)
+            ->orderBy('ka.id', 'DESC')
             ->limit($perPage, $offset)
             ->get()->getResultArray();
 
@@ -611,9 +677,10 @@ class BungaRampaiController extends BaseController
         $offset     = ($page - 1) * $perPage;
 
         $items = $builder
-            ->orderBy('km.sort_order', 'ASC')
-            ->orderBy('km.published_at', 'DESC')
-            ->orderBy('km.updated_at', 'DESC')
+            ->orderBy('km.featured', 'DESC')
+            ->orderBy('CASE WHEN km.featured = 1 THEN COALESCE(km.sort_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(km.published_at, km.created_at)', 'DESC', false)
+            ->orderBy('km.id', 'DESC')
             ->limit($perPage, $offset)
             ->get()->getResultArray();
 
@@ -628,16 +695,18 @@ class BungaRampaiController extends BaseController
     private function publishedArticlesByType(string $type, int $limit = 6): array
     {
         $items = $this->db->table('knowledge_articles ka')
-            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name, fa.size_bytes AS file_size_bytes, fa.extension AS file_extension')
+            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name, COALESCE(fatt.size_bytes, fa.size_bytes) AS file_size_bytes, COALESCE(fatt.extension, fa.extension) AS file_extension, COALESCE(fatt.original_name, fa.original_name) AS attachment_original_name')
             ->join('users u', 'u.id = ka.author_id', 'left')
             ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
+            ->join('file_assets fatt', 'fatt.id = ka.attachment_file_id AND fatt.deleted_at IS NULL', 'left')
             ->where('ka.workflow_status', 'published')
             ->where('ka.visibility', 'public')
             ->where('ka.deleted_at IS NULL', null, false)
             ->where('ka.type', $type)
             ->orderBy('ka.featured', 'DESC')
-            ->orderBy('ka.published_at', 'DESC')
-            ->orderBy('ka.updated_at', 'DESC')
+            ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(ka.published_at, ka.created_at)', 'DESC', false)
+            ->orderBy('ka.id', 'DESC')
             ->limit($limit)
             ->get()->getResultArray();
 
@@ -686,8 +755,10 @@ class BungaRampaiController extends BaseController
             ->join('file_assets ft', 'ft.id = km.thumbnail_file_id AND ft.deleted_at IS NULL', 'left')
             ->where('km.workflow_status', 'published')
             ->where('km.visibility', 'public')
-            ->orderBy('km.sort_order', 'ASC')
-            ->orderBy('km.published_at', 'DESC')
+            ->orderBy('km.featured', 'DESC')
+            ->orderBy('CASE WHEN km.featured = 1 THEN COALESCE(km.sort_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(km.published_at, km.created_at)', 'DESC', false)
+            ->orderBy('km.id', 'DESC')
             ->limit($limit);
 
         if ($types !== null) {
@@ -712,14 +783,15 @@ class BungaRampaiController extends BaseController
             $type = (string) ($item['type'] ?? '');
             $url  = (string) ($item['external_url'] ?? '');
 
-            // Detect YouTube Video ID
+            // Detect YouTube Video ID (standard watch, youtu.be, shorts, embed, live)
             $youtubeId = null;
-            if (preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $url, $m)) {
+            if (preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?|shorts|live)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $url, $m)) {
                 $youtubeId = $m[1];
             }
 
-            $item['youtube_id'] = $youtubeId;
-            $item['is_video']   = in_array($type, ['youtube', 'video_file'], true) || $youtubeId !== null;
+            $item['youtube_id']     = $youtubeId;
+            $item['is_video']       = in_array($type, ['youtube', 'video_file'], true) || $youtubeId !== null;
+            $item['video_file_url'] = ($type === 'video_file' && ! empty($item['file_id'])) ? site_url('file/' . (int) $item['file_id']) : null;
 
             // Generate clean high-res preview image URL
             if ($youtubeId !== null) {
@@ -731,7 +803,7 @@ class BungaRampaiController extends BaseController
             } elseif (! empty($item['cover_url'])) {
                 $item['preview_url'] = $item['cover_url'];
                 $item['embed_url']   = null;
-            } elseif (! empty($item['file_id'])) {
+            } elseif (! empty($item['file_id']) && $type !== 'video_file') {
                 $item['preview_url'] = site_url('file/' . (int) $item['file_id']);
                 $item['embed_url']   = null;
             } elseif ($type === 'gallery') {
@@ -770,6 +842,7 @@ class BungaRampaiController extends BaseController
                     'url'       => $item['preview_url'],
                     'is_video'  => $item['is_video'],
                     'embed_url' => $item['embed_url'] ?? '',
+                    'video_url' => $item['video_file_url'] ?? '',
                     'title'     => $item['title'] ?? '',
                 ];
 

@@ -44,14 +44,14 @@ class AdminWorkspaceController extends BaseController
         $isSuperAdmin = in_array('super_administrator', $roles, true);
 
         // 1. Metrik Pengguna & Verifikasi
-        $totalUsers    = $db->table('users')->countAllResults();
-        $activeUsers   = $db->table('users')->where('account_status', 'active')->countAllResults();
+        $totalUsers    = $db->table('users')->where('deleted_at IS NULL')->countAllResults();
+        $activeUsers   = $db->table('users')->where('deleted_at IS NULL')->where('account_status', 'active')->countAllResults();
         $pendingVerif  = $db->table('profile_verifications')->where('status', 'pending')->countAllResults();
         $pendingApprov = $db->table('approvals')->where('status', 'pending')->countAllResults();
 
         // 2. Metrik Pembelajaran
-        $totalClasses   = $db->table('learning_classes')->countAllResults();
-        $activeClasses  = $db->table('learning_classes')->whereIn('status', ['active', 'scheduled', 'ongoing', 'published', 'open'])->countAllResults();
+        $totalClasses   = $db->table('learning_classes')->where('deleted_at IS NULL')->countAllResults();
+        $activeClasses  = $db->table('learning_classes')->where('deleted_at IS NULL')->whereIn('status', ['active', 'scheduled', 'ongoing', 'published', 'open'])->countAllResults();
         $totalEnroll    = $db->table('enrollments')->countAllResults();
         $activeEnroll   = $db->table('enrollments')->where('status', 'active')->countAllResults();
         $completedEnroll= $db->table('enrollments')->where('status', 'completed')->countAllResults();
@@ -71,15 +71,27 @@ class AdminWorkspaceController extends BaseController
         }
 
         // 4. Metrik Event & Agenda
-        $totalEvents  = $db->table('events')->countAllResults();
-        $activeEvents = $db->table('events')->whereIn('status', ['open_registration', 'coming_soon', 'published', 'ongoing'])->countAllResults();
+        $totalEvents  = $db->table('events')->where('deleted_at IS NULL')->countAllResults();
+        $activeEvents = $db->table('events')->where('deleted_at IS NULL')->whereIn('status', ['open_registration', 'coming_soon', 'published', 'ongoing'])->countAllResults();
         $totalEventReg = $db->table('event_registrations')->countAllResults();
 
-        // 5. Metrik Sertifikat
-        $totalCerts   = $db->table('certificates')->where('status', 'issued')->countAllResults();
-        $learningCerts= $db->table('certificates')->where('status', 'issued')->where('source_type', 'learning_enrollment')->countAllResults();
-        $eventCerts   = $db->table('certificates')->where('status', 'issued')->where('source_type', 'event_attendance')->countAllResults();
-        $pendingCerts = $db->table('enrollments')->where('certificate_eligible_at IS NOT NULL')->countAllResults();
+        // 5. Metrik Sertifikat (selaras source_type kanonik & antrean batch terpadu)
+        $totalCerts    = $db->table('certificates')->where('status', 'issued')->countAllResults();
+        $learningCerts = $db->table('certificates')->where('status', 'issued')->where('source_type', 'learning_enrollment')->countAllResults();
+        $eventCerts    = $db->table('certificates')->where('status', 'issued')->where('source_type', 'event_registration')->countAllResults();
+        $pendingLearnCerts = (int) $db->query("
+            SELECT COUNT(*) AS cnt FROM enrollments e
+            LEFT JOIN certificates c ON c.source_type = 'learning_enrollment' AND c.source_id = e.id AND c.status = 'issued'
+            WHERE (e.status = 'completed' OR e.certificate_eligible_at IS NOT NULL) AND c.id IS NULL
+        ")->getRow()->cnt;
+        $pendingEventCerts = (int) $db->query("
+            SELECT COUNT(*) AS cnt FROM event_registrations er
+            INNER JOIN events ev ON ev.id = er.event_id AND ev.deleted_at IS NULL
+            LEFT JOIN attendances att ON att.event_registration_id = er.id
+            LEFT JOIN certificates c ON c.source_type = 'event_registration' AND c.source_id = er.id AND c.status = 'issued'
+            WHERE (att.status = 'present' OR er.status = 'attended') AND c.id IS NULL
+        ")->getRow()->cnt;
+        $pendingCerts = $pendingLearnCerts + $pendingEventCerts;
 
         // 6. EXECUTIVE HEALTH RADAR (4 DOMAIN PBJ)
         // Domain 1: Tingkat Kelulusan Akademik (Completion Rate)
@@ -163,8 +175,8 @@ class AdminWorkspaceController extends BaseController
         ];
 
         // 7. Ringkasan Utilisasi Berkas & Aset Pembelajaran
-        $totalFileAssets = $db->table('file_assets')->countAllResults();
-        $sumSizeBytesRow = $db->table('file_assets')->selectSum('size_bytes')->get()->getRowArray();
+        $totalFileAssets = $db->table('file_assets')->where('deleted_at IS NULL')->countAllResults();
+        $sumSizeBytesRow = $db->table('file_assets')->where('deleted_at IS NULL')->selectSum('size_bytes')->get()->getRowArray();
         $totalStorageBytes = (int) ($sumSizeBytesRow['size_bytes'] ?? 0);
         $totalLessons = $db->table('lessons')->countAllResults();
         $totalQuizzes = $db->table('quizzes')->countAllResults();
@@ -181,6 +193,7 @@ class AdminWorkspaceController extends BaseController
         $topClasses = $db->table('learning_classes lc')
             ->select('lc.*, courses.title AS course_title, (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = lc.id) AS total_students')
             ->join('courses', 'courses.id = lc.course_id')
+            ->where('lc.deleted_at IS NULL')
             ->whereIn('lc.status', ['active', 'scheduled', 'ongoing', 'published', 'open'])
             ->orderBy('total_students', 'DESC')
             ->limit(12)

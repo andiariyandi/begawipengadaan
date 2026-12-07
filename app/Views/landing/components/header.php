@@ -1,45 +1,28 @@
 <?php
-$currentPath = trim(service('uri')->getPath(), '/');
-$isActive = static function (string $path) use ($currentPath): bool {
-    return trim($path, '/') === $currentPath;
+$cleanHeaderPath = ltrim(preg_replace('#^index\.php/?#', '', trim(service('uri')->getPath(), '/')) ?? '', '/');
+$isActive = static function (string $path) use ($cleanHeaderPath): bool {
+    return trim($path, '/') === $cleanHeaderPath;
 };
-$isPrefixActive = static function (string $prefix) use ($currentPath): bool {
+$isPrefixActive = static function (string $prefix) use ($cleanHeaderPath): bool {
     $prefix = trim($prefix, '/');
-    return $currentPath === $prefix || str_starts_with($currentPath, $prefix . '/');
+    return $cleanHeaderPath === $prefix || str_starts_with($cleanHeaderPath, $prefix . '/');
 };
-$isLoggedIn = session()->get('isLoggedIn') === true;
-$roles = (array) session()->get('roles');
-$userName = trim((string) (session()->get('name') ?: session()->get('username') ?: 'Pengguna'));
-$workspaceHome = match (true) {
-    in_array('super_administrator', $roles, true) || in_array('administrator', $roles, true) => route_to('workspace.admin.home'),
-    in_array('trainer', $roles, true)                                        => route_to('workspace.trainer.home'),
-    in_array('operator', $roles, true)                                       => route_to('workspace.operator.home'),
-    default                                                                  => route_to('workspace.home'),
-};
-$roleLabel = match (true) {
-    in_array('super_administrator', $roles, true) => 'Super Admin',
-    in_array('administrator', $roles, true)       => 'Admin',
-    in_array('operator', $roles, true)    => 'Operator',
-    in_array('trainer', $roles, true)     => 'Pengajar',
-    default                               => 'Peserta',
-};
-$accountInitial = strtoupper(substr($userName, 0, 1));
-$hasDashboardAccess = (bool) session()->get('dashboard_access')
-    || in_array('administrator', $roles, true)
-    || in_array('super_administrator', $roles, true);
-$isHomeView = !empty($isHome);
-$headerUserId = (int) (session()->get('user_id') ?: 0);
-$userUnreadNotifCount = 0;
-$latestNotifs = [];
-if ($isLoggedIn && $headerUserId > 0) {
-    $headerNotifService = new \App\Services\NotificationService();
-    $userUnreadNotifCount = $headerNotifService->unreadCount($headerUserId, (array) $roles);
-    $latestNotifs = $headerNotifService->getUserNotifications($headerUserId, 5, false, (array) $roles);
-}
+$chrome = \App\Services\Landing\LandingChromeService::resolveUserChrome();
+$isLoggedIn           = $chrome['isLoggedIn'];
+$roles                = $chrome['roles'];
+$userName             = $chrome['userName'];
+$workspaceHome        = $chrome['workspaceHome'];
+$roleLabel            = $chrome['roleLabel'];
+$accountInitial       = $chrome['accountInitial'];
+$hasDashboardAccess   = $chrome['hasDashboardAccess'];
+$isHomeView           = ! empty($isHome);
+$headerUserId         = $chrome['userId'];
+$userUnreadNotifCount = $chrome['unreadCount'];
+$latestNotifs         = $chrome['latestNotifs'];
 ?>
-<header class="main-header">
+<header class="main-header bp-topbar">
 
-    <nav class="main-menu">
+    <nav class="main-menu" aria-label="Navigasi Utama">
         <div class="main-menu__wrapper">
             <div class="container">
                 <div class="main-menu__wrapper-inner">
@@ -58,66 +41,56 @@ if ($isLoggedIn && $headerUserId > 0) {
                     </div>
 
                     <div class="main-menu__main-menu-box">
-                        <button type="button" class="mobile-nav__toggler" aria-label="Buka Menu Navigasi"><i class="fa fa-bars" aria-hidden="true"></i></button>
-                        <ul class="main-menu__list">
+                        <ul class="main-menu__list bp-nav-pillrail">
                             <li class="<?= $isActive('') ? 'current' : '' ?>"><a href="<?= site_url('/') ?>">Beranda</a></li>
-                            <li class="<?= $isPrefixActive('tentang') ? 'current' : '' ?>">
-                                <a href="<?= site_url('tentang') ?>">Tentang</a>
-                                <!-- <ul class="shadow-box">
-                                    <li><a href="<?= site_url('tentang') ?>">Profil Biro PBJ</a></li>
-                                    <li><a href="<?= site_url('tentang#visi-misi') ?>">Visi &amp; Misi 2024–2029</a></li>
-                                    <li><a href="<?= site_url('tentang#pilar') ?>">5 Pilar Ekosistem BegawiPengadaan</a></li>
-                                    <li><a href="<?= site_url('tentang#struktur') ?>">Struktur Organisasi</a></li>
-                                    <li><a href="<?= site_url('tentang#maklumat') ?>">Maklumat Pelayanan UKPBJ</a></li>
-                                </ul> -->
-                            </li>
-                            <li class="<?= $isPrefixActive('arena-belajar') ? 'current' : '' ?>">
-                                <a href="<?= site_url('arena-belajar') ?>">Arena Belajar</a>
-                            </li>
-                            <li class="<?= $isPrefixActive('bunga-rampai') ? 'current' : '' ?>">
-                                <a href="<?= site_url('bunga-rampai') ?>">Bunga Rampai</a>
-                                <!-- <ul class="shadow-box">
-                                    <li><a href="<?= site_url('bunga-rampai') ?>">Beranda Bunga Rampai</a></li>
-                                    <li><a href="<?= site_url('bunga-rampai/artikel') ?>">Artikel PBJ</a></li>
-                                    <li><a href="<?= site_url('bunga-rampai/faq') ?>">Tanya Jawab (FAQ)</a></li>
-                                    <li><a href="<?= site_url('bunga-rampai/studi-kasus') ?>">Studi Kasus Lapangan</a></li>
-                                    <li><a href="<?= site_url('bunga-rampai/template-dokumen') ?>">Template Dokumen Kerja</a></li>
-                                    <li><a href="<?= site_url('bunga-rampai/multimedia') ?>">Multimedia PBJ</a></li>
-                                </ul> -->
-                            </li>
-                            <li class="<?= $isPrefixActive('regulasi') ? 'current' : '' ?>">
-                                <a href="<?= site_url('regulasi') ?>">Regulasi</a>
-                                <!-- <ul class="shadow-box">
-                                    <li><a href="<?= site_url('regulasi') ?>">Pusat Regulasi PBJ</a></li>
-                                    <li><a href="<?= site_url('regulasi?category=peraturan-presiden') ?>">Peraturan Presiden (Perpres)</a></li>
-                                    <li><a href="<?= site_url('regulasi?category=peraturan-lkpp') ?>">Peraturan LKPP (PerLKPP)</a></li>
-                                    <li><a href="<?= site_url('regulasi?category=peraturan-daerah-gubernur') ?>">Peraturan Daerah &amp; Pergub</a></li>
-                                    <li><a href="<?= site_url('regulasi?category=standar-dokumen-pemilihan') ?>">Standar Dokumen Pemilihan (SDP)</a></li>
-                                    <li><a href="<?= site_url('regulasi?category=surat-edaran') ?>">Surat Edaran (SE) PBJ</a></li>
-                                </ul> -->
-                            </li>
-                            <li class="<?= $isPrefixActive('berita') ? 'current' : '' ?>">
-                                <a href="<?= site_url('berita') ?>">Berita</a>
-                            </li>
-                            <li class="<?= $isPrefixActive('event') ? 'current' : '' ?>">
-                                <a href="<?= site_url('event') ?>">Event &amp; Agenda</a>
-                                <!-- <ul class="shadow-box">
-                                    <li><a href="<?= site_url('event') ?>">Semua Event &amp; Agenda</a></li>
-                                    <li><a href="<?= site_url('event/agenda') ?>">Agenda Mendatang</a></li>
-                                    <li><a href="<?= site_url('event?tipe=webinar') ?>">Webinar PBJ Daring</a></li>
-                                    <li><a href="<?= site_url('event?tipe=bimtek') ?>">Bimbingan Teknis (Bimtek)</a></li>
-                                    <li><a href="<?= site_url('event?tipe=workshop') ?>">Workshop &amp; Lokakarya</a></li>
-                                    <li><a href="<?= site_url('event?tipe=sosialisasi') ?>">Sosialisasi</a></li>
-                                    <li><a href="<?= site_url('event/kalender') ?>">Kalender Kegiatan PBJ</a></li>
-                                </ul> -->
-                            </li>
-                            <li class="dropdown <?= $isPrefixActive('statistik') || $isPrefixActive('verifikasi-sertifikat') || $isActive('kontak') || $isPrefixActive('survei-kepuasan/hasil') ? 'current' : '' ?>">
-                                <a href="<?= site_url('statistik') ?>" aria-haspopup="true">Lainnya</a>
-                                <ul class="shadow-box">
-                                    <li><a href="<?= site_url('statistik') ?>">Statistik Publik PBJ</a></li>
-                                    <li><a href="<?= site_url('statistik/survei-kepuasan') ?>"><i class="fas fa-chart-pie text-primary me-2"></i>Hasil Survei Kepuasan Publik (IKM)</a></li>
-                                    <li><a href="<?= site_url('verifikasi-sertifikat') ?>">Verifikasi Sertifikat Digital</a></li>
-                                    <li><a href="<?= site_url('kontak') ?>">Hubungi Kami &amp; Helpdesk LPSE</a></li>
+                            <li class="<?= $isPrefixActive('tentang') ? 'current' : '' ?>"><a href="<?= site_url('tentang') ?>">Tentang</a></li>
+                            <li class="<?= $isPrefixActive('arena-belajar') ? 'current' : '' ?>"><a href="<?= site_url('arena-belajar') ?>">Arena Belajar</a></li>
+                            <li class="<?= $isPrefixActive('bunga-rampai') ? 'current' : '' ?>"><a href="<?= site_url('bunga-rampai') ?>">Bunga Rampai</a></li>
+                            <li class="<?= $isPrefixActive('regulasi') ? 'current' : '' ?>"><a href="<?= site_url('regulasi') ?>">Regulasi</a></li>
+                            <li class="<?= $isPrefixActive('berita') ? 'current' : '' ?>"><a href="<?= site_url('berita') ?>">Berita</a></li>
+                            <li class="<?= $isPrefixActive('event') ? 'current' : '' ?>"><a href="<?= site_url('event') ?>">Event &amp; Agenda</a></li>
+                            <li class="dropdown bp-nav-more <?= $isPrefixActive('statistik') || $isPrefixActive('verifikasi-sertifikat') || $isActive('kontak') || $isPrefixActive('survei-kepuasan/hasil') ? 'current' : '' ?>">
+                                <a href="<?= site_url('statistik') ?>" aria-haspopup="true">
+                                    <span>Lainnya</span>
+                                    <iconify-icon icon="solar:alt-arrow-down-linear" class="bp-nav-chev" aria-hidden="true"></iconify-icon>
+                                </a>
+                                <ul class="shadow-box bp-nav-dropdown">
+                                    <li>
+                                        <a href="<?= site_url('statistik') ?>" class="bp-nav-dropitem">
+                                            <span class="bp-nav-dropico"><iconify-icon icon="solar:chart-2-bold-duotone"></iconify-icon></span>
+                                            <span class="bp-nav-droptext">
+                                                <strong>Statistik Publik PBJ</strong>
+                                                <small>Ringkasan data &amp; tren pengadaan</small>
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="<?= site_url('statistik/survei-kepuasan') ?>" class="bp-nav-dropitem">
+                                            <span class="bp-nav-dropico is-amber"><iconify-icon icon="solar:pie-chart-2-bold-duotone"></iconify-icon></span>
+                                            <span class="bp-nav-droptext">
+                                                <strong>Hasil Survei (IKM)</strong>
+                                                <small>Indeks kepuasan layanan publik</small>
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="<?= site_url('verifikasi-sertifikat') ?>" class="bp-nav-dropitem">
+                                            <span class="bp-nav-dropico is-emerald"><iconify-icon icon="solar:verified-check-bold-duotone"></iconify-icon></span>
+                                            <span class="bp-nav-droptext">
+                                                <strong>Verifikasi Sertifikat</strong>
+                                                <small>Cek keaslian sertifikat digital</small>
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a href="<?= site_url('kontak') ?>" class="bp-nav-dropitem">
+                                            <span class="bp-nav-dropico is-sky"><iconify-icon icon="solar:headphones-round-sound-bold-duotone"></iconify-icon></span>
+                                            <span class="bp-nav-droptext">
+                                                <strong>Hubungi &amp; Helpdesk</strong>
+                                                <small>Konsultasi &amp; dukungan LPSE</small>
+                                            </span>
+                                        </a>
+                                    </li>
                                 </ul>
                             </li>
                         </ul>
@@ -125,20 +98,24 @@ if ($isLoggedIn && $headerUserId > 0) {
 
                     <div class="main-menu__right">
                         <div class="main-menu__survey-box">
-                            <button type="button" class="main-menu__survey-btn" data-bs-toggle="modal" data-bs-target="#modalSurveyKepuasan" aria-label="Isi Survei Kepuasan Layanan Pengguna">
-                                <i class="fas fa-star text-warning"></i>
-                                <span>Survei Kepuasan</span>
+                            <button type="button" class="main-menu__survey-btn" data-bs-toggle="modal" data-bs-target="#modalSurveyKepuasan" aria-label="Isi Survei Kepuasan Layanan Pengguna" title="Isi Survei Kepuasan">
+                                <iconify-icon icon="solar:star-bold" class="bp-survey-star"></iconify-icon>
+                                <span class="bp-survey-label">Survei</span>
                             </button>
                         </div>
                         <?php if (! $isLoggedIn): ?>
                             <div class="main-menu__btn-boxes">
-                                <div class="main-menu__btn-box-1"><a href="<?= route_to('dashboard.auth.login') ?>" class="thm-btn">Masuk</a></div>
-                                <div class="main-menu__btn-box-2"><a href="<?= route_to('dashboard.auth.register') ?>" class="thm-btn">Daftar</a></div>
+                                <a href="<?= route_to('dashboard.auth.login') ?>" class="bp-nav-btn bp-nav-btn--ghost">
+                                    <span>Masuk</span>
+                                </a>
+                                <a href="<?= route_to('dashboard.auth.register') ?>" class="bp-nav-btn bp-nav-btn--accent">
+                                    <span>Daftar</span>
+                                </a>
                             </div>
                         <?php else: ?>
-                            <div class="main-menu__notif-box dropdown me-2">
-                                <button type="button" class="main-menu__notif-btn" id="headerNotifDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Pemberitahuan Sistem">
-                                    <i class="fas fa-bell" aria-hidden="true"></i>
+                            <div class="main-menu__notif-box dropdown">
+                                <button type="button" class="main-menu__notif-btn" id="headerNotifDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Pemberitahuan Sistem" aria-label="Pemberitahuan Sistem">
+                                    <iconify-icon icon="solar:bell-bing-bold"></iconify-icon>
                                     <span class="main-menu__notif-badge" style="<?= $userUnreadNotifCount > 0 ? 'display:inline-block;' : 'display:none;' ?>"><?= $userUnreadNotifCount > 99 ? '99+' : $userUnreadNotifCount ?></span>
                                 </button>
                                 <div class="dropdown-menu dropdown-menu-end main-menu__notif-dropdown p-0 shadow-lg border-0" aria-labelledby="headerNotifDropdown">
@@ -210,29 +187,29 @@ if ($isLoggedIn && $headerUserId > 0) {
                             <div class="main-menu__user">
                                 <a href="<?= esc($workspaceHome) ?>" class="main-menu__user-trigger" aria-haspopup="true" aria-expanded="false">
                                     <span class="main-menu__user-avatar" aria-hidden="true"><?= esc($accountInitial ?: 'U') ?></span>
-                                    <span class="main-menu__user-name"><?= esc(mb_strimwidth($userName, 0, 16, '…')) ?></span>
-                                    <span class="icon-down-arrow" aria-hidden="true"></span>
+                                    <span class="main-menu__user-name"><?= esc(mb_strimwidth($userName, 0, 15, '…')) ?></span>
+                                    <iconify-icon icon="solar:alt-arrow-down-linear" class="bp-user-chev" aria-hidden="true"></iconify-icon>
                                 </a>
                                 <ul class="main-menu__user-menu shadow-box" role="menu">
                                     <li class="main-menu__user-meta">
                                         <strong><?= esc($userName) ?></strong>
                                         <small><?= esc($roleLabel) ?></small>
                                     </li>
-                                    <li role="none"><a role="menuitem" href="<?= esc($workspaceHome) ?>">Dashboard Workspace</a></li>
-                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.participant.classes') ?>">Kelas Saya</a></li>
-                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.bookmarks.index') ?>">Bookmark</a></li>
+                                    <li role="none"><a role="menuitem" href="<?= esc($workspaceHome) ?>"><iconify-icon icon="solar:widget-2-linear"></iconify-icon><span>Dashboard Workspace</span></a></li>
+                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.participant.classes') ?>"><iconify-icon icon="solar:square-academic-cap-linear"></iconify-icon><span>Kelas Saya</span></a></li>
+                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.bookmarks.index') ?>"><iconify-icon icon="solar:bookmark-linear"></iconify-icon><span>Bookmark</span></a></li>
                                     <li role="none">
                                         <a role="menuitem" href="<?= route_to('workspace.notifications') ?>" class="d-flex justify-content-between align-items-center">
-                                            <span><i class="fas fa-bell me-2"></i>Notifikasi</span>
+                                            <span class="d-inline-flex align-items-center gap-2"><iconify-icon icon="solar:bell-linear"></iconify-icon><span>Notifikasi</span></span>
                                             <?php if ($userUnreadNotifCount > 0): ?>
                                                 <span class="badge bg-danger rounded-pill px-2 py-0.5" style="font-size: 10.5px;"><?= $userUnreadNotifCount > 99 ? '99+' : $userUnreadNotifCount ?></span>
                                             <?php endif; ?>
                                         </a>
                                     </li>
-                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.profile.index') ?>">Profil Saya</a></li>
-                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.consultation.index') ?>"><i class="fas fa-comments me-2"></i>Konsultasi &amp; Tiket</a></li>
+                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.profile.index') ?>"><iconify-icon icon="solar:user-circle-linear"></iconify-icon><span>Profil Saya</span></a></li>
+                                    <li role="none"><a role="menuitem" href="<?= route_to('workspace.consultation.index') ?>"><iconify-icon icon="solar:chat-round-dots-linear"></iconify-icon><span>Konsultasi &amp; Tiket</span></a></li>
                                     <?php if ($hasDashboardAccess): ?>
-                                        <li role="none"><a role="menuitem" href="<?= route_to('dashboard.home') ?>">Dashboard Administrasi</a></li>
+                                        <li role="none"><a role="menuitem" href="<?= route_to('dashboard.home') ?>"><iconify-icon icon="solar:settings-linear"></iconify-icon><span>Dashboard Administrasi</span></a></li>
                                     <?php endif; ?>
                                     <li class="main-menu__user-divider" aria-hidden="true"></li>
                                     <li role="none">
@@ -242,12 +219,15 @@ if ($isLoggedIn && $headerUserId > 0) {
                                             <?php else: ?>
                                                 <input type="hidden" name="csrf_test_name" value="cli-test-token">
                                             <?php endif; ?>
-                                            <button type="submit" role="menuitem" class="main-menu__user-logout-btn"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Keluar</button>
+                                            <button type="submit" role="menuitem" class="main-menu__user-logout-btn"><iconify-icon icon="solar:logout-2-linear" aria-hidden="true"></iconify-icon><span>Keluar</span></button>
                                         </form>
                                     </li>
                                 </ul>
                             </div>
                         <?php endif; ?>
+                        <button type="button" class="mobile-nav__toggler" aria-label="Buka Menu Navigasi">
+                            <iconify-icon icon="solar:hamburger-menu-linear" aria-hidden="true"></iconify-icon>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -316,7 +296,12 @@ if ($isLoggedIn && $headerUserId > 0) {
                 const toast = document.createElement('div');
                 toast.style.cssText = "background: #ffffff; border-radius: 14px; box-shadow: 0 10px 30px rgba(8,47,92,0.18), 0 2px 8px rgba(0,0,0,0.06); border-left: 5px solid #0c5aa6; padding: 14px 16px; pointer-events: auto; cursor: pointer; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); transform: translateY(-20px); opacity: 0; display: flex; gap: 12px; align-items: start; font-family: inherit;";
 
-                const iconClass = notif.fa || 'fas fa-bell text-primary';
+                const safeClassToken = (v, fallback) => {
+                    const cleaned = String(v || '').replace(/[^a-zA-Z0-9 _:-]/g, '').trim();
+                    return cleaned || fallback;
+                };
+                const iconClass = safeClassToken(notif.fa, 'fas fa-bell text-primary');
+                const badgeClass = safeClassToken(notif.badge, 'bg-primary-subtle text-primary');
                 toast.innerHTML = `
             <span style="width: 36px; height: 36px; border-radius: 50%; background: rgba(12,90,166,0.08); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;">
                 <i class="${iconClass}" style="font-size: 15px;"></i>
@@ -328,7 +313,7 @@ if ($isLoggedIn && $headerUserId > 0) {
                 </div>
                 <p style="font-size: 11.5px; color: #556270; margin: 0 0 6px 0; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${escapeHtml(notif.body || '')}</p>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
-                    <span class="badge ${notif.badge || 'bg-primary-subtle text-primary'}" style="font-size: 9px; padding: 2px 6px; border-radius: 12px;">Notifikasi Baru</span>
+                    <span class="badge ${badgeClass}" style="font-size: 9px; padding: 2px 6px; border-radius: 12px;">Notifikasi Baru</span>
                     <span style="font-size: 10.5px; color: #0c5aa6; font-weight: 600;">Lihat <i class="fas fa-chevron-right" style="font-size: 8px;"></i></span>
                 </div>
             </div>
@@ -488,7 +473,9 @@ if ($isLoggedIn && $headerUserId > 0) {
 
             window.bpRequestPushPermission = function() {
                 if (!('Notification' in window)) {
-                    alert('Browser ini tidak mendukung Web Notification API native. Sistem notifikasi in-app floating toast & suara tetap aktif.');
+                    if (typeof window.lpShowToast === 'function') {
+                        window.lpShowToast('Browser ini belum mendukung Web Notification native. Notifikasi floating in-app tetap aktif.', 'info');
+                    }
                     return;
                 }
 

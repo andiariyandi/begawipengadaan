@@ -1085,15 +1085,32 @@ class CertificatePdfPlaceholderService
                     'example' => $normalizedTag,
                 ];
 
+                $isTte = in_array($key, self::SIGNATURE_TAGS, true);
+
                 $effectiveFontSize = (int) round(max(8.0, min(64.0, $fontSizePt)));
                 if (in_array($key, ['url_verifikasi', 'verification_url'], true)) {
                     $effectiveFontSize = min(8, $effectiveFontSize);
                 }
 
                 $effectiveYPct = max(0.0, min(100.0, $origYPct));
-                if ($isQr) {
-                    // Pusatkan posisi vertikal QR code terhadap posisi teks {{qr_code}}
-                    $effectiveYPct = max(0.0, round($origYPct - 4.0, 2));
+                $finalXPct     = max(0.0, min(100.0, $xPct));
+                $finalAlign    = $align;
+                $finalQrSize   = 80;
+                $isLocked      = false;
+
+                if ($isTte) {
+                    // Kunci posisi baku TTD/Segel Digital di X=64%, Y=68%
+                    $finalXPct  = 64.0;
+                    $effectiveYPct = 68.0;
+                    $finalAlign = 'left';
+                    $isLocked   = true;
+                } elseif ($isQr) {
+                    // Kunci posisi & ukuran baku QR Code di X=9%, Y=76%, ukuran 80px
+                    $finalXPct     = 9.0;
+                    $effectiveYPct = 76.0;
+                    $finalAlign    = 'center';
+                    $finalQrSize   = 80;
+                    $isLocked      = true;
                 }
 
                 $result[] = [
@@ -1102,8 +1119,8 @@ class CertificatePdfPlaceholderService
                     'key'         => $key,
                     'label'       => $meta['label'],
                     'sample'      => $meta['example'],
-                    'type'        => $isQr ? 'qr' : 'text',
-                    'x_pct'       => max(0.0, min(100.0, $xPct)),
+                    'type'        => $isQr ? 'qr' : ($isTte ? 'signature' : 'text'),
+                    'x_pct'       => $finalXPct,
                     'y_pct'       => $effectiveYPct,
                     'orig_x_pct'  => max(0.0, min(100.0, $origXPct)),
                     'orig_y_pct'  => max(0.0, min(100.0, $origYPct)),
@@ -1112,10 +1129,11 @@ class CertificatePdfPlaceholderService
                     'font_size'   => $effectiveFontSize,
                     'font_weight' => $fontWeight,
                     'color'       => (string) ($line['color'] ?? '#0f172a'),
-                    'align'       => $align,
+                    'align'       => $finalAlign,
                     'mask_bg'     => false,
                     'mask_color'  => '#ffffff',
-                    'qr_size'     => 95,
+                    'qr_size'     => $finalQrSize,
+                    'locked'      => $isLocked,
                 ];
             }
         }
@@ -1138,12 +1156,18 @@ class CertificatePdfPlaceholderService
         $defaultY   = 28.0;
 
         foreach ($uniqueKeys as $i => $key) {
-            $tag  = '{{' . $key . '}}';
-            $isQr = in_array($tag, self::QR_TAGS, true);
-            $meta = $catalog[$tag] ?? [
+            $tag   = '{{' . $key . '}}';
+            $isQr  = in_array($tag, self::QR_TAGS, true);
+            $isTte = in_array($key, self::SIGNATURE_TAGS, true);
+            $meta  = $catalog[$tag] ?? [
                 'label'   => ucwords(str_replace('_', ' ', $key)),
                 'example' => $tag,
             ];
+
+            $xPct    = $isQr ? 9.0 : ($isTte ? 64.0 : 50.0);
+            $yPct    = $isQr ? 76.0 : ($isTte ? 68.0 : min(85.0, $defaultY + ($i * 8.0)));
+            $align   = $isTte ? 'left' : 'center';
+            $locked  = $isQr || $isTte;
 
             $result[] = [
                 'id'          => 'ph_' . ($i + 1),
@@ -1151,20 +1175,21 @@ class CertificatePdfPlaceholderService
                 'key'         => $key,
                 'label'       => $meta['label'],
                 'sample'      => $meta['example'],
-                'type'        => $isQr ? 'qr' : 'text',
-                'x_pct'       => $isQr ? 80.0 : 50.0,
-                'y_pct'       => $isQr ? 72.0 : min(85.0, $defaultY + ($i * 8.0)),
-                'orig_x_pct'  => $isQr ? 75.0 : 35.0,
-                'orig_y_pct'  => $isQr ? 72.0 : min(85.0, $defaultY + ($i * 8.0)),
+                'type'        => $isQr ? 'qr' : ($isTte ? 'signature' : 'text'),
+                'x_pct'       => $xPct,
+                'y_pct'       => $yPct,
+                'orig_x_pct'  => $isQr ? 9.0 : ($isTte ? 64.0 : 35.0),
+                'orig_y_pct'  => $yPct,
                 'orig_w_pct'  => $isQr ? 12.0 : 30.0,
                 'orig_h_pct'  => $isQr ? 18.0 : 4.0,
                 'font_size'   => in_array($key, ['nama_peserta', 'participant_name'], true) ? 24 : 14,
                 'font_weight' => in_array($key, self::DEFAULT_BOLD_KEYS, true) ? 'bold' : 'normal',
                 'color'       => '#0f172a',
-                'align'       => 'center',
+                'align'       => $align,
                 'mask_bg'     => false,
                 'mask_color'  => '#ffffff',
-                'qr_size'     => 110,
+                'qr_size'     => 80,
+                'locked'      => $locked,
             ];
         }
 

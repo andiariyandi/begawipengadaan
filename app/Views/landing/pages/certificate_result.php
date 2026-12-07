@@ -1,218 +1,202 @@
 <?= $this->extend('landing/layouts/public') ?>
 
 <?= $this->section('pageStyles') ?>
-<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-news.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-news.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-news.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-events.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-events.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-events.css') : '1.0' ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/main/css/landing/landing-about.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/landing-about.css') ? filemtime(FCPATH . 'assets/main/css/landing/landing-about.css') : '1.0' ?>" />
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 
-<!-- Hero Section -->
-<section class="result-hero">
-    <div class="container">
-        <h1 class="h2 fw-bold text-white mb-2">
-            Hasil Otentikasi Sertifikat Digital
-        </h1>
-        <p class="text-white-50 mb-0">
-            Pemerintah Provinsi Lampung — Biro Pengadaan Barang dan Jasa Sekretariat Daerah
-        </p>
-    </div>
-</section>
+<?php
+$result = $result ?? null;
+$certLogo = setting('organization.logo_url');
+$certLogoSrc = ! empty($certLogo)
+    ? (str_starts_with((string) $certLogo, 'http') ? (string) $certLogo : base_url(ltrim((string) $certLogo, '/')))
+    : base_url('assets/main/images/resources/logo-4.png');
+?>
 
-<!-- Main Result Content -->
-<section class="result-section">
+<section class="evt-main-section evt-d-section evt-d-section--compact abt-main-section">
     <div class="container">
+
+        <!-- Breadcrumb (Hidden on Mobile < 768px) -->
+        <nav class="news-detail-breadcrumb-clean mb-2 no-print" aria-label="Breadcrumb">
+            <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
+            <span class="sep">/</span>
+            <a href="<?= site_url('verifikasi-sertifikat') ?>">Verifikasi Sertifikat</a>
+            <span class="sep">/</span>
+            <span class="current">Hasil Otentikasi</span>
+        </nav>
+
         <div class="row justify-content-center">
-            <div class="col-xl-9 col-lg-10">
+            <div class="col-xl-10">
 
-                <?php if ($result !== null): ?>
-                    <!-- SUCCESS / FOUND CERTIFICATE -->
-                    <div class="cert-official-card" id="printableCertificate">
-                        <!-- Header with Emblem -->
+                <?php if ($result !== null):
+                    $ribbonCls = ! empty($result['is_valid'])
+                        ? 'cert-status-ribbon--valid'
+                        : (! empty($result['is_revoked']) ? 'cert-status-ribbon--revoked' : 'cert-status-ribbon--expired');
+                    $statusIcon = ! empty($result['is_valid'])
+                        ? 'fa-check-circle'
+                        : (! empty($result['is_revoked']) ? 'fa-times-circle' : 'fa-exclamation-triangle');
+                ?>
+                    <div class="cert-official-card mb-3" id="printableCertificate">
                         <div class="cert-official-header">
                             <div class="cert-official-emblem">
-                                <?php
-                                $certLogo = setting('organization.logo_url');
-                                $certLogoSrc = ! empty($certLogo) ? (str_starts_with($certLogo, 'http') ? $certLogo : base_url($certLogo)) : base_url('assets/main/images/resources/logo-4.png');
-                                ?>
-                                <img src="<?= esc($certLogoSrc) ?>" alt="BegawiPengadaan Lampung" style="object-fit: contain;">
+                                <img src="<?= esc($certLogoSrc, 'attr') ?>" alt="BegawiPengadaan Lampung">
                                 <div class="cert-official-emblem__text">
                                     <h4><?= esc(setting('organization.provincial_unit', 'Pemerintah Provinsi Lampung')) ?></h4>
                                     <p><?= esc(setting('organization.agency_name', 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah')) ?></p>
                                 </div>
                             </div>
-                            <div class="text-md-end text-center mt-2 mt-md-0">
-                                <span class="badge bg-primary text-white px-3 py-2">
-                                    <i class="fas fa-lock me-1"></i> VERIFIKASI RESMI
-                                </span>
-                            </div>
+                            <span class="lp-eyebrow mb-0">
+                                <i class="fas fa-lock"></i> Verifikasi Resmi
+                            </span>
                         </div>
 
-                        <!-- Status Ribbon -->
-                        <div class="cert-status-ribbon <?= $result['is_valid'] ? 'cert-status-ribbon--valid' : ($result['is_revoked'] ? 'cert-status-ribbon--revoked' : 'cert-status-ribbon--expired') ?>">
+                        <div class="cert-status-ribbon <?= $ribbonCls ?>">
                             <div class="d-flex align-items-center gap-2">
-                                <i class="fas <?= $result['is_valid'] ? 'fa-check-circle' : ($result['is_revoked'] ? 'fa-times-circle' : 'fa-exclamation-triangle') ?> fa-lg"></i>
-                                <span>STATUS KEABSAHAN: <?= strtoupper(esc($result['status_label'])) ?></span>
+                                <i class="fas <?= $statusIcon ?>"></i>
+                                <span>STATUS: <?= strtoupper(esc((string) ($result['status_label'] ?? 'VALID'))) ?></span>
                             </div>
-                            <div class="small font-monospace">
-                                REF: <?= esc($result['security_code']) ?>
-                            </div>
+                            <span class="font-monospace">REF: <?= esc((string) ($result['security_code'] ?? '-')) ?></span>
                         </div>
 
-                        <!-- Body Content -->
                         <div class="cert-official-body">
-                            <div class="cert-recipient-title">Sertifikat Terverifikasi Atas Nama:</div>
-                            <h2 class="cert-recipient-name">
-                                <?= esc($result['user_name']) ?>
-                            </h2>
+                            <div class="small text-muted fw-semibold">Sertifikat Terverifikasi Atas Nama:</div>
+                            <h1 class="cert-recipient-name"><?= esc((string) ($result['user_name'] ?? '-')) ?></h1>
 
                             <div class="cert-number-badge">
                                 <i class="fas fa-certificate text-warning"></i>
-                                <span id="certNumText"><?= esc($result['certificate_number']) ?></span>
-                                <button type="button" class="cert-btn-copy" onclick="copyCertNumber()" title="Salin Nomor Sertifikat">
+                                <span id="certNumText"><?= esc((string) ($result['certificate_number'] ?? '-')) ?></span>
+                                <button type="button" class="cert-btn-copy no-print" onclick="copyCertNumber(this)" title="Salin Nomor Sertifikat" aria-label="Salin Nomor Sertifikat">
                                     <i class="far fa-copy"></i>
                                 </button>
                             </div>
 
-                            <!-- Details Grid -->
-                            <div class="cert-details-grid">
-                                <div>
-                                    <div class="cert-detail-item__label">Kegiatan / Program Pembelajaran</div>
-                                    <p class="cert-detail-item__val text-primary"><?= esc($result['title']) ?></p>
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-6">
+                                    <div class="evt-d-checkitem">
+                                        <i class="fas fa-graduation-cap text-primary"></i>
+                                        <div>
+                                            <strong>Kegiatan / Program</strong>
+                                            <span><?= esc((string) ($result['title'] ?? '-')) ?></span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div class="cert-detail-item__label">Sumber Layanan PBJ</div>
-                                    <p class="cert-detail-item__val"><?= esc($result['source_label']) ?></p>
+                                <div class="col-md-6">
+                                    <div class="evt-d-checkitem">
+                                        <i class="fas fa-layer-group text-info"></i>
+                                        <div>
+                                            <strong>Sumber Layanan PBJ</strong>
+                                            <span><?= esc((string) ($result['source_label'] ?? '-')) ?></span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div class="cert-detail-item__label">Tanggal Penerbitan</div>
-                                    <p class="cert-detail-item__val"><?= esc($result['issued_at_human']) ?></p>
+                                <div class="col-md-6">
+                                    <div class="evt-d-checkitem">
+                                        <i class="far fa-calendar-check text-success"></i>
+                                        <div>
+                                            <strong>Tanggal Penerbitan</strong>
+                                            <span><?= esc((string) ($result['issued_at_human'] ?? '-')) ?></span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div class="cert-detail-item__label">Masa Berlaku</div>
-                                    <p class="cert-detail-item__val"><?= esc($result['expires_at_human']) ?></p>
+                                <div class="col-md-6">
+                                    <div class="evt-d-checkitem">
+                                        <i class="far fa-clock text-warning"></i>
+                                        <div>
+                                            <strong>Masa Berlaku</strong>
+                                            <span><?= esc((string) ($result['expires_at_human'] ?? '-')) ?></span>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
                             <!-- Electronic Signature (TTE) Official Panel -->
-                            <div class="cert-tte-panel my-4 p-3 bg-light rounded-3 border border-primary-subtle">
-                                <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="badge bg-primary text-white px-2 py-1">
-                                            <i class="fas fa-file-signature me-1"></i> TTE RESMI
-                                        </span>
-                                        <span class="fw-bold text-dark small">Tanda Tangan Elektronik Terverifikasi</span>
+                            <div class="p-3 rounded-3 bg-light border mb-3">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom">
+                                    <div class="lp-eyebrow mb-0">
+                                        <i class="fas fa-file-signature"></i>
+                                        <span>TTE Resmi</span>
+                                        <span class="sep">&middot;</span>
+                                        <span class="lp-eyebrow__meta">Tanda Tangan Elektronik Terverifikasi</span>
                                     </div>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle small">
-                                        <i class="fas fa-check-double me-1"></i> <?= esc($result['tte_status'] ?? 'DITANDATANGANI SECARA ELEKTRONIK & SAH') ?>
+                                    <span class="evt-d-pill evt-d-pill--green">
+                                        <i class="fas fa-check-double"></i> <?= esc((string) ($result['tte_status'] ?? 'DITANDATANGANI SECARA ELEKTRONIK & SAH')) ?>
                                     </span>
                                 </div>
-                                <div class="row g-2 pt-2 border-top border-secondary-subtle small">
-                                    <div class="col-md-6">
-                                        <div class="text-muted">Pejabat Penandatangan:</div>
-                                        <div class="fw-bold text-dark"><?= esc($result['tte_signer_name'] ?? 'Ir. S. Hendriyanto, S.T., M.T.') ?></div>
-                                        <div class="text-secondary"><?= esc($result['tte_signer_position'] ?? 'Kepala Biro Pengadaan Barang dan Jasa') ?></div>
-                                        <div class="text-muted font-monospace">NIP. <?= esc($result['tte_signer_nip'] ?? '19730915 199902 1 001') ?></div>
-                                    </div>
-                                    <div class="col-md-6 text-md-end text-start mt-2 mt-md-0">
-                                        <div class="text-muted">Waktu Pembubuhan TTE:</div>
-                                        <div class="fw-semibold text-dark"><?= esc($result['tte_timestamp'] ?? '—') ?></div>
-                                        <div class="text-muted mt-1">Segel Kriptografis:</div>
-                                        <div class="font-monospace text-primary fw-bold"><?= esc($result['tte_checksum'] ?? '—') ?></div>
-                                    </div>
+                                <div class="abt-meta-list">
+                                    <div class="abt-meta-row"><span>Pejabat Penandatangan</span><strong><?= esc((string) ($result['tte_signer_name'] ?? 'Kepala Biro PBJ')) ?></strong></div>
+                                    <div class="abt-meta-row"><span>Jabatan</span><strong><?= esc((string) ($result['tte_signer_position'] ?? 'Kepala Biro Pengadaan Barang dan Jasa')) ?></strong></div>
+                                    <div class="abt-meta-row"><span>NIP</span><strong class="font-monospace"><?= esc((string) ($result['tte_signer_nip'] ?? '-')) ?></strong></div>
+                                    <div class="abt-meta-row"><span>Waktu Pembubuhan TTE</span><strong><?= esc((string) ($result['tte_timestamp'] ?? '-')) ?></strong></div>
+                                    <div class="abt-meta-row"><span>Segel Kriptografis</span><strong class="font-monospace text-primary"><?= esc((string) ($result['tte_checksum'] ?? '-')) ?></strong></div>
                                 </div>
                             </div>
 
-                            <!-- Issuer & Cryptographic Hash Footer -->
-                            <div class="cert-security-footer">
-                                <div class="cert-qr-mock">
-                                    <div class="cert-qr-box">
-                                        <i class="fas fa-qrcode"></i>
-                                    </div>
+                            <div class="p-3 rounded-3 bg-light border d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="abt-seal-box__ico bg-white border text-dark"><i class="fas fa-qrcode"></i></span>
                                     <div>
-                                        <div class="fw-bold text-dark small mb-1">
-                                            <i class="fas fa-fingerprint text-success me-1"></i> Integritas Kriptografis SHA-256
-                                        </div>
-                                        <p class="cert-security-hash">
-                                            Token: <?= esc($result['masked_hash']) ?>
-                                        </p>
-                                        <p class="small text-muted mb-0">
-                                            Pengesahan: <?= esc($result['issuer']) ?>
-                                        </p>
+                                        <strong class="d-block small text-dark"><i class="fas fa-fingerprint text-success me-1"></i> Integritas Kriptografis SHA-256</strong>
+                                        <div class="font-monospace text-muted" style="font-size: 11.5px;">Token: <?= esc((string) ($result['masked_hash'] ?? '-')) ?></div>
+                                        <div class="text-muted" style="font-size: 11.5px;">Pengesahan: <?= esc((string) ($result['issuer'] ?? 'Biro PBJ Lampung')) ?></div>
                                     </div>
                                 </div>
-                                <div class="text-end">
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold">
-                                        <i class="fas fa-database me-1"></i> TERCATAT DALAM BASIS DATA RESMI
-                                    </span>
-                                </div>
+                                <span class="evt-d-pill evt-d-pill--green"><i class="fas fa-database"></i> TERCATAT DI BASIS DATA RESMI</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Actions -->
-                    <div class="cert-action-bar">
-                        <button type="button" class="btn-cert-action btn-cert-primary" onclick="window.print()">
+                    <div class="d-flex flex-wrap justify-content-center gap-2 no-print">
+                        <button type="button" class="abt-btn abt-btn--primary" onclick="window.print()">
                             <i class="fas fa-print"></i> Cetak Bukti Verifikasi
                         </button>
-                        <button type="button" class="btn-cert-action btn-cert-outline" onclick="copyVerifyLink()">
-                            <i class="fas fa-share-alt"></i> Salin Tautan Verifikasi
+                        <button type="button" class="abt-btn abt-btn--soft" onclick="copyVerifyLink(this)">
+                            <i class="fas fa-link"></i> Salin Tautan Verifikasi
                         </button>
-                        <a href="<?= site_url('verifikasi-sertifikat') ?>" class="btn-cert-action btn-cert-outline">
+                        <a href="<?= site_url('verifikasi-sertifikat') ?>" class="abt-btn abt-btn--neutral">
                             <i class="fas fa-search"></i> Periksa Sertifikat Lain
                         </a>
                     </div>
 
                 <?php else: ?>
-                    <!-- ERROR / NOT FOUND -->
-                    <div class="cert-error-card">
-                        <div class="cert-error-icon">
-                            <i class="fas fa-exclamation-triangle"></i>
+                    <div class="evt-d-card evt-d-card--compact text-center">
+                        <div class="berita-empty border-0 p-2">
+                            <div class="berita-empty__icon" style="background: #fee2e2; color: #dc2626;"><i class="fas fa-exclamation-triangle"></i></div>
+                            <h1 class="berita-empty__title">Sertifikat Tidak Ditemukan</h1>
+                            <p class="berita-empty__desc">
+                                <?= esc((string) ($error ?? 'Nomor sertifikat atau kode verifikasi tidak tercatat dalam pangkalan data resmi BegawiPengadaan Pemerintah Provinsi Lampung.')) ?>
+                            </p>
                         </div>
-                        <h2 class="cert-error-title">Sertifikat Tidak Ditemukan</h2>
-                        <p class="cert-error-desc">
-                            <?= esc($error ?? 'Nomor sertifikat atau kode verifikasi yang Anda masukkan tidak tercatat dalam pangkalan data resmi BegawiPengadaan Pemerintah Provinsi Lampung.') ?>
-                        </p>
 
-                        <!-- Verification Help Tips -->
-                        <div class="cert-tips-box">
-                            <h5 class="fw-bold text-dark mb-2">
-                                <i class="fas fa-info-circle text-primary me-2"></i>Panduan Pemeriksaan:
-                            </h5>
-                            <ul class="mb-0 text-muted small ps-3">
-                                <li class="mb-1">Pastikan format nomor sertifikat sesuai contoh: <code>SERT/2026/00003</code> atau <code>BGPBJ-2026-XXXXX</code>.</li>
-                                <li class="mb-1">Jika menggunakan QR scanner, pastikan kamera membaca kode token secara utuh tanpa terpotong.</li>
-                                <li class="mb-1">Periksa apakah terdapat spasi tambahan sebelum atau sesudah nomor sertifikat.</li>
-                                <li>Jika Anda baru saja menyelesaikan pelatihan atau kegiatan, sinkronisasi penerbitan membutuhkan waktu beberapa saat.</li>
+                        <div class="text-start p-3 rounded-3 bg-light border mb-3">
+                            <strong class="d-block small text-dark mb-2"><i class="fas fa-info-circle text-primary me-1"></i> Panduan Pemeriksaan:</strong>
+                            <ul class="small text-muted mb-0 ps-3">
+                                <li>Pastikan format nomor sertifikat sesuai (contoh: <code>SERT/2026/00003</code>).</li>
+                                <li>Pastikan pemindaian QR Code membaca URL/token secara utuh.</li>
+                                <li>Periksa tidak ada spasi berlebih sebelum/sesudah nomor.</li>
                             </ul>
                         </div>
 
-                        <!-- Quick Re-Search Form -->
-                        <div class="row justify-content-center mb-4">
-                            <div class="col-md-8">
-                                <form action="<?= site_url('verifikasi-sertifikat/hasil') ?>" method="post">
-                                    <?= csrf_field() ?>
-                                    <div class="input-group">
-                                        <input
-                                            type="text"
-                                            name="certificate_number"
-                                            class="form-control form-control-lg"
-                                            placeholder="Masukkan nomor sertifikat..."
-                                            value="<?= esc($searched ?? '') ?>"
-                                            required>
-                                        <button class="btn btn-primary px-4 fw-bold" type="submit">
-                                            <i class="fas fa-search me-1"></i> Cek Ulang
-                                        </button>
-                                    </div>
-                                </form>
+                        <form action="<?= site_url('verifikasi-sertifikat/hasil') ?>" method="post" class="row g-2 justify-content-center mb-3">
+                            <?= csrf_field() ?>
+                            <div class="col-sm-7">
+                                <input type="text" name="certificate_number" class="abt-input" placeholder="Masukkan nomor sertifikat..." value="<?= esc((string) ($searched ?? '')) ?>" required>
                             </div>
-                        </div>
+                            <div class="col-sm-3">
+                                <button type="submit" class="abt-btn abt-btn--primary abt-btn--full">
+                                    <i class="fas fa-search"></i> Cek Ulang
+                                </button>
+                            </div>
+                        </form>
 
-                        <div>
-                            <a href="<?= site_url('verifikasi-sertifikat') ?>" class="btn-cert-action btn-cert-outline me-2">
-                                <i class="fas fa-arrow-left"></i> Kembali ke Direktori
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a href="<?= site_url('verifikasi-sertifikat') ?>" class="abt-btn abt-btn--neutral">
+                                <i class="fas fa-arrow-left"></i> Kembali ke Portal Verifikasi
                             </a>
-                            <a href="<?= site_url('kontak') ?>" class="btn-cert-action btn-cert-primary">
-                                <i class="fas fa-headset"></i> Hubungi Helpdesk PBJ
+                            <a href="<?= site_url('kontak') ?>" class="abt-btn abt-btn--soft">
+                                <i class="fas fa-headset"></i> Hubungi Helpdesk
                             </a>
                         </div>
                     </div>
@@ -227,36 +211,30 @@
 
 <?= $this->section('pageScripts') ?>
 <script>
-    function copyCertNumber() {
-        const num = document.getElementById('certNumText').innerText;
-        navigator.clipboard.writeText(num).then(() => {
-            alert('Nomor sertifikat berhasil disalin: ' + num);
-        });
-    }
-
-    function copyVerifyLink() {
-        navigator.clipboard.writeText(window.location.href).then(() => {
-            alert('Tautan verifikasi resmi berhasil disalin ke papan klip!');
-        });
-    }
-
-    (function() {
-        // Bulletproof zero-jitter clamping at scroll extremities for ultra-smooth scrolling
-        var isClamping = false;
-        window.addEventListener('scroll', function() {
-            var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            if (window.scrollY > maxScroll) {
-                if (!isClamping) {
-                    isClamping = true;
-                    window.scrollTo(0, maxScroll);
-                    requestAnimationFrame(function() {
-                        isClamping = false;
-                    });
-                }
-            }
-        }, {
-            passive: true
-        });
-    })();
+function copyCertNumber(btn) {
+    var el = document.getElementById('certNumText');
+    if (!el || !navigator.clipboard) return;
+    navigator.clipboard.writeText(el.innerText).then(function () {
+        if (typeof window.lpShowToast === 'function') {
+            window.lpShowToast('Nomor sertifikat berhasil disalin ke papan klip!', 'success');
+        }
+        if (!btn) return;
+        var orig = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-check text-success"></i>';
+        setTimeout(function () { btn.innerHTML = orig; }, 1600);
+    });
+}
+function copyVerifyLink(btn) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(window.location.href).then(function () {
+        if (typeof window.lpShowToast === 'function') {
+            window.lpShowToast('Tautan verifikasi resmi berhasil disalin!', 'success');
+        }
+        if (!btn) return;
+        var orig = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-check"></i> Tautan Disalin';
+        setTimeout(function () { btn.innerHTML = orig; }, 1600);
+    });
+}
 </script>
 <?= $this->endSection() ?>

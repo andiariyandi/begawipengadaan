@@ -78,8 +78,9 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
 
             <div class="row align-items-end justify-content-between g-3">
                 <div class="col-lg-7">
+                    <?php $evtBanner = \App\Services\Landing\LandingChromeService::getPageBanner('events'); ?>
                     <div class="d-flex flex-wrap align-items-baseline gap-2 gap-md-3">
-                        <h1 class="evt-gal-head__title"><?= $pageModeTitle ?></h1>
+                        <h1 class="evt-gal-head__title"><?= $pageModeTitle !== 'Event & Agenda PBJ' ? $pageModeTitle : (! empty($evtBanner['hero_title']) ? strip_tags((string) $evtBanner['hero_title'], '<span><br><strong><em>') : $pageModeTitle) ?></h1>
                         <span class="evt-gal-head__count">
                             <?= number_format((int) ($stats['total_events'] ?? 0)) ?> agenda &middot;
                             <a href="<?= site_url('event?timeline=open') ?>" class="evt-gal-openlink">
@@ -88,13 +89,13 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                         </span>
                     </div>
                     <p class="evt-gal-head__lead mb-0">
-                        Jadwal webinar, bimbingan teknis, workshop, dan pembinaan kompetensi pengadaan Pemerintah Provinsi Lampung.
+                        <?= esc(! empty($evtBanner['hero_subtitle']) ? $evtBanner['hero_subtitle'] : 'Jadwal webinar, bimbingan teknis, workshop, dan pembinaan kompetensi pengadaan Pemerintah Provinsi Lampung.') ?>
                     </p>
                 </div>
                 <div class="col-lg-5">
                     <form action="<?= site_url($baseTabPath) ?>" method="get" class="evt-inline-search ms-lg-auto" role="search" aria-label="Cari agenda event">
                         <i class="fas fa-search evt-inline-search__icon" aria-hidden="true"></i>
-                        <input type="text" name="q" value="<?= esc($keyword) ?>" placeholder="Cari agenda, bimtek, webinar, lokasi..." aria-label="Kata kunci pencarian event">
+                        <input type="text" name="q" value="<?= esc($keyword) ?>" placeholder="<?= esc(! empty($evtBanner['search_placeholder']) ? $evtBanner['search_placeholder'] : 'Cari agenda, bimtek, webinar, lokasi...') ?>" aria-label="Kata kunci pencarian event">
                         <?php if ($selectedType !== ''): ?>
                             <input type="hidden" name="tipe" value="<?= esc($selectedType) ?>">
                         <?php endif; ?>
@@ -301,6 +302,10 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                         <span class="st-text"><?= esc($ce['status_label'] ?? ($cePast ? 'Selesai' : 'Terjadwal')) ?></span>
                                         <span class="sep">&middot;</span>
                                         <span class="type-text"><?= esc($ce['type_label'] ?? $ce['type']) ?></span>
+                                        <?php if (! empty($ce['is_featured'])): ?>
+                                            <span class="sep">&middot;</span>
+                                            <span class="cert-text text-warning"><i class="fas fa-star"></i> Unggulan</span>
+                                        <?php endif; ?>
                                         <?php if (! empty($ce['certificate_enabled'])): ?>
                                             <span class="sep">&middot;</span>
                                             <span class="cert-text"><i class="fas fa-certificate"></i> E-Sertifikat</span>
@@ -429,11 +434,18 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                             <span class="sep">&middot;</span>
                                             <span class="type-text"><?= esc($item['type_label']) ?></span>
                                         </span>
-                                        <?php if (! empty($item['certificate_enabled'])): ?>
-                                            <span class="evt-gal-card__cert" title="E-Sertifikat Digital Resmi">
-                                                <i class="fas fa-certificate"></i>
-                                            </span>
-                                        <?php endif; ?>
+                                        <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                            <?php if (! empty($item['is_featured'])): ?>
+                                                <span class="evt-gal-card__cert" style="color: #d97706;" title="Event Unggulan">
+                                                    <i class="fas fa-star"></i>
+                                                </span>
+                                            <?php endif; ?>
+                                            <?php if (! empty($item['certificate_enabled'])): ?>
+                                                <span class="evt-gal-card__cert" title="E-Sertifikat Digital Resmi">
+                                                    <i class="fas fa-certificate"></i>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
 
                                     <h2 class="evt-gal-card__title" title="<?= esc($item['title']) ?>">

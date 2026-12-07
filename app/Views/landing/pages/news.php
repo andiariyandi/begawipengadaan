@@ -70,14 +70,16 @@ $stats = array_merge([
 $keyword          = $keyword ?? '';
 $selectedCategory = $selectedCategory ?? '';
 $sort             = $sort ?? 'newest';
+$perPage          = (int) ($perPage ?? 6);
 $headlineList     = ! empty($headlineArticles) ? $headlineArticles : (! empty($headlineArticle) ? [$headlineArticle] : []);
 $baseNewsPath     = ! empty($selectedCategory) ? ('berita/kategori/' . urlencode($selectedCategory)) : 'berita';
 
-$buildNewsUrl = static function (array $overrides = [], ?string $targetPath = null) use ($baseNewsPath, $keyword, $sort): string {
+$buildNewsUrl = static function (array $overrides = [], ?string $targetPath = null) use ($baseNewsPath, $keyword, $sort, $perPage): string {
     $path = $targetPath ?? $baseNewsPath;
     $params = [
-        'q'    => $keyword,
-        'sort' => ($sort !== '' && $sort !== 'newest') ? $sort : '',
+        'q'        => $keyword,
+        'sort'     => ($sort !== '' && $sort !== 'newest') ? $sort : '',
+        'per_page' => ($perPage !== 6) ? (string) $perPage : '',
     ];
     foreach ($overrides as $k => $v) {
         $params[$k] = $v;
@@ -85,11 +87,14 @@ $buildNewsUrl = static function (array $overrides = [], ?string $targetPath = nu
     if (($params['sort'] ?? '') === 'newest') {
         $params['sort'] = '';
     }
+    if ((string) ($params['per_page'] ?? '') === '6') {
+        $params['per_page'] = '';
+    }
     $clean = array_filter($params, static fn ($v) => $v !== null && $v !== '');
     return site_url($path) . (! empty($clean) ? '?' . http_build_query($clean) : '');
 };
 
-$hasActiveFilter = ($keyword !== '' || $selectedCategory !== '' || ($sort !== '' && $sort !== 'newest'));
+$hasActiveFilter = ($keyword !== '' || $selectedCategory !== '' || ($sort !== '' && $sort !== 'newest') || $perPage !== 6);
 $sortMap = [
     'newest'  => 'Terbaru',
     'popular' => 'Terpopuler',
@@ -106,11 +111,11 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
 <?= $this->section('content') ?>
 
 <!-- MAIN CONTENT AREA -->
-<section class="berita-main-section" id="kategori-liputan-section">
+<section class="berita-main-section news-main-section--compact" id="kategori-liputan-section">
     <div class="container">
 
         <!-- Unboxed Clean Editorial Header -->
-        <div class="news-ed-head">
+        <div class="news-ed-head news-ed-head--compact">
             <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
                 <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
                 <span class="sep">/</span>
@@ -125,24 +130,30 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
 
             <div class="row align-items-end justify-content-between g-3">
                 <div class="col-lg-7">
+                    <?php $newsBanner = \App\Services\Landing\LandingChromeService::getPageBanner('news'); ?>
                     <div class="d-flex flex-wrap align-items-baseline gap-2 gap-md-3">
                         <h1 class="news-ed-head__title">
-                            <?= ! empty($currentCategory) ? 'Kategori: <span>' . esc($currentCategory['name']) . '</span>' : 'Berita &amp; Informasi <span>PBJ Lampung</span>' ?>
+                            <?= ! empty($currentCategory)
+                                ? 'Kategori: <span>' . esc($currentCategory['name']) . '</span>'
+                                : (! empty($newsBanner['hero_title']) ? strip_tags((string) $newsBanner['hero_title'], '<span><br><strong><em>') : 'Berita &amp; Informasi <span>PBJ Lampung</span>') ?>
                         </h1>
                         <span class="news-ed-head__meta">
                             <?= number_format((int) $stats['total_news']) ?> publikasi &middot; <?= number_format((int) $stats['total_categories']) ?> kategori
                         </span>
                     </div>
                     <p class="news-ed-head__desc">
-                        Liputan resmi, siaran pers, pembaruan regulasi, dan perkembangan ekosistem pengadaan Pemerintah Provinsi Lampung.
+                        <?= esc(! empty($newsBanner['hero_subtitle']) ? $newsBanner['hero_subtitle'] : 'Liputan resmi, siaran pers, pembaruan regulasi, dan perkembangan ekosistem pengadaan Pemerintah Provinsi Lampung.') ?>
                     </p>
                 </div>
                 <div class="col-lg-5">
                     <form action="<?= site_url($baseNewsPath) ?>" method="get" class="news-inline-search ms-lg-auto" id="beritaHeaderSearchForm" role="search" aria-label="Cari artikel berita PBJ">
                         <i class="fas fa-search news-inline-search__icon" aria-hidden="true"></i>
-                        <input type="text" id="beritaSidebarSearchInput" name="q" value="<?= esc($keyword) ?>" placeholder="Cari berita, regulasi, e-katalog, P3DN..." aria-label="Kata kunci pencarian berita">
+                        <input type="text" id="beritaSidebarSearchInput" name="q" value="<?= esc($keyword) ?>" placeholder="<?= esc(! empty($newsBanner['search_placeholder']) ? $newsBanner['search_placeholder'] : 'Cari berita, regulasi, e-katalog, P3DN...') ?>" aria-label="Kata kunci pencarian berita">
                         <?php if ($sort !== '' && $sort !== 'newest'): ?>
                             <input type="hidden" name="sort" value="<?= esc($sort) ?>">
+                        <?php endif; ?>
+                        <?php if ($perPage !== 6): ?>
+                            <input type="hidden" name="per_page" value="<?= (int) $perPage ?>">
                         <?php endif; ?>
                         <?php if ($keyword !== ''): ?>
                             <a href="<?= esc($buildNewsUrl(['q' => '']), 'attr') ?>" class="news-inline-search__clear" title="Hapus pencarian" aria-label="Hapus pencarian">
@@ -210,6 +221,28 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
                     </ul>
                 </div>
 
+                <!-- Per Page Dropdown -->
+                <div class="dropdown news-dd news-dd--perpage">
+                    <button type="button"
+                        class="news-dd-btn <?= $perPage !== 6 ? 'is-filtered' : '' ?>"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                        <i class="fas fa-layer-group text-success"></i>
+                        <span><?= (int) $perPage ?> / Hal</span>
+                        <i class="fas fa-chevron-down news-dd-btn__caret"></i>
+                    </button>
+                    <ul class="dropdown-menu news-dd-menu">
+                        <?php foreach ([6, 9, 12] as $ppOpt): ?>
+                            <li>
+                                <a class="news-dd-item <?= $perPage === $ppOpt ? 'is-active' : '' ?>" href="<?= esc($buildNewsUrl(['per_page' => (string) $ppOpt, 'page' => '']), 'attr') ?>">
+                                    <span>Tampilkan <?= $ppOpt ?> berita</span>
+                                    <?php if ($perPage === $ppOpt): ?><i class="fas fa-check text-warning"></i><?php endif; ?>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+
                 <?php if ($hasActiveFilter): ?>
                     <a href="<?= site_url('berita') ?>" class="news-ed-reset" title="Reset semua filter">
                         <i class="fas fa-times"></i> Reset
@@ -219,7 +252,7 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
 
             <div class="d-flex align-items-center gap-3 ms-md-auto">
                 <span class="text-xs text-muted fw-semibold d-none d-sm-inline">
-                    Menampilkan <strong><?= count($items ?? []) ?></strong> dari <strong><?= number_format((int) ($totalItems ?? count($items ?? []))) ?></strong> artikel
+                    Hal. <strong><?= (int) ($currentPage ?? 1) ?>/<?= (int) ($totalPages ?? 1) ?></strong> &middot; <strong><?= number_format((int) ($totalItems ?? count($items ?? []))) ?></strong> artikel
                 </span>
                 <div class="berita-viewtoggle" role="group" aria-label="Mode tampilan daftar berita">
                     <button type="button" id="viewGridBtn" class="is-active" title="Tampilan Kartu" aria-label="Tampilan Kartu">
@@ -234,7 +267,7 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
 
         <!-- Headline Carousel / Single (Only on Page 1 unfiltered) -->
         <?php if (! empty($headlineList) && (int) ($currentPage ?? 1) === 1 && $keyword === '' && $selectedCategory === '' && $sort === 'newest'): ?>
-            <div class="berita-headline mb-4">
+            <div class="berita-headline mb-3">
                 <?php if (count($headlineList) > 1): ?>
                     <div id="headlineCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="6000">
                         <div class="carousel-inner radius-16 overflow-hidden">
@@ -361,31 +394,44 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
                     </div>
                 <?php else: ?>
 
-                    <!-- GRID VIEW -->
-                    <div class="berita-grid row g-4" id="beritaGridView">
+                    <!-- GRID VIEW (Clean 16:9 Image, Color Accent & Zero Badge Clutter) -->
+                    <div class="berita-grid row g-3" id="beritaGridView">
                         <?php foreach ($items as $index => $item):
                             [$fgColor, $bgColor] = newsCategoryColor($item['category_slug'] ?? $item['slug'] ?? 'default');
                             $thumb  = ! empty($item['cover_url']) ? $item['cover_url'] : $fallbackCoverCard;
                             $author = $item['author_name'] ?? 'Biro PBJ Setda Lampung';
+                            $itemStatusTag = '';
+                            $itemStatusClass = '';
+                            if (! empty($item['is_featured'])) {
+                                $itemStatusTag = 'Unggulan';
+                                $itemStatusClass = 'is-amber';
+                            } elseif ((int) ($item['view_count'] ?? 0) >= 1000) {
+                                $itemStatusTag = 'Populer';
+                                $itemStatusClass = 'is-rose';
+                            } elseif ($index < 2) {
+                                $itemStatusTag = 'Terbaru';
+                                $itemStatusClass = 'is-green';
+                            }
                         ?>
                             <div class="col-md-6">
-                                <article class="berita-card news-grid-card" style="--cat-accent: <?= $fgColor ?>">
+                                <article class="berita-card berita-card--compact news-grid-card" style="--cat-accent: <?= $fgColor ?>">
                                     <a href="<?= site_url('berita/' . $item['slug']) ?>" class="berita-card__media d-block text-decoration-none">
                                         <img src="<?= esc($thumb, 'attr') ?>"
                                             alt="<?= esc($item['title']) ?>"
                                             loading="lazy"
                                             onerror="this.onerror=null;this.src='<?= esc($fallbackCoverCard, 'js') ?>';">
-                                        <span class="berita-card__cat"><?= esc($item['category_name'] ?? 'Berita') ?></span>
-                                        <span class="berita-card__readtime">
-                                            <i class="far fa-clock"></i> <?= esc($item['read_time'] ?? '5 menit') ?>
-                                        </span>
-                                        <?= newsTrendingBadge($item, $index) ?>
                                     </a>
                                     <div class="berita-card__body">
-                                        <div class="berita-card__meta">
-                                            <span><i class="far fa-calendar-alt"></i> <?= esc($item['date_formatted'] ?? '') ?></span>
-                                            <span>&middot;</span>
-                                            <span><i class="far fa-eye"></i> <?= number_format($item['view_count'] ?? 0) ?> views</span>
+                                        <div class="news-card-eyebrow">
+                                            <span class="news-card-eyebrow__cat">
+                                                <span class="news-dot" style="background: <?= $fgColor ?>"></span>
+                                                <span><?= esc($item['category_name'] ?? 'Berita') ?></span>
+                                            </span>
+                                            <span class="sep">&middot;</span>
+                                            <span class="news-card-eyebrow__time"><?= esc($item['read_time'] ?? '5 menit') ?></span>
+                                            <?php if ($itemStatusTag !== ''): ?>
+                                                <span class="news-card-eyebrow__flag <?= $itemStatusClass ?>"><?= $itemStatusTag ?></span>
+                                            <?php endif; ?>
                                         </div>
                                         <h2 class="berita-card__title">
                                             <a href="<?= site_url('berita/' . $item['slug']) ?>">
@@ -397,10 +443,15 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
                                         </p>
                                         <div class="berita-card__footer">
                                             <div class="berita-card__author">
-                                                <span class="berita-card__author-avatar"><?= newsAuthorInitials($author) ?></span>
-                                                <span class="text-truncate" style="max-width: 145px;"><?= esc($author) ?></span>
+                                                <span class="berita-card__author-avatar d-none d-sm-inline-flex"><?= newsAuthorInitials($author) ?></span>
+                                                <div class="min-w-0">
+                                                    <span class="d-none d-sm-block text-truncate fw-semibold text-dark" style="max-width: 145px; font-size: 11.5px; line-height: 1.2;"><?= esc($author) ?></span>
+                                                    <span class="d-block text-muted" style="font-size: 11px; line-height: 1.25;">
+                                                        <i class="far fa-calendar-alt me-1 d-sm-none"></i><?= esc($item['date_formatted'] ?? '') ?> &middot; <?= number_format($item['view_count'] ?? 0) ?> views
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <a href="<?= site_url('berita/' . $item['slug']) ?>" class="berita-card__cta">
+                                            <a href="<?= site_url('berita/' . $item['slug']) ?>" class="news-gal-cta">
                                                 <span>Baca</span>
                                                 <i class="fas fa-arrow-right"></i>
                                             </a>
@@ -418,22 +469,23 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
                             $thumb  = ! empty($item['cover_url']) ? $item['cover_url'] : $fallbackCoverCard;
                             $author = $item['author_name'] ?? 'Biro PBJ Setda Lampung';
                         ?>
-                            <article class="berita-list__item news-grid-card" style="--cat-accent: <?= $fgColor ?>">
+                            <article class="berita-list__item berita-list__item--compact news-grid-card" style="--cat-accent: <?= $fgColor ?>">
                                 <a href="<?= site_url('berita/' . $item['slug']) ?>" class="berita-list__thumb text-decoration-none position-relative">
                                     <img src="<?= esc($thumb, 'attr') ?>"
                                         alt="<?= esc($item['title']) ?>"
                                         loading="lazy"
                                         onerror="this.onerror=null;this.src='<?= esc($fallbackCoverCard, 'js') ?>';">
-                                    <span class="berita-list__cat"><?= esc($item['category_name'] ?? 'Berita') ?></span>
                                 </a>
                                 <div class="berita-list__body">
-                                    <?php if (! empty($item['is_featured'])): ?>
-                                        <div class="mb-1">
-                                            <span class="badge bg-warning-subtle text-warning-emphasis fw-bold" style="font-size: 10.5px;">
-                                                <i class="fas fa-star me-1"></i> Unggulan
-                                            </span>
-                                        </div>
-                                    <?php endif; ?>
+                                    <div class="news-card-eyebrow mb-1">
+                                        <span class="news-card-eyebrow__cat">
+                                            <span class="news-dot" style="background: <?= $fgColor ?>"></span>
+                                            <span><?= esc($item['category_name'] ?? 'Berita') ?></span>
+                                        </span>
+                                        <?php if (! empty($item['is_featured'])): ?>
+                                            <span class="news-card-eyebrow__flag is-amber">Unggulan</span>
+                                        <?php endif; ?>
+                                    </div>
                                     <h3 class="berita-list__title">
                                         <a href="<?= site_url('berita/' . $item['slug']) ?>">
                                             <?= esc($item['title']) ?>
@@ -448,8 +500,8 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
                                             <span>&middot;</span>
                                             <span><i class="far fa-eye"></i> <?= number_format($item['view_count'] ?? 0) ?> views</span>
                                         </div>
-                                        <a href="<?= site_url('berita/' . $item['slug']) ?>" class="berita-card__cta">
-                                            <span>Baca Selengkapnya</span>
+                                        <a href="<?= site_url('berita/' . $item['slug']) ?>" class="news-gal-cta">
+                                            <span>Baca</span>
                                             <i class="fas fa-arrow-right"></i>
                                         </a>
                                     </div>
@@ -458,54 +510,60 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
                         <?php endforeach; ?>
                     </div>
 
-                    <!-- Smart Pagination -->
-                    <?php if (($totalPages ?? 1) > 1): ?>
-                        <?php
-                        $queryParams = [];
-                        if ($keyword !== '') $queryParams['q'] = $keyword;
-                        if ($sort !== '' && $sort !== 'newest') $queryParams['sort'] = $sort;
-                        $buildUrl = function ($p) use ($queryParams) {
-                            $params = array_merge($queryParams, ['page' => $p]);
-                            return current_url() . '?' . http_build_query($params);
-                        };
-                        $cp = (int) ($currentPage ?? 1);
-                        $tp = (int) ($totalPages ?? 1);
-                        ?>
-                        <div class="berita-pagination">
-                            <div class="berita-pagination__info">
-                                Halaman <strong><?= $cp ?></strong> dari <strong><?= $tp ?></strong> &middot; <strong><?= number_format((int) ($totalItems ?? $stats['total_news'])) ?></strong> berita sesuai
-                            </div>
-                            <nav class="berita-pagination__list" aria-label="Navigasi Halaman">
-                                <a href="<?= esc($buildUrl(max(1, $cp - 1)), 'attr') ?>" class="berita-pgbtn <?= $cp <= 1 ? 'is-disabled' : '' ?>" aria-label="Sebelumnya">
-                                    <i class="fas fa-chevron-left"></i>
-                                    <span class="d-none d-sm-inline">Sebelumnya</span>
-                                </a>
-
-                                <?php if ($cp > 3): ?>
-                                    <a href="<?= esc($buildUrl(1), 'attr') ?>" class="berita-pgbtn">1</a>
-                                    <?php if ($cp > 4): ?>
-                                        <span class="berita-pgbtn is-ellipsis">&hellip;</span>
-                                    <?php endif; ?>
-                                <?php endif; ?>
-
-                                <?php for ($p = max(1, $cp - 1); $p <= min($tp, $cp + 1); $p++): ?>
-                                    <a href="<?= esc($buildUrl($p), 'attr') ?>" class="berita-pgbtn <?= $p === $cp ? 'is-active' : '' ?>"><?= $p ?></a>
-                                <?php endfor; ?>
-
-                                <?php if ($cp < $tp - 2): ?>
-                                    <?php if ($cp < $tp - 3): ?>
-                                        <span class="berita-pgbtn is-ellipsis">&hellip;</span>
-                                    <?php endif; ?>
-                                    <a href="<?= esc($buildUrl($tp), 'attr') ?>" class="berita-pgbtn"><?= $tp ?></a>
-                                <?php endif; ?>
-
-                                <a href="<?= esc($buildUrl(min($tp, $cp + 1)), 'attr') ?>" class="berita-pgbtn <?= $cp >= $tp ? 'is-disabled' : '' ?>" aria-label="Berikutnya">
-                                    <span class="d-none d-sm-inline">Berikutnya</span>
-                                    <i class="fas fa-chevron-right"></i>
-                                </a>
-                            </nav>
+                    <!-- Smart Compact Pagination (Always Ready, Supports per_page & Clean Mobile Strip) -->
+                    <?php
+                    $cp = (int) ($currentPage ?? 1);
+                    $tp = (int) ($totalPages ?? 1);
+                    $totCount = (int) ($totalItems ?? count($items ?? []));
+                    $startNum = $totCount > 0 ? (($cp - 1) * $perPage) + 1 : 0;
+                    $endNum   = min($totCount, $startNum + count($items ?? []) - 1);
+                    $buildPageUrl = static function (int $p) use ($buildNewsUrl): string {
+                        return $buildNewsUrl(['page' => $p > 1 ? (string) $p : '']) . '#beritaGridView';
+                    };
+                    ?>
+                    <div class="berita-pagination berita-pagination--compact" aria-label="Navigasi Halaman Berita">
+                        <div class="berita-pagination__info">
+                            Hal. <strong><?= $cp ?></strong>/<strong><?= $tp ?></strong> &middot; <strong><?= number_format($totCount) ?></strong> berita
+                            <?php if ($totCount > 0): ?>
+                                <span class="d-none d-md-inline text-muted">(<?= $startNum ?>&ndash;<?= max($startNum, $endNum) ?>)</span>
+                            <?php endif; ?>
                         </div>
-                    <?php endif; ?>
+                        <nav class="berita-pagination__list" aria-label="Navigasi Halaman">
+                            <a href="<?= $cp > 1 ? esc($buildPageUrl($cp - 1), 'attr') : '#' ?>"
+                                class="berita-pgbtn <?= $cp <= 1 ? 'is-disabled' : '' ?>"
+                                aria-label="Sebelumnya"
+                                <?= $cp <= 1 ? 'aria-disabled="true" tabindex="-1"' : '' ?>>
+                                <i class="fas fa-chevron-left"></i>
+                                <span class="d-none d-sm-inline">Sebelumnya</span>
+                            </a>
+
+                            <?php if ($cp > 3): ?>
+                                <a href="<?= esc($buildPageUrl(1), 'attr') ?>" class="berita-pgbtn">1</a>
+                                <?php if ($cp > 4): ?>
+                                    <span class="berita-pgbtn is-ellipsis">&hellip;</span>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php for ($p = max(1, $cp - 1); $p <= min($tp, $cp + 1); $p++): ?>
+                                <a href="<?= esc($buildPageUrl($p), 'attr') ?>" class="berita-pgbtn <?= $p === $cp ? 'is-active' : '' ?>"><?= $p ?></a>
+                            <?php endfor; ?>
+
+                            <?php if ($cp < $tp - 2): ?>
+                                <?php if ($cp < $tp - 3): ?>
+                                    <span class="berita-pgbtn is-ellipsis">&hellip;</span>
+                                <?php endif; ?>
+                                <a href="<?= esc($buildPageUrl($tp), 'attr') ?>" class="berita-pgbtn"><?= $tp ?></a>
+                            <?php endif; ?>
+
+                            <a href="<?= $cp < $tp ? esc($buildPageUrl($cp + 1), 'attr') : '#' ?>"
+                                class="berita-pgbtn <?= $cp >= $tp ? 'is-disabled' : '' ?>"
+                                aria-label="Berikutnya"
+                                <?= $cp >= $tp ? 'aria-disabled="true" tabindex="-1"' : '' ?>>
+                                <span class="d-none d-sm-inline">Berikutnya</span>
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </nav>
+                    </div>
                 <?php endif; ?>
             </div>
 
@@ -647,27 +705,30 @@ $fallbackCoverCard  = base_url('assets/main/images/blog/blog-list-1-1.jpg');
         </div>
 
         <!-- Closing CTA Banner -->
+        <?php
+        $newsPUrl = ! empty($newsBanner['cta_primary_btn_url']) ? (string) $newsBanner['cta_primary_btn_url'] : 'kontak';
+        $newsSUrl = ! empty($newsBanner['cta_secondary_btn_url']) ? (string) $newsBanner['cta_secondary_btn_url'] : 'arena-belajar';
+        ?>
         <div class="berita-cta">
             <div class="row align-items-center g-4">
                 <div class="col-lg-8">
                     <span class="berita-cta__eyebrow">
-                        <i class="fas fa-bullhorn"></i> Keterbukaan Informasi Publik
+                        <i class="fas fa-bullhorn"></i> <?= esc(! empty($newsBanner['cta_badge']) ? $newsBanner['cta_badge'] : 'Keterbukaan Informasi Publik') ?>
                     </span>
-                    <h3 class="berita-cta__title text-white">Pusat Siaran Pers &amp; Klarifikasi Berita PBJ Lampung</h3>
+                    <h3 class="berita-cta__title text-white"><?= esc(! empty($newsBanner['cta_title']) ? $newsBanner['cta_title'] : 'Pusat Siaran Pers & Klarifikasi Berita PBJ Lampung') ?></h3>
                     <p class="berita-cta__lead text-white" style="opacity: 0.92;">
-                        Membutuhkan konfirmasi, klarifikasi berita, atau materi siaran pers resmi terkait
-                        pengadaan barang dan jasa Pemerintah Provinsi Lampung? Tim PPID Biro PBJ siap melayani Anda.
+                        <?= esc(! empty($newsBanner['cta_lead']) ? $newsBanner['cta_lead'] : 'Membutuhkan konfirmasi, klarifikasi berita, atau materi siaran pers resmi terkait pengadaan barang dan jasa Pemerintah Provinsi Lampung? Tim PPID Biro PBJ siap melayani Anda.') ?>
                     </p>
                 </div>
                 <div class="col-lg-4">
                     <div class="berita-cta__actions">
-                        <a href="<?= site_url('kontak') ?>" class="berita-cta__btn berita-cta__btn--primary">
+                        <a href="<?= esc(str_starts_with($newsPUrl, 'http') ? $newsPUrl : site_url(ltrim($newsPUrl, '/')), 'attr') ?>" class="berita-cta__btn berita-cta__btn--primary">
                             <i class="fas fa-envelope-open-text"></i>
-                            <span>Hubungi PPID</span>
+                            <span><?= esc(! empty($newsBanner['cta_primary_btn_text']) ? $newsBanner['cta_primary_btn_text'] : 'Hubungi PPID') ?></span>
                         </a>
-                        <a href="<?= site_url('arena-belajar') ?>" class="berita-cta__btn berita-cta__btn--ghost">
+                        <a href="<?= esc(str_starts_with($newsSUrl, 'http') ? $newsSUrl : site_url(ltrim($newsSUrl, '/')), 'attr') ?>" class="berita-cta__btn berita-cta__btn--ghost">
                             <i class="fas fa-graduation-cap"></i>
-                            <span>Arena Belajar</span>
+                            <span><?= esc(! empty($newsBanner['cta_secondary_btn_text']) ? $newsBanner['cta_secondary_btn_text'] : 'Arena Belajar') ?></span>
                         </a>
                     </div>
                 </div>

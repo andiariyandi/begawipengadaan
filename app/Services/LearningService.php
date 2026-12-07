@@ -15,6 +15,174 @@ class LearningService
     }
 
     /**
+     * Evaluates class registration window (registration_open_at / registration_close_at / capacity / status)
+     * separately from class execution period (start_at / end_at).
+     * Period dates are informational only and never block enrollment when registration is open.
+     */
+    public static function evaluateClassWindow(array $class, ?int $reservedCount = null, ?int $nowTime = null): array
+    {
+        $now = $nowTime ?? time();
+        $parseTs = static function ($raw): ?int {
+            $s = trim((string) ($raw ?? ''));
+            if ($s === '' || $s === '0000-00-00 00:00:00') {
+                return null;
+            }
+            $ts = strtotime($s);
+            return $ts !== false ? $ts : null;
+        };
+        $fmtDt = static function (?int $ts): string {
+            if ($ts === null) {
+                return '-';
+            }
+            $months = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            $m = $months[(int) date('n', $ts)] ?? date('M', $ts);
+            return date('d', $ts) . ' ' . $m . ' ' . date('Y, H:i', $ts) . ' WIB';
+        };
+        $fmtDate = static function (?int $ts): string {
+            if ($ts === null) {
+                return '-';
+            }
+            $months = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            $m = $months[(int) date('n', $ts)] ?? date('M', $ts);
+            return date('d', $ts) . ' ' . $m . ' ' . date('Y', $ts);
+        };
+
+        $rawStatus = strtolower((string) ($class['status'] ?? 'scheduled'));
+        $statusAllowsEnroll = in_array($rawStatus, ['scheduled', 'active', 'open', 'published', 'ongoing'], true);
+
+        $regOpenAt  = $parseTs($class['registration_open_at'] ?? null);
+        $regCloseAt = $parseTs($class['registration_close_at'] ?? null);
+        $startAt    = $parseTs($class['start_at'] ?? null);
+        $endAt      = $parseTs($class['end_at'] ?? null);
+
+        $capacity = max(0, (int) ($class['capacity'] ?? 0));
+        $reserved = $reservedCount !== null
+            ? max(0, $reservedCount)
+            : max(0, (int) ($class['reserved_count'] ?? $class['enrolled_count'] ?? 0));
+        $remainingQuota = $capacity > 0 ? max(0, $capacity - $reserved) : null;
+        $isFull         = ($capacity > 0 && $reserved >= $capacity);
+
+        // --- 1. Registration Window Gate ---
+        $regState         = 'open';
+        $canEnroll        = true;
+        $buttonLabel      = 'Daftar Kelas Ini';
+        $shortBadge       = 'Dibuka';
+        $popupType        = 'info';
+        $popupTitle       = 'Informasi Pendaftaran Kelas';
+        $popupBadge       = 'Pendaftaran';
+        $popupMessage     = 'Pendaftaran kelas sedang dibuka.';
+        $countdownTarget  = null;
+        $countdownLabel   = '';
+        $countdownMode    = 'none'; // 'close' | 'open' | 'none'
+
+        if (! $statusAllowsEnroll) {
+            $regState     = 'status_closed';
+            $canEnroll    = false;
+            $buttonLabel  = 'Pendaftaran Ditutup';
+            $shortBadge   = 'Ditutup';
+            $popupType    = 'error';
+            $popupTitle   = 'Pendaftaran Kelas Telah Ditutup';
+            $popupBadge   = 'Ditutup';
+            $popupMessage = 'Pendaftaran untuk kelas ini telah ditutup atau kelas tidak lagi menerima peserta baru.';
+        } elseif ($regOpenAt !== null && $now < $regOpenAt) {
+            $regState        = 'upcoming';
+            $canEnroll       = false;
+            $buttonLabel     = 'Pendaftaran Belum Dibuka';
+            $shortBadge      = 'Segera Dibuka';
+            $popupType       = 'info';
+            $popupTitle      = 'Pendaftaran Kelas Belum Dibuka';
+            $popupBadge      = 'Akan Dibuka';
+            $popupMessage    = 'Pendaftaran untuk kelas ini belum dibuka. Kelas akan dibuka pada tanggal ' . $fmtDt($regOpenAt) . '.';
+            $countdownTarget = $regOpenAt;
+            $countdownLabel  = 'Pendaftaran dibuka dalam:';
+            $countdownMode   = 'open';
+        } elseif ($regCloseAt !== null && $now > $regCloseAt) {
+            $regState     = 'closed';
+            $canEnroll    = false;
+            $buttonLabel  = 'Pendaftaran Ditutup';
+            $shortBadge   = 'Ditutup';
+            $popupType    = 'error';
+            $popupTitle   = 'Pendaftaran Kelas Telah Ditutup';
+            $popupBadge   = 'Batas Pendaftaran Berakhir';
+            $popupMessage = 'Pendaftaran kelas telah ditutup karena telah melewati batas akhir pendaftaran pada ' . $fmtDt($regCloseAt) . '.';
+        } elseif ($isFull) {
+            $regState     = 'full';
+            $canEnroll    = false;
+            $buttonLabel  = 'Kelas Telah Penuh';
+            $shortBadge   = 'Penuh';
+            $popupType    = 'warning';
+            $popupTitle   = 'Kelas Telah Penuh';
+            $popupBadge   = 'Kuota Penuh';
+            $popupMessage = 'Mohon maaf, kapasitas kelas (' . number_format($capacity) . ' peserta) telah terisi penuh.';
+        } elseif ($regCloseAt !== null) {
+            $countdownTarget = $regCloseAt;
+            $countdownLabel  = 'Pendaftaran ditutup dalam:';
+            $countdownMode   = 'close';
+        }
+
+        // --- 2. Execution Period Info (Informational Only) ---
+        $periodState = 'flexible';
+        $periodLabel = 'Jadwal Belajar Fleksibel';
+        $periodSub   = 'Akses materi dan evaluasi sesuai jadwal belajar kelas.';
+        $periodTone  = 'blue';
+
+        if ($startAt !== null && $now < $startAt) {
+            $periodState = 'upcoming';
+            $diffSec     = $startAt - $now;
+            $daysLeft    = (int) floor($diffSec / 86400);
+            $hoursLeft   = (int) floor(($diffSec % 86400) / 3600);
+            $periodLabel = $daysLeft >= 1
+                ? 'Kelas akan dimulai ' . $daysLeft . ' hari lagi'
+                : 'Kelas akan dimulai ' . max(1, $hoursLeft) . ' jam lagi';
+            $periodSub   = 'Mulai ' . $fmtDate($startAt) . ($endAt !== null ? ' s/d ' . $fmtDate($endAt) : '');
+            $periodTone  = 'blue';
+        } elseif ($endAt !== null && $now > $endAt) {
+            $periodState = 'ended';
+            $periodLabel = 'Periode kelas telah berakhir';
+            $periodSub   = 'Berlangsung ' . ($startAt ? $fmtDate($startAt) . ' s/d ' : 'hingga ') . $fmtDate($endAt);
+            $periodTone  = 'slate';
+        } elseif ($startAt !== null) {
+            $periodState = 'ongoing';
+            $periodLabel = 'Kelas sedang berlangsung';
+            $periodSub   = 'Dimulai ' . $fmtDate($startAt) . ($endAt !== null ? ' · Berakhir ' . $fmtDate($endAt) : ' · Aktif');
+            $periodTone  = 'green';
+        } elseif ($endAt !== null) {
+            $periodState = 'ongoing';
+            $periodLabel = 'Kelas sedang berlangsung';
+            $periodSub   = 'Periode hingga ' . $fmtDate($endAt);
+            $periodTone  = 'green';
+        }
+
+        return [
+            'reg_state'          => $regState,
+            'can_enroll'         => $canEnroll,
+            'is_full'            => $isFull,
+            'button_label'       => $buttonLabel,
+            'short_badge'        => $shortBadge,
+            'popup_type'         => $popupType,
+            'popup_title'        => $popupTitle,
+            'popup_badge'        => $popupBadge,
+            'popup_message'      => $popupMessage,
+            'reg_open_at'        => $regOpenAt,
+            'reg_close_at'       => $regCloseAt,
+            'reg_open_human'     => $regOpenAt !== null ? $fmtDt($regOpenAt) : null,
+            'reg_close_human'    => $regCloseAt !== null ? $fmtDt($regCloseAt) : null,
+            'countdown_target'   => $countdownTarget,
+            'countdown_label'    => $countdownLabel,
+            'countdown_mode'     => $countdownMode,
+            'start_at'           => $startAt,
+            'end_at'             => $endAt,
+            'period_state'       => $periodState,
+            'period_label'       => $periodLabel,
+            'period_sub'         => $periodSub,
+            'period_tone'        => $periodTone,
+            'capacity'           => $capacity,
+            'reserved_count'     => $reserved,
+            'remaining_quota'    => $remainingQuota,
+        ];
+    }
+
+    /**
      * Daftarkan peserta ke kelas pembelajaran.
      */
     public function enroll(int $userId, int $classId): int
@@ -23,20 +191,10 @@ class LearningService
         if (! $class) {
             throw new RuntimeException('Kelas tidak ditemukan.');
         }
-        if (! in_array($class['status'] ?? null, ['scheduled', 'active', 'published'], true)) {
-            throw new RuntimeException('Kelas tidak dapat diikuti pada status saat ini.');
-        }
 
-        // M-3: Penegakan batas waktu jendela pendaftaran kelas
-        $nowTime = time();
-        $regOpenAt = ! empty($class['registration_open_at']) ? strtotime((string) $class['registration_open_at']) : null;
-        $regCloseAt = ! empty($class['registration_close_at']) ? strtotime((string) $class['registration_close_at']) : null;
-
-        if ($regOpenAt && $nowTime < $regOpenAt) {
-            throw new RuntimeException('Pendaftaran kelas belum dibuka.');
-        }
-        if ($regCloseAt && $nowTime > $regCloseAt) {
-            throw new RuntimeException('Pendaftaran kelas telah ditutup.');
+        $window = self::evaluateClassWindow($class);
+        if (! $window['can_enroll'] && $window['reg_state'] !== 'full') {
+            throw new RuntimeException($window['popup_message']);
         }
 
         // M-2: Transaksi atomik untuk mencegah TOCTOU kuota enrollment
@@ -51,7 +209,7 @@ class LearningService
             throw new RuntimeException('Anda sudah terdaftar pada kelas ini.');
         }
 
-        // Check capacity if set
+        // Check capacity inside transaction
         if (! empty($class['capacity']) && (int) $class['capacity'] > 0) {
             $currentEnrolled = $this->db->table('enrollments')
                 ->where('class_id', $classId)

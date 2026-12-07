@@ -56,6 +56,7 @@ class ParticipantController extends BaseController
                 lc.capacity,
                 lc.passing_grade,
                 lc.certificate_enabled,
+                lc.created_at AS class_created_at,
                 courses.title AS course_title,
                 courses.slug AS course_slug,
                 courses.level AS course_level,
@@ -81,8 +82,12 @@ class ParticipantController extends BaseController
             ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
             ->join('certificates cert', 'cert.source_type = "learning_enrollment" AND cert.source_id = e.id', 'left')
             ->where('e.user_id', $userId)
-            ->orderBy('e.updated_at', 'DESC')
+            ->orderBy('COALESCE(lc.start_at, lc.created_at, e.enrolled_at)', 'DESC', false)
+            ->orderBy('lc.id', 'DESC')
             ->get()->getResultArray();
+
+        $classIds = array_values(array_unique(array_map(static fn($r): int => (int) ($r['class_id'] ?? 0), $items)));
+        $prefetchedMap = $this->prefetchClassLearningData($classIds, $userId);
 
         $activeClasses = [];
         $completedClasses = [];
@@ -91,7 +96,7 @@ class ParticipantController extends BaseController
 
         foreach ($items as &$row) {
             $classId = (int) $row['class_id'];
-            $state = $this->resolveClassLearningState($classId, $userId);
+            $state = $this->resolveClassLearningState($classId, $userId, $prefetchedMap[$classId] ?? null);
             $row['state'] = $state;
 
             // Shortcut fields for easy access in views
@@ -815,12 +820,12 @@ class ParticipantController extends BaseController
             ->orderBy('a.due_at', 'ASC')
             ->get()->getResultArray();
 
+        $asgClassIds = array_values(array_unique(array_map(static fn($a): int => (int) ($a['class_id'] ?? 0), $assignments)));
+        $prefetchedMap = $this->prefetchClassLearningData($asgClassIds, $userId);
+
         $classStates = [];
-        foreach ($assignments as $asg) {
-            $cid = (int) $asg['class_id'];
-            if (! isset($classStates[$cid])) {
-                $classStates[$cid] = $this->resolveClassLearningState($cid, $userId);
-            }
+        foreach ($asgClassIds as $cid) {
+            $classStates[$cid] = $this->resolveClassLearningState($cid, $userId, $prefetchedMap[$cid] ?? null);
         }
 
         $assignmentsList = [];
@@ -832,10 +837,8 @@ class ParticipantController extends BaseController
             $aid = (int) $asg['id'];
             $state = $classStates[$cid] ?? null;
 
-            $sub = $db->table('assignment_submissions')
-                ->where(['assignment_id' => $aid, 'enrollment_id' => $asg['enrollment_id']])
-                ->orderBy('attempt_number', 'DESC')
-                ->get()->getRowArray();
+            $asgSubs = $prefetchedMap[$cid]['assignmentSubmissionsByAsgId'][$aid] ?? [];
+            $sub = ! empty($asgSubs) ? $asgSubs[count($asgSubs) - 1] : null;
 
             $status = $sub['status'] ?? 'not_submitted';
             $label = match ($status) {
@@ -927,12 +930,12 @@ class ParticipantController extends BaseController
             ->orderBy('q.id', 'ASC')
             ->get()->getResultArray();
 
+        $qzClassIds = array_values(array_unique(array_map(static fn($q): int => (int) ($q['class_id'] ?? 0), $quizzes)));
+        $prefetchedMap = $this->prefetchClassLearningData($qzClassIds, $userId);
+
         $classStates = [];
-        foreach ($quizzes as $quiz) {
-            $cid = (int) $quiz['class_id'];
-            if (! isset($classStates[$cid])) {
-                $classStates[$cid] = $this->resolveClassLearningState($cid, $userId);
-            }
+        foreach ($qzClassIds as $cid) {
+            $classStates[$cid] = $this->resolveClassLearningState($cid, $userId, $prefetchedMap[$cid] ?? null);
         }
 
         $assessmentsList = [];
@@ -945,10 +948,8 @@ class ParticipantController extends BaseController
             $qType = (string) $quiz['type'];
             $state = $classStates[$cid] ?? null;
 
-            $attempt = $db->table('quiz_attempts')
-                ->where(['quiz_id' => $qid, 'enrollment_id' => $quiz['enrollment_id']])
-                ->orderBy('attempt_number', 'DESC')
-                ->get()->getRowArray();
+            $qAttempts = $prefetchedMap[$cid]['allQuizAttemptsByQuizId'][$qid] ?? [];
+            $attempt = ! empty($qAttempts) ? $qAttempts[0] : null;
 
             $status = $attempt['status'] ?? 'not_started';
             $isCompleted = in_array($status, ['submitted', 'graded', 'passed', 'completed'], true);
@@ -1065,6 +1066,7 @@ class ParticipantController extends BaseController
                 e.attendance_open_at,
                 e.attendance_close_at,
                 e.summary,
+                e.created_at AS event_created_at,
                 fa.path AS cover_path,
                 u.name AS creator_name,
                 a.id AS attendance_id,
@@ -1081,12 +1083,14 @@ class ParticipantController extends BaseController
             ->join('certificates c', 'c.source_type = \'event_registration\' AND c.source_id = er.id', 'left')
             ->where('er.user_id', $userId)
             ->where('e.deleted_at IS NULL')
-            ->orderBy('e.start_at', 'DESC')
+            ->orderBy('COALESCE(e.start_at, e.created_at, er.registered_at)', 'DESC', false)
+            ->orderBy('e.id', 'DESC')
             ->get()->getResultArray();
 
         $now = time();
         $activeEvents = [];
         $historyEvents = [];
+        $pendingEvents = [];
         $attendanceEvents = [];
         $certificateEvents = [];
         $pendingApprovalCount = 0;
@@ -1122,6 +1126,9 @@ class ParticipantController extends BaseController
             $ev['is_presensi_closed'] = $isPresensiClosed;
 
             $isCancelledOrRejected = in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true);
+            if ($isPendingApproval) {
+                $pendingEvents[] = $ev;
+            }
             if ($isFinished || $isCancelledOrRejected) {
                 $historyEvents[] = $ev;
             } else {
@@ -1144,6 +1151,7 @@ class ParticipantController extends BaseController
             'events'             => $events,
             'activeEvents'       => $activeEvents,
             'historyEvents'      => $historyEvents,
+            'pendingEvents'      => $pendingEvents,
             'attendanceEvents'   => $attendanceEvents,
             'certificateEvents'  => $certificateEvents,
             'summary'            => [
@@ -1628,6 +1636,14 @@ class ParticipantController extends BaseController
 
         return view('main/workspace/pages/tugas', [
             'pageTitle'          => 'Pengumpulan Tugas: ' . ($assignment['title'] ?? ''),
+            'hideSidebar'        => true,
+            'breadcrumbTail'     => [
+                ['label' => 'Kelas Saya', 'url' => route_to('workspace.participant.classes')],
+                ['label' => $state['class']['name'] ?? 'Kelas', 'url' => route_to('workspace.participant.class.detail', (string) $classIdInt)],
+                ['label' => 'Tugas'],
+            ],
+            'state'              => $state,
+            'classContext'       => $state['class'] ?? [],
             'activeAssignment'   => $assignment,
             'latestSubmission'   => $latestSubmission,
             'bestSubmission'     => $bestSubmission,
@@ -1638,7 +1654,7 @@ class ParticipantController extends BaseController
             'attemptLimit'       => $attemptLimit,
             'attemptCount'       => $attemptCount,
             'remainingAttempts'  => $remainingAttempts,
-            'passingGrade'       => 70.0,
+            'passingGrade'       => (float) ($state['class']['passing_grade'] ?? 70.0),
             'sectionContent'     => [
                 'eyebrow'     => 'Pengumpulan Tugas',
                 'description' => 'Kirim laporan atau lembar kerja penugasan pembelajaran.',
@@ -2185,7 +2201,7 @@ class ParticipantController extends BaseController
             ->get()->getResultArray();
 
         $certificates = array_merge($classCerts, $eventCerts);
-        usort($certificates, static fn($a, $b) => strtotime($b['created_at'] ?? 'now') <=> strtotime($a['created_at'] ?? 'now'));
+        usort($certificates, static fn($a, $b) => strtotime((string) ($b['issued_at'] ?: ($b['created_at'] ?? 'now'))) <=> strtotime((string) ($a['issued_at'] ?: ($a['created_at'] ?? 'now'))));
 
         // Ambil data seluruh pendaftaran kelas peserta untuk memantau status eligibilitas sertifikat
         $enrollmentRows = $db->table('enrollments e')
@@ -2344,43 +2360,283 @@ class ParticipantController extends BaseController
      *
      * @return array<string, mixed>
      */
-    public function resolveClassLearningState(int $classId, int $userId): array
+    /**
+     * Batch pre-fetch seluruh konteks pembelajaran untuk daftar kelas sekaligus guna mengeliminasi N+1 queries.
+     *
+     * @param list<int> $classIds
+     * @return array<int, array<string, mixed>>
+     */
+    private function prefetchClassLearningData(array $classIds, int $userId): array
     {
+        $classIds = array_values(array_unique(array_filter(array_map('intval', $classIds), static fn(int $id): bool => $id > 0)));
+        if ($classIds === [] || $userId <= 0) {
+            return [];
+        }
+
         $db = db_connect();
 
-        // 1. Class & Course & Program Context
-        $class = $db->table('learning_classes lc')
+        // 1. Classes & Course & Program
+        $classRows = $db->table('learning_classes lc')
             ->select('lc.*, courses.title AS course_title, courses.slug AS course_slug, courses.summary AS course_summary, courses.description AS course_description, courses.level AS course_level, courses.duration_minutes, courses.cover_url AS course_cover_url, courses.target_audience AS course_target_audience, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, programs.title AS program_title, programs.slug AS program_slug, programs.cover_url AS program_cover_url, fa.path AS cover_path')
             ->join('courses', 'courses.id = lc.course_id', 'left')
             ->join('programs', 'programs.id = courses.program_id', 'left')
             ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
-            ->where('lc.id', $classId)
-            ->get()->getRowArray();
+            ->whereIn('lc.id', $classIds)
+            ->get()->getResultArray();
+
+        $out = [];
+        foreach ($classRows as $cr) {
+            $cid = (int) $cr['id'];
+            $out[$cid] = [
+                'class'                        => $cr,
+                'trainers'                     => [],
+                'enrollment'                   => null,
+                'preTest'                      => null,
+                'postTest'                     => null,
+                'lessonQuizzes'                => [],
+                'allQuizAttemptsByQuizId'      => [],
+                'assignments'                  => [],
+                'assignmentSubmissionsByAsgId' => [],
+                'modules'                      => [],
+                'lessons'                      => [],
+                'progressMap'                  => [],
+                'certificate'                  => null,
+                'approval'                     => null,
+            ];
+        }
+        if ($out === []) {
+            return [];
+        }
+
+        // 2. Trainers
+        $trainerRows = $db->table('class_trainers ct')
+            ->select('ct.class_id, ct.user_id, ct.assigned_at, ct.status AS trainer_status, ct.role AS trainer_role, u.name, u.email, u.phone, u.profile_type')
+            ->join('users u', 'u.id = ct.user_id')
+            ->whereIn('ct.class_id', $classIds)
+            ->where('ct.status', 'active')
+            ->get()->getResultArray();
+        foreach ($trainerRows as $tr) {
+            $cid = (int) $tr['class_id'];
+            if (isset($out[$cid])) {
+                unset($tr['class_id']);
+                $out[$cid]['trainers'][] = $tr;
+            }
+        }
+
+        // 3. Enrollments for this user
+        $enrollRows = $db->table('enrollments')
+            ->whereIn('class_id', $classIds)
+            ->where('user_id', $userId)
+            ->get()->getResultArray();
+        $enrollmentToClass = [];
+        $enrollmentIds     = [];
+        foreach ($enrollRows as $er) {
+            $cid = (int) $er['class_id'];
+            $eid = (int) $er['id'];
+            if (isset($out[$cid])) {
+                $out[$cid]['enrollment'] = $er;
+                $enrollmentToClass[$eid] = $cid;
+                $enrollmentIds[]         = $eid;
+            }
+        }
+
+        // 4. All published quizzes (pre_test, post_test, lesson_quiz)
+        $quizRows = $db->table('quizzes q')
+            ->select('q.*, l.status AS lesson_status, m.status AS module_status')
+            ->join('lessons l', 'l.id = q.lesson_id', 'left')
+            ->join('learning_modules m', 'm.id = l.module_id', 'left')
+            ->whereIn('q.class_id', $classIds)
+            ->where('q.status', 'published')
+            ->orderBy('q.id', 'ASC')
+            ->get()->getResultArray();
+        foreach ($quizRows as $qr) {
+            $cid   = (int) $qr['class_id'];
+            $qType = (string) ($qr['type'] ?? '');
+            if (! isset($out[$cid])) {
+                continue;
+            }
+            $lessonSt = $qr['lesson_status'] ?? null;
+            $modSt    = $qr['module_status'] ?? null;
+            unset($qr['lesson_status'], $qr['module_status']);
+
+            if ($qType === 'pre_test' && $out[$cid]['preTest'] === null) {
+                $out[$cid]['preTest'] = $qr;
+            } elseif ($qType === 'post_test' && $out[$cid]['postTest'] === null) {
+                $out[$cid]['postTest'] = $qr;
+            } elseif ($qType === 'lesson_quiz') {
+                if ($qr['lesson_id'] === null || ($lessonSt === 'published' && $modSt === 'published')) {
+                    $out[$cid]['lessonQuizzes'][] = $qr;
+                }
+            }
+        }
+
+        // 5. Assignments
+        $asgRows = $db->table('assignments a')
+            ->select('a.*')
+            ->join('lessons l', 'l.id = a.lesson_id', 'left')
+            ->join('learning_modules m', 'm.id = l.module_id', 'left')
+            ->whereIn('a.class_id', $classIds)
+            ->where('a.status', 'published')
+            ->groupStart()
+                ->where('a.lesson_id IS NULL', null, false)
+                ->orGroupStart()
+                    ->where('l.status', 'published')
+                    ->where('m.status', 'published')
+                ->groupEnd()
+            ->groupEnd()
+            ->orderBy('a.due_at', 'ASC')
+            ->orderBy('a.id', 'ASC')
+            ->get()->getResultArray();
+        foreach ($asgRows as $ar) {
+            $cid = (int) $ar['class_id'];
+            if (isset($out[$cid])) {
+                $out[$cid]['assignments'][] = $ar;
+            }
+        }
+
+        // 6. Modules & Lessons
+        $modRows = $db->table('learning_modules')
+            ->whereIn('class_id', $classIds)
+            ->where('status', 'published')
+            ->orderBy('sort_order', 'ASC')
+            ->get()->getResultArray();
+        foreach ($modRows as $mr) {
+            $cid = (int) $mr['class_id'];
+            if (isset($out[$cid])) {
+                $out[$cid]['modules'][] = $mr;
+            }
+        }
+
+        $lessonRows = $db->table('lessons l')
+            ->select('l.*, learning_modules.class_id AS mod_class_id, learning_modules.sort_order AS module_order')
+            ->join('learning_modules', 'learning_modules.id = l.module_id')
+            ->whereIn('learning_modules.class_id', $classIds)
+            ->where('l.status', 'published')
+            ->where('learning_modules.status', 'published')
+            ->orderBy('learning_modules.sort_order', 'ASC')
+            ->orderBy('l.sort_order', 'ASC')
+            ->get()->getResultArray();
+        foreach ($lessonRows as $lr) {
+            $cid = (int) $lr['mod_class_id'];
+            unset($lr['mod_class_id']);
+            if (isset($out[$cid])) {
+                $out[$cid]['lessons'][] = $lr;
+            }
+        }
+
+        // 7. Enrollment-scoped bulk data (quiz_attempts, submissions, learning_progress, certificates, approvals)
+        if ($enrollmentIds !== []) {
+            $qaRows = $db->table('quiz_attempts')
+                ->whereIn('enrollment_id', $enrollmentIds)
+                ->orderBy('attempt_number', 'DESC')
+                ->get()->getResultArray();
+            foreach ($qaRows as $qa) {
+                $cid = $enrollmentToClass[(int) $qa['enrollment_id']] ?? 0;
+                $qid = (int) $qa['quiz_id'];
+                if ($cid > 0 && isset($out[$cid])) {
+                    $out[$cid]['allQuizAttemptsByQuizId'][$qid][] = $qa;
+                }
+            }
+
+            $subRows = $db->table('assignment_submissions')
+                ->whereIn('enrollment_id', $enrollmentIds)
+                ->orderBy('attempt_number', 'ASC')
+                ->get()->getResultArray();
+            foreach ($subRows as $sr) {
+                $cid = $enrollmentToClass[(int) $sr['enrollment_id']] ?? 0;
+                $aid = (int) $sr['assignment_id'];
+                if ($cid > 0 && isset($out[$cid])) {
+                    $out[$cid]['assignmentSubmissionsByAsgId'][$aid][] = $sr;
+                }
+            }
+
+            $progRows = $db->table('learning_progress')
+                ->select('enrollment_id, lesson_id, status, progress_percent, started_at, completed_at')
+                ->whereIn('enrollment_id', $enrollmentIds)
+                ->get()->getResultArray();
+            foreach ($progRows as $pr) {
+                $cid = $enrollmentToClass[(int) $pr['enrollment_id']] ?? 0;
+                $lid = (int) $pr['lesson_id'];
+                if ($cid > 0 && isset($out[$cid])) {
+                    unset($pr['enrollment_id']);
+                    $out[$cid]['progressMap'][$lid] = $pr;
+                }
+            }
+
+            $certRows = $db->table('certificates')
+                ->where('source_type', 'learning_enrollment')
+                ->whereIn('source_id', $enrollmentIds)
+                ->get()->getResultArray();
+            foreach ($certRows as $cr) {
+                $cid = $enrollmentToClass[(int) $cr['source_id']] ?? 0;
+                if ($cid > 0 && isset($out[$cid]) && $out[$cid]['certificate'] === null) {
+                    $out[$cid]['certificate'] = $cr;
+                }
+            }
+
+            $appRows = $db->table('approvals')
+                ->where('resource_type', 'certificate')
+                ->whereIn('resource_id', $enrollmentIds)
+                ->get()->getResultArray();
+            foreach ($appRows as $apr) {
+                $cid = $enrollmentToClass[(int) $apr['resource_id']] ?? 0;
+                if ($cid > 0 && isset($out[$cid]) && $out[$cid]['approval'] === null) {
+                    $out[$cid]['approval'] = $apr;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    public function resolveClassLearningState(int $classId, int $userId, ?array $preloaded = null): array
+    {
+        $db = db_connect();
+        $hasPre = is_array($preloaded);
+
+        // 1. Class & Course & Program Context
+        if ($hasPre && isset($preloaded['class'])) {
+            $class = $preloaded['class'];
+        } else {
+            $class = $db->table('learning_classes lc')
+                ->select('lc.*, courses.title AS course_title, courses.slug AS course_slug, courses.summary AS course_summary, courses.description AS course_description, courses.level AS course_level, courses.duration_minutes, courses.cover_url AS course_cover_url, courses.target_audience AS course_target_audience, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, programs.title AS program_title, programs.slug AS program_slug, programs.cover_url AS program_cover_url, fa.path AS cover_path')
+                ->join('courses', 'courses.id = lc.course_id', 'left')
+                ->join('programs', 'programs.id = courses.program_id', 'left')
+                ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
+                ->where('lc.id', $classId)
+                ->get()->getRowArray();
+        }
 
         if (! $class) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Kelas tidak ditemukan.');
         }
 
         // 2. Active Trainers
-        $trainers = $db->table('class_trainers ct')
-            ->select('ct.user_id, ct.assigned_at, ct.status AS trainer_status, ct.role AS trainer_role, u.name, u.email, u.phone, u.profile_type')
-            ->join('users u', 'u.id = ct.user_id')
-            ->where(['ct.class_id' => $classId, 'ct.status' => 'active'])
-            ->get()->getResultArray();
+        $trainers = $hasPre
+            ? ($preloaded['trainers'] ?? [])
+            : $db->table('class_trainers ct')
+                ->select('ct.user_id, ct.assigned_at, ct.status AS trainer_status, ct.role AS trainer_role, u.name, u.email, u.phone, u.profile_type')
+                ->join('users u', 'u.id = ct.user_id')
+                ->where(['ct.class_id' => $classId, 'ct.status' => 'active'])
+                ->get()->getResultArray();
 
         // 3. Participant Enrollment
-        $enrollment = $db->table('enrollments')
-            ->where(['class_id' => $classId, 'user_id' => $userId])
-            ->get()->getRowArray();
+        $enrollment = $hasPre
+            ? ($preloaded['enrollment'] ?? null)
+            : $db->table('enrollments')
+                ->where(['class_id' => $classId, 'user_id' => $userId])
+                ->get()->getRowArray();
 
         $enrollmentId = $enrollment ? (int) $enrollment['id'] : 0;
         $enrollmentStatus = (string) ($enrollment['status'] ?? 'not_enrolled');
 
         // 4. Pre-Test & Attempts (Mendukung Nilai Tertinggi & Multi-Attempt)
-        $preTest = $db->table('quizzes')
-            ->where(['class_id' => $classId, 'type' => 'pre_test', 'status' => 'published'])
-            ->orderBy('id', 'ASC')
-            ->get()->getRowArray();
+        $preTest = $hasPre
+            ? ($preloaded['preTest'] ?? null)
+            : $db->table('quizzes')
+                ->where(['class_id' => $classId, 'type' => 'pre_test', 'status' => 'published'])
+                ->orderBy('id', 'ASC')
+                ->get()->getRowArray();
 
         $preTestAttempt           = null;
         $preTestBestAttempt       = null;
@@ -2390,11 +2646,19 @@ class ParticipantController extends BaseController
         $preTestRemainingAttempts = 0;
         if ($preTest && $enrollmentId > 0) {
             $preTestLimit = (int) ($preTest['attempt_limit'] ?? 1);
-            $preTestAttempts = $db->table('quiz_attempts')
-                ->where(['quiz_id' => (int) $preTest['id'], 'enrollment_id' => $enrollmentId])
-                ->whereIn('status', ['submitted', 'graded', 'passed', 'completed'])
-                ->orderBy('score', 'DESC')
-                ->get()->getResultArray();
+            if ($hasPre) {
+                $preTestAttempts = array_values(array_filter(
+                    $preloaded['allQuizAttemptsByQuizId'][(int) $preTest['id']] ?? [],
+                    static fn(array $a): bool => in_array((string) ($a['status'] ?? ''), ['submitted', 'graded', 'passed', 'completed'], true)
+                ));
+                usort($preTestAttempts, static fn($a, $b) => ((float) ($b['score'] ?? 0) <=> (float) ($a['score'] ?? 0)) ?: ((int) ($a['id'] ?? 0) <=> (int) ($b['id'] ?? 0)));
+            } else {
+                $preTestAttempts = $db->table('quiz_attempts')
+                    ->where(['quiz_id' => (int) $preTest['id'], 'enrollment_id' => $enrollmentId])
+                    ->whereIn('status', ['submitted', 'graded', 'passed', 'completed'])
+                    ->orderBy('score', 'DESC')
+                    ->get()->getResultArray();
+            }
             $preTestAttemptsCount = count($preTestAttempts);
             $preTestRemainingAttempts = max(0, $preTestLimit - $preTestAttemptsCount);
             if (! empty($preTestAttempts)) {
@@ -2405,10 +2669,12 @@ class ParticipantController extends BaseController
         }
 
         // 5. Post-Test & Attempts (Mendukung Multi-Attempt & Nilai Tertinggi)
-        $postTest = $db->table('quizzes')
-            ->where(['class_id' => $classId, 'type' => 'post_test', 'status' => 'published'])
-            ->orderBy('id', 'ASC')
-            ->get()->getRowArray();
+        $postTest = $hasPre
+            ? ($preloaded['postTest'] ?? null)
+            : $db->table('quizzes')
+                ->where(['class_id' => $classId, 'type' => 'post_test', 'status' => 'published'])
+                ->orderBy('id', 'ASC')
+                ->get()->getRowArray();
 
         $postTestAttempt           = null;
         $postTestBestAttempt       = null;
@@ -2420,11 +2686,19 @@ class ParticipantController extends BaseController
 
         if ($postTest && $enrollmentId > 0) {
             $postTestLimit = (int) ($postTest['attempt_limit'] ?? 1);
-            $postTestAttempts = $db->table('quiz_attempts')
-                ->where(['quiz_id' => (int) $postTest['id'], 'enrollment_id' => $enrollmentId])
-                ->whereIn('status', ['submitted', 'graded', 'passed', 'completed'])
-                ->orderBy('score', 'DESC')
-                ->get()->getResultArray();
+            if ($hasPre) {
+                $postTestAttempts = array_values(array_filter(
+                    $preloaded['allQuizAttemptsByQuizId'][(int) $postTest['id']] ?? [],
+                    static fn(array $a): bool => in_array((string) ($a['status'] ?? ''), ['submitted', 'graded', 'passed', 'completed'], true)
+                ));
+                usort($postTestAttempts, static fn($a, $b) => ((float) ($b['score'] ?? 0) <=> (float) ($a['score'] ?? 0)) ?: ((int) ($a['id'] ?? 0) <=> (int) ($b['id'] ?? 0)));
+            } else {
+                $postTestAttempts = $db->table('quiz_attempts')
+                    ->where(['quiz_id' => (int) $postTest['id'], 'enrollment_id' => $enrollmentId])
+                    ->whereIn('status', ['submitted', 'graded', 'passed', 'completed'])
+                    ->orderBy('score', 'DESC')
+                    ->get()->getResultArray();
+            }
 
             $postTestAttemptsCount = count($postTestAttempts);
             $postTestRemainingAttempts = max(0, $postTestLimit - $postTestAttemptsCount);
@@ -2442,68 +2716,96 @@ class ParticipantController extends BaseController
         }
 
         // 6. Lesson Quizzes & Attempts (Hanya yang berstatus 'published' dan bukan draft)
-        $lessonQuizzes = $db->table('quizzes q')
-            ->select('q.*')
-            ->join('lessons l', 'l.id = q.lesson_id', 'left')
-            ->join('learning_modules m', 'm.id = l.module_id', 'left')
-            ->where('q.class_id', $classId)
-            ->where('q.type', 'lesson_quiz')
-            ->where('q.status', 'published')
-            ->groupStart()
-                ->where('q.lesson_id IS NULL', null, false)
-                ->orGroupStart()
-                    ->where('l.status', 'published')
-                    ->where('m.status', 'published')
+        $lessonQuizzes = $hasPre
+            ? ($preloaded['lessonQuizzes'] ?? [])
+            : $db->table('quizzes q')
+                ->select('q.*')
+                ->join('lessons l', 'l.id = q.lesson_id', 'left')
+                ->join('learning_modules m', 'm.id = l.module_id', 'left')
+                ->where('q.class_id', $classId)
+                ->where('q.type', 'lesson_quiz')
+                ->where('q.status', 'published')
+                ->groupStart()
+                    ->where('q.lesson_id IS NULL', null, false)
+                    ->orGroupStart()
+                        ->where('l.status', 'published')
+                        ->where('m.status', 'published')
+                    ->groupEnd()
                 ->groupEnd()
-            ->groupEnd()
-            ->orderBy('q.id', 'ASC')
-            ->get()->getResultArray();
+                ->orderBy('q.id', 'ASC')
+                ->get()->getResultArray();
 
         $quizAttemptsMap = [];
         if ($lessonQuizzes !== [] && $enrollmentId > 0) {
-            $quizIds = array_map(static fn($q): int => (int) $q['id'], $lessonQuizzes);
-            $attempts = $db->table('quiz_attempts')
-                ->where('enrollment_id', $enrollmentId)
-                ->whereIn('quiz_id', $quizIds)
-                ->whereIn('status', ['submitted', 'graded', 'passed', 'completed'])
-                ->orderBy('score', 'DESC')
-                ->get()->getResultArray();
-            foreach ($attempts as $att) {
-                $qid = (int) $att['quiz_id'];
-                if (! isset($quizAttemptsMap[$qid])) {
-                    $quizAttemptsMap[$qid] = $att;
+            if ($hasPre) {
+                foreach ($lessonQuizzes as $lq) {
+                    $qid = (int) $lq['id'];
+                    $valid = array_values(array_filter(
+                        $preloaded['allQuizAttemptsByQuizId'][$qid] ?? [],
+                        static fn(array $a): bool => in_array((string) ($a['status'] ?? ''), ['submitted', 'graded', 'passed', 'completed'], true)
+                    ));
+                    if ($valid !== []) {
+                        usort($valid, static fn($a, $b) => ((float) ($b['score'] ?? 0) <=> (float) ($a['score'] ?? 0)) ?: ((int) ($a['id'] ?? 0) <=> (int) ($b['id'] ?? 0)));
+                        $quizAttemptsMap[$qid] = $valid[0];
+                    }
+                }
+            } else {
+                $quizIds = array_map(static fn($q): int => (int) $q['id'], $lessonQuizzes);
+                $attempts = $db->table('quiz_attempts')
+                    ->where('enrollment_id', $enrollmentId)
+                    ->whereIn('quiz_id', $quizIds)
+                    ->whereIn('status', ['submitted', 'graded', 'passed', 'completed'])
+                    ->orderBy('score', 'DESC')
+                    ->get()->getResultArray();
+                foreach ($attempts as $att) {
+                    $qid = (int) $att['quiz_id'];
+                    if (! isset($quizAttemptsMap[$qid])) {
+                        $quizAttemptsMap[$qid] = $att;
+                    }
                 }
             }
         }
 
         // 7. Assignments & Submissions (Hanya yang berstatus 'published' dan bukan draft)
-        $assignments = $db->table('assignments a')
-            ->select('a.*')
-            ->join('lessons l', 'l.id = a.lesson_id', 'left')
-            ->join('learning_modules m', 'm.id = l.module_id', 'left')
-            ->where('a.class_id', $classId)
-            ->where('a.status', 'published')
-            ->groupStart()
-                ->where('a.lesson_id IS NULL', null, false)
-                ->orGroupStart()
-                    ->where('l.status', 'published')
-                    ->where('m.status', 'published')
+        $assignments = $hasPre
+            ? ($preloaded['assignments'] ?? [])
+            : $db->table('assignments a')
+                ->select('a.*')
+                ->join('lessons l', 'l.id = a.lesson_id', 'left')
+                ->join('learning_modules m', 'm.id = l.module_id', 'left')
+                ->where('a.class_id', $classId)
+                ->where('a.status', 'published')
+                ->groupStart()
+                    ->where('a.lesson_id IS NULL', null, false)
+                    ->orGroupStart()
+                        ->where('l.status', 'published')
+                        ->where('m.status', 'published')
+                    ->groupEnd()
                 ->groupEnd()
-            ->groupEnd()
-            ->orderBy('a.due_at', 'ASC')
-            ->orderBy('a.id', 'ASC')
-            ->get()->getResultArray();
+                ->orderBy('a.due_at', 'ASC')
+                ->orderBy('a.id', 'ASC')
+                ->get()->getResultArray();
 
         $assignmentSubmissionsMap = [];
         $assignmentBestSubmissionsMap = [];
         $assignmentAttemptsCountMap = [];
         if ($assignments !== [] && $enrollmentId > 0) {
-            $asgIds = array_map(static fn($a): int => (int) $a['id'], $assignments);
-            $subs = $db->table('assignment_submissions')
-                ->where('enrollment_id', $enrollmentId)
-                ->whereIn('assignment_id', $asgIds)
-                ->orderBy('attempt_number', 'ASC')
-                ->get()->getResultArray();
+            if ($hasPre) {
+                $subs = [];
+                foreach ($assignments as $a) {
+                    $aid = (int) $a['id'];
+                    foreach ($preloaded['assignmentSubmissionsByAsgId'][$aid] ?? [] as $subRow) {
+                        $subs[] = $subRow;
+                    }
+                }
+            } else {
+                $asgIds = array_map(static fn($a): int => (int) $a['id'], $assignments);
+                $subs = $db->table('assignment_submissions')
+                    ->where('enrollment_id', $enrollmentId)
+                    ->whereIn('assignment_id', $asgIds)
+                    ->orderBy('attempt_number', 'ASC')
+                    ->get()->getResultArray();
+            }
             foreach ($subs as $sub) {
                 $aid = (int) $sub['assignment_id'];
                 $assignmentAttemptsCountMap[$aid] = ($assignmentAttemptsCountMap[$aid] ?? 0) + 1;
@@ -2521,22 +2823,30 @@ class ParticipantController extends BaseController
         }
 
         // 8. Modules & Lessons
-        $moduleRows = $db->table('learning_modules m')
-            ->select('m.*')
-            ->where(['m.class_id' => $classId, 'm.status' => 'published'])
-            ->orderBy('m.sort_order', 'ASC')
-            ->get()->getResultArray();
+        $moduleRows = $hasPre
+            ? ($preloaded['modules'] ?? [])
+            : $db->table('learning_modules m')
+                ->select('m.*')
+                ->where(['m.class_id' => $classId, 'm.status' => 'published'])
+                ->orderBy('m.sort_order', 'ASC')
+                ->get()->getResultArray();
 
-        $lessonRows = $db->table('lessons l')
-            ->select('l.*, learning_modules.sort_order AS module_order')
-            ->join('learning_modules', 'learning_modules.id = l.module_id')
-            ->where(['learning_modules.class_id' => $classId, 'l.status' => 'published', 'learning_modules.status' => 'published'])
-            ->orderBy('learning_modules.sort_order', 'ASC')
-            ->orderBy('l.sort_order', 'ASC')
-            ->get()->getResultArray();
+        $lessonRows = $hasPre
+            ? ($preloaded['lessons'] ?? [])
+            : $db->table('lessons l')
+                ->select('l.*, learning_modules.sort_order AS module_order')
+                ->join('learning_modules', 'learning_modules.id = l.module_id')
+                ->where(['learning_modules.class_id' => $classId, 'l.status' => 'published', 'learning_modules.status' => 'published'])
+                ->orderBy('learning_modules.sort_order', 'ASC')
+                ->orderBy('l.sort_order', 'ASC')
+                ->get()->getResultArray();
 
         $lessonIds = array_map(static fn($l): int => (int) $l['id'], $lessonRows);
-        $progressMap = $enrollmentId > 0 ? $this->loadProgressMap($enrollmentId, $lessonIds) : [];
+        if ($enrollmentId > 0) {
+            $progressMap = $hasPre ? ($preloaded['progressMap'] ?? []) : $this->loadProgressMap($enrollmentId, $lessonIds);
+        } else {
+            $progressMap = [];
+        }
 
         // Build Modules Structure and compute Sequential Unlocking
         $lessonsByModule = [];
@@ -2816,12 +3126,17 @@ class ParticipantController extends BaseController
         $certificate = null;
         $approval = null;
         if ($enrollmentId > 0) {
-            $certificate = $db->table('certificates')
-                ->where(['source_type' => 'learning_enrollment', 'source_id' => $enrollmentId])
-                ->get()->getRowArray();
-            $approval = $db->table('approvals')
-                ->where(['resource_type' => 'certificate', 'resource_id' => $enrollmentId])
-                ->get()->getRowArray();
+            if ($hasPre) {
+                $certificate = $preloaded['certificate'] ?? null;
+                $approval    = $preloaded['approval'] ?? null;
+            } else {
+                $certificate = $db->table('certificates')
+                    ->where(['source_type' => 'learning_enrollment', 'source_id' => $enrollmentId])
+                    ->get()->getRowArray();
+                $approval = $db->table('approvals')
+                    ->where(['resource_type' => 'certificate', 'resource_id' => $enrollmentId])
+                    ->get()->getRowArray();
+            }
         }
 
         $isPassed = ! empty($enrollment['passed_at']) || ((float) ($enrollment['final_score'] ?? 0) >= (float) ($class['passing_grade'] ?? 70.0));
@@ -2880,13 +3195,16 @@ class ParticipantController extends BaseController
 
         if ($enrollmentStatus === 'not_enrolled') {
             $stateCode = 'not_enrolled';
+            $classRow  = $class ?? $db->table('learning_classes')->where('id', $classId)->get()->getRowArray() ?: [];
+            $resCount  = (int) $db->table('enrollments')->where('class_id', $classId)->whereIn('status', ['pending', 'active', 'completed'])->countAllResults();
+            $win       = \App\Services\LearningService::evaluateClassWindow($classRow, $resCount);
             $cta = [
-                'label'    => 'Daftar Kelas Ini',
-                'url'      => route_to('workspace.participant.enroll', (string) $classId),
+                'label'    => $win['can_enroll'] ? 'Daftar Kelas Ini' : $win['button_label'],
+                'url'      => $win['can_enroll'] ? route_to('workspace.participant.enroll', (string) $classId) : '#',
                 'method'   => 'POST',
-                'type'     => 'enroll',
-                'class'    => 'btn btn-primary',
-                'disabled' => false,
+                'type'     => $win['can_enroll'] ? 'enroll' : 'closed',
+                'class'    => $win['can_enroll'] ? 'btn btn-primary' : 'btn btn-secondary disabled',
+                'disabled' => ! $win['can_enroll'],
             ];
         } elseif ($enrollmentStatus === 'pending') {
             $stateCode = 'enrollment_pending';

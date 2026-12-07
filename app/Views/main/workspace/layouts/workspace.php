@@ -21,10 +21,13 @@
 
     <!-- FiStudy Core Stylesheets -->
     <link rel="stylesheet" href="<?= base_url('assets/main/css/bootstrap.min.css') ?>" />
+    <?php if (! empty($useLandingEffects)): ?>
     <link rel="stylesheet" href="<?= base_url('assets/main/css/animate.min.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/custom-animate.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/swiper.min.css') ?>" />
+    <?php endif; ?>
     <link rel="stylesheet" href="<?= base_url('assets/main/css/font-awesome-all.css') ?>" />
+    <script src="<?= base_url('assets/main/js/lib/iconify-icon.min.js') ?>"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/footer.css') ?>" />
     <link rel="stylesheet" href="<?= base_url('assets/main/css/module-css/page-header.css') ?>" />
@@ -39,10 +42,14 @@
     <!-- Dedicated Workspace Customization Stylesheet -->
     <link rel="stylesheet" href="<?= base_url('assets/main/css/workspace.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/workspace.css') ? filemtime(FCPATH . 'assets/main/css/workspace.css') : '2.0' ?>" />
 
+    <!-- Unified Shared Chrome Stylesheet (Header, Footer, Floating WA, Pengumuman, Scroll-to-Top) -->
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/shared-chrome.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/shared-chrome.css') ? filemtime(FCPATH . 'assets/main/css/shared-chrome.css') : '1.0' ?>" />
+
     <?= $this->renderSection('pageStyles') ?>
 </head>
 
-<body class="custom-cursor landing-internal workspace-body">
+<body class="landing-internal workspace-body">
+    <div class="lp-nav-progress is-loading" id="lpNavProgress" aria-hidden="true"><span></span></div>
     <script>
         (function () {
             try {
@@ -52,8 +59,6 @@
             } catch (e) {}
         })();
     </script>
-    <div class="custom-cursor__cursor"></div>
-    <div class="custom-cursor__cursor-two"></div>
 
     <div class="page-wrapper">
         <!-- Unified BegawiPengadaan Navbar (Identical to Landing) -->
@@ -61,29 +66,31 @@
 
         <?php $hideSidebar = ! empty($hideSidebar); ?>
 
-        <!-- Breadcrumb Section (FiStudy / Berita & Event Design System) -->
-        <section class="workspace-breadcrumb">
+        <?php if (! $hideSidebar): ?>
+        <!-- Canvas Breadcrumb Context Strip (Integrates into #f1f5f9 workspace surface) -->
+        <section class="workspace-breadcrumb" aria-label="Navigasi Breadcrumb Workspace">
             <div class="container workspace-container">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div class="d-flex align-items-center gap-3">
-                        <?php if (! $hideSidebar): ?>
-                            <button type="button"
-                                    id="wsDesktopSidebarToggle"
-                                    class="btn btn-sm btn-white text-navy rounded-3 shadow-sm border d-none d-lg-inline-flex align-items-center justify-content-center ws-sidebar-toggle-btn"
-                                    title="Sembunyikan / Tampilkan Navigasi Samping (Ctrl + B)"
-                                    aria-label="Toggle Sidebar">
-                                <i class="fas fa-columns"></i>
-                            </button>
-                        <?php endif; ?>
-                        <div>
-                            <h2><?= esc($breadcrumbTitle ?? $pageTitle ?? 'Workspace') ?></h2>
+                <div class="ws-navinfo">
+                    <div class="ws-navinfo__left">
+                        <button type="button"
+                                id="wsDesktopSidebarToggle"
+                                class="btn btn-sm d-none d-lg-inline-flex align-items-center justify-content-center ws-sidebar-toggle-btn"
+                                title="Sembunyikan / Tampilkan Navigasi Samping (Ctrl + B)"
+                                aria-label="Toggle Sidebar">
+                            <iconify-icon icon="solar:sidebar-minimalistic-bold-duotone" class="fs-5"></iconify-icon>
+                        </button>
+                        <div class="ws-navinfo__text">
                             <ul class="thm-breadcrumb">
-                                <li><a href="<?= route_to('public.home') ?>"><i class="fas fa-home me-1"></i> Beranda</a></li>
-                                <li><span class="sep">/</span></li>
+                                <li>
+                                    <a href="<?= route_to('public.home') ?>">
+                                        <iconify-icon icon="solar:home-2-linear" class="me-1"></iconify-icon>Beranda
+                                    </a>
+                                </li>
+                                <li><span class="sep"><iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon></span></li>
                                 <li><a href="<?= route_to('workspace.home') ?>">Workspace</a></li>
                                 <?php if (! empty($breadcrumbTail) && is_array($breadcrumbTail)): ?>
                                     <?php foreach ($breadcrumbTail as $tail): ?>
-                                        <li><span class="sep">/</span></li>
+                                        <li><span class="sep"><iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon></span></li>
                                         <li class="<?= empty($tail['url']) ? 'current' : '' ?>">
                                             <?php if (! empty($tail['url'])): ?>
                                                 <a href="<?= esc($tail['url']) ?>"><?= esc($tail['label']) ?></a>
@@ -94,31 +101,26 @@
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </ul>
+                            <h2><?= esc($breadcrumbTitle ?? $pageTitle ?? 'Workspace') ?></h2>
                         </div>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+
+                    <div class="ws-navinfo__right">
                         <!-- Spotlight Search Trigger (Ctrl + K) -->
-                        <button type="button" 
-                                class="btn btn-sm btn-white text-navy rounded-pill shadow-sm border ws-spotlight-btn px-3 py-1.5 fw-semibold" 
-                                data-bs-toggle="modal" 
+                        <button type="button"
+                                class="ws-spotlight-btn"
+                                data-bs-toggle="modal"
                                 data-bs-target="#wsSpotlightModal"
                                 title="Pencarian Cepat Spotlight (Ctrl + K)">
-                            <i class="fas fa-search me-1 text-primary"></i>
-                            <span class="d-none d-sm-inline">Cari Cepat</span>
-                            <kbd class="bg-light text-muted border ms-1 px-1.5 py-0.5 rounded font-monospace" style="font-size: 0.7rem;">Ctrl+K</kbd>
+                            <iconify-icon icon="solar:magnifer-linear" class="ws-spotlight-btn__icon"></iconify-icon>
+                            <span class="ws-spotlight-btn__label">Cari cepat...</span>
+                            <kbd class="ws-spotlight-btn__kbd">Ctrl+K</kbd>
                         </button>
-
-                        <?php if (! empty($userName)): ?>
-                            <div class="d-none d-md-flex align-items-center">
-                                <span class="badge bg-white text-navy px-3 py-2 rounded-pill small fw-bold shadow-sm border">
-                                    <i class="fas fa-user-circle me-1.5 text-warning"></i> <?= esc($userName) ?> &middot; <span class="text-muted fw-normal"><?= esc($roleLabel ?? 'Pengguna') ?></span>
-                                </span>
-                            </div>
-                        <?php endif; ?>
                     </div>
                 </div>
             </div>
         </section>
+        <?php endif; ?>
 
         <!-- Main Workspace Shell: Left Sidebar + Wide Content Area -->
         <section class="workspace-shell<?= $hideSidebar ? ' workspace-shell--learning-room' : '' ?>" id="wsMainShell">
@@ -134,22 +136,84 @@
 
                     <!-- Workspace Main Content -->
                     <main class="<?= $hideSidebar ? 'col-12' : 'col-lg-9 col-xl-9' ?> workspace-content">
-                        <?php if (!isset($GLOBALS['__begawi_workspace_flash_rendered'])): ?>
-                            <?php if (session()->getFlashdata('message') || session()->getFlashdata('success')): ?>
-                                <div class="alert alert-success alert-dismissible fade show rounded-4 mb-4 shadow-sm" role="alert">
-                                    <i class="fas fa-check-circle me-2"></i>
-                                    <?= esc(session()->getFlashdata('message') ?: session()->getFlashdata('success')) ?>
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                                </div>
-                            <?php endif; ?>
-                            <?php if (session()->getFlashdata('error')): ?>
-                                <div class="alert alert-danger alert-dismissible fade show rounded-4 mb-4 shadow-sm" role="alert">
-                                    <i class="fas fa-exclamation-circle me-2"></i>
-                                    <?= esc(session()->getFlashdata('error')) ?>
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                                </div>
-                            <?php endif; ?>
-                            <?php $GLOBALS['__begawi_workspace_flash_rendered'] = true; ?>
+                        <?php
+                        $wsToasts = [];
+                        if (! isset($GLOBALS['__begawi_workspace_flash_rendered']) && ! isset($GLOBALS['__begawi_dashboard_flash_rendered'])) {
+                            $flashSuccess = session()->getFlashdata('message') ?: session()->getFlashdata('success');
+                            $flashError   = session()->getFlashdata('error') ?: session()->getFlashdata('danger');
+                            $flashWarning = session()->getFlashdata('warning');
+                            $flashInfo    = session()->getFlashdata('info');
+                            $flashErrors  = session()->getFlashdata('errors');
+
+                            if (! empty($flashSuccess)) {
+                                $wsToasts[] = ['tone' => 'success', 'icon' => 'solar:check-circle-bold-duotone', 'text' => (string) $flashSuccess, 'delay' => 5500];
+                            }
+                            if (! empty($flashInfo)) {
+                                $wsToasts[] = ['tone' => 'info', 'icon' => 'solar:info-circle-bold-duotone', 'text' => (string) $flashInfo, 'delay' => 6000];
+                            }
+                            if (! empty($flashWarning)) {
+                                $wsToasts[] = ['tone' => 'warning', 'icon' => 'solar:bell-bing-bold-duotone', 'text' => (string) $flashWarning, 'delay' => 7500];
+                            }
+                            if (! empty($flashError)) {
+                                $wsToasts[] = ['tone' => 'danger', 'icon' => 'solar:danger-triangle-bold-duotone', 'text' => (string) $flashError, 'delay' => 8500];
+                            }
+                            if (! empty($flashErrors) && is_array($flashErrors)) {
+                                $wsToasts[] = ['tone' => 'danger', 'icon' => 'solar:danger-triangle-bold-duotone', 'text' => implode(' ', array_map('strval', $flashErrors)), 'delay' => 9000];
+                            }
+                            $GLOBALS['__begawi_workspace_flash_rendered'] = true;
+                        }
+                        ?>
+                        <?php if ($wsToasts !== []): ?>
+                            <div class="ws-float-toast-stack<?= $hideSidebar ? ' ws-float-toast-stack--classroom' : '' ?>" id="wsFloatToastStack" role="status" aria-live="polite">
+                                <?php foreach ($wsToasts as $toast): ?>
+                                    <div class="ws-float-toast ws-float-toast--<?= esc($toast['tone']) ?>" data-auto-dismiss="<?= (int) $toast['delay'] ?>">
+                                        <span class="ws-float-toast__icon">
+                                            <iconify-icon icon="<?= esc($toast['icon']) ?>"></iconify-icon>
+                                        </span>
+                                        <div class="ws-float-toast__body"><?= esc($toast['text']) ?></div>
+                                        <button type="button" class="ws-float-toast__close" aria-label="Tutup notifikasi">
+                                            <iconify-icon icon="solar:close-circle-linear"></iconify-icon>
+                                        </button>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <script>
+                            document.addEventListener('DOMContentLoaded', function () {
+                                const stack = document.getElementById('wsFloatToastStack');
+                                if (!stack) return;
+                                stack.querySelectorAll('.ws-float-toast').forEach(function (toast) {
+                                    let timer = null;
+                                    const delay = parseInt(toast.getAttribute('data-auto-dismiss') || '6000', 10);
+                                    function dismiss() {
+                                        if (toast.classList.contains('is-hiding')) return;
+                                        toast.classList.add('is-hiding');
+                                        setTimeout(function () { toast.remove(); }, 220);
+                                    }
+                                    function startTimer() {
+                                        if (delay > 0) timer = setTimeout(dismiss, delay);
+                                    }
+                                    toast.addEventListener('mouseenter', function () {
+                                        if (timer) clearTimeout(timer);
+                                    });
+                                    toast.addEventListener('mouseleave', startTimer);
+                                    const btn = toast.querySelector('.ws-float-toast__close');
+                                    if (btn) btn.addEventListener('click', dismiss);
+                                    startTimer();
+                                });
+                            });
+                            </script>
+                        <?php endif; ?>
+                        <?php
+                        $wsStatusModalFlash = session()->getFlashdata('ws_status_modal');
+                        if (is_array($wsStatusModalFlash) && ! empty($wsStatusModalFlash['message'])):
+                        ?>
+                            <script>
+                            document.addEventListener('DOMContentLoaded', function () {
+                                if (window.BegawiModal && typeof window.BegawiModal.status === 'function') {
+                                    window.BegawiModal.status(<?= json_encode($wsStatusModalFlash, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+                                }
+                            });
+                            </script>
                         <?php endif; ?>
                         <?= $this->renderSection('content') ?>
                     </main>
@@ -161,22 +225,19 @@
         <?= $this->include('landing/components/footer') ?>
     </div>
 
-    <!-- FiStudy Mobile Navigation & Search Popup Modals -->
-    <?= $this->include('landing/components/mobile_menu') ?>
+    <!-- Unified Mobile Side Drawer, Bottom Nav & Modals -->
+    <?= $this->include('landing/components/mobile_menu', ['drawerContext' => 'workspace']) ?>
     <?= $this->include('main/workspace/components/mobile_bottom_nav', ['hideSidebar' => $hideSidebar]) ?>
     <?= $this->include('landing/components/search_popup') ?>
     <?= $this->include('landing/components/satisfaction_survey_modal') ?>
     <?= $this->include('main/workspace/components/spotlight_modal') ?>
-
-    <!-- Scroll to Top -->
-    <a href="#" data-target="html" class="scroll-to-target scroll-to-top">
-        <span class="scroll-to-top__wrapper"><span class="scroll-to-top__inner"></span></span>
-        <span class="scroll-to-top__text">Kembali ke Atas</span>
-    </a>
+    <?= $this->include('main/workspace/components/user_profile_modal') ?>
+    <?= $this->include('main/workspace/components/workspace_modals') ?>
 
     <!-- FiStudy Runtime Core Scripts -->
     <script src="<?= base_url('assets/main/js/jquery-3.6.0.min.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/bootstrap.bundle.min.js') ?>"></script>
+    <?php if (! empty($useLandingEffects)): ?>
     <script src="<?= base_url('assets/main/js/jquery.appear.min.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/swiper.min.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/jquery.magnific-popup.min.js') ?>"></script>
@@ -185,8 +246,11 @@
     <script src="<?= base_url('assets/main/js/gsap/gsap.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/gsap/ScrollTrigger.js') ?>"></script>
     <script src="<?= base_url('assets/main/js/gsap/SplitText.js') ?>"></script>
+    <?php endif; ?>
     <script src="<?= base_url('assets/main/js/script.js') ?>"></script>
-    <script src="<?= base_url('assets/main/js/workspace-pagination.js') ?>"></script>
+    <script src="<?= base_url('assets/main/js/workspace-pagination.js') ?>?v=<?= file_exists(FCPATH . 'assets/main/js/workspace-pagination.js') ? filemtime(FCPATH . 'assets/main/js/workspace-pagination.js') : '2.0' ?>"></script>
+
+    <?= $this->include('landing/components/floating_chrome') ?>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             var toggleBtn = document.getElementById('wsDesktopSidebarToggle');

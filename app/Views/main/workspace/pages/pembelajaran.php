@@ -1,59 +1,95 @@
 <?= $this->extend('main/workspace/layouts/workspace') ?>
+
 <?= $this->section('content') ?>
-<div class="ws-page-header">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-            <span class="ws-eyebrow"><i class="fas fa-graduation-cap"></i> <?= esc($sectionContent['eyebrow']) ?></span>
-            <h1>Kelas Saya</h1>
-            <p><?= esc($sectionContent['description']) ?></p>
-        </div>
-    </div>
-</div>
-<div class="row g-4 mb-4">
-    <?php foreach ($sectionContent['cards'] as $card): ?>
-        <div class="col-md-4">
-            <div class="card ws-stat-card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
-                <span class="text-muted small fw-semibold text-uppercase"><?= esc($card['title']) ?></span>
-                <div class="display-6 fw-bold my-2" style="color: #082f5c;"><?= esc($card['value']) ?></div>
-                <small class="d-block text-muted"><?= esc($card['meta']) ?></small>
+<?php
+$sectionContent = $sectionContent ?? [];
+$cards          = $sectionContent['cards'] ?? [];
+$items          = $sectionContent['items'] ?? [];
+?>
+
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title"><?= esc($sectionContent['title'] ?? 'Kelas Saya') ?></h1>
+                <p class="wsp-hero__desc">
+                    <?= esc($sectionContent['description'] ?? 'Ringkasan seluruh kelas pelatihan dan pembelajaran yang Anda ikuti.') ?>
+                </p>
+                <?php if (! empty($cards)): ?>
+                    <div class="wsp-hero__metrics">
+                        <?php foreach ($cards as $card): ?>
+                            <span class="wsp-hero__metric"><?= esc($card['title']) ?> <strong><?= esc($card['value']) ?></strong></span>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="wsp-hero__aside">
+                <a href="<?= route_to('workspace.participant.classes') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                    <iconify-icon icon="solar:book-bookmark-bold-duotone"></iconify-icon>
+                    <span>Kelola Kelas</span>
+                </a>
             </div>
         </div>
-    <?php endforeach; ?>
-</div>
-<div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
-    <h2 class="h5 fw-bold mb-3" style="color: #082f5c;"><?= $sectionContent['items'] && is_array($sectionContent['items'][0] ?? null) ? 'Kelas terdaftar' : 'Materi dan kelas yang tersedia' ?></h2>
-    <?php if (empty($sectionContent['items'])): ?>
-        <p class="text-muted mb-0">Belum ada kelas aktif.</p>
-    <?php else: ?>
-        <div class="row g-3">
-            <?php foreach ($sectionContent['items'] as $item): ?>
-                <?php if (is_array($item)): ?>
+    </section>
+
+    <!-- 2. Classes Grid -->
+    <section class="wsp-panel">
+        <div class="wsp-panel__head">
+            <h2 class="wsp-panel__title">
+                <?= $items && is_array($items[0] ?? null) ? 'Kelas Terdaftar' : 'Materi &amp; Kelas Tersedia' ?>
+            </h2>
+            <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($items) ?> Item</span>
+        </div>
+
+        <?php if (empty($items)): ?>
+            <div class="wsp-empty-state border-0 shadow-none py-4">
+                <p class="small text-muted mb-0">Belum ada kelas aktif.</p>
+            </div>
+        <?php elseif (is_array($items[0] ?? null)): ?>
+            <div class="wsp-task-grid ws-paginated-container" data-page-size="12">
+                <?php foreach ($items as $item): ?>
                     <?php
                     $status = (string) ($item['enrollment_status'] ?? 'pending');
                     $statusClass = match ($status) {
-                        'active', 'completed' => 'bg-success-subtle text-success-emphasis',
+                        'active', 'completed'  => 'bg-success-subtle text-success-emphasis',
                         'cancelled', 'withdrawn' => 'bg-secondary-subtle text-secondary-emphasis',
-                        default => 'bg-warning-subtle text-warning-emphasis',
+                        default                => 'bg-warning-subtle text-warning-emphasis',
                     };
+                    $cardMod = in_array($status, ['active', 'completed'], true) ? 'wsp-task-card wsp-task-card--done' : 'wsp-task-card wsp-task-card--warn';
                     ?>
-                    <div class="col-lg-6">
-                        <article class="border rounded p-3 h-100 d-flex flex-column">
-                            <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
-                                <span class="badge <?= $statusClass ?>"><?= esc(ucfirst($status)) ?></span>
-                                <small class="text-muted"><?= esc($item['class_code'] ?? '-') ?></small>
+                    <article class="<?= $cardMod ?> ws-paginated-item">
+                        <div class="min-w-0">
+                            <div class="wsp-task-card__head mb-2">
+                                <span class="wsp-task-card__badge <?= $statusClass ?>"><?= esc(ucfirst($status)) ?></span>
+                                <span class="text-muted font-monospace" style="font-size: 10.5px;"><?= esc($item['class_code'] ?? '-') ?></span>
                             </div>
-                            <h3 class="h5 mb-2"><?= esc($item['class_name'] ?? '-') ?></h3>
-                            <p class="mb-1"><?= esc($item['course_title'] ?? '-') ?></p>
-                            <?php if (! empty($item['program_title'])): ?><p class="small text-muted mb-1">Program: <?= esc($item['program_title']) ?></p><?php endif; ?>
-                            <p class="small text-muted mb-3"><?= esc($item['start_at'] ?? '-') ?> – <?= esc($item['end_at'] ?? '-') ?></p>
-                            <a class="btn btn-outline-primary btn-sm mt-auto align-self-start" href="<?= route_to('workspace.participant.class.detail', $item['class_id']) ?>">Lihat Kelas</a>
-                        </article>
-                    </div>
-                <?php else: ?>
-                    <div class="col-12"><p class="text-muted mb-0"><?= esc($item) ?></p></div>
-                <?php endif; ?>
-            <?php endforeach; ?>
-        </div>
-    <?php endif; ?>
+                            <?php if (! empty($item['program_title'])): ?>
+                                <div class="wsp-task-card__class"><?= esc($item['program_title']) ?></div>
+                            <?php endif; ?>
+                            <h3 class="wsp-task-card__title"><?= esc($item['class_name'] ?? '-') ?></h3>
+                            <p class="wsp-task-card__desc"><?= esc($item['course_title'] ?? '-') ?></p>
+                        </div>
+
+                        <div class="wsp-task-card__foot">
+                            <div class="wsp-task-card__meta">
+                                <span>Jadwal</span>
+                                <strong class="text-dark"><?= esc($item['start_at'] ?? '-') ?> &ndash; <?= esc($item['end_at'] ?? '-') ?></strong>
+                            </div>
+                            <a class="btn btn-outline-primary btn-sm w-100" href="<?= route_to('workspace.participant.class.detail', $item['class_id']) ?>">
+                                Lihat Kelas
+                            </a>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php else: ?>
+            <div class="list-group list-group-flush">
+                <?php foreach ($items as $item): ?>
+                    <div class="list-group-item px-0 small text-muted"><?= esc((string) $item) ?></div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
 </div>
 <?= $this->endSection() ?>

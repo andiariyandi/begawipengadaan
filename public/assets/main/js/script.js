@@ -740,8 +740,8 @@
 
 
 
-  // custom coursor
-  if ($(".custom-cursor").length) {
+  // custom coursor disabled for native pointer ergonomics
+  if (false && $(".custom-cursor").length) {
 
     var cursor = document.querySelector('.custom-cursor__cursor');
     var cursorinner = document.querySelector('.custom-cursor__cursor-two');

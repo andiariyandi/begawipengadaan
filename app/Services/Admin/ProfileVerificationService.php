@@ -82,6 +82,31 @@ class ProfileVerificationService
         }
 
         $this->userService->updateStatus($userId, 'active', $actorId, 'profile_verification.approved');
+        $db = db_connect();
+        $userRow = $this->users->find($userId);
+        if ($userRow && empty($userRow['email_verified_at'])) {
+            $this->users->update($userId, ['email_verified_at' => $now]);
+        }
+        $db->table('user_profiles')
+            ->where('user_id', $userId)
+            ->where('profile_completion_status !=', 'complete')
+            ->update(['profile_completion_status' => 'complete', 'updated_at' => $now]);
+
+        // Setujui sisa antrean verifikasi pending lain milik user yang sama agar tidak menyisakan mismatch
+        $db->table('profile_verifications')
+            ->where('user_id', $userId)
+            ->where('id !=', $verificationId)
+            ->whereIn('status', $allowed)
+            ->update([
+                'status'      => 'approved',
+                'reviewed_by' => $actorId,
+                'reviewed_at' => $now,
+                'notes'       => $notes ?: 'Disinkronkan otomatis bersama persetujuan verifikasi #' . $verificationId,
+                'updated_at'  => $now,
+            ]);
+
+        $this->userService->ensureDefaultParticipantRole($userId, $actorId);
+
         $this->userService->recordTransition(
             'profile_verification',
             $verificationId,

@@ -1,129 +1,173 @@
 <?php
 /**
- * Trainer - Assessment & Ujian (Agregat)
- * FiStudy UI DNA
+ * Workspace Trainer - Daftar Quiz & Assessment Kelas
  */
 $classes       = $classes ?? [];
 $selectedClass = $selectedClass ?? null;
 $quizzes       = $quizzes ?? [];
+$publishedCnt  = count(array_filter($quizzes, static fn($q) => ($q['status'] ?? '') === 'published'));
+$totalAttempts = array_sum(array_map(static fn($q) => (int) ($q['attempts_count'] ?? 0), $quizzes));
 ?>
 
-<div class="trainer-quizzes-wrapper">
-    <!-- Header Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-                <span class="badge bg-warning text-dark px-3 py-1 rounded-pill small fw-semibold mb-2">
-                    <i class="fas fa-clipboard-check me-1"></i> Evaluasi & Ujian
-                </span>
-                <h1 class="h3 fw-bold text-navy mb-1">Assessment</h1>
-                <p class="text-muted small mb-0">Kelola soal ujian, bobot poin, dan hasil pengerjaan kuis peserta.</p>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title">Bank Soal &amp; Quiz Evaluasi</h1>
+                <p class="wsp-hero__desc">
+                    Kelola instrumen Pre-Test, Post-Test, dan evaluasi kompetensi beserta bank soal serta pemantauan hasil percobaan peserta.
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Total Quiz <strong><?= count($quizzes) ?></strong></span>
+                    <span class="wsp-hero__metric">Dipublikasikan <strong><?= $publishedCnt ?></strong></span>
+                    <span class="wsp-hero__metric">Total Percobaan <strong><?= $totalAttempts ?></strong></span>
+                </div>
             </div>
+            <?php if (! empty($selectedClass)): ?>
+                <div class="wsp-hero__aside">
+                    <a href="<?= route_to('workspace.trainer.quiz.create', (string) $selectedClass['id']) ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                        <iconify-icon icon="solar:add-circle-bold-duotone"></iconify-icon>
+                        <span>Buat Quiz Baru</span>
+                    </a>
+                    <a href="<?= route_to('workspace.trainer.class.detail', (string) $selectedClass['id']) ?>?tab=assessment" class="wsp-hero__btn wsp-hero__btn--ghost">
+                        <iconify-icon icon="solar:settings-linear"></iconify-icon>
+                        <span>Kelola di Kelas</span>
+                    </a>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
 
-            <!-- Class Filter Dropdown -->
-            <?php if (! empty($classes)): ?>
-                <form method="GET" action="" class="d-flex align-items-center gap-2">
-                    <label class="small text-muted text-nowrap fw-semibold">Pilih Kelas:</label>
-                    <select name="class_id" class="form-select form-select-sm rounded-pill pe-4" onchange="this.form.submit()">
+    <!-- 2. Unified Class Selector -->
+    <?php if (! empty($classes)): ?>
+        <div class="wsp-unified-bar">
+            <form method="GET" class="wsp-unified-bar__filters w-100 justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 flex-grow-1 flex-wrap">
+                    <label for="quizClassSelect" class="small fw-bold text-navy mb-0 text-nowrap">
+                        <iconify-icon icon="solar:filter-bold-duotone" class="me-1 text-primary"></iconify-icon>Pilih Kelas:
+                    </label>
+                    <select id="quizClassSelect" name="class_id" class="form-select wsp-sort-select flex-grow-1" style="max-width: 440px;" onchange="this.form.submit()">
                         <?php foreach ($classes as $c): ?>
-                            <option value="<?= esc($c['id']) ?>" <?= ((int) ($selectedClass['id'] ?? 0) === (int) $c['id']) ? 'selected' : '' ?>>
-                                <?= esc($c['name']) ?>
+                            <option value="<?= (int) $c['id'] ?>" <?= (! empty($selectedClass) && (int) $selectedClass['id'] === (int) $c['id']) ? 'selected' : '' ?>>
+                                <?= esc($c['name']) ?><?= ! empty($c['code']) ? ' (' . esc($c['code']) . ')' : '' ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
-                </form>
-            <?php endif; ?>
+                </div>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
+                    <?= count($quizzes) ?> Quiz Terdaftar
+                </span>
+            </form>
         </div>
-    </div>
+    <?php endif; ?>
 
-    <!-- Active Class Quizzes -->
-    <?php if ($selectedClass): ?>
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4 border-bottom pb-3">
+    <!-- 3. Quizzes Panel -->
+    <?php if (empty($classes)): ?>
+        <section class="wsp-panel">
+            <div class="wsp-empty-state border-0 shadow-none">
+                <div class="mb-2" style="font-size: 44px; color: #64748b;">
+                    <iconify-icon icon="solar:clipboard-list-bold-duotone"></iconify-icon>
+                </div>
+                <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Kelas Diampu</h2>
+                <p class="small text-muted mb-0">Anda belum ditugaskan ke kelas pelatihan apa pun.</p>
+            </div>
+        </section>
+    <?php elseif (empty($quizzes)): ?>
+        <section class="wsp-panel">
+            <div class="wsp-empty-state border-0 shadow-none">
+                <div class="mb-2" style="font-size: 44px; color: #0c5aa6;">
+                    <iconify-icon icon="solar:clipboard-add-bold-duotone"></iconify-icon>
+                </div>
+                <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Quiz pada Kelas Ini</h2>
+                <p class="small text-muted mb-3">Buat quiz baru untuk mengukur pemahaman peserta sebelum dan sesudah pelatihan.</p>
+                <?php if (! empty($selectedClass)): ?>
+                    <a href="<?= route_to('workspace.trainer.quiz.create', (string) $selectedClass['id']) ?>" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                        <i class="fas fa-plus me-1"></i> Buat Quiz Baru
+                    </a>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php else: ?>
+        <section class="wsp-panel">
+            <div class="wsp-panel__head">
                 <div>
-                    <span class="badge bg-light text-navy border rounded-pill px-2 py-1 small me-2">Kode: <?= esc($selectedClass['code']) ?></span>
-                    <?php if (! empty($selectedClass['learning_method'])): ?>
-                        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1 small me-2">
-                            <?= esc(strtoupper($selectedClass['learning_method'])) ?>
-                        </span>
-                    <?php endif; ?>
-                    <h2 class="h5 fw-bold text-navy mb-0 d-inline"><?= esc($selectedClass['name']) ?></h2>
+                    <h2 class="wsp-panel__title">Daftar Quiz Kelas</h2>
+                    <span class="small text-muted"><?= esc($selectedClass['name'] ?? '') ?></span>
                 </div>
-                <div class="d-flex gap-2">
-                    <a href="<?= route_to('workspace.trainer.class.detail', (string) $selectedClass['id']) ?>?tab=assessment" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                        <i class="fas fa-external-link-alt me-1"></i> Buka di Learning Room
-                    </a>
-                    <a href="<?= route_to('workspace.trainer.quiz.create', (string) $selectedClass['id']) ?>" class="btn btn-sm btn-primary rounded-pill px-3">
-                        <i class="fas fa-plus me-1"></i> Tambah Ujian
-                    </a>
-                </div>
+                <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($quizzes) ?> Quiz</span>
             </div>
 
-            <?php if (empty($quizzes)): ?>
-                <div class="text-center py-5 border rounded-4 bg-light">
-                    <i class="fas fa-clipboard-list fa-3x text-muted mb-3 opacity-25"></i>
-                    <h3 class="h6 fw-bold text-navy mb-1">Belum Ada Ujian di Kelas Ini</h3>
-                    <p class="text-muted small mb-3">Buat Pre-Test, Quiz modul, atau Post-Test untuk kelas ini.</p>
-                    <a href="<?= route_to('workspace.trainer.quiz.create', (string) $selectedClass['id']) ?>" class="btn btn-sm btn-primary rounded-pill px-4">
-                        + Tambah Ujian
-                    </a>
-                </div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light small text-muted">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 ws-mob-card-table">
+                    <thead class="table-light small text-muted">
+                        <tr>
+                            <th>Judul Quiz</th>
+                            <th>Tipe</th>
+                            <th class="text-center">Soal</th>
+                            <th class="text-center">Percobaan</th>
+                            <th class="text-center">Status</th>
+                            <th class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($quizzes as $q): ?>
+                            <?php
+                            $qType      = (string) ($q['type'] ?? 'other');
+                            $typeLabel  = match ($qType) {
+                                'pre_test'  => 'Pre-Test',
+                                'post_test' => 'Post-Test',
+                                'module'    => 'Quiz Modul',
+                                default     => ucfirst(str_replace('_', ' ', $qType)),
+                            };
+                            $typeTone = match ($qType) {
+                                'pre_test'  => 'bg-info-subtle text-info border-info-subtle',
+                                'post_test' => 'bg-primary-subtle text-primary border-primary-subtle',
+                                default     => 'bg-light text-secondary border',
+                            };
+                            ?>
                             <tr>
-                                <th>Tipe</th>
-                                <th>Judul Kuis</th>
-                                <th>Batas Percobaan</th>
-                                <th>Jumlah Soal</th>
-                                <th>Total Dikerjakan</th>
-                                <th>Status</th>
-                                <th class="text-end">Aksi</th>
+                                <td data-label="Quiz">
+                                    <strong class="text-navy small d-block"><?= esc($q['title']) ?></strong>
+                                    <span class="text-muted" style="font-size: 11.5px;">
+                                        Batas Percobaan: <?= ($q['attempt_limit'] ?? null) ? (int) $q['attempt_limit'] . 'x' : 'Tak Terbatas' ?>
+                                    </span>
+                                </td>
+                                <td data-label="Tipe">
+                                    <span class="badge border rounded-pill px-2 py-1 <?= $typeTone ?>" style="font-size: 11px;">
+                                        <?= esc($typeLabel) ?>
+                                    </span>
+                                </td>
+                                <td data-label="Jumlah Soal" class="text-center fw-bold text-navy">
+                                    <?= (int) ($q['question_count'] ?? 0) ?> Soal
+                                </td>
+                                <td data-label="Percobaan Peserta" class="text-center">
+                                    <span class="badge bg-light text-dark border rounded-pill px-2 py-1"><?= (int) ($q['attempts_count'] ?? 0) ?>x</span>
+                                </td>
+                                <td data-label="Status" class="text-center">
+                                    <?php if (($q['status'] ?? '') === 'published'): ?>
+                                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1" style="font-size: 11px;">Tayang</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1" style="font-size: 11px;">Draf</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Aksi" class="text-end ws-mob-cell-actions">
+                                    <?php if (! empty($selectedClass)): ?>
+                                        <div class="wsp-action-row justify-content-end">
+                                            <a href="<?= route_to('workspace.trainer.quiz.attempts', (string) $selectedClass['id'], (string) $q['id']) ?>" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-semibold">
+                                                <i class="fas fa-list-ol me-1"></i> Hasil
+                                            </a>
+                                            <a href="<?= route_to('workspace.trainer.quiz.edit', (string) $selectedClass['id'], (string) $q['id']) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                                                <i class="fas fa-edit me-1"></i> Kelola Soal
+                                            </a>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($quizzes as $q): ?>
-                                <tr>
-                                    <td>
-                                        <?php if ($q['type'] === 'pre_test'): ?>
-                                            <span class="badge bg-warning text-dark rounded-pill px-3 py-1 small fw-semibold">Pre-Test</span>
-                                        <?php elseif ($q['type'] === 'post_test'): ?>
-                                            <span class="badge bg-danger rounded-pill px-3 py-1 small fw-semibold">Post-Test</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-info text-dark rounded-pill px-3 py-1 small fw-semibold">Quiz Modul</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <strong class="text-navy small d-block"><?= esc($q['title']) ?></strong>
-                                    </td>
-                                    <td class="small text-muted">
-                                        <?= (int) ($q['attempt_limit'] ?? 1) ?> kali
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-light text-navy border rounded-pill px-2 py-1 small">
-                                            <?= (int) ($q['question_count'] ?? 0) ?> Soal
-                                        </span>
-                                    </td>
-                                    <td class="small text-muted">
-                                        <?= (int) ($q['attempts_count'] ?? 0) ?> submission
-                                    </td>
-                                    <td>
-                                        <span class="badge <?= $q['status'] === 'published' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?> rounded-pill px-2 py-1 small">
-                                            <?= esc(ucfirst($q['status'] ?? 'draft')) ?>
-                                        </span>
-                                    </td>
-                                    <td class="text-end">
-                                        <a href="<?= route_to('workspace.trainer.quiz.edit', (string) $selectedClass['id'], (string) $q['id']) ?>" class="btn btn-sm btn-primary rounded-pill px-3">
-                                            <i class="fas fa-edit me-1"></i> Kelola Soal
-                                        </a>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-        </div>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     <?php endif; ?>
 </div>

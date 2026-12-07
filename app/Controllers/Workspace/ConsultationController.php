@@ -57,19 +57,20 @@ class ConsultationController extends BaseController
 
         $allowedExt = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'zip', 'rar'];
         $ext = strtolower((string) $file->getClientExtension());
-        if (! in_array($ext, $allowedExt, true)) {
+        $dangerousExt = ['php', 'phtml', 'phar', 'html', 'htm', 'svg', 'js', 'exe', 'sh', 'bat', 'cmd', 'py', 'cgi', 'pl'];
+        if (! in_array($ext, $allowedExt, true) || in_array($ext, $dangerousExt, true)) {
             throw new \RuntimeException('Format berkas lampiran tidak didukung. Gunakan PDF, Office, Gambar, atau ZIP.');
         }
 
-        $mimeType = $file->getMimeType();
-        $disallowedMimes = ['application/x-php', 'text/x-php', 'application/x-httpd-php', 'application/x-sh', 'application/x-msdos-program', 'application/x-executable'];
-        if (in_array(strtolower($mimeType), $disallowedMimes, true) || str_contains($mimeType, 'php') || str_contains($mimeType, 'script')) {
+        $mimeType = strtolower((string) $file->getMimeType());
+        $disallowedMimes = ['application/x-php', 'text/x-php', 'application/x-httpd-php', 'application/x-sh', 'application/x-msdos-program', 'application/x-executable', 'text/html', 'image/svg+xml', 'application/javascript', 'text/javascript'];
+        if (in_array($mimeType, $disallowedMimes, true) || str_contains($mimeType, 'php') || str_contains($mimeType, 'script')) {
             throw new \RuntimeException('Tipe berkas tidak diizinkan demi alasan keamanan sistem.');
         }
 
-        // Max 1 MB
-        if ($file->getSize() > 10 * 1024 * 1024) {
-            throw new \RuntimeException('Ukuran berkas lampiran maksimal 1 MB.');
+        // Max 5 MB
+        if ($file->getSize() > 5 * 1024 * 1024) {
+            throw new \RuntimeException('Ukuran berkas lampiran maksimal 5 MB.');
         }
 
         $origName = $file->getClientName();

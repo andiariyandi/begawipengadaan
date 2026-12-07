@@ -64,15 +64,16 @@ class UserManagementService
             $account['password_hash'] = password_hash((string) $data['password'], PASSWORD_DEFAULT);
         }
 
+        $isCreate   = ($userId === null);
         $fromStatus = null;
-        if ($userId !== null) {
+        if (! $isCreate) {
             $current = $this->users->find($userId);
             if ($current) {
                 $fromStatus = (string) ($current['account_status'] ?? 'draft');
             }
         }
 
-        if ($userId === null) {
+        if ($isCreate) {
             $userId = (int) $this->users->insert($account, true);
             if ($userId <= 0) {
                 $errs = $this->users->errors();
@@ -90,13 +91,17 @@ class UserManagementService
             }
         }
 
-        // Role assignment (single-role for administrator-side form; multi-role supported via direct DB).
-        if (isset($data['role_id'])) {
+        // Multi-role assignment (role_ids array) or legacy single role_id.
+        if (isset($data['role_ids']) && is_array($data['role_ids'])) {
+            $cleanRoleIds = array_values(array_unique(array_filter(array_map('intval', $data['role_ids']), static fn($v) => $v > 0)));
+            if ($cleanRoleIds !== []) {
+                $this->syncRoles((int) $userId, $cleanRoleIds, $actorId);
+            }
+        } elseif (isset($data['role_id'])) {
             $roleId = (int) $data['role_id'];
             if ($roleId > 0) {
                 $this->assignRole((int) $userId, $roleId, $actorId, true);
             } elseif ($userId !== null && $data['role_id'] === '') {
-                // Admin memilih tanpa role spesifik -> nonaktifkan role lama
                 $this->userRoles
                     ->where('user_id', $userId)
                     ->set([
@@ -109,9 +114,13 @@ class UserManagementService
             }
         }
 
+        if ($account['account_status'] === 'active') {
+            $this->ensureDefaultParticipantRole((int) $userId, $actorId);
+        }
+
         $this->audit->log(
             $actorId,
-            $userId ? 'user.update' : 'user.create',
+            $isCreate ? 'user.create' : 'user.update',
             'users',
             'user',
             $userId,
@@ -159,10 +168,10 @@ class UserManagementService
         if ($targetProfileType === 'asn') {
             $orgUnitId = ! empty($data['organization_unit_id']) ? (int) $data['organization_unit_id'] : null;
             $unitName  = trim((string) ($data['unit_name'] ?? ''));
-            if ($orgUnitId && empty($unitName)) {
+            if ($orgUnitId) {
                 $ou = $db->table('organization_units')->select('name')->where('id', $orgUnitId)->get()->getRowArray();
-                if ($ou) {
-                    $unitName = $ou['name'];
+                if ($ou && ! empty($ou['name'])) {
+                    $unitName = trim((string) $ou['name']);
                 }
             }
 
@@ -365,6 +374,50 @@ class UserManagementService
     }
 
     /**
+     * Sinkronisasi multi-role pengguna secara aman.
+     */
+    public function syncRoles(int $userId, array $roleIds, ?int $actorId = null): void
+    {
+        $roleIds = array_values(array_unique(array_filter(array_map('intval', $roleIds), static fn($v) => $v > 0)));
+        $now     = date('Y-m-d H:i:s');
+
+        $revQuery = $this->userRoles->where('user_id', $userId);
+        if ($roleIds !== []) {
+            $revQuery->whereNotIn('role_id', $roleIds);
+        }
+        $revQuery->set([
+            'status'     => 'revoked',
+            'revoked_by' => $actorId,
+            'revoked_at' => $now,
+            'updated_at' => $now,
+        ])->update();
+
+        foreach ($roleIds as $rid) {
+            $this->assignRole($userId, $rid, $actorId, false);
+        }
+
+        $this->audit->log($actorId, 'user.roles.sync', 'user_roles', 'user', $userId, ['role_ids' => $roleIds]);
+    }
+
+    /**
+     * Pastikan akun aktif selalu memiliki minimal satu peran aktif (fallback: peserta).
+     */
+    public function ensureDefaultParticipantRole(int $userId, ?int $actorId = null): void
+    {
+        $activeCnt = (int) $this->userRoles
+            ->where('user_id', $userId)
+            ->where('status', 'active')
+            ->countAllResults();
+        if ($activeCnt > 0) {
+            return;
+        }
+        $peserta = db_connect()->table('roles')->where('key', 'peserta')->get()->getRowArray();
+        if ($peserta && ! empty($peserta['id'])) {
+            $this->assignRole($userId, (int) $peserta['id'], $actorId, false);
+        }
+    }
+
+    /**
      * Update account_status — every transition is audited and recorded as
      * a workflow_transition for the user resource.
      */
@@ -463,6 +516,8 @@ class UserManagementService
                 'updated_at'                => $now,
             ]);
         }
+
+        $this->ensureDefaultParticipantRole($userId, $actorId);
     }
 
     /**

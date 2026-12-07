@@ -1,95 +1,113 @@
 <?php
 /**
- * Trainer - Progress Peserta (Agregat)
- * FiStudy UI DNA
+ * Workspace Trainer - Ringkasan Progres Pembelajaran Seluruh Kelas
  */
 $classes        = $classes ?? [];
 $classSummaries = $classSummaries ?? [];
+
+$totalEnrolled  = array_sum(array_map(static fn($s) => (int) ($s['total_enrollments'] ?? 0), $classSummaries));
+$totalCompleted = array_sum(array_map(static fn($s) => (int) ($s['completed_enrollments'] ?? 0), $classSummaries));
+$avgAll         = ! empty($classSummaries)
+    ? round(array_sum(array_map(static fn($s) => (float) ($s['avg_progress'] ?? 0), $classSummaries)) / count($classSummaries), 1)
+    : 0.0;
 ?>
 
-<div class="trainer-progress-wrapper">
-    <!-- Header Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white p-4">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-                <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill small fw-semibold mb-2">
-                    <i class="fas fa-chart-line me-1"></i> Monitoring Pembelajaran
-                </span>
-                <h1 class="h3 fw-bold text-navy mb-1">Progress Peserta</h1>
-                <p class="text-muted small mb-0">Pemantauan tingkat penyelesaian materi dan kelulusan di seluruh kelas.</p>
+<div class="wsp-shell">
+    <!-- 1. Compact Hero -->
+    <section class="wsp-hero">
+        <div class="wsp-hero__inner">
+            <div class="wsp-hero__main">
+                <h1 class="wsp-hero__title">Progres &amp; Kinerja Pembelajaran</h1>
+                <p class="wsp-hero__desc">
+                    Analitik tingkat penyelesaian materi dan rasio kelulusan peserta pada setiap kelas yang Anda bimbing.
+                </p>
+                <div class="wsp-hero__metrics">
+                    <span class="wsp-hero__metric">Kelas Diampu <strong><?= count($classSummaries) ?></strong></span>
+                    <span class="wsp-hero__metric">Total Peserta <strong><?= $totalEnrolled ?></strong></span>
+                    <span class="wsp-hero__metric">Lulus / Selesai <strong><?= $totalCompleted ?></strong></span>
+                    <span class="wsp-hero__metric">Rata Progres <strong><?= $avgAll ?>%</strong></span>
+                </div>
             </div>
-            <div>
-                <a href="<?= route_to('workspace.trainer.classes') ?>" class="btn btn-outline-primary rounded-pill px-3">
-                    <i class="fas fa-graduation-cap me-1"></i> Kelas Saya
+            <div class="wsp-hero__aside">
+                <a href="<?= route_to('workspace.trainer.classes') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                    <iconify-icon icon="solar:book-bookmark-bold-duotone"></iconify-icon>
+                    <span>Lihat Semua Kelas</span>
+                </a>
+                <a href="<?= route_to('workspace.trainer.all-participants') ?>" class="wsp-hero__btn wsp-hero__btn--ghost">
+                    <iconify-icon icon="solar:users-group-rounded-bold-duotone"></iconify-icon>
+                    <span>Daftar Peserta</span>
                 </a>
             </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Class Progress Summaries Grid -->
+    <!-- 2. Progress Cards Grid -->
     <?php if (empty($classSummaries)): ?>
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-5 text-center">
-            <i class="fas fa-chart-bar fa-3x text-muted mb-3 opacity-25"></i>
-            <h3 class="h6 fw-bold text-navy mb-1">Belum Ada Data Progres</h3>
-            <p class="text-muted small mb-0">Belum ada kelas atau aktivitas peserta yang tercatat.</p>
-        </div>
+        <section class="wsp-panel">
+            <div class="wsp-empty-state border-0 shadow-none">
+                <div class="mb-2" style="font-size: 44px; color: #64748b;">
+                    <iconify-icon icon="solar:chart-square-bold-duotone"></iconify-icon>
+                </div>
+                <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Kelas Diampu</h2>
+                <p class="small text-muted mb-0">Anda belum memiliki penugasan kelas pelatihan untuk dipantau.</p>
+            </div>
+        </section>
     <?php else: ?>
-        <div class="row g-4">
-            <?php foreach ($classSummaries as $cs): ?>
-                <div class="col-12 col-lg-6">
-                    <div class="card border-0 shadow-sm rounded-4 bg-white p-4 h-100 bg-light-hover transition-all">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
-                            <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1 small fw-semibold">
-                                <?= esc($cs['code'] ?? 'KELAS') ?>
-                            </span>
-                            <span class="badge bg-light text-navy border rounded-pill px-2 py-1 small">
-                                Completion: <?= esc($cs['completion_rate'] ?? 0.0) ?>%
-                            </span>
+        <div class="wsp-class-grid wsp-class-grid--triple">
+            <?php foreach ($classSummaries as $sum): ?>
+                <?php
+                $avgPct  = (float) ($sum['avg_progress'] ?? 0);
+                $compPct = (float) ($sum['completion_rate'] ?? 0);
+                ?>
+                <article class="wsp-task-card">
+                    <div class="wsp-task-card__head">
+                        <?php if (! empty($sum['code'])): ?>
+                            <span class="wsp-badge-code text-dark border bg-light"><?= esc($sum['code']) ?></span>
+                        <?php else: ?>
+                            <span class="wsp-task-card__badge bg-light text-secondary border">Kelas PBJ</span>
+                        <?php endif; ?>
+                        <span class="wsp-task-card__score <?= $compPct >= 75 ? 'is-pass' : 'is-warn' ?>">
+                            <?= number_format($compPct, 0) ?>% Lulus
+                        </span>
+                    </div>
+
+                    <span class="wsp-task-card__class"><?= esc($sum['course_title'] ?? 'Pelatihan PBJ') ?></span>
+                    <h2 class="wsp-task-card__title"><?= esc($sum['name']) ?></h2>
+
+                    <div class="wsp-cert-metrics">
+                        <div class="wsp-cert-metric">
+                            <span>Total</span>
+                            <strong><?= (int) ($sum['total_enrollments'] ?? 0) ?></strong>
                         </div>
-
-                        <h2 class="h5 fw-bold text-navy mb-1"><?= esc($cs['name'] ?? '-') ?></h2>
-                        <p class="text-muted small mb-3"><?= esc($cs['course_title'] ?? '-') ?></p>
-
-                        <!-- Progress Bar -->
-                        <div class="mb-4">
-                            <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
-                                <span>Rata-rata Progres Kelas</span>
-                                <strong class="text-navy"><?= esc($cs['avg_progress'] ?? 0.0) ?>%</strong>
-                            </div>
-                            <div class="progress rounded-pill" style="height: 8px;">
-                                <div class="progress-bar bg-success rounded-pill" role="progressbar" style="width: <?= esc($cs['avg_progress'] ?? 0.0) ?>%"></div>
-                            </div>
+                        <div class="wsp-cert-metric">
+                            <span>Aktif</span>
+                            <strong><?= (int) ($sum['active_enrollments'] ?? 0) ?></strong>
                         </div>
-
-                        <!-- 3 Stats Block -->
-                        <div class="row g-2 text-center mb-4">
-                            <div class="col-4">
-                                <div class="border rounded-3 p-2 bg-light">
-                                    <small class="text-muted d-block" style="font-size: 0.75rem;">Total Peserta</small>
-                                    <strong class="text-navy"><?= (int) ($cs['total_enrollments'] ?? 0) ?></strong>
-                                </div>
-                            </div>
-                            <div class="col-4">
-                                <div class="border rounded-3 p-2 bg-light">
-                                    <small class="text-muted d-block" style="font-size: 0.75rem;">Aktif Belajar</small>
-                                    <strong class="text-primary"><?= (int) ($cs['active_enrollments'] ?? 0) ?></strong>
-                                </div>
-                            </div>
-                            <div class="col-4">
-                                <div class="border rounded-3 p-2 bg-light">
-                                    <small class="text-muted d-block" style="font-size: 0.75rem;">Lulus / Selesai</small>
-                                    <strong class="text-success"><?= (int) ($cs['completed_enrollments'] ?? 0) ?></strong>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="mt-auto">
-                            <a href="<?= route_to('workspace.trainer.class.detail', (string) $cs['id']) ?>?tab=progres" class="btn btn-outline-primary rounded-pill w-100 fw-semibold">
-                                <i class="fas fa-search me-1"></i> Lihat Rincian Progres Kelas
-                            </a>
+                        <div class="wsp-cert-metric">
+                            <span>Lulus</span>
+                            <strong class="text-success"><?= (int) ($sum['completed_enrollments'] ?? 0) ?></strong>
                         </div>
                     </div>
-                </div>
+
+                    <div class="wsp-class-card__progress mt-auto">
+                        <div class="wsp-class-card__progress-head">
+                            <span>Rata-rata Progres Kelas</span>
+                            <strong><?= number_format($avgPct, 1) ?>%</strong>
+                        </div>
+                        <div class="wsp-progress-track">
+                            <div class="wsp-progress-fill <?= $avgPct >= 100 ? 'wsp-progress-fill--done' : '' ?>" style="width: <?= min(100, max(0, $avgPct)) ?>%"></div>
+                        </div>
+                    </div>
+
+                    <div class="wsp-task-card__foot wsp-action-row">
+                        <a href="<?= route_to('workspace.trainer.class.detail', (string) $sum['id']) ?>?tab=progres" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold flex-grow-1">
+                            <i class="fas fa-chart-line me-1"></i> Analitik Progres
+                        </a>
+                        <a href="<?= route_to('workspace.trainer.class.detail', (string) $sum['id']) ?>?tab=gradebook" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-table me-1"></i> Nilai
+                        </a>
+                    </div>
+                </article>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>

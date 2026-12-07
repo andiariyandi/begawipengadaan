@@ -73,20 +73,6 @@ if (! empty($rundownItems)) {
             <span class="current text-truncate"><?= esc(mb_strimwidth($event['title'] ?? '', 0, 52, '...')) ?></span>
         </nav>
 
-        <!-- Flash Messages -->
-        <?php if (session()->getFlashdata('message')): ?>
-            <div class="evt-d-alert evt-d-alert--success mb-2" role="status">
-                <i class="fas fa-check-circle"></i>
-                <div><?= esc((string) session()->getFlashdata('message')) ?></div>
-            </div>
-        <?php endif; ?>
-        <?php if (session()->getFlashdata('error')): ?>
-            <div class="evt-d-alert evt-d-alert--danger mb-2" role="alert">
-                <i class="fas fa-exclamation-triangle"></i>
-                <div><?= esc((string) session()->getFlashdata('error')) ?></div>
-            </div>
-        <?php endif; ?>
-
         <!-- COMPACT HERO STAGE: SEAMLESS 16:9 POSTER + QUICK STRIP (LEFT) | FOCAL CTA (RIGHT) -->
         <div class="evt-stage mb-3">
             <div class="row g-0 align-items-stretch">
@@ -280,7 +266,10 @@ if (! empty($rundownItems)) {
                                 </div>
 
                             <?php elseif ($isPast && ! empty($isSelfPacedOpen)): ?>
-                                <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post">
+                                <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post"
+                                      data-lp-confirm="Aktifkan pembelajaran mandiri gratis untuk kegiatan &quot;<?= esc($event['title'] ?? 'Event PBJ') ?>&quot;?"
+                                      data-lp-confirm-title="Konfirmasi Pembelajaran Mandiri"
+                                      data-lp-confirm-btn="Ya, Aktifkan">
                                     <?= csrf_field() ?>
                                     <button type="submit" class="evt-cta-main evt-cta-main--primary">
                                         <i class="fas fa-play-circle"></i>
@@ -311,7 +300,11 @@ if (! empty($rundownItems)) {
                                 </a>
 
                             <?php else: ?>
-                                <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post">
+                                <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post"
+                                      data-lp-confirm="Daftarkan akun Anda pada kegiatan &quot;<?= esc($event['title'] ?? 'Event PBJ') ?>&quot;?"
+                                      data-lp-confirm-title="Konfirmasi Pendaftaran Event"
+                                      data-lp-confirm-btn="<?= ($isUnlimited || $remainingSeats > 0) ? 'Ya, Daftar Sekarang' : 'Masuk Antrean Waitlist' ?>"
+                                      data-lp-confirm-variant="<?= ($isUnlimited || $remainingSeats > 0) ? 'primary' : 'warning' ?>">
                                     <?= csrf_field() ?>
                                     <?php if ($isUnlimited || $remainingSeats > 0): ?>
                                         <button type="submit" class="evt-cta-main evt-cta-main--primary">
@@ -594,82 +587,44 @@ if (! empty($rundownItems)) {
     </div>
 </section>
 
-<!-- Copy Link Toast Feedback -->
-<div id="copyToast" role="status" aria-live="polite">
-    <i class="fas fa-check-circle text-success"></i>
-    <span>Tautan acara berhasil disalin</span>
-</div>
-
-<!-- Mobile Fixed Bottom Menu & Action Bar (< 992px Only) delegated to shared bottom nav -->
-<?php ob_start(); ?>
-<nav class="evt-mob-bottombar evt-mob-bottombar--detail lp-mob-bottombar d-lg-none" aria-label="Menu &amp; Aksi Event Mobile">
-    <div class="evt-mob-detailbar__nav">
-        <a href="<?= site_url('event') ?>" class="evt-mob-iconbtn" title="Galeri Event">
-            <i class="fas fa-th-large"></i>
-            <span>Galeri</span>
-        </a>
-        <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode($event['title']) ?>&dates=<?= date('Ymd\THis', $startTime) ?>/<?= date('Ymd\THis', $endTime) ?>&details=<?= urlencode($event['summary'] ?: $event['title']) ?>&location=<?= urlencode($event['location'] ?: 'Lampung') ?>"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="evt-mob-iconbtn"
-            title="Simpan Kalender">
-            <i class="far fa-calendar-plus"></i>
-            <span>Kalender</span>
-        </a>
-        <button type="button" class="evt-mob-iconbtn" id="btnMobShareEvent" title="Bagikan Event">
-            <i class="fas fa-share-alt"></i>
-            <span>Bagikan</span>
-        </button>
-    </div>
-
-    <div class="evt-mob-detailbar__cta">
-        <?php if ($isRegistered): ?>
-            <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-mob-ctabtn evt-mob-ctabtn--workspace">
-                <i class="fas fa-rocket"></i>
-                <span><?= $isPresensiOpen && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present') ? 'Isi Presensi' : 'Buka Workspace' ?></span>
-            </a>
-        <?php elseif (! empty($isWaitlisted)): ?>
-            <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-mob-ctabtn evt-mob-ctabtn--amber">
-                <i class="fas fa-hourglass-half"></i>
-                <span>Status Waitlist</span>
-            </a>
-        <?php elseif ($isPast && ! empty($isSelfPacedOpen)): ?>
-            <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post" class="w-100">
-                <?= csrf_field() ?>
-                <button type="submit" class="evt-mob-ctabtn evt-mob-ctabtn--primary">
-                    <i class="fas fa-play-circle"></i>
-                    <span>Daftar Mandiri</span>
-                </button>
-            </form>
-        <?php elseif ($isRegOpen && ($isUnlimited || $remainingSeats > 0)): ?>
-            <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post" class="w-100">
-                <?= csrf_field() ?>
-                <button type="submit" class="evt-mob-ctabtn evt-mob-ctabtn--primary">
-                    <i class="fas fa-ticket-alt"></i>
-                    <span>Daftar Sekarang</span>
-                </button>
-            </form>
-        <?php elseif ($isRegOpen && ! empty($event['waitlist_enabled'])): ?>
-            <form action="<?= site_url('event/' . $event['slug'] . '/daftar') ?>" method="post" class="w-100">
-                <?= csrf_field() ?>
-                <button type="submit" class="evt-mob-ctabtn evt-mob-ctabtn--amber">
-                    <i class="fas fa-clock"></i>
-                    <span>Daftar Waitlist</span>
-                </button>
-            </form>
-        <?php else: ?>
-            <a href="<?= site_url('event?timeline=open') ?>" class="evt-mob-ctabtn evt-mob-ctabtn--outline">
-                <i class="far fa-calendar-check"></i>
-                <span>Agenda Dibuka</span>
-            </a>
-        <?php endif; ?>
-    </div>
-</nav>
+<!-- Dynamic Slot-5 Action for Unified 6-Slot Mobile Bottom Bar -->
 <?php
-$GLOBALS['lp_mob_nav_config'] = [
-    'mode' => 'detail',
-    'html' => ob_get_clean(),
-];
+if ($isRegistered) {
+    $GLOBALS['bp_mob_slot5'] = [
+        'label'   => 'Masuk Ruang',
+        'icon'    => 'fas fa-rocket',
+        'url'     => site_url('workspace/peserta/event-saya/' . $event['slug']),
+        'variant' => 'success',
+    ];
+} elseif (! empty($isWaitlisted)) {
+    $GLOBALS['bp_mob_slot5'] = [
+        'label'   => 'Waitlist',
+        'icon'    => 'fas fa-hourglass-half',
+        'url'     => site_url('workspace/peserta/event-saya/' . $event['slug']),
+        'variant' => 'amber',
+    ];
+} elseif (($isPast && ! empty($isSelfPacedOpen)) || ($isRegOpen && ($isUnlimited || $remainingSeats > 0))) {
+    $GLOBALS['bp_mob_slot5'] = [
+        'type'    => 'form',
+        'action'  => site_url('event/' . $event['slug'] . '/daftar'),
+        'label'   => 'Daftar Event',
+        'icon'    => 'fas fa-ticket-alt',
+        'variant' => 'cta',
+    ];
+} elseif ($isRegOpen && ! empty($event['waitlist_enabled'])) {
+    $GLOBALS['bp_mob_slot5'] = [
+        'type'    => 'form',
+        'action'  => site_url('event/' . $event['slug'] . '/daftar'),
+        'label'   => 'Waitlist',
+        'icon'    => 'fas fa-clock',
+        'variant' => 'amber',
+    ];
+} else {
+    $evtLoggedIn = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
+    $GLOBALS['bp_mob_slot5'] = $evtLoggedIn
+        ? ['label' => 'Event Saya', 'icon' => 'fas fa-folder-open', 'url' => site_url('workspace/peserta/event-saya')]
+        : ['label' => 'Login',      'icon' => 'fas fa-sign-in-alt', 'url' => route_to('dashboard.auth.login'), 'variant' => 'cta'];
+}
 ?>
 
 <?= $this->endSection() ?>
@@ -681,7 +636,6 @@ $GLOBALS['lp_mob_nav_config'] = [
     document.addEventListener('DOMContentLoaded', function() {
         var btnCopy = document.getElementById('btnCopyLink');
         var btnMobShare = document.getElementById('btnMobShareEvent');
-        var toast = document.getElementById('copyToast');
         var shareUrl = <?= json_encode($shareUrl ?? current_url()) ?>;
         var shareTitle = <?= json_encode($event['title'] ?? 'Event BegawiPengadaan') ?>;
 
@@ -708,9 +662,9 @@ $GLOBALS['lp_mob_nav_config'] = [
         }
 
         function showToast() {
-            if (!toast) return;
-            toast.style.display = 'flex';
-            setTimeout(function() { toast.style.display = 'none'; }, 2800);
+            if (typeof window.lpShowToast === 'function') {
+                window.lpShowToast('Tautan acara berhasil disalin ke papan klip!', 'success');
+            }
         }
 
         function fallbackCopy(text) {

@@ -172,12 +172,20 @@ class WorkspaceHomeController extends BaseController
                 'roles'    => ['operator', 'administrator', 'super_administrator'],
             ],
             [
-                'title'    => 'Penerbitan Sertifikat Massal',
-                'subtitle' => 'Verifikasi kelayakan dan terbitkan e-sertifikat serentak',
-                'url'      => route_to('workspace.operator.certificates'),
+                'title'    => 'Kelola Sertifikat & Batch Progress',
+                'subtitle' => 'Desain template PDF, penerbitan batch per kelas/event, dan arsip sertifikat',
+                'url'      => route_to('workspace.admin.certificates'),
                 'icon'     => 'fas fa-stamp',
-                'badge'    => 'Operator',
-                'roles'    => ['operator', 'administrator', 'super_administrator'],
+                'badge'    => 'Administrator',
+                'roles'    => ['administrator', 'super_administrator'],
+            ],
+            [
+                'title'    => 'Kelola Berita & Informasi PBJ',
+                'subtitle' => 'Tulis artikel, atur berita headline slider, dan manajemen kategori landing',
+                'url'      => route_to('workspace.admin.news'),
+                'icon'     => 'fas fa-newspaper',
+                'badge'    => 'Administrator',
+                'roles'    => ['administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Monitoring Pembelajaran Lintas Kelas',
@@ -719,5 +727,291 @@ class WorkspaceHomeController extends BaseController
         ];
 
         return $content[$section] ?? $content['dashboard'];
+    }
+
+    /**
+     * Endpoint JSON Pop-up Detail Profil User pada DataTable Workspace.
+     */
+    public function userProfilePopup(int $targetUserId)
+    {
+        $actorId = $this->userId();
+        if ($actorId <= 0) {
+            return $this->response->setStatusCode(401)->setJSON([
+                'success' => false,
+                'message' => 'Sesi login telah berakhir. Silakan masuk kembali.',
+            ]);
+        }
+
+        if ($targetUserId <= 0) {
+            return $this->response->setStatusCode(404)->setJSON([
+                'success' => false,
+                'message' => 'ID pengguna tidak valid.',
+            ]);
+        }
+
+        $actorRole  = strtolower($this->workspaceRole());
+        $actorRoles = array_map('strtolower', (array) session()->get('roles'));
+        $isAdmin    = in_array($actorRole, ['super_administrator', 'administrator', 'admin'], true)
+            || ! empty(array_intersect(['super_administrator', 'administrator', 'admin'], $actorRoles));
+        $isOperator = ($actorRole === 'operator')
+            || in_array('operator', $actorRoles, true)
+            || in_array('admin_arenabelajar', $actorRoles, true)
+            || in_array('admin_event', $actorRoles, true);
+        $isTrainer  = ($actorRole === 'trainer')
+            || in_array('trainer', $actorRoles, true)
+            || in_array('instructor', $actorRoles, true);
+        $isPriv     = $isAdmin || $isOperator;
+        $isSelf     = ($targetUserId === $actorId);
+        // Admin, Operator, Trainer, dan diri sendiri boleh melihat seluruh data tanpa mask; selain itu wajib di-mask
+        $canViewUnmasked = $isPriv || $isTrainer || $isSelf;
+
+        $db = db_connect();
+        $user = $db->table('users u')
+            ->select('u.id, u.name, u.username, u.email, u.phone, u.profile_type, u.account_status, u.email_verified_at, u.created_at, GROUP_CONCAT(DISTINCT r.name ORDER BY r.name SEPARATOR ", ") AS roles, GROUP_CONCAT(DISTINCT r.key ORDER BY r.key SEPARATOR ",") AS role_keys')
+            ->join('user_roles ur', 'ur.user_id = u.id AND ur.status = "active"', 'left')
+            ->join('roles r', 'r.id = ur.role_id', 'left')
+            ->where('u.id', $targetUserId)
+            ->where('u.deleted_at IS NULL')
+            ->groupBy('u.id')
+            ->get()->getRowArray();
+
+        if (! $user) {
+            return $this->response->setStatusCode(404)->setJSON([
+                'success' => false,
+                'message' => 'Data pengguna tidak ditemukan.',
+            ]);
+        }
+
+        $targetRoleKeys = array_filter(array_map('strtolower', explode(',', (string) ($user['role_keys'] ?? ''))));
+        $targetIsTrainer = in_array('trainer', $targetRoleKeys, true) || in_array('instructor', $targetRoleKeys, true);
+
+        // Authorization boundary: Self, Admin/Operator, Trainer (teaching target or peer trainer), or Trainer target
+        $allowed = $isSelf || $isPriv || $targetIsTrainer;
+        if (! $allowed && $actorRole === 'trainer') {
+            $shared = $db->table('enrollments e')
+                ->join('learning_classes lc', 'lc.id = e.class_id')
+                ->join('class_trainers ct', 'ct.class_id = lc.id AND ct.status = "active"', 'left')
+                ->where('e.user_id', $targetUserId)
+                ->groupStart()
+                    ->where('lc.instructor_id', $actorId)
+                    ->orWhere('ct.user_id', $actorId)
+                ->groupEnd()
+                ->countAllResults();
+            if ($shared > 0) {
+                $allowed = true;
+            }
+        }
+
+        if (! $allowed) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'success' => false,
+                'message' => 'Anda tidak memiliki otorisasi untuk melihat detail profil pengguna ini.',
+            ]);
+        }
+
+        $profile = $db->table('user_profiles up')
+            ->select('up.*, wp.nama AS province_name, wr.nama AS regency_name, wd.nama AS district_name, wv.nama AS village_name')
+            ->join('wilayah wp', 'wp.kode = up.province_code', 'left')
+            ->join('wilayah wr', 'wr.kode = up.regency_code', 'left')
+            ->join('wilayah wd', 'wd.kode = up.district_code', 'left')
+            ->join('wilayah wv', 'wv.kode = up.village_code', 'left')
+            ->where('up.user_id', $targetUserId)
+            ->get()->getRowArray() ?: [];
+
+        $profileType = strtolower((string) ($user['profile_type'] ?? 'public'));
+        $typeLabel   = match ($profileType) {
+            'asn'      => 'Aparatur Sipil Negara (ASN)',
+            'provider' => 'Penyedia Barang/Jasa',
+            'academic' => 'Akademisi / Praktisi',
+            default    => 'Masyarakat Umum',
+        };
+
+        $detailTable = match ($profileType) {
+            'asn'      => 'asn_profiles',
+            'provider' => 'provider_profiles',
+            'academic' => 'academic_profiles',
+            default    => 'public_profiles',
+        };
+
+        $detailRow = $db->tableExists($detailTable)
+            ? ($db->table($detailTable)->where('user_id', $targetUserId)->get()->getRowArray() ?: [])
+            : [];
+
+        $decodeJsonStr = static function ($val): string {
+            if (is_array($val)) {
+                return implode(', ', array_filter(array_map('strval', $val)));
+            }
+            $s = trim((string) ($val ?? ''));
+            if ($s !== '' && str_starts_with($s, '[')) {
+                $arr = json_decode($s, true);
+                if (is_array($arr)) {
+                    return implode(', ', array_filter(array_map('strval', $arr)));
+                }
+            }
+            return $s;
+        };
+
+        $maskSecret = static function (?string $raw): string {
+            $val = trim((string) ($raw ?? ''));
+            if ($val === '') {
+                return '-';
+            }
+            $len = strlen($val);
+            if ($len <= 6) {
+                return str_repeat('*', $len);
+            }
+            return substr($val, 0, 4) . str_repeat('*', max(4, $len - 6)) . substr($val, -2);
+        };
+
+        $specificDetails = [];
+        if ($profileType === 'asn') {
+            $instName = trim((string) ($detailRow['unit_name'] ?? ''));
+            if ($instName === '' && ! empty($detailRow['organization_unit_id']) && $db->tableExists('organization_units')) {
+                $org = $db->table('organization_units')->select('name')->where('id', (int) $detailRow['organization_unit_id'])->get()->getRowArray();
+                $instName = (string) ($org['name'] ?? '');
+            }
+            if ($instName === '') {
+                $instName = (string) ($detailRow['institution_name'] ?? '');
+            }
+            $pbjRoles = '';
+            if ($db->tableExists('user_procurement_roles') && $db->tableExists('procurement_roles')) {
+                $prRows = $db->table('user_procurement_roles upr')
+                    ->select('pr.name')
+                    ->join('procurement_roles pr', 'pr.id = upr.procurement_role_id', 'left')
+                    ->where('upr.user_id', $targetUserId)
+                    ->get()->getResultArray();
+                $pbjRoles = implode(', ', array_filter(array_column($prRows, 'name')));
+            }
+
+            $nipVal = trim((string) ($detailRow['employee_identifier'] ?? ''));
+            if ($nipVal !== '' && ! $canViewUnmasked) {
+                $nipVal = $maskSecret($nipVal);
+            }
+
+            $specificDetails = [
+                ['label' => 'NIP / NIPPPK', 'value' => $nipVal !== '' ? $nipVal : '-'],
+                ['label' => 'Status Kepegawaian', 'value' => strtoupper(str_replace('_', ' ', (string) ($detailRow['employment_status'] ?? '-')))],
+                ['label' => 'Instansi / OPD', 'value' => $instName !== '' ? $instName : '-'],
+                ['label' => 'Jabatan', 'value' => (string) ($detailRow['position_name'] ?? '-')],
+                ['label' => 'Pangkat / Golongan', 'value' => trim((string) ($detailRow['rank_grade'] ?? '')) ?: '-'],
+                ['label' => 'Peran Pengadaan (PBJ)', 'value' => $pbjRoles !== '' ? $pbjRoles : '-'],
+            ];
+        } elseif ($profileType === 'provider') {
+            $npwp = trim((string) ($detailRow['tax_identifier'] ?? ''));
+            if ($npwp !== '' && ! $canViewUnmasked) {
+                $npwp = $maskSecret($npwp);
+            }
+            $specificDetails = [
+                ['label' => 'Nama Badan Usaha', 'value' => (string) ($detailRow['business_name'] ?? '-')],
+                ['label' => 'Bentuk Usaha', 'value' => (string) ($detailRow['business_form'] ?? '-')],
+                ['label' => 'NIB', 'value' => (string) ($detailRow['business_identifier'] ?? '-')],
+                ['label' => 'NPWP', 'value' => $npwp !== '' ? $npwp : '-'],
+                ['label' => 'Penanggung Jawab', 'value' => (string) ($detailRow['responsible_person'] ?? '-')],
+                ['label' => 'Bidang Usaha / KBLI', 'value' => (string) ($detailRow['business_sector'] ?? '-')],
+            ];
+        } elseif ($profileType === 'academic') {
+            $nidnVal = trim((string) ($detailRow['professional_identifier'] ?? ''));
+            if ($nidnVal !== '' && ! $canViewUnmasked) {
+                $nidnVal = $maskSecret($nidnVal);
+            }
+            $specificDetails = [
+                ['label' => 'Nama Institusi', 'value' => (string) ($detailRow['institution_name'] ?? '-')],
+                ['label' => 'NIDN / NIP / NIM', 'value' => $nidnVal !== '' ? $nidnVal : '-'],
+                ['label' => 'Peran Akademik', 'value' => (string) ($detailRow['academic_role'] ?? '-')],
+                ['label' => 'Fakultas / Prodi', 'value' => (string) ($detailRow['department'] ?? '-')],
+                ['label' => 'Bidang Keahlian', 'value' => $decodeJsonStr($detailRow['expertise'] ?? '') ?: '-'],
+            ];
+        } else {
+            $nik = trim((string) ($detailRow['national_identifier'] ?? ''));
+            if ($nik !== '' && ! $canViewUnmasked) {
+                $nik = $maskSecret($nik);
+            }
+            $specificDetails = [
+                ['label' => 'NIK', 'value' => $nik !== '' ? $nik : '-'],
+                ['label' => 'Status Pekerjaan', 'value' => (string) ($detailRow['occupation_status'] ?? '-')],
+                ['label' => 'Organisasi / Komunitas', 'value' => (string) ($detailRow['organization_name'] ?? '-')],
+                ['label' => 'Bidang Minat PBJ', 'value' => $decodeJsonStr($detailRow['interest_areas'] ?? '') ?: '-'],
+            ];
+        }
+
+        // Learning / Teaching summary
+        $enrolledCount  = (int) $db->table('enrollments')->where('user_id', $targetUserId)->countAllResults();
+        $completedCount = (int) $db->table('enrollments')->where('user_id', $targetUserId)->where('passed_at IS NOT NULL', null, false)->countAllResults();
+        $certCount      = (int) $db->table('certificates')->where('user_id', $targetUserId)->where('status', 'issued')->countAllResults();
+        $teachingCount  = $targetIsTrainer
+            ? (int) $db->table('class_trainers')->where('user_id', $targetUserId)->where('status', 'active')->countAllResults()
+            : 0;
+
+        $wilayahParts = array_filter([
+            $profile['village_name'] ?? '',
+            $profile['district_name'] ?? '',
+            $profile['regency_name'] ?? '',
+            $profile['province_name'] ?? '',
+        ]);
+        $addressLine = trim((string) ($profile['address_line'] ?? ''));
+        if ($addressLine === 'Alamat belum diatur') {
+            $addressLine = '';
+        }
+
+        $displayEmail = (string) ($user['email'] ?? '-');
+        $displayPhone = (string) ($user['phone'] ?? '-');
+        $displayAddress = $addressLine !== '' ? $addressLine : '-';
+
+        if (! $canViewUnmasked) {
+            if ($displayEmail !== '-' && str_contains($displayEmail, '@')) {
+                [$local, $domain] = explode('@', $displayEmail, 2);
+                $displayEmail = (strlen($local) > 2 ? substr($local, 0, 2) . str_repeat('*', max(3, strlen($local) - 2)) : '**') . '@' . $domain;
+            }
+            if ($displayPhone !== '-' && trim($displayPhone) !== '') {
+                $displayPhone = $maskSecret($displayPhone);
+            }
+            if ($displayAddress !== '-') {
+                $displayAddress = 'Alamat dirahasiakan';
+            }
+        }
+
+        $stRaw = strtolower((string) ($user['account_status'] ?? 'active'));
+        $statusMap = [
+            'active'               => ['label' => 'Aktif', 'tone' => 'success'],
+            'pending_approval'     => ['label' => 'Menunggu Persetujuan', 'tone' => 'warning'],
+            'pending_verification' => ['label' => 'Menunggu Verifikasi', 'tone' => 'warning'],
+            'revision_required'    => ['label' => 'Perlu Revisi', 'tone' => 'danger'],
+            'suspended'            => ['label' => 'Ditangguhkan', 'tone' => 'danger'],
+            'inactive'             => ['label' => 'Nonaktif', 'tone' => 'secondary'],
+        ];
+        $stInfo = $statusMap[$stRaw] ?? ['label' => ucwords(str_replace('_', ' ', $stRaw)), 'tone' => 'secondary'];
+
+        return $this->response->setJSON([
+            'success' => true,
+            'data'    => [
+                'user' => [
+                    'id'                 => (int) $user['id'],
+                    'name'               => (string) ($user['name'] ?? '-'),
+                    'username'           => (string) ($user['username'] ?? '-'),
+                    'email'              => $displayEmail,
+                    'phone'              => $displayPhone,
+                    'profile_type'       => $profileType,
+                    'profile_type_label' => $typeLabel,
+                    'account_status'     => $stRaw,
+                    'status_label'       => $stInfo['label'],
+                    'status_tone'        => $stInfo['tone'],
+                    'roles'              => array_values(array_filter(array_map('trim', explode(',', (string) ($user['roles'] ?? ''))))),
+                    'joined_at'          => ! empty($user['created_at']) ? date('d M Y', strtotime($user['created_at'])) : '-',
+                    'email_verified'     => ! empty($user['email_verified_at']),
+                ],
+                'location' => [
+                    'region'  => ! empty($wilayahParts) ? implode(', ', $wilayahParts) : '-',
+                    'address' => $displayAddress,
+                ],
+                'details' => $specificDetails,
+                'stats'   => [
+                    'enrolled'  => $enrolledCount,
+                    'completed' => $completedCount,
+                    'certs'     => $certCount,
+                    'teaching'  => $teachingCount,
+                ],
+                'admin_detail_url' => $isAdmin ? site_url('dashboard/akses/pengguna/detail/' . (int) $user['id']) : null,
+            ],
+        ]);
     }
 }

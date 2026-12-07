@@ -47,8 +47,22 @@ class NotificationController extends BaseController
 
             // Jika URL mengarah ke dashboard tapi pengguna tidak berhak akses dashboard
             if (str_starts_with($path, 'dashboard') && ! $authService->hasDashboardAccess()) {
+                $hasOperatorAccess = in_array('operator', $roles, true)
+                    || in_array('admin_arenabelajar', $roles, true)
+                    || in_array('admin_event', $roles, true);
+
                 if (str_contains($path, 'pesan-masuk') || str_contains($path, 'konsultasi')) {
                     $targetUrl = route_to('workspace.consultation.index');
+                } elseif ($hasOperatorAccess && preg_match('#(?:profile-change-requests|perubahan-profil)(?:/detail)?/(\d+)#i', $path, $m)) {
+                    $targetUrl = route_to('workspace.operator.profile-change-requests.detail', (string) $m[1]);
+                } elseif ($hasOperatorAccess && (str_contains($path, 'profile-change-requests') || str_contains($path, 'perubahan-profil'))) {
+                    $targetUrl = route_to('workspace.operator.profile-change-requests');
+                } elseif ($hasOperatorAccess && str_contains($path, 'verifikasi-profil')) {
+                    $targetUrl = route_to('workspace.operator.profile-verifications');
+                } elseif ($hasOperatorAccess && str_contains($path, 'approval')) {
+                    $targetUrl = route_to('workspace.operator.approvals');
+                } elseif (str_contains($path, 'permohonan-role')) {
+                    $targetUrl = route_to('workspace.profile.role-requests');
                 } else {
                     return redirect()->to(route_to('workspace.notifications'))
                         ->with('message', 'Notifikasi #' . $notifId . ' (' . esc($notif['title']) . ') telah ditandai dibaca.');
@@ -271,7 +285,6 @@ class NotificationController extends BaseController
                 ['Operasional Event', route_to('workspace.operator.events'), 'fas fa-calendar-alt'],
                 ['Presensi', route_to('workspace.operator.attendance'), 'fas fa-user-check'],
                 ['Monitoring', route_to('workspace.operator.learning-monitoring'), 'fas fa-chart-line'],
-                ['Sertifikat', route_to('workspace.operator.certificates'), 'fas fa-award'],
                 ['Evaluasi', route_to('workspace.operator.evaluations'), 'fas fa-clipboard-check'],
             ],
             default => [

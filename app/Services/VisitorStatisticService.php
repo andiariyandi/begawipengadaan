@@ -308,10 +308,71 @@ class VisitorStatisticService
             unset($f);
         }
 
+        // 3. 7-Day Portal Activity Trend (Beranda & Semua Modul)
+        $trend7d = [];
+        $dailyAvg7d = 0;
+        try {
+            $start7d = date('Y-m-d', strtotime('-6 days'));
+            $trendRows = $this->db->table('visitor_statistics')
+                ->select('visit_date, feature, SUM(hit_count) AS hits')
+                ->where('visit_date >=', $start7d)
+                ->groupBy('visit_date, feature')
+                ->orderBy('visit_date', 'ASC')
+                ->get()->getResultArray();
+
+            $byDate = [];
+            foreach ($trendRows as $tr) {
+                $vDate = (string) ($tr['visit_date'] ?? '');
+                $feat  = (string) ($tr['feature'] ?? '');
+                $hits  = (int) ($tr['hits'] ?? 0);
+                if ($vDate === '') {
+                    continue;
+                }
+                if (! isset($byDate[$vDate])) {
+                    $byDate[$vDate] = ['home' => 0, 'total' => 0];
+                }
+                $byDate[$vDate]['total'] += $hits;
+                if ($feat === 'home') {
+                    $byDate[$vDate]['home'] += $hits;
+                }
+            }
+
+            $dayMap = [1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab', 7 => 'Min'];
+            $maxTotal = 1;
+            for ($i = 6; $i >= 0; $i--) {
+                $dStr = date('Y-m-d', strtotime("-{$i} days"));
+                $maxTotal = max($maxTotal, (int) ($byDate[$dStr]['total'] ?? 0));
+            }
+
+            $sum7d = 0;
+            for ($i = 6; $i >= 0; $i--) {
+                $dTs    = strtotime("-{$i} days");
+                $dStr   = date('Y-m-d', $dTs);
+                $hHits  = (int) ($byDate[$dStr]['home'] ?? 0);
+                $tHits  = (int) ($byDate[$dStr]['total'] ?? 0);
+                $sum7d += $tHits;
+                $barPct = $tHits > 0 ? max(16, (int) round(($tHits / $maxTotal) * 100)) : 10;
+
+                $trend7d[] = [
+                    'date'       => $dStr,
+                    'label'      => $dayMap[(int) date('N', $dTs)] ?? date('D', $dTs),
+                    'full_date'  => date('d/m', $dTs),
+                    'home_hits'  => $hHits,
+                    'total_hits' => $tHits,
+                    'is_today'   => ($dStr === $todayStr),
+                    'bar_pct'    => $barPct,
+                ];
+            }
+            $dailyAvg7d = (int) round($sum7d / 7);
+        } catch (\Throwable) {
+        }
+
         return [
             'home'               => $homeStats,
             'features'           => $featuresData,
             'total_feature_hits' => $totalFeatureHits,
+            'trend_7d'           => $trend7d,
+            'daily_avg_7d'       => $dailyAvg7d,
         ];
     }
 

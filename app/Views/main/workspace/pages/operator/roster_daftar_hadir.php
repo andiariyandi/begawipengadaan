@@ -151,6 +151,7 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
         </div>
 
         <!-- Tabel Daftar Hadir -->
+        <div class="table-responsive">
         <table class="table table-roster w-100 mb-4">
             <thead>
                 <tr>
@@ -207,6 +208,7 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
                 <?php endif; ?>
             </tbody>
         </table>
+        </div>
 
         <!-- Kolom Pengesahan Tanda Tangan -->
         <div class="row mt-5 pt-3" style="page-break-inside: avoid; font-size: 0.85rem;">

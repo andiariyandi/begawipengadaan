@@ -114,7 +114,7 @@ class ProfileChangeRequestService
                 $userUpdate['name'] = trim((string) $payload['full_name']);
             }
             if (! empty($payload['email'])) {
-                $userUpdate['email'] = trim((string) $payload['email']);
+                $userUpdate['email'] = strtolower(trim((string) $payload['email']));
             }
             if (isset($payload['phone'])) {
                 $userUpdate['phone'] = trim((string) $payload['phone']);
@@ -136,7 +136,8 @@ class ProfileChangeRequestService
                 }
             }
             if (! empty($profileUpdate)) {
-                $profileUpdate['updated_at'] = $now;
+                $profileUpdate['profile_completion_status'] = 'complete';
+                $profileUpdate['updated_at']                = $now;
                 $existingUp = $db->table('user_profiles')->where('user_id', $userId)->get()->getRowArray();
                 if ($existingUp) {
                     $db->table('user_profiles')->where('user_id', $userId)->update($profileUpdate);
@@ -164,10 +165,28 @@ class ProfileChangeRequestService
                     'public_profiles'   => ['national_identifier', 'occupation_status', 'organization_name', 'interest_areas', 'usage_purpose'],
                 ][$typeTable] ?? [];
 
+                $jsonColumns = ['expertise', 'interest_areas', 'usage_purpose'];
                 $specificUpdate = [];
                 foreach ($specificKeys as $sk) {
                     if (array_key_exists($sk, $payload)) {
-                        $specificUpdate[$sk] = $payload[$sk];
+                        $val = $payload[$sk];
+                        if (in_array($sk, $jsonColumns, true)) {
+                            if (is_array($val)) {
+                                $cleanArr = array_values(array_filter(array_map(static fn($x) => trim((string) $x), $val), static fn($x) => $x !== ''));
+                                $val = ! empty($cleanArr) ? json_encode($cleanArr, JSON_UNESCAPED_UNICODE) : null;
+                            } else {
+                                $str = trim((string) $val);
+                                if ($str === '') {
+                                    $val = null;
+                                } elseif (str_starts_with($str, '[') && json_decode($str, true) !== null) {
+                                    $val = $str;
+                                } else {
+                                    $parts = array_values(array_filter(array_map('trim', preg_split('/[,;\r\n]+/', $str) ?: []), static fn($x) => $x !== ''));
+                                    $val = ! empty($parts) ? json_encode($parts, JSON_UNESCAPED_UNICODE) : null;
+                                }
+                            }
+                        }
+                        $specificUpdate[$sk] = $val;
                     }
                 }
 
@@ -181,6 +200,13 @@ class ProfileChangeRequestService
                         $specificUpdate['created_at'] = $now;
                         $db->table($typeTable)->insert($specificUpdate);
                     }
+                }
+            }
+
+            if ((int) session()->get('user_id') === $userId && ! empty($userUpdate)) {
+                $sessPatch = array_intersect_key($userUpdate, array_flip(['name', 'username', 'email']));
+                if (! empty($sessPatch)) {
+                    session()->set($sessPatch);
                 }
             }
 

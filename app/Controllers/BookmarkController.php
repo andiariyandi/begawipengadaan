@@ -18,7 +18,7 @@ class BookmarkController extends BaseController
         $id   = (int) $this->request->getPost('id');
         $redirect = $this->safeRedirectBack();
 
-        if (! session()->get('isLoggedIn') === true) {
+        if (session()->get('isLoggedIn') !== true) {
             return redirect()->to(route_to('dashboard.auth.login'))
                 ->with('error', 'Silakan masuk untuk menyimpan bookmark.');
         }

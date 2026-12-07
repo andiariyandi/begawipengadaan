@@ -1,6 +1,6 @@
 {
     "general": {
-        "app_name": "BegawiPengadaan Lampung Testing 081025",
+        "app_name": "Begawi Pengadaan",
         "app_short_name": "BegawiPengadaan",
         "default_locale": "id",
         "timezone": "Asia/Jakarta",
@@ -13,20 +13,30 @@
     "organization": {
         "agency_name": "Pemerintah Provinsi Lampung",
         "agency_code": "PEMPROV-LPG",
-        "address": "Jl. Wolter Monginsidi No. 69, Bandar Lampung",
-        "phone": "(0721) 481103",
+        "description": "BEGAWI PBJ (Bimbingan Edukasi & Gerakan Akselerasi Wawasan PBJ) Pemerintah Provinsi Lampung mewujudkan tata kelola pengadaan yang kompeten, transparan, dan akuntabel.",
+        "address": "Jl. Wolter Monginsidi No. 69, Teluk Betung, Kota Bandar Lampung, Lampung 35211",
+        "phone": "+62 851-1777-9783",
         "email": "biropbj@lampungprov.go.id",
+        "email_alt": "provlampunglpse@gmail.com",
         "provincial_unit": "Biro Pengadaan Barang dan Jasa",
         "operational_hours": "Senin - Jumat, 08.00 - 16.00 WIB",
+        "hours_weekday": "Senin – Kamis: 08.00 – 16.00 WIB",
+        "hours_friday": "Jumat: 08.00 – 16.30 WIB",
+        "hours_weekend": "Sabtu – Minggu & Hari Libur Nasional: Tutup",
         "institution_level": "UKPBJ Level Proaktif (Tingkat Kematangan Proaktif)",
         "institution_zone": "Zona Integritas Wilayah Bebas Korupsi & Gratifikasi",
-        "google_maps_url": "https://maps.google.com/?q=Biro+Pengadaan+Barang+dan+Jasa+Provinsi+Lampung",
         "logo_url": "assets/main/images/resources/logo-1.png",
-        "seal_url": "uploads/landing/profile/1792395048_d7e85420546a24bf6528.png"
+        "logo_footer_url": "assets/main/images/resources/site-footer-logo-2.png",
+        "seal_url": "uploads/landing/profile/1792395048_d7e85420546a24bf6528.png",
+        "google_maps_url": "https://maps.google.com/?q=Biro+Pengadaan+Barang+dan+Jasa+Provinsi+Lampung",
+        "maps_dir_link": "https://maps.google.com/?q=Kantor+Gubernur+Lampung",
+        "maps_embed_url": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3971.970891823157!2d105.2570003!3d-5.4388889!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e40da4ea912bb29%3A0x633da4b46c645479!2sKantor%20Gubernur%20Lampung!5e0!3m2!1sid!2sid!4v1700000000000",
+        "vision": "Terwujudnya Tata Kelola Pengadaan Barang dan Jasa Pemerintah Provinsi Lampung yang Profesional, Transparan, Akuntabel, dan Menjadi Penggerak Utama Pertumbuhan Ekonomi Lokal yang Inklusif.",
+        "service_pledge": "\"Dengan ini, kami pimpinan dan seluruh aparatur Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung menyatakan sanggup menyelenggarakan pelayanan pengadaan barang dan jasa sesuai standar pelayanan yang telah ditetapkan, memberikan pelayanan yang profesional, transparan, akuntabel, bebas dari gratifikasi dan korupsi, serta siap menerima sanksi sesuai peraturan perundang-undangan apabila tidak menepati janji ini.\""
     },
     "social": {
         "facebook_url": "https://facebook.com/biropbjlampung",
-        "instagram_url": "https://instagram.com/biropbj",
+        "instagram_url": "https://instagram.com/biropbj_lampung",
         "youtube_url": "https://youtube.com/@biropbjsetdaprovinsilampung",
         "linkedin_url": "https://linkedin.com/company/biropbj-lampung"
     },
@@ -69,19 +79,19 @@
         "post_test_weight_default": "70.00",
         "max_quiz_attempts": "3",
         "spotlight_mode": "all",
-        "spotlight_limit": 3
+        "spotlight_limit": "3"
     },
     "knowledge": {
         "spotlight_mode": "all",
-        "spotlight_limit": 3
+        "spotlight_limit": "3"
     },
     "regulation": {
         "spotlight_mode": "all",
         "spotlight_limit": "6"
     },
     "news": {
-        "spotlight_mode": "all",
-        "spotlight_limit": "5"
+        "spotlight_mode": "featured_only",
+        "spotlight_limit": "3"
     },
     "event": {
         "default_capacity": "100",
@@ -102,8 +112,8 @@
     "notification": {
         "email_enabled": "1",
         "in_app_enabled": "1",
-        "sender_email": "noreply@begawipbj.lampungprov.go.id",
-        "sender_name": "BegawiPengadaan",
+        "sender_email": "",
+        "sender_name": "BegawiPengadaan Provinsi Lampung",
         "daily_digest": "0",
         "digest_frequency": "instant"
     },
