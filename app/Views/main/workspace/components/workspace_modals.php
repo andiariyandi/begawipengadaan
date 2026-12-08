@@ -314,7 +314,12 @@
                     var inst2 = bootstrap.Modal.getInstance(confirmModalEl);
                     if (inst2) inst2.hide();
                     targetForm.__begawiConfirmed = true;
-                    targetForm.submit();
+                    var submitEv = new Event('submit', { bubbles: true, cancelable: true });
+                    var shouldSubmit = targetForm.dispatchEvent(submitEv);
+                    delete targetForm.__begawiConfirmed;
+                    if (shouldSubmit) {
+                        targetForm.submit();
+                    }
                     return;
                 }
 

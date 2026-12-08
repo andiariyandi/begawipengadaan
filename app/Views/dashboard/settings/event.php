@@ -5,7 +5,7 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
     <div>
         <h6 class="fw-semibold mb-1"><?= esc($pageTitle ?? 'Pengaturan Event & Agenda') ?></h6>
-        <p class="text-secondary-light mb-0">Konfigurasi standar registrasi, kehadiran, dan slider sorotan hero event di landing page.</p>
+        <p class="text-secondary-light mb-0">Konfigurasi standar registrasi dan kehadiran kegiatan event &amp; agenda.</p>
     </div>
     <a href="<?= site_url('dashboard/sistem/pengaturan') ?>" class="btn btn-outline-neutral-300 radius-8 px-20 py-11">Kembali</a>
 </div>
@@ -16,41 +16,6 @@
             <?= csrf_field() ?>
             <div class="row gy-20">
                 <div class="col-12">
-                    <h6 class="text-md fw-semibold text-primary-600 border-bottom pb-8 mb-16 d-flex align-items-center gap-2">
-                        <iconify-icon icon="solar:slider-vertical-bold" class="text-lg"></iconify-icon>
-                        <span>Konfigurasi Slider Sorotan Event &amp; Agenda (Landing Page)</span>
-                    </h6>
-                    <p class="text-secondary-light text-xs mb-16">
-                        Tentukan mode tampilan dan kuota agenda/kegiatan yang diutamakan pada banner hero carousel di landing page <code>/event</code>.
-                    </p>
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="spotlight_mode">Mode Tampilan Sorotan Default</label>
-                    <?php $spMode = $settings['spotlight_mode'] ?? 'all'; ?>
-                    <select id="spotlight_mode" name="spotlight_mode" class="form-select radius-8">
-                        <option value="all" <?= $spMode === 'all' ? 'selected' : '' ?>>Semua Event Aktif (Memprioritaskan Sorotan Hero &amp; Tanggal Terdekat)</option>
-                        <option value="featured" <?= $spMode === 'featured' ? 'selected' : '' ?>>Khusus Event Sorotan / Unggulan Terpilih (is_featured = 1)</option>
-                        <option value="upcoming" <?= $spMode === 'upcoming' ? 'selected' : '' ?>>Khusus Agenda Mendatang (Upcoming)</option>
-                        <optgroup label="Berdasarkan Tipe Kegiatan:">
-                            <option value="webinar" <?= $spMode === 'webinar' ? 'selected' : '' ?>>Khusus Webinar PBJ</option>
-                            <option value="workshop" <?= $spMode === 'workshop' ? 'selected' : '' ?>>Khusus Workshop / Lokakarya</option>
-                            <option value="bimbingan_teknis" <?= $spMode === 'bimbingan_teknis' ? 'selected' : '' ?>>Khusus Bimbingan Teknis (Bimtek)</option>
-                            <option value="sosialisasi" <?= $spMode === 'sosialisasi' ? 'selected' : '' ?>>Khusus Sosialisasi Regulasi</option>
-                            <option value="sertifikasi" <?= $spMode === 'sertifikasi' ? 'selected' : '' ?>>Khusus Ujian Sertifikasi</option>
-                            <option value="rapat_koordinasi" <?= $spMode === 'rapat_koordinasi' ? 'selected' : '' ?>>Khusus Rapat Koordinasi (Rakor)</option>
-                        </optgroup>
-                    </select>
-                    <small class="text-secondary-light text-xs">Pilihan ini menentukan agenda kegiatan yang dimuat ke dalam headline carousel landing page Event.</small>
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold text-primary-light text-sm mb-8" for="spotlight_limit">Batas Maksimal Item Sorotan</label>
-                    <input id="spotlight_limit" type="number" min="3" max="15" name="spotlight_limit" class="form-control radius-8" value="<?= esc($settings['spotlight_limit'] ?? '5') ?>" required>
-                    <small class="text-secondary-light text-xs">Jumlah slide maksimal yang ditampilkan dalam headline carousel (3 - 15 slide).</small>
-                </div>
-
-                <div class="col-12 mt-16">
                     <h6 class="text-md fw-semibold text-primary-600 border-bottom pb-8 mb-16 d-flex align-items-center gap-2">
                         <iconify-icon icon="solar:calendar-date-bold" class="text-lg"></iconify-icon>
                         <span>Parameter Umum Pelaksanaan Kegiatan</span>

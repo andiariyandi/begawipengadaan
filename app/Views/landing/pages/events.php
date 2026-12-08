@@ -78,14 +78,25 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
 
             <div class="row align-items-end justify-content-between g-3">
                 <div class="col-lg-7">
-                    <?php $evtBanner = \App\Services\Landing\LandingChromeService::getPageBanner('events'); ?>
+                    <?php
+                    $evtBanner = \App\Services\Landing\LandingChromeService::getPageBanner('events');
+                    $displayEvtTitle = ($viewMode === 'all' && $selectedType === '' && ! empty($evtBanner['hero_title']))
+                        ? strip_tags((string) $evtBanner['hero_title'], '<span><br><strong><em>')
+                        : $pageModeTitle;
+                    ?>
                     <div class="d-flex flex-wrap align-items-baseline gap-2 gap-md-3">
-                        <h1 class="evt-gal-head__title"><?= $pageModeTitle !== 'Event & Agenda PBJ' ? $pageModeTitle : (! empty($evtBanner['hero_title']) ? strip_tags((string) $evtBanner['hero_title'], '<span><br><strong><em>') : $pageModeTitle) ?></h1>
+                        <h1 class="evt-gal-head__title"><?= $displayEvtTitle ?></h1>
                         <span class="evt-gal-head__count">
                             <?= number_format((int) ($stats['total_events'] ?? 0)) ?> agenda &middot;
                             <a href="<?= site_url('event?timeline=open') ?>" class="evt-gal-openlink">
                                 <span class="evt-dot is-green"></span> <?= number_format((int) ($stats['open_registration'] ?? 0)) ?> dibuka
                             </a>
+                            <?php if ((int) ($stats['self_paced_count'] ?? 0) > 0): ?>
+                                &middot;
+                                <a href="<?= site_url('event?timeline=self_paced') ?>" class="evt-gal-openlink text-primary">
+                                    <span class="evt-dot is-blue"></span> <?= number_format((int) $stats['self_paced_count']) ?> mandiri terbuka
+                                </a>
+                            <?php endif; ?>
                         </span>
                     </div>
                     <p class="evt-gal-head__lead mb-0">
@@ -196,9 +207,10 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
 
                 <?php if ($viewMode !== 'upcoming'):
                     $timelineMap = [
-                        'open'     => 'Pendaftaran Buka',
-                        'upcoming' => 'Akan Datang',
-                        'past'     => 'Sudah Selesai',
+                        'open'       => 'Pendaftaran Buka',
+                        'self_paced' => 'Mandiri Terbuka',
+                        'upcoming'   => 'Akan Datang',
+                        'past'       => 'Sudah Selesai',
                     ];
                     $activeTimelineLabel = $selectedTimeline !== '' ? ($timelineMap[$selectedTimeline] ?? ucfirst($selectedTimeline)) : 'Semua Status';
                 ?>
@@ -239,34 +251,12 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
         </div>
 
         <?php if ($viewMode === 'calendar'): ?>
-            <!-- CLEAN CALENDAR TIMELINE (NO BADGE CLUTTER) -->
-            <?php if (empty($calendarGrouped)): ?>
-                <div class="berita-empty mt-4">
-                    <div class="berita-empty__icon"><i class="fas fa-calendar-times"></i></div>
-                    <h2 class="berita-empty__title">Belum Ada Agenda di Kalender</h2>
-                    <p class="berita-empty__desc">
-                        Tidak ditemukan kegiatan untuk filter yang dipilih pada kalender agenda PBJ Lampung.
-                    </p>
-                    <a href="<?= site_url('event/kalender') ?>" class="berita-cta__btn" style="background: var(--berita-blue-500); color: #ffffff;">
-                        <i class="fas fa-rotate-left"></i>
-                        <span>Tampilkan Semua Bulan</span>
-                    </a>
-                </div>
-            <?php else: ?>
-                <div class="evt-calendar-anchors mb-3">
-                    <span class="evt-filter-group__label"><i class="far fa-calendar text-primary"></i> Bulan:</span>
-                    <?php foreach ($calendarGrouped as $mName => $mEvents):
-                        $mSlug = 'cal-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($mName));
-                    ?>
-                        <a href="#<?= esc($mSlug, 'attr') ?>" class="evt-cal-jumplink">
-                            <?= esc($mName) ?> (<?= count($mEvents) ?>)
-                        </a>
-                    <?php endforeach; ?>
-                </div>
-
-                <?php foreach ($calendarGrouped as $monthName => $cEvents):
+            <?php
+            $calArchive = $calendarArchiveGrouped ?? [];
+            $renderCalGroup = static function (array $groupedMonths): void {
+                foreach ($groupedMonths as $monthName => $cEvents):
                     $monthAnchorId = 'cal-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($monthName));
-                ?>
+            ?>
                     <div class="evt-calendar-month-header" id="<?= esc($monthAnchorId, 'attr') ?>">
                         <div>
                             <i class="fas fa-calendar-check text-primary me-2"></i>
@@ -302,10 +292,6 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                         <span class="st-text"><?= esc($ce['status_label'] ?? ($cePast ? 'Selesai' : 'Terjadwal')) ?></span>
                                         <span class="sep">&middot;</span>
                                         <span class="type-text"><?= esc($ce['type_label'] ?? $ce['type']) ?></span>
-                                        <?php if (! empty($ce['is_featured'])): ?>
-                                            <span class="sep">&middot;</span>
-                                            <span class="cert-text text-warning"><i class="fas fa-star"></i> Unggulan</span>
-                                        <?php endif; ?>
                                         <?php if (! empty($ce['certificate_enabled'])): ?>
                                             <span class="sep">&middot;</span>
                                             <span class="cert-text"><i class="fas fa-certificate"></i> E-Sertifikat</span>
@@ -317,10 +303,13 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                         </a>
                                     </h3>
                                     <div class="text-xs text-muted text-truncate">
-                                        <i class="fas fa-map-marker-alt text-danger me-1"></i> <?= esc($ce['location'] ?: 'Daring via Zoom / Platform Online') ?>
+                                        <i class="fas fa-map-marker-alt text-danger me-1"></i> <?= esc($ce['location_display'] ?? ($ce['location'] ?: 'Daring / Platform Online')) ?>
                                     </div>
                                 </div>
-                                <div class="flex-shrink-0">
+                                <div class="flex-shrink-0 d-flex align-items-center gap-1">
+                                    <a href="<?= route_to('public.events.ics', $ce['slug']) ?>" class="btn btn-sm btn-outline-secondary radius-8 px-2" title="Simpan ke Kalender (.ics)">
+                                        <i class="far fa-calendar-plus"></i>
+                                    </a>
                                     <a href="<?= site_url('event/' . $ce['slug']) ?>" class="btn btn-sm <?= $ceRegOpen ? 'btn-primary' : 'btn-outline-primary' ?> radius-8 px-3 fw-bold">
                                         <?= $ceRegOpen ? 'Daftar' : 'Detail' ?>
                                     </a>
@@ -328,7 +317,53 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                             </div>
                         <?php endforeach; ?>
                     </div>
-                <?php endforeach; ?>
+            <?php
+                endforeach;
+            };
+            ?>
+            <!-- CLEAN CALENDAR TIMELINE (CURRENT & UPCOMING MONTHS FIRST) -->
+            <?php if (empty($calendarGrouped) && empty($calArchive)): ?>
+                <div class="berita-empty mt-4">
+                    <div class="berita-empty__icon"><i class="fas fa-calendar-times"></i></div>
+                    <h2 class="berita-empty__title">Belum Ada Agenda di Kalender</h2>
+                    <p class="berita-empty__desc">
+                        Tidak ditemukan kegiatan untuk filter yang dipilih pada kalender agenda PBJ Lampung.
+                    </p>
+                    <a href="<?= site_url('event/kalender') ?>" class="berita-cta__btn" style="background: var(--berita-blue-500); color: #ffffff;">
+                        <i class="fas fa-rotate-left"></i>
+                        <span>Tampilkan Semua Bulan</span>
+                    </a>
+                </div>
+            <?php else: ?>
+                <?php if (! empty($calendarGrouped)): ?>
+                    <div class="evt-calendar-anchors mb-3">
+                        <span class="evt-filter-group__label"><i class="far fa-calendar text-primary"></i> Bulan Aktif &amp; Mendatang:</span>
+                        <?php foreach ($calendarGrouped as $mName => $mEvents):
+                            $mSlug = 'cal-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($mName));
+                        ?>
+                            <a href="#<?= esc($mSlug, 'attr') ?>" class="evt-cal-jumplink">
+                                <?= esc($mName) ?> (<?= count($mEvents) ?>)
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                    <?php $renderCalGroup($calendarGrouped); ?>
+                <?php else: ?>
+                    <div class="alert alert-light border rounded-3 small text-muted mb-3">
+                        <i class="far fa-calendar-check text-primary me-1"></i>Belum ada jadwal bulan mendatang yang sesuai filter. Lihat arsip kegiatan di bawah ini.
+                    </div>
+                <?php endif; ?>
+
+                <?php if (! empty($calArchive)): ?>
+                    <details class="mt-3 p-3 rounded-3 border bg-light" <?= empty($calendarGrouped) ? 'open' : '' ?>>
+                        <summary class="fw-bold text-dark small cursor-pointer d-flex align-items-center justify-content-between">
+                            <span><i class="fas fa-history text-secondary me-2"></i>Arsip Kegiatan Lampau (<?= count($calArchive) ?> Bulan)</span>
+                            <span class="text-muted fw-normal">Klik untuk lihat / sembunyikan</span>
+                        </summary>
+                        <div class="mt-3">
+                            <?php $renderCalGroup($calArchive); ?>
+                        </div>
+                    </details>
+                <?php endif; ?>
             <?php endif; ?>
 
         <?php else: ?>
@@ -396,7 +431,7 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                             <article class="evt-gal-card evt-gal-card--compact <?= $cardTone ?>">
                                 <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-card__media">
                                     <?php if (! empty($item['cover_url'])): ?>
-                                        <img src="<?= esc($item['cover_url'], 'attr') ?>"
+                                        <img src="<?= esc($item['cover_url']) ?>"
                                             alt="<?= esc($item['title']) ?>"
                                             loading="lazy"
                                             onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
@@ -435,11 +470,6 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                             <span class="type-text"><?= esc($item['type_label']) ?></span>
                                         </span>
                                         <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
-                                            <?php if (! empty($item['is_featured'])): ?>
-                                                <span class="evt-gal-card__cert" style="color: #d97706;" title="Event Unggulan">
-                                                    <i class="fas fa-star"></i>
-                                                </span>
-                                            <?php endif; ?>
                                             <?php if (! empty($item['certificate_enabled'])): ?>
                                                 <span class="evt-gal-card__cert" title="E-Sertifikat Digital Resmi">
                                                     <i class="fas fa-certificate"></i>
@@ -461,7 +491,21 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                         </div>
                                         <div class="evt-gal-card__fact" title="<?= esc($item['location']) ?>">
                                             <i class="fas fa-map-marker-alt text-danger"></i>
-                                            <span class="text-truncate"><?= esc(ucfirst($item['mode'])) ?> &middot; <?= esc($item['location']) ?></span>
+                                            <?php
+                                            $rawLocCard = trim((string) ($item['location_raw'] ?? ''));
+                                            if ($item['mode'] === 'online') {
+                                                if ($rawLocCard !== '') {
+                                                    $cardModeText = stripos($rawLocCard, 'daring') === 0 || stripos($rawLocCard, 'online') === 0
+                                                        ? $rawLocCard
+                                                        : 'Online · ' . $rawLocCard;
+                                                } else {
+                                                    $cardModeText = 'Online · ' . ($item['platform_label'] ?? 'Platform Online');
+                                                }
+                                            } else {
+                                                $cardModeText = ucfirst((string) $item['mode']) . ' · ' . $item['location'];
+                                            }
+                                            ?>
+                                            <span class="text-truncate"><?= esc($cardModeText) ?></span>
                                         </div>
                                         <?php if (! empty($item['summary'])): ?>
                                             <p class="evt-gal-card__mobsummary d-md-none mb-0">
@@ -478,10 +522,19 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
 
                                     <div class="evt-gal-card__footer">
                                         <span class="evt-gal-card__quota"><?= esc($quotaLabel) ?></span>
-                                        <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= ! empty($item['is_reg_open']) ? 'is-primary' : '' ?>">
-                                            <span><?= ! empty($item['is_reg_open']) ? 'Daftar' : 'Detail' ?></span>
-                                            <i class="fas fa-arrow-right"></i>
-                                        </a>
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <?= view('landing/components/bookmark_button', [
+                                                'type'     => 'event',
+                                                'id'       => (int) ($item['id'] ?? 0),
+                                                'title'    => $item['title'] ?? null,
+                                                'size'     => 'sm',
+                                                'iconOnly' => true,
+                                            ]) ?>
+                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= ! empty($item['is_reg_open']) ? 'is-primary' : '' ?>">
+                                                <span><?= ! empty($item['is_reg_open']) ? 'Daftar' : 'Detail' ?></span>
+                                                <i class="fas fa-arrow-right"></i>
+                                            </a>
+                                        </div>
                                     </div>
                                 </div>
                             </article>

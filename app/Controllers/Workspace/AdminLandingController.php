@@ -131,8 +131,7 @@ class AdminLandingController extends BaseController
                 + (int) $this->db->table('knowledge_articles')->where('featured', 1)->countAllResults()
                 + (int) $this->db->table('knowledge_media')->where('featured', 1)->countAllResults()
                 + (int) $this->db->table('regulations')->where('is_featured', 1)->countAllResults()
-                + (int) $this->db->table('news')->where('is_featured', 1)->countAllResults()
-                + (int) $this->db->table('events')->where('is_featured', 1)->countAllResults(),
+                + (int) $this->db->table('news')->where('is_featured', 1)->countAllResults(),
         ];
 
         return view('main/workspace/pages/admin/landing/index', array_merge(
@@ -1198,7 +1197,6 @@ class AdminLandingController extends BaseController
             'knowledge_media'   => ['table' => 'knowledge_media', 'feat' => 'featured', 'order' => 'sort_order', 'has_carousel' => false],
             'regulation'        => ['table' => 'regulations', 'feat' => 'is_featured', 'order' => 'carousel_order', 'has_carousel' => false],
             'news'              => ['table' => 'news', 'feat' => 'is_featured', 'order' => 'carousel_order', 'has_carousel' => true],
-            'event'             => ['table' => 'events', 'feat' => 'is_featured', 'order' => 'carousel_order', 'has_carousel' => false],
             default             => null,
         };
     }
@@ -1231,7 +1229,7 @@ class AdminLandingController extends BaseController
     {
         $this->assertAdminOnly();
         $tab = trim((string) ($this->request->getGet('tab') ?: 'arena'));
-        if (! in_array($tab, ['arena', 'knowledge', 'regulation', 'news', 'event'], true)) {
+        if (! in_array($tab, ['arena', 'knowledge', 'regulation', 'news'], true)) {
             $tab = 'arena';
         }
 
@@ -1261,13 +1259,9 @@ class AdminLandingController extends BaseController
             foreach ($this->db->table('news')->where('deleted_at IS NULL')->where('workflow_status', 'published')->where('visibility', 'public')->orderBy('is_featured', 'DESC')->orderBy('carousel_enabled', 'DESC')->orderBy('CASE WHEN (is_featured = 1 OR carousel_enabled = 1) THEN COALESCE(carousel_order, 999999) ELSE 999999 END', 'ASC', false)->orderBy('COALESCE(published_at, created_at)', 'DESC', false)->orderBy('id', 'DESC')->limit(150)->get()->getResultArray() as $r) {
                 $items[] = ['feature' => 'news', 'type' => 'Berita', 'id' => (int) $r['id'], 'title' => $r['title'], 'sub' => $r['published_at'] ? date('d M Y', strtotime((string) $r['published_at'])) : '-', 'carousel_enabled' => (int) ($r['carousel_enabled'] ?? 0), 'featured' => (int) ($r['is_featured'] ?? 0), 'order' => $r['carousel_order'] ?? null];
             }
-        } else {
-            foreach ($this->db->table('events')->where('deleted_at IS NULL')->where('visibility', 'public')->orderBy('is_featured', 'DESC')->orderBy('CASE WHEN is_featured = 1 THEN COALESCE(carousel_order, 999999) ELSE 999999 END', 'ASC', false)->orderBy('COALESCE(start_at, created_at)', 'DESC', false)->orderBy('id', 'DESC')->limit(150)->get()->getResultArray() as $r) {
-                $items[] = ['feature' => 'event', 'type' => 'Event', 'id' => (int) $r['id'], 'title' => $r['title'], 'sub' => $r['start_at'] ? date('d M Y', strtotime((string) $r['start_at'])) : '-', 'carousel_enabled' => 0, 'featured' => (int) ($r['is_featured'] ?? 0), 'order' => $r['carousel_order'] ?? null];
-            }
         }
 
-        $groupMap         = ['arena' => 'learning', 'knowledge' => 'knowledge', 'regulation' => 'regulation', 'news' => 'news', 'event' => 'event'];
+        $groupMap         = ['arena' => 'learning', 'knowledge' => 'knowledge', 'regulation' => 'regulation', 'news' => 'news'];
         $cfgGroup         = $groupMap[$tab];
         $cfg              = $this->settings->getGroup($cfgGroup);
         $supportsCarousel = ($tab === 'news');
@@ -1356,7 +1350,7 @@ class AdminLandingController extends BaseController
     {
         $actorId = $this->assertAdminOnly();
         $group   = trim((string) $this->request->getPost('group'));
-        if (! in_array($group, ['learning', 'knowledge', 'regulation', 'news', 'event'], true)) {
+        if (! in_array($group, ['learning', 'knowledge', 'regulation', 'news'], true)) {
             return redirect()->back()->with('error', 'Grup pengaturan tidak valid.');
         }
         $mode    = trim((string) $this->request->getPost('spotlight_mode'));
@@ -1382,7 +1376,6 @@ class AdminLandingController extends BaseController
             'knowledge'  => ['knowledge_article', 'knowledge_media'],
             'regulation' => ['regulation'],
             'news'       => ['news'],
-            'event'      => ['event'],
         ];
         if (! isset($map[$tab]) || ! in_array($action, ['disable_all_featured', 'disable_all_carousel', 'reset_order'], true)) {
             return redirect()->back()->with('error', 'Parameter aksi massal tidak valid.');

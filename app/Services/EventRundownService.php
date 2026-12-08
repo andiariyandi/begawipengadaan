@@ -23,6 +23,8 @@ class EventRundownService
     {
         $items = [];
 
+        $hasExplicitRecord = false;
+
         // 1. Cek dari tabel file_assets (resource_type = 'event_rundown')
         if ($this->db && $this->db->tableExists('file_assets')) {
             $row = $this->db->table('file_assets')
@@ -32,30 +34,32 @@ class EventRundownService
                 ->orderBy('id', 'DESC')
                 ->get()->getRowArray();
 
-            if ($row && ! empty($row['metadata'])) {
+            if ($row && $row['metadata'] !== null && $row['metadata'] !== '') {
                 $parsed = is_string($row['metadata']) ? json_decode($row['metadata'], true) : $row['metadata'];
-                if (is_array($parsed) && ! empty($parsed)) {
-                    $items = $this->cleanAndSortRundown($parsed);
+                if (is_array($parsed)) {
+                    $hasExplicitRecord = true;
+                    $items             = $this->cleanAndSortRundown($parsed);
                 }
             }
         }
 
         // 2. Fallback ke filesystem JSON di WRITEPATH
-        if (empty($items)) {
+        if (! $hasExplicitRecord) {
             $filePath = WRITEPATH . 'uploads/events/rundowns/rundown_' . $eventId . '.json';
             if (is_file($filePath)) {
                 $raw = @file_get_contents($filePath);
                 if ($raw !== false) {
                     $parsed = json_decode($raw, true);
-                    if (is_array($parsed) && ! empty($parsed)) {
-                        $items = $this->cleanAndSortRundown($parsed);
+                    if (is_array($parsed)) {
+                        $hasExplicitRecord = true;
+                        $items             = $this->cleanAndSortRundown($parsed);
                     }
                 }
             }
         }
 
         // 3. Fallback jika belum pernah diinput: bentuk default berdasarkan jam start_at dan end_at event
-        if (empty($items) && $eventData) {
+        if (! $hasExplicitRecord && empty($items) && $eventData) {
             $items = $this->generateDefaultRundown($eventData);
         }
 
@@ -161,53 +165,87 @@ class EventRundownService
             ];
         }
 
-        // Urutkan berbasis jam (start_time ASC)
+        // Urutkan berbasis jam (start_time ASC), pertahankan urutan awal jika jam identik/kosong
+        foreach ($clean as $idx => &$item) {
+            $item['_idx'] = $idx;
+        }
+        unset($item);
+
         usort($clean, static function ($a, $b) {
             $tA = $a['start_time'] ?: '99:99';
             $tB = $b['start_time'] ?: '99:99';
-            return strcmp($tA, $tB);
+            $cmp = strcmp($tA, $tB);
+            return $cmp !== 0 ? $cmp : ($a['_idx'] <=> $b['_idx']);
         });
 
-        return $clean;
+        return array_map(static function ($item) {
+            unset($item['_idx']);
+            return $item;
+        }, $clean);
     }
 
     /**
-     * Membentuk rundown default berbasis timestamp start_at dan end_at event.
+     * Membentuk template rundown default berbasis jam start_at dan end_at event:
+     *  - 15 menit sebelum jadwal mulai: agenda dibuka, registrasi & persiapan
+     *  - Tengah jadwal: isi agenda sesungguhnya
+     *  - 15 menit terakhir: penutup & pengisian presensi
      */
     public function generateDefaultRundown(array $event): array
     {
         $start = ! empty($event['start_at']) ? strtotime($event['start_at']) : time();
         $end   = ! empty($event['end_at']) ? strtotime($event['end_at']) : $start + 7200;
+        if ($end <= $start) {
+            $end = $start + 3600;
+        }
 
-        return [
+        $preStart    = $start - 900; // 15 menit sebelum jadwal mulai (misal 10:00 -> 09:45)
+        $closeStart  = ($end - $start >= 1800) ? ($end - 900) : ($start + (int) floor(($end - $start) * 0.75));
+        $bodyDur     = $closeStart - $start;
+
+        $items = [
             [
-                'start_time'  => date('H:i', $start),
-                'end_time'    => date('H:i', $start + 1800),
-                'title'       => 'Pembukaan Acara & Registrasi Peserta',
-                'description' => 'Verifikasi identitas dan penyambutan peserta',
+                'start_time'  => date('H:i', $preStart),
+                'end_time'    => date('H:i', $start),
+                'title'       => 'Pembukaan Ruang, Registrasi & Persiapan Peserta',
+                'description' => 'Peserta bergabung lebih awal, registrasi kehadiran, serta pengecekan audio/visual dan persiapan pembukaan.',
                 'speaker'     => 'Panitia Biro PBJ Setda Lampung',
             ],
-            [
-                'start_time'  => date('H:i', $start + 1800),
-                'end_time'    => date('H:i', max($start + 3600, $end - 2700)),
-                'title'       => 'Pemaparan Materi Pokok & Pembahasan Tematik',
+        ];
+
+        if ($bodyDur >= 3600) {
+            $mid = $start + (int) floor($bodyDur / 2);
+            $items[] = [
+                'start_time'  => date('H:i', $start),
+                'end_time'    => date('H:i', $mid),
+                'title'       => 'Pemaparan Materi Pokok & Agenda Utama',
                 'description' => (string) ($event['title'] ?? 'Pemaparan Materi Utama'),
                 'speaker'     => 'Narasumber & Tim Fasilitator Ahli PBJ',
-            ],
-            [
-                'start_time'  => date('H:i', max($start + 3600, $end - 2700)),
-                'end_time'    => date('H:i', max($start + 5400, $end - 900)),
-                'title'       => 'Sesi Tanya Jawab, Diskusi & Evaluasi Kasus',
-                'description' => 'Konsultasi interaktif langsung bersama narasumber/fasilitator',
+            ];
+            $items[] = [
+                'start_time'  => date('H:i', $mid),
+                'end_time'    => date('H:i', $closeStart),
+                'title'       => 'Sesi Tanya Jawab, Diskusi & Pembahasan Teknis',
+                'description' => 'Konsultasi interaktif dan pendalaman materi bersama narasumber.',
                 'speaker'     => 'Moderator & Seluruh Peserta',
-            ],
-            [
-                'start_time'  => date('H:i', max($start + 5400, $end - 900)),
-                'end_time'    => date('H:i', $end),
-                'title'       => 'Rangkuman Hasil, Penutupan & Validasi Presensi',
-                'description' => 'Perekaman rekam jejak kehadiran dan penerbitan sertifikat',
-                'speaker'     => 'Penyelenggara Resmi BegawiPengadaan',
-            ],
+            ];
+        } else {
+            $items[] = [
+                'start_time'  => date('H:i', $start),
+                'end_time'    => date('H:i', $closeStart),
+                'title'       => 'Pemaparan Materi Pokok & Diskusi Interaktif',
+                'description' => (string) ($event['title'] ?? 'Agenda Utama Kegiatan'),
+                'speaker'     => 'Narasumber & Fasilitator PBJ',
+            ];
+        }
+
+        $items[] = [
+            'start_time'  => date('H:i', $closeStart),
+            'end_time'    => date('H:i', $end),
+            'title'       => 'Penutupan & Pengisian Presensi Evaluasi',
+            'description' => 'Rangkuman kesimpulan, pengisian daftar hadir/presensi serta evaluasi akhir sebelum penutupan.',
+            'speaker'     => 'Moderator & Panitia Penyelenggara',
         ];
+
+        return $items;
     }
 }

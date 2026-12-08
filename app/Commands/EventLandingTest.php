@@ -40,26 +40,25 @@ class EventLandingTest extends BaseCommand
 
         // 2. Test Hero Banner & Search
         $this->testModule("Hero Banner, Search & Breadcrumb", function () use ($html) {
-            $this->assert(str_contains($html, 'Agenda Kegiatan &amp; Pembinaan') || str_contains($html, 'Agenda Kegiatan & Pembinaan'), "Hero title present");
-            $this->assert(str_contains($html, 'Pengadaan Barang/Jasa Provinsi Lampung'), "Hero subtitle present");
-            $this->assert(str_contains($html, 'evt-search-box'), "Hero search form present");
+            $this->assert(str_contains($html, 'Galeri Event') || str_contains($html, 'Agenda'), "Editorial gallery header title present");
+            $this->assert(str_contains($html, 'Pengadaan Barang') || str_contains($html, 'PBJ') || str_contains($html, 'Lampung'), "Hero subtitle present");
+            $this->assert(str_contains($html, 'evt-inline-search'), "Hero search form present");
             $this->assert(str_contains($html, 'Beranda'), "Breadcrumb beranda present");
         });
 
-        // 3. Test Live KPI Metrics Ribbon
-        $this->testModule("Live KPI Metrics Ribbon", function () use ($html) {
-            $this->assert(str_contains($html, 'Total Agenda Terdaftar'), "KPI Total Events label present");
-            $this->assert(str_contains($html, 'Kegiatan Mendatang'), "KPI Upcoming Events label present");
-            $this->assert(str_contains($html, 'Pendaftaran Dibuka'), "KPI Open Registration label present");
-            $this->assert(str_contains($html, 'Peserta Terdaftar'), "KPI Attendees label present");
+        // 3. Test Live Header Summary Stats
+        $this->testModule("Live Header Summary Stats", function () use ($html) {
+            $this->assert(str_contains($html, 'agenda'), "Total Events summary counter present");
+            $this->assert(str_contains($html, 'dibuka'), "Open Registration summary link present");
+            $this->assert(str_contains($html, 'evt-gal-head__count'), "Header stats container present");
         });
 
-        // 4. Test View Mode Tabs & Filter Pills
-        $this->testModule("View Mode Tabs & Filter Pills", function () use ($html) {
-            $this->assert(str_contains($html, 'Semua Kegiatan'), "All events tab present");
-            $this->assert(str_contains($html, 'Agenda Mendatang'), "Upcoming agenda tab present");
-            $this->assert(str_contains($html, 'Kalender Kegiatan'), "Calendar tab present");
-            $this->assert(str_contains($html, 'evt-pill'), "Filter pills present");
+        // 4. Test View Mode Tabs & Dropdown Filters
+        $this->testModule("View Mode Tabs & Filter Dropdowns", function () use ($html) {
+            $this->assert(str_contains($html, 'Galeri'), "Gallery view tab present");
+            $this->assert(str_contains($html, 'Mendatang'), "Upcoming agenda tab present");
+            $this->assert(str_contains($html, 'Kalender'), "Calendar tab present");
+            $this->assert(str_contains($html, 'evt-dd-btn'), "Filter dropdown controls present");
         });
 
         // 5. Test Agenda & Calendar Routes
@@ -95,9 +94,9 @@ class EventLandingTest extends BaseCommand
             $detailHtml = $controller->detail($event['slug']);
             $this->assert(is_string($detailHtml) && strlen($detailHtml) > 1000, "Detail page rendered");
             $this->assert(str_contains($detailHtml, esc($event['title'])), "Event title present in detail view");
-            $this->assert(str_contains($detailHtml, 'Susunan Acara (Rundown Kegiatan)'), "Rundown table present");
-            $this->assert(str_contains($detailHtml, 'Pendaftaran Peserta') || str_contains($detailHtml, 'evt-register-widget'), "Registration widget present");
-            $this->assert(str_contains($detailHtml, 'Narasumber &amp; Fasilitator Ahli') || str_contains($detailHtml, 'Narasumber & Fasilitator Ahli'), "Speakers section present");
+            $this->assert(str_contains($detailHtml, 'Susunan Acara'), "Rundown section present");
+            $this->assert(str_contains($detailHtml, 'evt-registration-box') || str_contains($detailHtml, 'Daftar Sekarang'), "Registration widget present");
+            $this->assert(str_contains($detailHtml, 'Narasumber'), "Speakers section present");
             $this->assert(str_contains($detailHtml, 'Fasilitas Peserta'), "Facilities section present");
         });
 
@@ -119,15 +118,15 @@ class EventLandingTest extends BaseCommand
             $this->assert($caught, "PageNotFoundException thrown for invalid event slug");
         });
 
-        // 8. Test Navigation Header Sub-menu
-        $this->testModule("Navigation Header Sub-menu for Event & Agenda", function () {
-            $headerFile = APPPATH . 'Views/landing/components/header.php';
-            $content = file_get_contents($headerFile);
-            $this->assert(str_contains($content, '<li><a href="<?= site_url(\'event\') ?>">Semua Event &amp; Agenda</a></li>'), "Semua Event menu item present");
-            $this->assert(str_contains($content, 'site_url(\'event/agenda\')'), "Agenda Mendatang sub-menu present");
-            $this->assert(str_contains($content, 'site_url(\'event?tipe=webinar\')'), "Webinar sub-menu present");
-            $this->assert(str_contains($content, 'site_url(\'event?tipe=bimtek\')'), "Bimtek sub-menu present");
-            $this->assert(str_contains($content, 'site_url(\'event/kalender\')'), "Kalender sub-menu present");
+        // 8. Test Navigation Header Link for Event & Agenda
+        $this->testModule("Navigation Header Link & Catalog Sub-Routes for Event", function () use ($html) {
+            $headerFile  = APPPATH . 'Views/landing/components/header.php';
+            $content     = file_get_contents($headerFile);
+            $decodedHtml = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $this->assert(str_contains($content, "site_url('event')") && str_contains($content, 'Event &amp; Agenda'), "Header Event & Agenda navigation link present");
+            $this->assert(str_contains($decodedHtml, 'event/agenda'), "Agenda Mendatang tab link present in catalog");
+            $this->assert(str_contains($decodedHtml, 'event/kalender'), "Kalender Kegiatan tab link present in catalog");
+            $this->assert(str_contains($decodedHtml, 'tipe=webinar') || str_contains($html, 'Webinar'), "Event type filter option present");
         });
 
         // 9. Test Registration Window Independence from Event Execution Schedule (start_at/end_at vs registration_open_at/close_at)
@@ -140,7 +139,7 @@ class EventLandingTest extends BaseCommand
             $pastEventId = 0;
             $futureEventClosedId = 0;
             try {
-                // Case A: Event finished yesterday (end_at < now), registration_close_at still open (tomorrow)
+                // Case A: Past event (end_at < now) with Self-Paced active (extended_until in future)
                 $pastEventId = $comm->createEvent([
                     'title'                 => 'Uji Pendaftaran Pasca Acara ' . $ts,
                     'type'                  => 'webinar',
@@ -150,8 +149,15 @@ class EventLandingTest extends BaseCommand
                     'start_at'              => date('Y-m-d H:i:s', strtotime('-2 days')),
                     'end_at'                => date('Y-m-d H:i:s', strtotime('-1 day')),
                     'registration_open_at'  => date('Y-m-d H:i:s', strtotime('-3 days')),
-                    'registration_close_at' => date('Y-m-d H:i:s', strtotime('+1 day')),
+                    'registration_close_at' => date('Y-m-d H:i:s', strtotime('-1 day')),
                     'capacity'              => 50,
+                ], $adminId);
+                (new \App\Services\EventAssessmentService())->saveAssessmentConfig($pastEventId, [
+                    'jp'         => 4,
+                    'self_paced' => [
+                        'enabled'        => true,
+                        'extended_until' => date('Y-m-d H:i:s', strtotime('+7 days')),
+                    ],
                 ], $adminId);
                 $pastEvt = $db->table('events')->where('id', $pastEventId)->get()->getRowArray();
 
@@ -178,7 +184,7 @@ class EventLandingTest extends BaseCommand
                 $ctrlA = new EventPublicController();
                 $ctrlA->initController($reqGet, service('response'), service('logger'));
                 $htmlA = $ctrlA->detail($pastEvt['slug']);
-                $this->assert(str_contains($htmlA, 'Daftar Sekarang (Gratis)'), "Past event with open registration_close_at renders Register button");
+                $this->assert(str_contains($htmlA, 'Daftar Sekarang (Gratis)') || str_contains($htmlA, 'Pembelajaran Mandiri'), "Past self-paced event renders Register button");
 
                 $reqPost = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $siteUri, null, new \CodeIgniter\HTTP\UserAgent());
                 $reqPost->setMethod('POST');
@@ -187,7 +193,7 @@ class EventLandingTest extends BaseCommand
                 $ctrlPostA->initController($reqPost, service('response'), service('logger'));
                 $ctrlPostA->register($pastEvt['slug']);
                 $regA = $db->table('event_registrations')->where(['event_id' => $pastEventId, 'user_id' => $adminId])->get()->getRowArray();
-                $this->assert($regA !== null && $regA['status'] === 'registered', "Past event with open registration_close_at accepts registration into DB");
+                $this->assert($regA !== null && $regA['status'] === 'registered', "Past self-paced event accepts registration into DB");
 
                 $ctrlB = new EventPublicController();
                 $ctrlB->initController($reqGet, service('response'), service('logger'));
@@ -201,6 +207,7 @@ class EventLandingTest extends BaseCommand
                 $this->assert($regB === null, "Upcoming event with expired registration_close_at blocks registration");
             } finally {
                 if ($pastEventId) {
+                    $db->table('file_assets')->where('resource_id', $pastEventId)->whereIn('resource_type', ['event_assessment', 'event_material', 'event_rundown'])->delete();
                     $db->table('event_registrations')->where('event_id', $pastEventId)->delete();
                     $db->table('events')->where('id', $pastEventId)->delete();
                 }

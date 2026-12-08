@@ -327,7 +327,6 @@ class HomeController extends BaseController
             PublicVisibilityGuard::applyPublicEvents($eventBuilder, 'e');
             $rawEvents = $eventBuilder
                 ->orderBy('e.is_featured', 'DESC')
-                ->orderBy('CASE WHEN e.is_featured = 1 THEN COALESCE(e.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
                 ->orderBy('e.start_at', 'DESC')
                 ->orderBy('e.id', 'DESC')
                 ->limit(10)
@@ -1175,61 +1174,17 @@ class HomeController extends BaseController
      */
     private function enrichHomeEvents(array $rows, \CodeIgniter\Database\ConnectionInterface $db): array
     {
-        $nowTs   = time();
-        $pastIds = [];
-        foreach ($rows as $row) {
-            $eid   = (int) ($row['id'] ?? 0);
-            $endTs = ! empty($row['end_at']) ? strtotime((string) $row['end_at']) : 0;
-            if ($eid > 0 && $endTs > 0 && $endTs < $nowTs) {
-                $pastIds[] = $eid;
-            }
-        }
-
-        $selfPacedMap = [];
-        if ($pastIds !== []) {
-            $assetRows = $db->table('file_assets')
-                ->select('resource_id, metadata')
-                ->where('resource_type', 'event_assessment')
-                ->whereIn('resource_id', $pastIds)
-                ->where('deleted_at IS NULL')
-                ->orderBy('id', 'DESC')
-                ->get()->getResultArray();
-
-            $seenIds = [];
-            foreach ($assetRows as $ar) {
-                $eid = (int) ($ar['resource_id'] ?? 0);
-                if ($eid <= 0 || isset($seenIds[$eid])) {
-                    continue;
-                }
-                $seenIds[$eid] = true;
-                $parsed = is_string($ar['metadata']) ? json_decode($ar['metadata'], true) : $ar['metadata'];
-                $sp     = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
-                if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $nowTs)) {
-                    $selfPacedMap[$eid] = true;
-                }
-            }
-
-            foreach ($pastIds as $eid) {
-                if (isset($seenIds[$eid])) {
-                    continue;
-                }
-                $filePath = WRITEPATH . 'uploads/events/assessments/assessment_' . $eid . '.json';
-                if (is_file($filePath)) {
-                    $parsed = json_decode((string) @file_get_contents($filePath), true);
-                    $sp     = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
-                    if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $nowTs)) {
-                        $selfPacedMap[$eid] = true;
-                    }
-                }
-            }
-        }
+        $nowTs         = time();
+        $assessmentSvc = new \App\Services\EventAssessmentService();
+        $selfPacedMap  = $assessmentSvc->resolveSelfPacedActiveMap($rows);
+        $platformMap   = $assessmentSvc->resolveMeetingPlatformMap($rows);
 
         $shortMonths = [
             1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
             7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
         ];
 
-        return array_map(function (array $row) use ($nowTs, $selfPacedMap, $shortMonths): array {
+        return array_map(function (array $row) use ($nowTs, $selfPacedMap, $platformMap, $shortMonths): array {
             $startTs      = ! empty($row['start_at']) && $row['start_at'] !== '0000-00-00 00:00:00' ? strtotime((string) $row['start_at']) : $nowTs;
             $endTs        = ! empty($row['end_at']) && $row['end_at'] !== '0000-00-00 00:00:00' ? strtotime((string) $row['end_at']) : $startTs;
             $capacity     = (int) ($row['capacity'] ?? 0);
@@ -1278,12 +1233,21 @@ class HomeController extends BaseController
             };
 
             $coverUrl = null;
-            if (! empty($row['cover_file_id'])) {
+            if (! empty($row['cover_path'])) {
+                $rawPath = trim((string) $row['cover_path']);
+                if (str_starts_with($rawPath, 'http://') || str_starts_with($rawPath, 'https://')) {
+                    $coverUrl = $rawPath;
+                } else {
+                    $rel = ltrim($rawPath, '/');
+                    if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel))) {
+                        $coverUrl = base_url($rel);
+                    }
+                }
+            }
+            if ($coverUrl === null && ! empty($row['cover_file_id'])) {
                 $coverUrl = site_url('file/' . (int) $row['cover_file_id']);
-            } elseif (! empty($row['cover_path'])) {
-                $coverUrl = str_starts_with((string) $row['cover_path'], 'http')
-                    ? $row['cover_path']
-                    : base_url($row['cover_path']);
+            } elseif ($coverUrl === null && ! empty($row['cover_path'])) {
+                $coverUrl = base_url(ltrim((string) $row['cover_path'], '/'));
             }
 
             $monthShort = $shortMonths[(int) date('n', $startTs)] ?? date('M', $startTs);
@@ -1305,7 +1269,7 @@ class HomeController extends BaseController
                 'start_month'           => $monthShort,
                 'start_year'            => date('Y', $startTs),
                 'time_range'            => date('H:i', $startTs) . ' - ' . date('H:i', $endTs) . ' WIB',
-                'location'              => ! empty($row['location']) ? (string) $row['location'] : ($mode === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
+                'location'              => ! empty($row['location']) ? (string) $row['location'] : ($mode === 'online' ? ($platformMap[(int) ($row['id'] ?? 0)]['noun'] ?? 'Daring / Online') : 'Bandar Lampung'),
                 'capacity'              => $capacity,
                 'is_unlimited'          => $isUnlimited,
                 'registered'            => $regCount,

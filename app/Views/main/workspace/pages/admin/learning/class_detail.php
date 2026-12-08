@@ -384,7 +384,12 @@ $tabs = [
                     <?php else: foreach ($participants as $pt): ?>
                         <tr>
                             <td>
-                                <div class="fw-bold text-navy"><?= esc($pt['user_name']) ?></div>
+                                <?php $ptUid = (int) ($pt['user_id'] ?? 0); ?>
+                                <?php if ($ptUid > 0): ?>
+                                    <div role="button" tabindex="0" class="fw-bold text-navy ws-user-trigger d-inline-block" data-ws-user-id="<?= $ptUid ?>"><?= esc($pt['user_name']) ?></div>
+                                <?php else: ?>
+                                    <div class="fw-bold text-navy"><?= esc($pt['user_name']) ?></div>
+                                <?php endif; ?>
                                 <div class="small text-muted"><?= esc($pt['user_email']) ?></div>
                             </td>
                             <td class="small text-muted"><?= ! empty($pt['enrolled_at']) ? date('d M Y H:i', strtotime((string) $pt['enrolled_at'])) : '-' ?></td>
@@ -454,7 +459,12 @@ $tabs = [
                     <?php else: foreach ($trainers as $tr): ?>
                         <tr>
                             <td>
-                                <div class="fw-bold text-navy"><?= esc($tr['name']) ?></div>
+                                <?php $trUid = (int) ($tr['user_id'] ?? 0); ?>
+                                <?php if ($trUid > 0): ?>
+                                    <div role="button" tabindex="0" class="fw-bold text-navy ws-user-trigger d-inline-block" data-ws-user-id="<?= $trUid ?>"><?= esc($tr['name']) ?></div>
+                                <?php else: ?>
+                                    <div class="fw-bold text-navy"><?= esc($tr['name']) ?></div>
+                                <?php endif; ?>
                                 <div class="small text-muted"><?= esc($tr['email']) ?></div>
                             </td>
                             <td><span class="badge bg-primary-subtle text-primary text-capitalize"><?= esc(str_replace('_', ' ', (string) ($tr['role'] ?? 'primary'))) ?></span></td>

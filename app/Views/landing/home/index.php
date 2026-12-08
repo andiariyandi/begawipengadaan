@@ -1155,7 +1155,7 @@ $bulanIndo = [
                         <article class="evt-gal-card evt-gal-card--compact <?= esc($cardTone) ?> hm-card-clickable" data-card-href="<?= esc($eventUrl, 'attr') ?>">
                             <a href="<?= esc($eventUrl, 'attr') ?>" class="evt-gal-card__media">
                                 <?php if (! empty($evt['cover_url'])): ?>
-                                    <img src="<?= esc($evt['cover_url'], 'attr') ?>"
+                                    <img src="<?= esc($evt['cover_url']) ?>"
                                          alt="<?= esc($evt['title']) ?>"
                                          loading="lazy"
                                          onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
@@ -1223,10 +1223,19 @@ $bulanIndo = [
 
                                 <div class="evt-gal-card__footer">
                                     <span class="evt-gal-card__quota"><?= esc($quotaLabel) ?></span>
-                                    <a href="<?= esc($eventUrl, 'attr') ?>" class="evt-gal-cta <?= ! empty($evt['is_reg_open']) ? 'is-primary' : '' ?>">
-                                        <span><?= ! empty($evt['is_reg_open']) ? 'Daftar' : 'Detail' ?></span>
-                                        <i class="fas fa-arrow-right"></i>
-                                    </a>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <?= view('landing/components/bookmark_button', [
+                                            'type'     => 'event',
+                                            'id'       => (int) ($evt['id'] ?? 0),
+                                            'title'    => $evt['title'] ?? null,
+                                            'size'     => 'sm',
+                                            'iconOnly' => true,
+                                        ]) ?>
+                                        <a href="<?= esc($eventUrl, 'attr') ?>" class="evt-gal-cta <?= ! empty($evt['is_reg_open']) ? 'is-primary' : '' ?>">
+                                            <span><?= ! empty($evt['is_reg_open']) ? 'Daftar' : 'Detail' ?></span>
+                                            <i class="fas fa-arrow-right"></i>
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
                         </article>

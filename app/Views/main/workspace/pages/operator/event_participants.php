@@ -20,6 +20,8 @@ $pendingApprovalCount = (int) ($m['pending_approval'] ?? 0);
 $opAttOpen          = ! empty($event['attendance_open_at']) && strtotime((string) $event['attendance_open_at']) <= time();
 $opAttClosed        = ! empty($event['attendance_close_at']) && strtotime((string) $event['attendance_close_at']) <= time();
 $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opAttClosed;
+$opAttState         = $isOpPresensiActive ? 'open' : ($opAttClosed ? 'closed' : 'not_open');
+$opEid              = (int) ($event['id'] ?? 0);
 ?>
 
 <div class="wsp-shell">
@@ -59,7 +61,30 @@ $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opA
                         </button>
                     </form>
                 <?php endif; ?>
-                <a href="<?= route_to('workspace.operator.events.roster.print', (string) ($event['id'] ?? 0)) ?>" target="_blank" class="wsp-hero__btn">
+                <?php if (! empty($event['attendance_code'])): ?>
+                    <button type="button" class="wsp-hero__btn wsp-hero__btn--accent border-0" data-bs-toggle="modal" data-bs-target="#wsEventPresenterModal">
+                        <iconify-icon icon="solar:qr-code-bold-duotone"></iconify-icon>
+                        <span>Presenter QR</span>
+                    </button>
+                <?php endif; ?>
+                <?php if (! $isOpPresensiActive): ?>
+                    <form action="<?= route_to('workspace.operator.events.attendance.open', $opEid) ?>" method="post" class="m-0">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="wsp-hero__btn border-0 bg-success text-white">
+                            <iconify-icon icon="solar:door-open-bold-duotone"></iconify-icon>
+                            <span>Buka Presensi</span>
+                        </button>
+                    </form>
+                <?php else: ?>
+                    <form action="<?= route_to('workspace.operator.events.attendance.close', $opEid) ?>" method="post" class="m-0">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="wsp-hero__btn border-0 bg-warning text-dark">
+                            <iconify-icon icon="solar:lock-keyhole-bold-duotone"></iconify-icon>
+                            <span>Tutup Presensi</span>
+                        </button>
+                    </form>
+                <?php endif; ?>
+                <a href="<?= route_to('workspace.operator.events.roster.print', (string) $opEid) ?>" target="_blank" class="wsp-hero__btn">
                     <iconify-icon icon="solar:printer-bold-duotone"></iconify-icon>
                     <span>Cetak Daftar Hadir</span>
                 </a>
@@ -111,22 +136,25 @@ $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opA
                         <th>Peran</th>
                         <th>Instansi &amp; Jabatan</th>
                         <th>Approval</th>
+                        <th>Pre / Post</th>
                         <th>Presensi</th>
                         <th class="text-end" data-no-sort="true">Aksi Cepat</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if ($participants === []): ?>
-                        <tr><td colspan="7" class="text-center py-4 text-muted small">Belum ada peserta atau trainer yang mendaftar pada event ini.</td></tr>
+                        <tr><td colspan="8" class="text-center py-4 text-muted small">Belum ada peserta atau trainer yang mendaftar pada event ini.</td></tr>
                     <?php else: ?>
+                        <?php $submissionByUserId = $submissionByUserId ?? []; ?>
                         <?php foreach ($participants as $idx => $p): ?>
                             <?php
                             $st           = $p['attendance_status'] ?? null;
-                            $regStatus    = strtolower((string) ($p['status'] ?? 'registered'));
-                            $isApproved   = in_array($regStatus, ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true);
-                            $isPending    = in_array($regStatus, ['waitlisted', 'waitlist', 'waiting', 'pending'], true);
+                            $canonical    = \App\Services\Communication\EventRegistrationStatus::fromRow($p);
+                            $isPending    = ($canonical === \App\Services\Communication\EventRegistrationStatus::WAITLIST);
+                            $isClosedReg  = in_array($canonical, [\App\Services\Communication\EventRegistrationStatus::CANCELLED, \App\Services\Communication\EventRegistrationStatus::NO_SHOW], true) && ! \App\Services\Communication\EventRegistrationStatus::hasAccess($p['status'] ?? '');
                             $roleBadge    = $p['role_badge'] ?? 'Peserta';
-                            $rowFilterCat = $isPending ? 'pending' : ($st === 'present' ? 'present' : (in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true) ? 'rejected' : 'approved'));
+                            $rowFilterCat = $isPending ? 'pending' : ($st === 'present' ? 'present' : (in_array($canonical, [\App\Services\Communication\EventRegistrationStatus::CANCELLED, \App\Services\Communication\EventRegistrationStatus::NO_SHOW], true) ? 'rejected' : 'approved'));
+                            $uSub         = $submissionByUserId[(int) ($p['user_id'] ?? 0)] ?? null;
                             ?>
                             <tr data-category="<?= $rowFilterCat ?>">
                                 <td data-label="No" class="text-center text-muted"><?= $idx + 1 ?></td>
@@ -151,12 +179,16 @@ $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opA
                                     <small class="text-muted"><?= esc($p['position'] ?? '-') ?></small>
                                 </td>
                                 <td data-label="Approval">
-                                    <?php if ($isApproved): ?>
-                                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1">Disetujui</span>
-                                    <?php elseif ($regStatus === 'cancelled'): ?>
-                                        <span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1">Ditolak</span>
+                                    <span class="badge <?= esc(\App\Services\Communication\EventRegistrationStatus::badgeClass($canonical), 'attr') ?> rounded-pill px-2 py-1">
+                                        <?= esc(\App\Services\Communication\EventRegistrationStatus::shortLabel($canonical)) ?>
+                                    </span>
+                                </td>
+                                <td data-label="Pre / Post" class="small text-nowrap">
+                                    <?php if ($uSub): ?>
+                                        <span class="badge bg-light text-dark border">Pre: <?= $uSub['pre_score'] !== null ? (int) $uSub['pre_score'] : '-' ?></span>
+                                        <span class="badge <?= ! empty($uSub['post_passed']) ? 'bg-success-subtle text-success' : 'bg-light text-dark border' ?>">Post: <?= $uSub['post_score'] !== null ? (int) $uSub['post_score'] : '-' ?></span>
                                     <?php else: ?>
-                                        <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1">Pending</span>
+                                        <span class="text-muted">-</span>
                                     <?php endif; ?>
                                 </td>
                                 <td data-label="Presensi">
@@ -190,7 +222,7 @@ $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opA
                                             </form>
                                         <?php endif; ?>
 
-                                        <?php if ($regStatus !== 'cancelled'): ?>
+                                        <?php if (! $isClosedReg): ?>
                                             <div class="btn-group btn-group-sm" role="group">
                                                 <form action="<?= route_to('workspace.operator.events.registration.attendance', (string) $p['id']) ?>" method="post" class="d-inline">
                                                     <?= csrf_field() ?>
@@ -219,6 +251,17 @@ $isOpPresensiActive = ! empty($event['attendance_code']) && $opAttOpen && ! $opA
         </div>
     </section>
 </div>
+
+<?= view('main/workspace/pages/admin/event/_presenter_modal', [
+    'event'              => $event,
+    'attCode'            => (string) ($event['attendance_code'] ?? ''),
+    'attendanceState'    => $opAttState,
+    'attendanceSnapshot' => $attendanceSnapshot ?? [],
+    'checkinDirectUrl'   => $checkinDirectUrl ?? '',
+    'presenterQrDataUri' => $presenterQrDataUri ?? '',
+    'liveStatsUrl'       => route_to('workspace.operator.events.attendance.live', $opEid),
+    'jpValue'            => (int) ($assessmentConfig['jp'] ?? 4),
+]) ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

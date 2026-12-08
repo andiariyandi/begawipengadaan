@@ -289,6 +289,8 @@ class CommunicationService
             'waitlist_enabled'      => array_key_exists('waitlist_enabled', $data) ? (! empty($data['waitlist_enabled']) ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
             'certificate_enabled'   => $certEnabled,
             'is_featured'           => array_key_exists('is_featured', $data) ? (! empty($data['is_featured']) ? 1 : 0) : (int) ($current['is_featured'] ?? 0),
+            'carousel_enabled'      => 0,
+            'carousel_order'        => null,
             'updated_by'            => ($actorId && $actorId > 0) ? $actorId : ($current['updated_by'] ?? null),
             'updated_at'            => $now,
         ];
@@ -299,7 +301,7 @@ class CommunicationService
         }
 
         if ($certEnabled === 1 && empty($current['attendance_code'])) {
-            $rawCode                        = strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
+            $rawCode                        = $this->formatNewAttendanceCode();
             $payload['attendance_code']      = $rawCode;
             $payload['attendance_code_hash'] = hash('sha256', $rawCode);
         }
@@ -314,26 +316,100 @@ class CommunicationService
             $payload['cancellation_reason'] = null;
         }
 
+        if (! empty($data['remove_cover'])) {
+            $payload['cover_file_id'] = null;
+        }
+
+        $uploadedFileId = null;
         if (! empty($data['cover_file'])) {
-            $fileId = $this->storeFile($data['cover_file'], 'event_cover', $actorId);
-            if ($fileId) {
-                $payload['cover_file_id'] = $fileId;
+            $uploadedFileId = $this->storeFile($data['cover_file'], 'event_cover', $actorId);
+            if ($uploadedFileId) {
+                $payload['cover_file_id'] = $uploadedFileId;
+            }
+        }
+
+        if (! $uploadedFileId && empty($data['remove_cover']) && ! empty($data['existing_cover_path'])) {
+            $resolvedId = $this->resolveExistingCoverAsset((string) $data['existing_cover_path'], 'event_cover', $actorId);
+            if ($resolvedId !== null) {
+                $payload['cover_file_id'] = $resolvedId;
             }
         }
 
         return $payload;
     }
 
+    private function resolveExistingCoverAsset(string $rawPath, string $resourceType, ?int $actorId): ?int
+    {
+        $clean = ltrim(trim($rawPath), '/');
+        if ($clean === '' || str_contains($clean, '..')) {
+            return null;
+        }
+        if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $clean, $m)) {
+            $fid = (int) $m[1];
+            $exists = db_connect()->table('file_assets')->select('id')->where('id', $fid)->where('deleted_at IS NULL')->get()->getRowArray();
+            return $exists ? $fid : null;
+        }
+
+        $db    = db_connect();
+        $asset = $db->table('file_assets')->where('path', $clean)->where('deleted_at IS NULL')->orderBy('id', 'DESC')->get()->getRowArray();
+        $fcRel = rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+        $wrRel = rtrim(WRITEPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean);
+
+        // Mirror writable <-> public so both base_url() and /file/:id work
+        if (! is_file($fcRel) && is_file($wrRel)) {
+            $fcDir = dirname($fcRel);
+            if (! is_dir($fcDir)) {
+                @mkdir($fcDir, 0755, true);
+            }
+            @copy($wrRel, $fcRel);
+        }
+
+        if ($asset) {
+            return (int) $asset['id'];
+        }
+
+        $phys = is_file($fcRel) ? $fcRel : (is_file($wrRel) ? $wrRel : null);
+        if ($phys === null) {
+            return null;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $db->table('file_assets')->insert([
+            'disk'             => 'local',
+            'path'             => $clean,
+            'original_name'    => basename($clean),
+            'stored_name'      => basename($clean),
+            'extension'        => strtolower(pathinfo($clean, PATHINFO_EXTENSION) ?: 'png'),
+            'mime_type'        => @mime_content_type($phys) ?: 'image/png',
+            'size_bytes'       => (int) @filesize($phys),
+            'visibility'       => 'public',
+            'lifecycle_status' => 'available',
+            'resource_type'    => $resourceType,
+            'resource_id'      => null,
+            'uploaded_by'      => $actorId,
+            'available_at'     => $now,
+            'created_at'       => $now,
+            'updated_at'       => $now,
+        ]);
+
+        return (int) $db->insertID() ?: null;
+    }
+
     private function syncEventRundownFromInput(int $eventId, array $data, ?int $actorId): void
     {
         if (isset($data['rundown']) && is_array($data['rundown'])) {
             (new \App\Services\EventRundownService())->saveRundown($eventId, $data['rundown'], $actorId);
-        } elseif (! empty($data['rundown_data'])) {
+        } elseif (array_key_exists('rundown_data', $data) && $data['rundown_data'] !== '' && $data['rundown_data'] !== null) {
             $rundownParsed = is_string($data['rundown_data']) ? json_decode($data['rundown_data'], true) : $data['rundown_data'];
             if (is_array($rundownParsed)) {
                 (new \App\Services\EventRundownService())->saveRundown($eventId, $rundownParsed, $actorId);
             }
         }
+    }
+
+    public function formatNewAttendanceCode(): string
+    {
+        return 'BGW-EVT-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 5));
     }
 
     public function createEvent(array $data, ?int $actorId = null): int
@@ -351,13 +427,66 @@ class CommunicationService
         if (! $current) {
             return false;
         }
-        $payload = $this->prepareEventPayload($data, $current, $actorId);
-        $ok      = (bool) $this->events->update($id, $payload);
+        $previousStatus = strtolower(trim((string) ($current['status'] ?? '')));
+        $payload        = $this->prepareEventPayload($data, $current, $actorId);
+        $ok             = (bool) $this->events->update($id, $payload);
         if ($ok) {
             $this->syncEventRundownFromInput($id, $data, $actorId);
             $this->audit->log($actorId, 'event.update', 'events', 'event', $id);
+            $newStatus = strtolower(trim((string) ($payload['status'] ?? '')));
+            if ($previousStatus !== 'cancelled' && $newStatus === 'cancelled') {
+                $this->notifyEventCancellation(
+                    $id,
+                    (string) ($payload['title'] ?? ($current['title'] ?? 'Event')),
+                    (string) ($payload['cancellation_reason'] ?? '')
+                );
+            }
         }
         return $ok;
+    }
+
+    /**
+     * Kirim notifikasi ke seluruh peserta terdaftar & waitlist saat event dibatalkan Admin.
+     */
+    private function notifyEventCancellation(int $eventId, string $eventTitle, string $reason = ''): void
+    {
+        $db            = db_connect();
+        $targetStatuses = array_values(array_unique(array_merge(
+            EventRegistrationStatus::ACCESS_RAW,
+            EventRegistrationStatus::PENDING_RAW
+        )));
+
+        $rows = $db->table('event_registrations')
+            ->select('user_id')
+            ->where('event_id', $eventId)
+            ->whereIn('status', $targetStatuses)
+            ->groupBy('user_id')
+            ->get()
+            ->getResultArray();
+
+        if (empty($rows)) {
+            return;
+        }
+
+        $reasonText = trim($reason) !== '' ? ' Alasan: ' . trim($reason) : '';
+        $subject    = 'Event Dibatalkan: ' . $eventTitle;
+        $body       = "Kegiatan \"{$eventTitle}\" telah dibatalkan oleh panitia/administrator.{$reasonText}";
+        $url        = site_url('workspace/peserta/event-saya/' . $eventId);
+
+        try {
+            $notif = new \App\Services\NotificationService($db);
+            foreach ($rows as $row) {
+                $uid = (int) ($row['user_id'] ?? 0);
+                if ($uid <= 0) {
+                    continue;
+                }
+                $notif->send($uid, 'event_cancelled', $subject, $body, [
+                    'event_id' => $eventId,
+                    'url'      => $url,
+                ]);
+            }
+        } catch (\Throwable) {
+        }
     }
 
     public function deleteEvent(int $id, ?int $actorId = null): bool
@@ -593,7 +722,7 @@ class CommunicationService
         }
 
         // Format kode presensi: BGW-EVT-XXXXX (huruf kapital dan angka)
-        $code = 'BGW-EVT-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 5));
+        $code     = $this->formatNewAttendanceCode();
         $codeHash = hash('sha256', $code);
         $now = date('Y-m-d H:i:s');
 
@@ -626,7 +755,7 @@ class CommunicationService
         ];
 
         if (empty($code)) {
-            $code = 'BGW-EVT-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 5));
+            $code = $this->formatNewAttendanceCode();
             $payload['attendance_code']      = $code;
             $payload['attendance_code_hash'] = hash('sha256', $code);
         }
@@ -971,7 +1100,7 @@ class CommunicationService
         $db = db_connect();
         $db->transStart();
 
-        $event = $db->table('events')->where('id', $eventId)->get()->getRowArray();
+        $event = $db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
         if (! $event) {
             $db->transRollback();
             return ['promoted' => false, 'promoted_registration_id' => null, 'event_status' => null, 'current_registered' => 0, 'quota' => 0];
@@ -980,24 +1109,44 @@ class CommunicationService
         $quota = (int) ($event['quota'] ?? $event['capacity'] ?? 0);
         $currRegistered = (int) $db->table('event_registrations')
             ->where('event_id', $eventId)
-            ->whereIn('status', ['registered', 'attended', 'confirmed', 'promoted'])
+            ->whereIn('status', EventRegistrationStatus::ACCESS_RAW)
             ->countAllResults();
 
-        $promotedRegId = null;
-        $now = date('Y-m-d H:i:s');
+        $eventStatusLower = strtolower(trim((string) ($event['status'] ?? 'draft')));
+        if (in_array($eventStatusLower, ['cancelled', 'draft', 'archived', 'finished'], true)) {
+            $db->transComplete();
+            return [
+                'promoted'                 => false,
+                'promoted_count'           => 0,
+                'promoted_registration_id' => null,
+                'event_status'             => $event['status'],
+                'current_registered'       => $currRegistered,
+                'quota'                    => $quota,
+            ];
+        }
 
-        // Jika kuota belum penuh atau kuota 0 (unlimited), promosikan waitlist teratas (FIFO: ORDER BY id ASC LIMIT 1)
-        if ($quota <= 0 || $currRegistered < $quota) {
-            $waitlisted = $db->table('event_registrations')
+        $promotedRegId   = null;
+        $promotedRegIds  = [];
+        $now             = date('Y-m-d H:i:s');
+
+        // Promosikan antrean waitlist FIFO hingga seluruh slot tersedia terpenuhi
+        $slotsAvailable = $quota <= 0 ? 500 : max(0, $quota - $currRegistered);
+        if ($slotsAvailable > 0) {
+            $waitlistedRows = $db->table('event_registrations')
                 ->where('event_id', $eventId)
-                ->whereIn('status', ['waitlisted', 'waitlist', 'pending'])
+                ->whereIn('status', EventRegistrationStatus::PENDING_RAW)
                 ->orderBy('id', 'ASC')
-                ->limit(1)
-                ->get()->getRowArray();
+                ->limit($slotsAvailable)
+                ->get()->getResultArray();
 
-            if ($waitlisted) {
-                $promotedRegId = (int) $waitlisted['id'];
-                $db->table('event_registrations')->where('id', $promotedRegId)->update([
+            $notif = null;
+            foreach ($waitlistedRows as $waitlisted) {
+                $rid = (int) $waitlisted['id'];
+                if ($promotedRegId === null) {
+                    $promotedRegId = $rid;
+                }
+                $promotedRegIds[] = $rid;
+                $db->table('event_registrations')->where('id', $rid)->update([
                     'status'        => 'registered',
                     'promoted_at'   => $now,
                     'status_reason' => 'promoted_from_waitlist',
@@ -1005,9 +1154,9 @@ class CommunicationService
                 ]);
                 $currRegistered++;
 
-                // Notifikasi promosi ke peserta
                 try {
-                    (new \App\Services\NotificationService($db))->send(
+                    $notif ??= new \App\Services\NotificationService($db);
+                    $notif->send(
                         (int) $waitlisted['user_id'],
                         'event_registration_approved',
                         'Pendaftaran Event Disetujui (Promosi Waitlist)',
@@ -1041,6 +1190,7 @@ class CommunicationService
 
         return [
             'promoted'                 => $promotedRegId !== null,
+            'promoted_count'           => count($promotedRegIds),
             'promoted_registration_id' => $promotedRegId,
             'event_status'             => $newEventStatus,
             'current_registered'       => $currRegistered,

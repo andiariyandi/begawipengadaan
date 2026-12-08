@@ -27,7 +27,7 @@
                     <tr>
                         <td class="fw-bold text-navy">#<?= (int) $it['id'] ?></td>
                         <td>
-                            <a href="<?= route_to('workspace.admin.access.users.detail', $it['user_id']) ?>" class="fw-bold text-navy text-decoration-none"><?= esc($it['user_name'] ?? '-') ?></a>
+                            <span role="button" tabindex="0" class="fw-bold text-navy ws-user-trigger d-inline-block" data-ws-user-id="<?= (int) $it['user_id'] ?>"><?= esc($it['user_name'] ?? '-') ?></span>
                             <div class="small text-muted"><?= esc($it['email'] ?? '-') ?></div>
                         </td>
                         <td><span class="badge bg-primary-subtle text-primary"><?= esc($it['role_name'] ?? $it['role_key']) ?></span></td>

@@ -1538,35 +1538,53 @@ class OperatorController extends BaseController
             }
         }
 
-        $published = (clone $eventBuilder)->whereIn('status', ['open_registration', 'coming_soon', 'published'])->countAllResults();
+        $nowSql    = date('Y-m-d H:i:s');
+        $published = (clone $eventBuilder)
+            ->whereIn('status', ['open_registration', 'coming_soon', 'published'])
+            ->where('end_at >=', $nowSql)
+            ->countAllResults();
         $draft     = (clone $eventBuilder)->where('status', 'draft')->countAllResults();
-        $ongoing   = (clone $eventBuilder)->whereIn('status', ['open_registration', 'ongoing'])->countAllResults();
+        $ongoing   = (clone $eventBuilder)
+            ->whereIn('status', ['open_registration', 'coming_soon', 'published', 'ongoing'])
+            ->where('start_at <=', $nowSql)
+            ->where('end_at >=', $nowSql)
+            ->countAllResults();
 
         $list = (clone $eventBuilder)
-            ->select('id, title, type, mode, status, start_at, capacity')
-            ->orderBy('created_at', 'DESC')
-            ->limit(50)
+            ->select('id, title, type, mode, status, is_featured, start_at, end_at, capacity, attendance_code')
+            ->orderBy('is_featured', 'DESC')
+            ->orderBy('COALESCE(start_at, created_at)', 'DESC', false)
+            ->orderBy('id', 'DESC')
+            ->limit(150)
             ->get()->getResultArray();
 
         $rows = [];
         foreach ($list as $item) {
-            $badge = match ($item['status']) {
+            $isPastItem = ! empty($item['end_at']) && strtotime((string) $item['end_at']) < time();
+            $stRaw      = (string) ($item['status'] ?? 'draft');
+            $badge = match ($stRaw) {
                 'open_registration', 'published' => '<span class="badge bg-success-subtle text-success">Registrasi Dibuka</span>',
                 'coming_soon'                    => '<span class="badge bg-info-subtle text-info">Segera Hadir</span>',
+                'full'                           => '<span class="badge bg-warning-subtle text-warning">Kuota Penuh</span>',
                 'ongoing'                        => '<span class="badge bg-primary-subtle text-primary">Berlangsung</span>',
                 'finished', 'completed'          => '<span class="badge bg-secondary-subtle text-secondary">Selesai</span>',
-                default                          => '<span class="badge bg-warning-subtle text-warning">' . esc(ucfirst($item['status'])) . '</span>',
+                'cancelled'                      => '<span class="badge bg-danger-subtle text-danger">Dibatalkan</span>',
+                default                          => '<span class="badge bg-light text-dark border">' . esc(ucfirst($stRaw)) . '</span>',
             };
+            if ($isPastItem && in_array($stRaw, ['open_registration', 'coming_soon', 'full'], true)) {
+                $badge .= ' <span class="badge bg-warning-subtle text-warning">Lewat</span>';
+            }
+            $featBadge = ! empty($item['is_featured']) ? ' <span class="badge bg-warning text-dark"><i class="fas fa-star"></i> Unggulan</span>' : '';
 
             $partUrl   = route_to('workspace.operator.events.participants', (string) $item['id']);
             $actionBtn = '<a href="' . $partUrl . '" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="fas fa-users me-1"></i>Peserta</a>';
 
             $rows[] = [
                 '#' . $item['id'],
-                '<strong>' . esc($item['title'] ?? '-') . '</strong>',
+                '<strong>' . esc($item['title'] ?? '-') . '</strong>' . $featBadge,
                 '<span class="badge bg-light text-dark">' . esc($item['type'] ?? '-') . ' / ' . esc($item['mode'] ?? '-') . '</span>',
                 $badge,
-                (int) ($item['capacity'] ?? 0) . ' Kursi',
+                ((int) ($item['capacity'] ?? 0) > 0 ? (int) $item['capacity'] . ' Kursi' : 'Terbuka'),
                 $item['start_at'] ? esc(date('d/m/Y H:i', strtotime($item['start_at']))) : '-',
                 $actionBtn,
             ];
@@ -1665,23 +1683,138 @@ class OperatorController extends BaseController
             'quota'            => (int) ($event['capacity'] ?? 0),
         ];
 
+        $attendanceCode    = trim((string) ($event['attendance_code'] ?? ''));
+        $checkinDirectUrl  = $attendanceCode !== ''
+            ? site_url('event/' . rawurlencode((string) ($event['slug'] ?? '')) . '/presensi?code=' . urlencode($attendanceCode))
+            : '';
+        $presenterQrDataUri = '';
+        if ($checkinDirectUrl !== '') {
+            try {
+                $presenterQrDataUri = (new \App\Services\CertificateQrGenerator())->generateUrlDataUri($checkinDirectUrl, 260);
+            } catch (\Throwable) {
+            }
+        }
+        $nowTs      = time();
+        $attOpenAt  = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
+        $attCloseAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
+        $attendanceState = ($attOpenAt !== null && $attOpenAt <= $nowTs && ($attCloseAt === null || $attCloseAt > $nowTs))
+            ? 'open'
+            : (($attCloseAt !== null && $attCloseAt <= $nowTs) ? 'closed' : 'not_open');
+        $attendanceSnapshot = $this->buildOperatorAttendanceSnapshot($eid, $event, $participants);
+        $assessmentSvc      = new \App\Services\EventAssessmentService();
+        $assessmentConfig   = $assessmentSvc->getAssessmentConfig($eid);
+        $submissionByUserId = [];
+        foreach ($assessmentSvc->getParticipantSubmissionsSummary($eid) as $subRow) {
+            $submissionByUserId[(int) ($subRow['user_id'] ?? 0)] = $subRow;
+        }
+
         $userName = (string) (session()->get('name') ?: session()->get('username') ?: 'Operator');
 
         return view('main/workspace/pages/operator/event_participants', [
-            'title'             => 'Peserta Event: ' . esc($event['title']) . ' | Operator BegawiPengadaan',
-            'pageTitle'         => 'Peserta & Presensi Event',
-            'breadcrumbTail'    => [
+            'title'              => 'Peserta Event: ' . esc($event['title']) . ' | Operator BegawiPengadaan',
+            'pageTitle'          => 'Peserta & Presensi Event',
+            'breadcrumbTail'     => [
                 ['label' => 'Operasional Event', 'url' => route_to('workspace.operator.events')],
                 ['label' => esc($event['title'])],
             ],
-            'userName'          => $userName,
-            'roles'             => ['operator'],
-            'primaryRole'       => 'operator',
-            'roleLabel'         => 'Operator',
-            'event'             => $event,
-            'participants'      => $participants,
-            'attendanceMetrics' => $metrics,
+            'userName'           => $userName,
+            'roles'              => ['operator'],
+            'primaryRole'        => 'operator',
+            'roleLabel'          => 'Operator',
+            'event'              => $event,
+            'participants'       => $participants,
+            'attendanceMetrics'  => $metrics,
+            'checkinDirectUrl'   => $checkinDirectUrl,
+            'presenterQrDataUri' => $presenterQrDataUri,
+            'attendanceState'    => $attendanceState,
+            'attendanceSnapshot' => $attendanceSnapshot,
+            'assessmentConfig'   => $assessmentConfig,
+            'submissionByUserId' => $submissionByUserId,
         ]);
+    }
+
+    public function openEventAttendance(int $eventId)
+    {
+        $actorId = $this->assertOperatorAccess();
+        $this->assertCanManageEvent($eventId);
+        $code = (new \App\Services\Communication\CommunicationService())->openAttendance($eventId, $actorId);
+        return redirect()->back()->with('message', "Presensi event DIBUKA. Kode aktif: {$code}");
+    }
+
+    public function closeEventAttendance(int $eventId)
+    {
+        $actorId = $this->assertOperatorAccess();
+        $this->assertCanManageEvent($eventId);
+        (new \App\Services\Communication\CommunicationService())->closeAttendance($eventId, $actorId);
+        return redirect()->back()->with('message', 'Presensi event berhasil DITUTUP.');
+    }
+
+    public function attendanceLiveStats(int $eventId)
+    {
+        $this->assertOperatorAccess();
+        $this->assertCanManageEvent($eventId);
+        $event = $this->db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
+        if (! $event) {
+            return $this->response->setStatusCode(404)->setJSON(['error' => 'Event tidak ditemukan.']);
+        }
+        return $this->response->setJSON($this->buildOperatorAttendanceSnapshot($eventId, $event));
+    }
+
+    private function buildOperatorAttendanceSnapshot(int $eventId, array $event, ?array $preloadedRegs = null): array
+    {
+        $rows = $preloadedRegs ?? $this->db->table('event_registrations er')
+            ->select('er.id, er.status, er.promoted_at, u.name AS user_name, a.status AS attendance_status, a.recorded_at AS attendance_recorded_at')
+            ->join('users u', 'u.id = er.user_id', 'left')
+            ->join('attendances a', 'a.event_registration_id = er.id', 'left')
+            ->where('er.event_id', $eventId)
+            ->orderBy('a.recorded_at', 'DESC')
+            ->orderBy('u.name', 'ASC')
+            ->get()->getResultArray();
+
+        $attendedList   = [];
+        $unattendedList = [];
+        foreach ($rows as $row) {
+            $canonical = \App\Services\Communication\EventRegistrationStatus::fromRow($row);
+            if (! in_array($canonical, [
+                \App\Services\Communication\EventRegistrationStatus::CONFIRMED,
+                \App\Services\Communication\EventRegistrationStatus::PROMOTED,
+                \App\Services\Communication\EventRegistrationStatus::ATTENDED,
+            ], true)) {
+                continue;
+            }
+            $displayName = trim((string) ($row['user_name'] ?? '')) ?: ('Peserta #' . (int) $row['id']);
+            if ($canonical === \App\Services\Communication\EventRegistrationStatus::ATTENDED) {
+                $rawTime = $row['attendance_recorded_at'] ?? $row['checked_in_at'] ?? null;
+                $ts = ! empty($rawTime) ? strtotime((string) $rawTime) : false;
+                $attendedList[] = ['id' => (int) $row['id'], 'name' => $displayName, 'time' => $ts !== false ? date('H:i', $ts) : '--:--', '_ts' => $ts !== false ? $ts : 0];
+            } else {
+                $unattendedList[] = ['id' => (int) $row['id'], 'name' => $displayName];
+            }
+        }
+        usort($attendedList, static fn($a, $b) => ($b['_ts'] <=> $a['_ts']) ?: ($b['id'] <=> $a['id']));
+        $attendedList = array_map(static fn($it) => ['id' => $it['id'], 'name' => $it['name'], 'time' => $it['time']], $attendedList);
+        usort($unattendedList, static fn($a, $b) => strcasecmp($a['name'], $b['name']));
+
+        $attTotal   = count($attendedList);
+        $unattTotal = count($unattendedList);
+        $confTotal  = $attTotal + $unattTotal;
+        $nowTs      = time();
+        $openAt     = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
+        $closeAt    = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
+        $isOpen     = ($openAt !== null && $openAt <= $nowTs && ($closeAt === null || $closeAt > $nowTs));
+        $topAttId   = $attendedList[0]['id'] ?? 0;
+
+        return [
+            'is_open'          => $isOpen,
+            'signature'        => $confTotal . ':' . $attTotal . ':' . $topAttId . ':' . ($isOpen ? '1' : '0'),
+            'confirmed_total'  => $confTotal,
+            'attended_total'   => $attTotal,
+            'unattended_total' => $unattTotal,
+            'percent'          => $confTotal > 0 ? (int) round(($attTotal / $confTotal) * 100) : 0,
+            'attended_list'    => $attendedList,
+            'unattended_list'  => $unattendedList,
+            'server_time'      => date('H:i:s'),
+        ];
     }
 
     /**
@@ -1743,6 +1876,11 @@ class OperatorController extends BaseController
         }
 
         $this->db->transComplete();
+
+        try {
+            (new \App\Services\Communication\CommunicationService())->reconcileEventCapacityAndWaitlist((int) $reg['event_id']);
+        } catch (\Throwable) {
+        }
 
         return redirect()->back()->with('message', 'Pendaftaran peserta pada event berhasil disetujui (Approved).');
     }
@@ -1877,6 +2015,11 @@ class OperatorController extends BaseController
 
         $this->logAudit($actorId, 'event_registration.bulk_approve', 'event', $eid, ['approved_count' => $count]);
         $this->db->transComplete();
+
+        try {
+            (new \App\Services\Communication\CommunicationService())->reconcileEventCapacityAndWaitlist($eid);
+        } catch (\Throwable) {
+        }
 
         return redirect()->back()->with('message', 'Berhasil menyetujui ' . $count . ' pendaftaran event sekaligus.');
     }
@@ -2024,7 +2167,7 @@ class OperatorController extends BaseController
                 'total'           => $totalRegistered,
                 'present'         => $presentCount,
                 'attendance_rate' => $attendanceRate,
-                'quota'           => (int) ($event['quota'] ?? 0),
+                'quota'           => (int) ($event['capacity'] ?? $event['quota'] ?? 0),
             ],
             'operatorName'    => (string) (session()->get('name') ?: session()->get('username') ?: 'Operator PBJ'),
         ]);

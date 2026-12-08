@@ -43,10 +43,7 @@ class SpotlightHubController extends BaseController
         // 4. Fetch Berita
         $news = $this->fetchNews($search);
 
-        // 5. Fetch Event & Agenda
-        $events = $this->fetchEvents($search);
-
-        // 6. Settings Snapshot
+        // 5. Settings Snapshot
         $settings = [
             'learning' => [
                 'mode'  => (string) setting('learning.spotlight_mode', 'all'),
@@ -64,10 +61,6 @@ class SpotlightHubController extends BaseController
                 'mode'  => (string) setting('news.spotlight_mode', 'all'),
                 'limit' => (int) setting('news.spotlight_limit', 5),
             ],
-            'event' => [
-                'mode'  => (string) setting('event.spotlight_mode', 'all'),
-                'limit' => (int) setting('event.spotlight_limit', 5),
-            ],
         ];
 
         // 7. Aggregate Statistics
@@ -77,10 +70,10 @@ class SpotlightHubController extends BaseController
         $stats = [
             'total_carousel_portal' => $countCarousel($programs) + $countCarousel($courses) + $countCarousel($classes)
                 + $countCarousel($knowledgeArticles) + $countCarousel($knowledgeMedia)
-                + $countCarousel($regulations) + $countCarousel($news) + $countCarousel($events),
+                + $countCarousel($regulations) + $countCarousel($news),
             'total_featured_portal' => $countFeatured($programs) + $countFeatured($courses) + $countFeatured($classes)
                 + $countFeatured($knowledgeArticles) + $countFeatured($knowledgeMedia)
-                + $countFeatured($regulations) + $countFeatured($news) + $countFeatured($events),
+                + $countFeatured($regulations) + $countFeatured($news),
             'arena' => [
                 'carousel_count' => $countCarousel($programs) + $countCarousel($courses) + $countCarousel($classes),
                 'featured_count' => $countFeatured($programs) + $countFeatured($courses) + $countFeatured($classes),
@@ -102,10 +95,6 @@ class SpotlightHubController extends BaseController
                 'carousel_count' => $countCarousel($news),
                 'featured_count' => $countFeatured($news),
             ],
-            'event' => [
-                'carousel_count' => $countCarousel($events),
-                'featured_count' => $countFeatured($events),
-            ],
         ];
 
         return view('dashboard/landing/spotlight_hub/index', [
@@ -122,7 +111,6 @@ class SpotlightHubController extends BaseController
             'knowledgeMedia'    => $knowledgeMedia,
             'regulations'       => $regulations,
             'news'              => $news,
-            'events'            => $events,
             'settings'          => $settings,
             'stats'             => $stats,
         ]);
@@ -186,7 +174,6 @@ class SpotlightHubController extends BaseController
             'knowledge_media'   => 'Multimedia Bunga Rampai',
             'regulation'        => 'Regulasi PBJ',
             'news'              => 'Warta Berita PBJ',
-            'event'             => 'Event & Agenda',
         ];
         $label = $featureLabels[$feature] ?? ucfirst($feature);
         $actionName = ($col === 'carousel_enabled') ? 'Status Slider Hero' : 'Status Sorotan Unggulan';
@@ -261,7 +248,7 @@ class SpotlightHubController extends BaseController
     public function saveSettings()
     {
         $group = trim((string) ($this->request->getPost('group') ?: $this->request->getVar('group') ?: ($_POST['group'] ?? '')));
-        $validGroups = ['learning', 'knowledge', 'regulation', 'news', 'event'];
+        $validGroups = ['learning', 'knowledge', 'regulation', 'news'];
 
         if (! in_array($group, $validGroups, true)) {
             if ($this->request->isAJAX()) {
@@ -332,9 +319,6 @@ class SpotlightHubController extends BaseController
             'news'        => [
                 ['table' => 'news', 'carousel' => 'carousel_enabled', 'order' => 'carousel_order'],
             ],
-            'event'       => [
-                ['table' => 'events', 'carousel' => 'carousel_enabled', 'order' => 'carousel_order'],
-            ],
             default       => null,
         };
 
@@ -404,8 +388,7 @@ class SpotlightHubController extends BaseController
             'knowledge'         => ['knowledge_article', 'knowledge_media'],
             'regulation'        => ['regulation'],
             'news'              => ['news'],
-            'event'             => ['event'],
-            default             => ['program', 'course', 'class', 'knowledge_article', 'knowledge_media', 'regulation', 'news', 'event'],
+            default             => ['program', 'course', 'class', 'knowledge_article', 'knowledge_media', 'regulation', 'news'],
         };
 
         $limitPerType = match ($feature) {
@@ -583,28 +566,6 @@ class SpotlightHubController extends BaseController
                             'type_label'       => 'Warta Berita',
                             'title'            => $r['title'],
                             'subtitle'         => 'Warta Berita PBJ',
-                            'carousel_enabled' => (int) ($r['carousel_enabled'] ?? 0),
-                            'is_featured'      => (int) ($r['is_featured'] ?? 0),
-                            'cover_url'        => $this->resolveCover($r['cover_file_id'] ?? null, null),
-                        ];
-                    }
-                    break;
-
-                case 'event':
-                    $builder = $this->db->table('events')
-                        ->where('visibility', 'public')
-                        ->where('deleted_at IS NULL', null, false)
-                        ->orderBy('id', 'DESC');
-                    if ($q !== '') $builder->like('title', $q);
-                    $rows = $builder->limit($limitPerType)->get()->getResultArray();
-                    foreach ($rows as $r) {
-                        $results[] = [
-                            'id'               => (int) $r['id'],
-                            'feature'          => 'event',
-                            'feature_group'    => 'event',
-                            'type_label'       => 'Event & Agenda',
-                            'title'            => $r['title'],
-                            'subtitle'         => strtoupper($r['type'] ?? 'Event') . ' &middot; ' . strtoupper($r['mode'] ?? 'online'),
                             'carousel_enabled' => (int) ($r['carousel_enabled'] ?? 0),
                             'is_featured'      => (int) ($r['is_featured'] ?? 0),
                             'cover_url'        => $this->resolveCover($r['cover_file_id'] ?? null, null),
@@ -986,51 +947,6 @@ class SpotlightHubController extends BaseController
         }, $rows);
     }
 
-    private function fetchEvents(string $q = ''): array
-    {
-        $builder = $this->db->table('events e')
-            ->select('e.*, fa.path as cover_path')
-            ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
-            ->where('e.deleted_at', null)
-            ->where('e.visibility', 'public');
-
-        $builder->groupStart()
-            ->where('e.carousel_enabled', 1)
-            ->orWhere('e.is_featured', 1)
-            ->groupEnd();
-
-        if ($q !== '') {
-            $builder->groupStart()->like('e.title', $q)->orLike('e.summary', $q)->groupEnd();
-        }
-
-        $rows = $builder
-            ->orderBy('e.carousel_enabled', 'DESC')
-            ->orderBy('CASE WHEN e.carousel_order IS NULL THEN 9999 ELSE e.carousel_order END', 'ASC', false)
-            ->orderBy('e.is_featured', 'DESC')
-            ->orderBy('e.start_at', 'ASC')
-            ->get()->getResultArray();
-
-        return array_map(function ($r) {
-            $dateStr = ! empty($r['start_at']) ? date('d M Y, H:i', strtotime($r['start_at'])) : 'Jadwal Segera';
-            return [
-                'id'               => (int) $r['id'],
-                'feature'          => 'event',
-                'feature_group'    => 'event',
-                'type_label'       => strtoupper($r['type'] ?? 'Webinar') . ' &middot; ' . strtoupper($r['mode'] ?? 'Online'),
-                'badge_class'      => 'bg-warning-100 text-warning-main',
-                'title'            => $r['title'],
-                'subtitle'         => $dateStr . ' &middot; ' . ($r['location'] ?: 'Lampung'),
-                'summary'          => $r['summary'] ?: mb_strimwidth(strip_tags((string) $r['description']), 0, 100, '...'),
-                'cover_url'        => $this->resolveCover($r['cover_file_id'] ?? null, null, $r['cover_path'] ?? null),
-                'carousel_enabled' => (int) ($r['carousel_enabled'] ?? 0),
-                'is_featured'      => (int) ($r['is_featured'] ?? 0),
-                'carousel_order'   => $r['carousel_order'] ?? null,
-                'public_url'       => site_url('event/' . ($r['slug'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/komunikasi/event-agenda/' . $r['id'] . '/ubah'),
-            ];
-        }, $rows);
-    }
-
     private function resolveCover(?int $fileId, ?string $coverUrl, ?string $faPath = null): ?string
     {
         if (! empty($fileId)) {
@@ -1055,7 +971,6 @@ class SpotlightHubController extends BaseController
             'knowledge_media'   => ['table' => 'knowledge_media', 'carousel' => 'carousel_enabled', 'featured' => 'featured', 'order' => 'sort_order'],
             'regulation'        => ['table' => 'regulations', 'carousel' => 'carousel_enabled', 'featured' => 'is_featured', 'order' => 'carousel_order'],
             'news'              => ['table' => 'news', 'carousel' => 'carousel_enabled', 'featured' => 'is_featured', 'order' => 'carousel_order'],
-            'event'             => ['table' => 'events', 'carousel' => 'carousel_enabled', 'featured' => 'is_featured', 'order' => 'carousel_order'],
         ];
 
         if (! isset($map[$feature])) {

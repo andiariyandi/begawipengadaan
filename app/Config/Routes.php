@@ -66,6 +66,7 @@ $routes->group('', ['namespace' => 'App\Controllers\Landing'], static function (
         $routes->get('agenda', 'EventPublicController::agenda', ['as' => 'public.events.agenda']);
         $routes->get('kalender', 'EventPublicController::calendar', ['as' => 'public.events.calendar']);
         $routes->get('(:segment)/presensi', 'EventPublicController::checkinByQr/$1', ['as' => 'public.events.checkin-qr']);
+        $routes->get('(:segment)/kalender.ics', 'EventPublicController::downloadIcs/$1', ['as' => 'public.events.ics']);
         $routes->get('(:segment)', 'EventPublicController::detail/$1', ['as' => 'public.events.detail']);
         $routes->post('(:segment)/daftar', 'EventPublicController::register/$1', ['as' => 'public.events.register']);
     });
@@ -169,6 +170,7 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->post('event-saya/(:segment)/quiz/submit', 'ParticipantController::submitEventQuiz/$1', ['as' => 'workspace.participant.event.quiz.submit']);
         $routes->get('event-saya/(:segment)/materi/(:num)/download', 'ParticipantController::downloadEventMaterial/$1/$2', ['as' => 'workspace.participant.event.material.download']);
         $routes->post('event-saya/(:segment)/klaim-sertifikat-mandiri', 'ParticipantController::claimSelfPacedCertificate/$1', ['as' => 'workspace.participant.event.claim-certificate']);
+        $routes->post('event-saya/(:segment)/batal', 'ParticipantController::cancelEventRegistration/$1', ['as' => 'workspace.participant.event.cancel']);
         $routes->get('event/(:segment)', 'ParticipantController::eventDetail/$1');
         $routes->get('presensi-saya', 'ParticipantController::myAttendance', ['as' => 'workspace.participant.attendance']);
         $routes->post('presensi/checkin', 'ParticipantController::submitAttendanceCode', ['as' => 'workspace.participant.attendance.checkin']);
@@ -281,6 +283,9 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->post('event/penugasan-trainer', 'OperatorController::assignEventTrainer', ['as' => 'workspace.operator.events.assign-trainer']);
         $routes->get('event/(:segment)/peserta', 'OperatorController::eventParticipants/$1', ['as' => 'workspace.operator.events.participants']);
         $routes->get('event/(:segment)/peserta/cetak', 'OperatorController::printEventRoster/$1', ['as' => 'workspace.operator.events.roster.print']);
+        $routes->get('event/(:num)/presensi/live', 'OperatorController::attendanceLiveStats/$1', ['as' => 'workspace.operator.events.attendance.live']);
+        $routes->post('event/(:num)/presensi/buka', 'OperatorController::openEventAttendance/$1', ['as' => 'workspace.operator.events.attendance.open']);
+        $routes->post('event/(:num)/presensi/tutup', 'OperatorController::closeEventAttendance/$1', ['as' => 'workspace.operator.events.attendance.close']);
         $routes->post('event/(:segment)/registrasi/bulk', 'OperatorController::bulkEventRegistration/$1', ['as' => 'workspace.operator.events.registration.bulk']);
         $routes->post('event/registrasi/(:segment)/approve', 'OperatorController::approveEventRegistration/$1', ['as' => 'workspace.operator.events.registration.approve']);
         $routes->post('event/registrasi/(:segment)/reject', 'OperatorController::rejectEventRegistration/$1', ['as' => 'workspace.operator.events.registration.reject']);
@@ -476,16 +481,27 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
             $routes->get('(:num)/ubah', 'AdminEventController::eventForm/$1', ['as' => 'workspace.admin.events.edit']);
             $routes->post('simpan', 'AdminEventController::saveEvent', ['as' => 'workspace.admin.events.save']);
             $routes->post('(:num)/status', 'AdminEventController::updateStatus/$1', ['as' => 'workspace.admin.events.status']);
+            $routes->post('(:num)/toggle-unggulan', 'AdminEventController::toggleFeatured/$1', ['as' => 'workspace.admin.events.toggle-featured']);
+            $routes->post('(:num)/duplikat', 'AdminEventController::duplicateEvent/$1', ['as' => 'workspace.admin.events.duplicate']);
             $routes->post('(:num)/hapus', 'AdminEventController::deleteEvent/$1', ['as' => 'workspace.admin.events.delete']);
             $routes->get('(:num)', 'AdminEventController::detail/$1', ['as' => 'workspace.admin.events.detail']);
+            $routes->post('(:num)/peserta/bulk-approve', 'AdminEventController::bulkApproveWaitlist/$1', ['as' => 'workspace.admin.events.peserta.bulk-approve']);
+            $routes->post('(:num)/peserta/bulk-hadir', 'AdminEventController::bulkRecordAttendance/$1', ['as' => 'workspace.admin.events.peserta.bulk-attendance']);
+            $routes->post('(:num)/peserta/tambah', 'AdminEventController::addParticipant/$1', ['as' => 'workspace.admin.events.peserta.add']);
+            $routes->get('(:num)/peserta/cari-user', 'AdminEventController::searchAvailableUsers/$1', ['as' => 'workspace.admin.events.peserta.search-users']);
+            $routes->get('(:num)/peserta/cetak', 'AdminEventController::printRoster/$1', ['as' => 'workspace.admin.events.roster.print']);
+            $routes->get('(:num)/peserta/ekspor-csv', 'AdminEventController::exportParticipantsCsv/$1', ['as' => 'workspace.admin.events.peserta.export-csv']);
 
             $routes->post('(:num)/rundown', 'AdminEventController::saveRundown/$1', ['as' => 'workspace.admin.events.rundown']);
             $routes->post('(:num)/materi/upload', 'AdminEventController::uploadMaterial/$1', ['as' => 'workspace.admin.events.material.upload']);
+            $routes->post('(:num)/materi/(:num)/ubah', 'AdminEventController::updateMaterial/$1/$2', ['as' => 'workspace.admin.events.material.update']);
             $routes->post('(:num)/materi/(:num)/hapus', 'AdminEventController::deleteMaterial/$1/$2', ['as' => 'workspace.admin.events.material.delete']);
             $routes->post('(:num)/assessment', 'AdminEventController::saveAssessment/$1', ['as' => 'workspace.admin.events.assessment']);
 
             $routes->get('(:num)/presensi/live', 'AdminEventController::attendanceLiveStats/$1', ['as' => 'workspace.admin.events.attendance.live']);
             $routes->post('(:num)/presensi/generate', 'AdminEventController::generateAttendanceCode/$1', ['as' => 'workspace.admin.events.attendance.generate']);
+            $routes->post('(:num)/presensi/jadwal', 'AdminEventController::saveAttendanceSchedule/$1', ['as' => 'workspace.admin.events.attendance.schedule']);
+            $routes->post('(:num)/presensi/ingatkan', 'AdminEventController::sendAttendanceReminder/$1', ['as' => 'workspace.admin.events.attendance.remind']);
             $routes->post('(:num)/presensi/buka', 'AdminEventController::openAttendance/$1', ['as' => 'workspace.admin.events.attendance.open']);
             $routes->post('(:num)/presensi/tutup', 'AdminEventController::closeAttendance/$1', ['as' => 'workspace.admin.events.attendance.close']);
 

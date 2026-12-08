@@ -292,7 +292,7 @@ class LandingFullAudit extends BaseCommand
             'Bunga Rampai (Media)'       => $db->table('knowledge_media')->where('carousel_enabled', 1)->countAllResults(),
             'Regulasi PBJ'               => $db->table('regulations')->where('is_featured', 1)->countAllResults(),
             'Berita PBJ (Headline)'      => $db->table('news')->where('carousel_enabled', 1)->orWhere('is_featured', 1)->countAllResults(),
-            'Event & Agenda (Featured)'  => $db->table('events')->where('carousel_enabled', 1)->orWhere('is_featured', 1)->countAllResults(),
+            'Event & Agenda (Unggulan)'  => $db->table('events')->where('is_featured', 1)->countAllResults(),
         ];
 
         CLI::newLine();

@@ -1053,13 +1053,13 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                 <iconify-icon icon="solar:star-bold" class="text-xl"></iconify-icon>
             </div>
             <div>
-                <h6 class="fw-semibold mb-1 text-primary-light">10. Sorotan &amp; Hero Slider (Landing Page)</h6>
-                <p class="text-secondary-light text-xs mb-0">Atur apakah agenda ini ditampilkan pada headline hero carousel dan sebagai agenda unggulan.</p>
+                <h6 class="fw-semibold mb-1 text-primary-light">10. Pengaturan Prioritas Galeri (Landing Page)</h6>
+                <p class="text-secondary-light text-xs mb-0">Atur apakah agenda ini diprioritaskan pada urutan awal galeri event publik.</p>
             </div>
         </div>
         <div class="card-body p-24">
             <div class="row gy-3">
-                <div class="col-md-6">
+                <div class="col-12">
                     <div class="p-16 radius-8 border border-neutral-200 bg-neutral-50 h-100 d-flex flex-column justify-content-between">
                         <div class="d-flex align-items-center justify-content-between mb-8">
                             <label class="form-check-label fw-semibold text-primary-light text-sm mb-0 cursor-pointer d-flex align-items-center gap-2" for="featuredSwitch">
@@ -1072,30 +1072,8 @@ $coverUrl = ! empty($item['cover_file_id']) ? site_url('file/' . (int) $item['co
                             </div>
                         </div>
                         <p class="text-secondary-light text-xs mb-0">
-                            Event unggulan mendapatkan badge khusus dan diprioritaskan pada filter kurasi sorotan di portal publik.
+                            Event unggulan hanya berpengaruh untuk memprioritaskan posisi event di urutan awal galeri portal publik.
                         </p>
-                    </div>
-                </div>
-
-                <div class="col-md-6">
-                    <div class="p-16 radius-8 border border-neutral-200 bg-neutral-50 h-100">
-                        <div class="d-flex align-items-center justify-content-between mb-8">
-                            <label class="form-check-label fw-semibold text-primary-light text-sm mb-0 cursor-pointer d-flex align-items-center gap-2" for="carouselSwitch">
-                                <iconify-icon icon="solar:slider-vertical-bold" class="text-primary-600"></iconify-icon>
-                                <span>Tampilkan di Hero Slider</span>
-                            </label>
-                            <div class="form-switch switch-primary d-inline-flex">
-                                <input type="hidden" name="carousel_enabled" value="0">
-                                <input class="form-check-input cursor-pointer" type="checkbox" name="carousel_enabled" value="1" id="carouselSwitch" <?= old('carousel_enabled', $item['carousel_enabled'] ?? 0) ? 'checked' : '' ?>>
-                            </div>
-                        </div>
-                        <p class="text-secondary-light text-xs mb-12">
-                            Agenda akan dimuat ke dalam banner hero carousel di landing page <code>/event</code>.
-                        </p>
-                        <div class="pt-10 border-top border-neutral-200">
-                            <label class="form-label text-xs fw-semibold text-primary-light mb-1" for="carousel_order">Urutan Slide (Order):</label>
-                            <input type="number" min="1" max="99" id="carousel_order" name="carousel_order" class="form-control form-control-sm radius-8" value="<?= esc($item['carousel_order'] ?? '') ?>" placeholder="Urutan (cth: 1, 2, 3...)">
-                        </div>
                     </div>
                 </div>
             </div>
