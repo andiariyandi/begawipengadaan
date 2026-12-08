@@ -257,20 +257,34 @@ class AdminLandingController extends BaseController
     private function buildAnnouncementSources(): array
     {
         $resolveImg = static function (?string $relOrUrl, ?int $fileId, string $fallback): string {
-            if ($fileId !== null && $fileId > 0) {
-                return 'file/' . $fileId;
-            }
             $relOrUrl = trim((string) $relOrUrl);
             if ($relOrUrl !== '') {
-                return $relOrUrl;
+                if (str_starts_with($relOrUrl, 'http://') || str_starts_with($relOrUrl, 'https://')) {
+                    return $relOrUrl;
+                }
+                $cleanRel = ltrim($relOrUrl, '/');
+                if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel))) {
+                    return $cleanRel;
+                }
+            }
+            if ($fileId !== null && $fileId > 0) {
+                return 'index.php/file/' . $fileId;
+            }
+            if ($relOrUrl !== '') {
+                return ltrim($relOrUrl, '/');
             }
             return $fallback;
         };
         $toPreview = static function (string $imgVal): string {
+            $imgVal = trim($imgVal);
             if (str_starts_with($imgVal, 'http://') || str_starts_with($imgVal, 'https://')) {
                 return $imgVal;
             }
-            return base_url(ltrim($imgVal, '/'));
+            $clean = ltrim($imgVal, '/');
+            if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $clean, $m)) {
+                return site_url('file/' . $m[1]);
+            }
+            return base_url($clean);
         };
         $today = date('Y-m-d');
         $nowTs = time();

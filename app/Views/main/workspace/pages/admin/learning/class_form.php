@@ -178,15 +178,12 @@ $stages = is_array($batchStages ?? null) && $batchStages !== [] ? $batchStages :
             <textarea name="description" rows="3" class="form-control"><?= esc((string) old('description', $plainDescription ?? '')) ?></textarea>
         </div>
 
-        <div class="col-md-6">
-            <label class="form-label small fw-semibold">Unggah Gambar Sampul Kelas (maks. 3 MB)</label>
-            <input type="file" name="cover_image" class="form-control" accept="image/png,image/jpeg,image/webp">
-        </div>
-        <div class="col-md-6">
-            <label class="form-label small fw-semibold">Atau URL / Path Gambar Sampul</label>
-            <input type="text" name="cover_url" class="form-control" value="<?= esc((string) $val('cover_url'), 'attr') ?>"
-                   placeholder="uploads/learning/classes/contoh.jpg">
-        </div>
+        <?= view('main/workspace/pages/admin/learning/_cover_picker', [
+            'currentCoverUrl'    => $val('cover_url'),
+            'currentCoverFileId' => $class['cover_file_id'] ?? null,
+            'existingCovers'     => $existingCovers ?? [],
+            'placeholderPath'    => 'uploads/learning/classes/contoh.jpg',
+        ]) ?>
 
         <div class="col-12 mt-4">
             <div class="p-3 rounded-3 border bg-white">

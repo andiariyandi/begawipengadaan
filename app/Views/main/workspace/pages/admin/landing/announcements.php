@@ -73,7 +73,16 @@ $sourceJson = json_encode($sourceCatalog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
                 <?php if (empty($items)): ?>
                     <tr><td colspan="6" class="text-center text-muted py-4">Belum ada slide pengumuman.</td></tr>
                 <?php else: foreach ($items as $it):
-                    $imgUrl = str_starts_with((string) ($it['image_url'] ?? ''), 'http') ? $it['image_url'] : base_url(ltrim((string) ($it['image_url'] ?? 'assets/main/images/event/event-details-top-img-1.jpg'), '/'));
+                    $rawImg = trim((string) ($it['image_url'] ?? ''));
+                    if ($rawImg === '') {
+                        $imgUrl = base_url('assets/main/images/event/event-details-top-img-1.jpg');
+                    } elseif (str_starts_with($rawImg, 'http://') || str_starts_with($rawImg, 'https://')) {
+                        $imgUrl = $rawImg;
+                    } elseif (preg_match('#^(?:index\.php/)?file/(\d+)$#', ltrim($rawImg, '/'), $m)) {
+                        $imgUrl = site_url('file/' . $m[1]);
+                    } else {
+                        $imgUrl = base_url(ltrim($rawImg, '/'));
+                    }
                     $payload = json_encode($it, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
                 ?>
                     <tr>
@@ -261,19 +270,27 @@ $sourceJson = json_encode($sourceCatalog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
 window.__annSourceCatalog = <?= $sourceJson ?>;
 window.__annActiveSourceCat = 'class';
 window.__annShowPastByCat = {};
-window.__annBaseUrl = <?= json_encode(rtrim(base_url('/'), '/') . '/', JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+window.__annBaseUrl     = <?= json_encode(rtrim(base_url('/'), '/') . '/', JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+window.__annFileBaseUrl = <?= json_encode(rtrim(site_url('file'), '/') . '/', JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 
 function wsUpdateAnnPreview(val, fullPreview) {
     var img = document.getElementById('ann_img_preview');
+    img.onerror = function () {
+        this.onerror = null;
+        this.src = window.__annBaseUrl + 'assets/main/images/event/event-details-top-img-1.jpg';
+    };
     if (fullPreview) {
         img.src = fullPreview;
         return;
     }
     val = (val || '').trim();
+    var m = val.replace(/^\/+/, '').match(/^(?:index\.php\/)?file\/(\d+)$/);
     if (!val) {
         img.src = window.__annBaseUrl + 'assets/main/images/event/event-details-top-img-1.jpg';
     } else if (/^https?:\/\//i.test(val)) {
         img.src = val;
+    } else if (m) {
+        img.src = window.__annFileBaseUrl + m[1];
     } else {
         img.src = window.__annBaseUrl + val.replace(/^\/+/, '');
     }

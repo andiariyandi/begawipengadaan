@@ -70,6 +70,8 @@ class ParticipantController extends BaseController
                 programs.title AS program_title,
                 programs.slug AS program_slug,
                 programs.cover_url AS program_cover_url,
+                lc.cover_url AS class_cover_url,
+                lfa.path AS class_cover_path,
                 fa.path AS cover_path,
                 cert.id AS certificate_id,
                 cert.certificate_number,
@@ -79,6 +81,7 @@ class ParticipantController extends BaseController
             ->join('learning_classes lc', 'lc.id = e.class_id')
             ->join('courses', 'courses.id = lc.course_id')
             ->join('programs', 'programs.id = courses.program_id', 'left')
+            ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
             ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
             ->join('certificates cert', 'cert.source_type = "learning_enrollment" AND cert.source_id = e.id', 'left')
             ->where('e.user_id', $userId)
@@ -2377,9 +2380,10 @@ class ParticipantController extends BaseController
 
         // 1. Classes & Course & Program
         $classRows = $db->table('learning_classes lc')
-            ->select('lc.*, courses.title AS course_title, courses.slug AS course_slug, courses.summary AS course_summary, courses.description AS course_description, courses.level AS course_level, courses.duration_minutes, courses.cover_url AS course_cover_url, courses.target_audience AS course_target_audience, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, programs.title AS program_title, programs.slug AS program_slug, programs.cover_url AS program_cover_url, fa.path AS cover_path')
+            ->select('lc.*, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, courses.title AS course_title, courses.slug AS course_slug, courses.summary AS course_summary, courses.description AS course_description, courses.level AS course_level, courses.duration_minutes, courses.cover_url AS course_cover_url, courses.target_audience AS course_target_audience, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, programs.title AS program_title, programs.slug AS program_slug, programs.cover_url AS program_cover_url, fa.path AS cover_path')
             ->join('courses', 'courses.id = lc.course_id', 'left')
             ->join('programs', 'programs.id = courses.program_id', 'left')
+            ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
             ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
             ->whereIn('lc.id', $classIds)
             ->get()->getResultArray();
@@ -2599,9 +2603,10 @@ class ParticipantController extends BaseController
             $class = $preloaded['class'];
         } else {
             $class = $db->table('learning_classes lc')
-                ->select('lc.*, courses.title AS course_title, courses.slug AS course_slug, courses.summary AS course_summary, courses.description AS course_description, courses.level AS course_level, courses.duration_minutes, courses.cover_url AS course_cover_url, courses.target_audience AS course_target_audience, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, programs.title AS program_title, programs.slug AS program_slug, programs.cover_url AS program_cover_url, fa.path AS cover_path')
+                ->select('lc.*, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, courses.title AS course_title, courses.slug AS course_slug, courses.summary AS course_summary, courses.description AS course_description, courses.level AS course_level, courses.duration_minutes, courses.cover_url AS course_cover_url, courses.target_audience AS course_target_audience, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, programs.title AS program_title, programs.slug AS program_slug, programs.cover_url AS program_cover_url, fa.path AS cover_path')
                 ->join('courses', 'courses.id = lc.course_id', 'left')
                 ->join('programs', 'programs.id = courses.program_id', 'left')
+                ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
                 ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
                 ->where('lc.id', $classId)
                 ->get()->getRowArray();

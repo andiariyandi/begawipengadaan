@@ -42,17 +42,19 @@ class TrainerController extends BaseController
 
         if ($this->isUnrestrictedAdmin()) {
             $assignedClasses = $db->table('learning_classes lc')
-                ->select('lc.id AS class_id, lc.created_at AS assigned_at, "primary" AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.learning_method, lc.location_or_link, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path, courses.level AS course_level')
+                ->select('lc.id AS class_id, lc.created_at AS assigned_at, "primary" AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.learning_method, lc.location_or_link, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path, courses.level AS course_level')
                 ->join('courses', 'courses.id = lc.course_id')
+                ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
                 ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
                 ->orderBy('lc.start_at', 'DESC')
                 ->limit(20)
                 ->get()->getResultArray();
         } else {
             $assignedClasses = $db->table('class_trainers ct')
-                ->select('ct.class_id, ct.assigned_at, ct.role AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.learning_method, lc.location_or_link, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path, courses.level AS course_level')
+                ->select('ct.class_id, ct.assigned_at, ct.role AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.learning_method, lc.location_or_link, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path, courses.level AS course_level')
                 ->join('learning_classes lc', 'lc.id = ct.class_id')
                 ->join('courses', 'courses.id = lc.course_id')
+                ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
                 ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
                 ->where('ct.user_id', $userId)
                 ->where('ct.status', 'active')
@@ -259,17 +261,19 @@ class TrainerController extends BaseController
 
         if ($this->isUnrestrictedAdmin()) {
             $items = $db->table('learning_classes lc')
-                ->select('lc.id AS class_id, lc.created_at AS assigned_at, lc.status AS ct_status, "primary" AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.passing_grade, lc.learning_method, lc.location_or_link, lc.cover_url AS class_cover_url, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.summary AS course_summary, courses.level AS course_level, courses.cover_url AS course_cover_url, fa.path AS cover_path, programs.title AS program_title')
+                ->select('lc.id AS class_id, lc.created_at AS assigned_at, lc.status AS ct_status, "primary" AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.passing_grade, lc.learning_method, lc.location_or_link, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.summary AS course_summary, courses.level AS course_level, courses.cover_url AS course_cover_url, fa.path AS cover_path, programs.title AS program_title')
                 ->join('courses', 'courses.id = lc.course_id')
+                ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
                 ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
                 ->join('programs', 'programs.id = courses.program_id', 'left')
                 ->orderBy('lc.start_at', 'DESC')
                 ->get()->getResultArray();
         } else {
             $items = $db->table('class_trainers ct')
-                ->select('ct.class_id, ct.assigned_at, ct.status AS ct_status, ct.role AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.passing_grade, lc.learning_method, lc.location_or_link, lc.cover_url AS class_cover_url, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.summary AS course_summary, courses.level AS course_level, courses.cover_url AS course_cover_url, fa.path AS cover_path, programs.title AS program_title')
+                ->select('ct.class_id, ct.assigned_at, ct.status AS ct_status, ct.role AS trainer_role, lc.code, lc.name, lc.status AS class_status, lc.start_at, lc.end_at, lc.passing_grade, lc.learning_method, lc.location_or_link, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, lc.description AS class_description, lc.target_audience AS class_target_audience, courses.title AS course_title, courses.summary AS course_summary, courses.level AS course_level, courses.cover_url AS course_cover_url, fa.path AS cover_path, programs.title AS program_title')
                 ->join('learning_classes lc', 'lc.id = ct.class_id')
                 ->join('courses', 'courses.id = lc.course_id')
+                ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
                 ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
                 ->join('programs', 'programs.id = courses.program_id', 'left')
                 ->where('ct.user_id', $userId)
@@ -360,8 +364,9 @@ class TrainerController extends BaseController
         $db = db_connect();
 
         $class = $db->table('learning_classes lc')
-            ->select('lc.*, courses.title AS course_title, courses.description AS course_desc, courses.summary AS course_summary, courses.level AS course_level, courses.duration_minutes, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, courses.target_audience AS course_target_audience, courses.cover_url AS course_cover_url, fa.path AS cover_path, programs.title AS program_title')
+            ->select('lc.*, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, courses.title AS course_title, courses.description AS course_desc, courses.summary AS course_summary, courses.level AS course_level, courses.duration_minutes, courses.learning_objectives AS course_learning_objectives, courses.prerequisites AS course_prerequisites, courses.target_audience AS course_target_audience, courses.cover_url AS course_cover_url, fa.path AS cover_path, programs.title AS program_title')
             ->join('courses', 'courses.id = lc.course_id')
+            ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
             ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
             ->join('programs', 'programs.id = courses.program_id', 'left')
             ->where('lc.id', $classIdInt)->get()->getRowArray();
@@ -2579,17 +2584,19 @@ class TrainerController extends BaseController
     {
         if ($this->isUnrestrictedAdmin()) {
             return db_connect()->table('learning_classes lc')
-                ->select('lc.id, lc.name, lc.code, lc.status, lc.learning_method, lc.location_or_link, "admin" AS assigned_role, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path')
+                ->select('lc.id, lc.name, lc.code, lc.status, lc.learning_method, lc.location_or_link, "admin" AS assigned_role, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path')
                 ->join('courses', 'courses.id = lc.course_id')
+                ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
                 ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
                 ->orderBy('lc.name', 'ASC')
                 ->get()->getResultArray();
         }
 
         return db_connect()->table('class_trainers ct')
-            ->select('lc.id, lc.name, lc.code, lc.status, lc.learning_method, lc.location_or_link, ct.role AS assigned_role, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path')
+            ->select('lc.id, lc.name, lc.code, lc.status, lc.learning_method, lc.location_or_link, ct.role AS assigned_role, lc.cover_url AS class_cover_url, lfa.path AS class_cover_path, courses.title AS course_title, courses.cover_url AS course_cover_url, fa.path AS cover_path')
             ->join('learning_classes lc', 'lc.id = ct.class_id')
             ->join('courses', 'courses.id = lc.course_id')
+            ->join('file_assets lfa', 'lfa.id = lc.cover_file_id', 'left')
             ->join('file_assets fa', 'fa.id = courses.cover_file_id', 'left')
             ->where('ct.user_id', $userId)
             ->where('ct.status', 'active')

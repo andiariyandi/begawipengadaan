@@ -37,10 +37,18 @@ $promoCount = count($announcements);
             <?php endif; ?>
 
             <div class="home-promo-track<?= $promoCount === 1 ? ' is-single' : '' ?>" id="homePromoTrack" aria-label="Daftar Kartu Pengumuman">
+                <?php $fallbackPromoImg = base_url('assets/main/images/event/event-details-top-img-1.jpg'); ?>
                 <?php foreach ($announcements as $index => $item):
-                    $imgSrc = str_starts_with($item['image_url'] ?? '', 'http')
-                        ? $item['image_url']
-                        : base_url($item['image_url'] ?? 'assets/main/images/event/event-details-top-img-1.jpg');
+                    $rawPromoImg = trim((string) ($item['image_url'] ?? ''));
+                    if ($rawPromoImg === '') {
+                        $imgSrc = $fallbackPromoImg;
+                    } elseif (str_starts_with($rawPromoImg, 'http://') || str_starts_with($rawPromoImg, 'https://')) {
+                        $imgSrc = $rawPromoImg;
+                    } elseif (preg_match('#^(?:index\.php/)?file/(\d+)$#', ltrim($rawPromoImg, '/'), $m)) {
+                        $imgSrc = site_url('file/' . $m[1]);
+                    } else {
+                        $imgSrc = base_url(ltrim($rawPromoImg, '/'));
+                    }
                     $titleText = (string) ($item['title'] ?? '');
                     $content = ! empty($item['description']) ? $item['description'] : ($item['message'] ?? $item['content'] ?? '');
                     $actionUrl = $item['cta_url'] ?? $item['action_url'] ?? '/';
@@ -49,7 +57,11 @@ $promoCount = count($announcements);
                 ?>
                     <article class="home-promo-card-item<?= $index === 0 ? ' is-active' : '' ?>" data-promo-index="<?= $index ?>">
                         <div class="home-promo-card-media">
-                            <img src="<?= esc($imgSrc) ?>" alt="<?= esc($titleText) ?>" loading="lazy" draggable="false">
+                            <img src="<?= esc($imgSrc) ?>"
+                                 alt="<?= esc($titleText) ?>"
+                                 loading="lazy"
+                                 draggable="false"
+                                 onerror="this.onerror=null;this.src='<?= esc($fallbackPromoImg, 'js') ?>';">
                         </div>
                         <div class="home-promo-card-body">
                             <h3 class="home-promo-card-title" <?= $index === 0 ? 'id="homePromoTitle"' : '' ?>><?= esc($titleText) ?></h3>
