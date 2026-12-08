@@ -88,16 +88,12 @@ $val    = static fn(string $field, $default = '') => old($field, $program[$field
             <textarea name="learning_objectives" rows="3" class="form-control" placeholder="Peserta mampu menyusun dokumen persiapan dan pemilihan..."><?= esc((string) $val('learning_objectives')) ?></textarea>
         </div>
 
-        <div class="col-md-6">
-            <label class="form-label small fw-semibold">Unggah Gambar Sampul (JPG/PNG/WEBP, maks. 3 MB)</label>
-            <input type="file" name="cover_image" class="form-control" accept="image/png,image/jpeg,image/webp">
-        </div>
-        <div class="col-md-6">
-            <label class="form-label small fw-semibold">Atau URL / Path Gambar Sampul</label>
-            <input type="text" name="cover_url" class="form-control"
-                   value="<?= esc((string) $val('cover_url'), 'attr') ?>"
-                   placeholder="uploads/learning/programs/contoh.jpg">
-        </div>
+        <?= view('main/workspace/pages/admin/learning/_cover_picker', [
+            'currentCoverUrl'    => $val('cover_url'),
+            'currentCoverFileId' => $program['cover_file_id'] ?? null,
+            'existingCovers'     => $existingCovers ?? [],
+            'placeholderPath'    => 'uploads/learning/programs/contoh.jpg',
+        ]) ?>
     </div>
 
     <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">

@@ -68,7 +68,7 @@ class ArenaBelajarController extends BaseController
 
         // 2. Paginated Active & Scheduled Classes Ready to Enroll (12 per page / 4x3 grid)
         $buildClassQuery = static function (LearningClassModel $m) use ($q): LearningClassModel {
-            $m->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, programs.title AS program_title, programs.slug AS program_slug')
+            $m->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, courses.cover_file_id AS course_cover_file_id, programs.title AS program_title, programs.slug AS program_slug')
                 ->join('courses', 'courses.id = learning_classes.course_id')
                 ->join('programs', 'programs.id = courses.program_id', 'left')
                 ->where('courses.deleted_at IS NULL', null, false)
@@ -308,6 +308,11 @@ class ArenaBelajarController extends BaseController
         $spotlightLimit = max(3, min(15, (int) setting('learning.spotlight_limit', 6)));
         $sliderItems    = $this->getCarouselSlides($spotlightMode, $spotlightLimit);
 
+        $this->hydrateCoverUrls($activeClasses);
+        $this->hydrateCoverUrls($featuredPrograms);
+        $this->hydrateCoverUrls($featuredCourses);
+        $popularCourses = $featuredCourses;
+
         return view('landing/pages/learning', [
             'title'            => 'Arena Belajar | BegawiPengadaan',
             'metaDescription'  => 'Pusat pembelajaran, program terstruktur, course mandiri, kelas aktif, dan pengajar Pengadaan Barang/Jasa Pemerintah Provinsi Lampung.',
@@ -359,9 +364,7 @@ class ArenaBelajarController extends BaseController
         ];
 
         $formatProgSlide = function (array $fProg, int $idx) use ($bgSliderCovers): array {
-            $cover = ! empty($fProg['cover_url'])
-                ? (str_starts_with($fProg['cover_url'], 'http') ? $fProg['cover_url'] : base_url($fProg['cover_url']))
-                : $bgSliderCovers[$idx % count($bgSliderCovers)];
+            $cover = $this->toMediaUrl($fProg['cover_url'] ?? null) ?? $bgSliderCovers[$idx % count($bgSliderCovers)];
             return [
                 'category'       => 'program',
                 'id'             => (int) $fProg['id'],
@@ -381,9 +384,7 @@ class ArenaBelajarController extends BaseController
         };
 
         $formatCourseSlide = function (array $fCourse, int $idx) use ($bgSliderCovers): array {
-            $cover = ! empty($fCourse['cover_url'])
-                ? (str_starts_with($fCourse['cover_url'], 'http') ? $fCourse['cover_url'] : base_url($fCourse['cover_url']))
-                : $bgSliderCovers[($idx + 1) % count($bgSliderCovers)];
+            $cover = $this->toMediaUrl($fCourse['cover_url'] ?? null) ?? $bgSliderCovers[($idx + 1) % count($bgSliderCovers)];
             $isFeat = (int) ($fCourse['featured'] ?? 0) === 1;
             return [
                 'category'       => 'course',
@@ -405,9 +406,7 @@ class ArenaBelajarController extends BaseController
 
         $formatClassSlide = function (array $aCls, int $idx) use ($bgSliderCovers): array {
             $effectiveClassCover = ! empty($aCls['cover_url']) ? $aCls['cover_url'] : ($aCls['course_cover_url'] ?? '');
-            $cover = ! empty($effectiveClassCover)
-                ? (str_starts_with($effectiveClassCover, 'http') ? $effectiveClassCover : base_url($effectiveClassCover))
-                : $bgSliderCovers[($idx + 2) % count($bgSliderCovers)];
+            $cover = $this->toMediaUrl($effectiveClassCover) ?? $bgSliderCovers[($idx + 2) % count($bgSliderCovers)];
             return [
                 'category'       => 'class',
                 'id'             => (int) $aCls['id'],
@@ -449,7 +448,7 @@ class ArenaBelajarController extends BaseController
             ->get()->getResultArray();
 
         $manualClassRaw = $db->table('learning_classes lc')
-            ->select('lc.*, c.title AS course_title, c.cover_url AS course_cover_url')
+            ->select('lc.*, c.title AS course_title, c.cover_url AS course_cover_url, c.cover_file_id AS course_cover_file_id')
             ->join('courses c', 'c.id = lc.course_id', 'left')
             ->where('lc.deleted_at', null)
             ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing'])
@@ -457,6 +456,10 @@ class ArenaBelajarController extends BaseController
             ->orderBy('CASE WHEN lc.carousel_order IS NULL THEN 9999 ELSE lc.carousel_order END', 'ASC', false)
             ->orderBy('lc.id', 'DESC')
             ->get()->getResultArray();
+
+        $this->hydrateCoverUrls($manualProgRaw);
+        $this->hydrateCoverUrls($manualCourseRaw);
+        $this->hydrateCoverUrls($manualClassRaw);
 
         $manualSlides = [];
         if ($mode === 'program') {
@@ -526,12 +529,13 @@ class ArenaBelajarController extends BaseController
                     $cQuery->whereNotIn('c.id', $usedCourseIds);
                 }
                 $fillerCourses = $cQuery->orderBy('c.id', 'DESC')->limit($remaining)->get()->getResultArray();
+                $this->hydrateCoverUrls($fillerCourses);
                 foreach ($fillerCourses as $idx => $c) {
                     $finalSlides[] = $formatCourseSlide($c, $idx);
                 }
             } elseif ($mode === 'class') {
                 $clQuery = $db->table('learning_classes lc')
-                    ->select('lc.*, c.title AS course_title, c.cover_url AS course_cover_url')
+                    ->select('lc.*, c.title AS course_title, c.cover_url AS course_cover_url, c.cover_file_id AS course_cover_file_id')
                     ->join('courses c', 'c.id = lc.course_id', 'left')
                     ->where('lc.deleted_at', null)
                     ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing']);
@@ -539,6 +543,7 @@ class ArenaBelajarController extends BaseController
                     $clQuery->whereNotIn('lc.id', $usedClassIds);
                 }
                 $fillerClasses = $clQuery->orderBy('lc.id', 'DESC')->limit($remaining)->get()->getResultArray();
+                $this->hydrateCoverUrls($fillerClasses);
                 foreach ($fillerClasses as $idx => $cl) {
                     $finalSlides[] = $formatClassSlide($cl, $idx);
                 }
@@ -553,6 +558,7 @@ class ArenaBelajarController extends BaseController
                 }
                 $fillerProgRaw = $pQuery->orderBy('id', 'DESC')->limit($remaining)->get()->getResultArray();
                 $this->attachProgramCourseCounts($fillerProgRaw);
+                $this->hydrateCoverUrls($fillerProgRaw);
                 $fillerProgSlides = [];
                 foreach ($fillerProgRaw as $idx => $p) {
                     $fillerProgSlides[] = $formatProgSlide($p, $idx);
@@ -566,13 +572,14 @@ class ArenaBelajarController extends BaseController
                     $cQuery->whereNotIn('c.id', $usedCourseIds);
                 }
                 $fillerCourseRaw = $cQuery->orderBy('c.id', 'DESC')->limit($remaining)->get()->getResultArray();
+                $this->hydrateCoverUrls($fillerCourseRaw);
                 $fillerCourseSlides = [];
                 foreach ($fillerCourseRaw as $idx => $c) {
                     $fillerCourseSlides[] = $formatCourseSlide($c, $idx);
                 }
 
                 $clQuery = $db->table('learning_classes lc')
-                    ->select('lc.*, c.title AS course_title, c.cover_url AS course_cover_url')
+                    ->select('lc.*, c.title AS course_title, c.cover_url AS course_cover_url, c.cover_file_id AS course_cover_file_id')
                     ->join('courses c', 'c.id = lc.course_id', 'left')
                     ->where('lc.deleted_at', null)
                     ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing']);
@@ -580,6 +587,7 @@ class ArenaBelajarController extends BaseController
                     $clQuery->whereNotIn('lc.id', $usedClassIds);
                 }
                 $fillerClassRaw = $clQuery->orderBy('lc.id', 'DESC')->limit($remaining)->get()->getResultArray();
+                $this->hydrateCoverUrls($fillerClassRaw);
                 $fillerClassSlides = [];
                 foreach ($fillerClassRaw as $idx => $cl) {
                     $fillerClassSlides[] = $formatClassSlide($cl, $idx);
@@ -676,6 +684,7 @@ class ArenaBelajarController extends BaseController
             $item['icon'] = 'why-choose-one-icon-1.png';
         }
         unset($item);
+        $this->hydrateCoverUrls($items);
 
         return $this->catalog(
             'Program Pembelajaran',
@@ -768,6 +777,7 @@ class ArenaBelajarController extends BaseController
             $item['icon']           = 'why-choose-one-icon-1.png';
         }
         unset($item);
+        $this->hydrateCoverUrls($items);
 
         $availablePrograms = (new ProgramModel())
             ->where('status', 'published')
@@ -803,7 +813,7 @@ class ArenaBelajarController extends BaseController
         }
 
         $builder = $model
-            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, programs.title AS program_title, programs.slug AS program_slug')
+            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, courses.cover_file_id AS course_cover_file_id, programs.title AS program_title, programs.slug AS program_slug')
             ->join('courses', 'courses.id = learning_classes.course_id')
             ->join('programs', 'programs.id = courses.program_id', 'left')
             ->where('courses.deleted_at IS NULL', null, false)
@@ -892,6 +902,7 @@ class ArenaBelajarController extends BaseController
             $item['modules_count']   = $classModulesMap[$clid] ?? 0;
         }
         unset($item);
+        $this->hydrateCoverUrls($items);
 
         $coursesList = (new CourseModel())
             ->select('id, title, slug')
@@ -1094,7 +1105,7 @@ class ArenaBelajarController extends BaseController
 
         $db = \Config\Database::connect();
         $classes = $db->table('learning_classes lc')
-            ->select('lc.*, c.title AS course_title, c.slug AS course_slug, c.cover_url AS course_cover_url')
+            ->select('lc.*, c.title AS course_title, c.slug AS course_slug, c.cover_url AS course_cover_url, c.cover_file_id AS course_cover_file_id')
             ->join('courses c', 'c.id = lc.course_id')
             ->where('c.program_id', (int) $program['id'])
             ->where('lc.deleted_at IS NULL', null, false)
@@ -1133,6 +1144,12 @@ class ArenaBelajarController extends BaseController
             ->orderBy('total_classes', 'DESC')
             ->limit(4)
             ->get()->getResultArray();
+
+        $progRows = [$program];
+        $this->hydrateCoverUrls($progRows);
+        $program = $progRows[0];
+        $this->hydrateCoverUrls($courses);
+        $this->hydrateCoverUrls($classes);
 
         $breadcrumb = [
             ['label' => 'Arena Belajar', 'url' => site_url('arena-belajar')],
@@ -1175,7 +1192,7 @@ class ArenaBelajarController extends BaseController
 
         $classModel = new LearningClassModel();
         $classBuilder = $classModel
-            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.cover_url AS course_cover_url')
+            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.cover_url AS course_cover_url, courses.cover_file_id AS course_cover_file_id')
             ->join('courses', 'courses.id = learning_classes.course_id')
             ->where('learning_classes.course_id', (int) $course['id'])
             ->where('courses.deleted_at IS NULL', null, false)
@@ -1286,6 +1303,11 @@ class ArenaBelajarController extends BaseController
 
         $course['jp_formatted'] = format_learning_jp($course['duration_minutes'] ?? null);
         $course['jp_count']     = learning_jp_count($course['duration_minutes'] ?? null);
+        $cRows = [$course];
+        $this->hydrateCoverUrls($cRows);
+        $course = $cRows[0];
+        $this->hydrateCoverUrls($classes);
+        $this->hydrateCoverUrls($relatedCourses);
 
         $breadcrumb = [
             ['label' => 'Arena Belajar', 'url' => site_url('arena-belajar')],
@@ -1310,7 +1332,7 @@ class ArenaBelajarController extends BaseController
     public function classDetail(string $slug): string
     {
         $item = (new LearningClassModel())
-            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, programs.title AS program_title, programs.slug AS program_slug')
+            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.level AS course_level, courses.duration_minutes AS course_duration, courses.cover_url AS course_cover_url, courses.cover_file_id AS course_cover_file_id, programs.title AS program_title, programs.slug AS program_slug')
             ->join('courses', 'courses.id = learning_classes.course_id')
             ->join('programs', 'programs.id = courses.program_id', 'left')
             ->where('learning_classes.code', $slug)
@@ -1402,7 +1424,7 @@ class ArenaBelajarController extends BaseController
 
         // Other batch classes for the same course
         $otherClasses = (new LearningClassModel())
-            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.cover_url AS course_cover_url')
+            ->select('learning_classes.*, courses.title AS course_title, courses.slug AS course_slug, courses.cover_url AS course_cover_url, courses.cover_file_id AS course_cover_file_id')
             ->join('courses', 'courses.id = learning_classes.course_id')
             ->where('learning_classes.course_id', (int) $item['course_id'])
             ->where('learning_classes.id !=', (int) $item['id'])
@@ -1410,6 +1432,11 @@ class ArenaBelajarController extends BaseController
             ->orderBy('learning_classes.start_at', 'ASC')
             ->limit(3)
             ->findAll();
+
+        $itemRows = [$item];
+        $this->hydrateCoverUrls($itemRows);
+        $item = $itemRows[0];
+        $this->hydrateCoverUrls($otherClasses);
 
         $breadcrumb = [
             ['label' => 'Arena Belajar', 'url' => site_url('arena-belajar')],
@@ -1508,7 +1535,7 @@ class ArenaBelajarController extends BaseController
 
         // Fetch detailed classes taught by this trainer
         $classes = $db->table('class_trainers ct')
-            ->select('lc.*, c.title AS course_title, c.slug AS course_slug, c.level AS course_level, c.duration_minutes AS course_duration, c.cover_url AS course_cover_url, p.title AS program_title, p.slug AS program_slug, ct.role')
+            ->select('lc.*, c.title AS course_title, c.slug AS course_slug, c.level AS course_level, c.duration_minutes AS course_duration, c.cover_url AS course_cover_url, c.cover_file_id AS course_cover_file_id, p.title AS program_title, p.slug AS program_slug, ct.role')
             ->join('learning_classes lc', 'lc.id = ct.class_id')
             ->join('courses c', 'c.id = lc.course_id')
             ->join('programs p', 'p.id = c.program_id', 'left')
@@ -1540,6 +1567,7 @@ class ArenaBelajarController extends BaseController
             $cls['remaining_quota'] = max(0, (int) ($cls['capacity'] ?? 0) - $enrolledCount);
         }
         unset($cls);
+        $this->hydrateCoverUrls($classes);
 
         // Group courses taught
         $coursesTaught = [];
@@ -1710,5 +1738,105 @@ class ArenaBelajarController extends BaseController
             $program['course_count'] = $map[(int) ($program['id'] ?? 0)] ?? 0;
         }
         unset($program);
+    }
+
+    /**
+     * Sinkronisasi & fallback path cover dari file_assets untuk daftar program/course/kelas
+     * agar aset yang tersimpan sebagai cover_file_id maupun path uploads/ tetap terbaca di Landing.
+     */
+    private function hydrateCoverUrls(array &$rows): void
+    {
+        if ($rows === []) {
+            return;
+        }
+
+        $fileIds = [];
+        foreach ($rows as $row) {
+            foreach (['cover_file_id', 'course_cover_file_id'] as $fidKey) {
+                if (! empty($row[$fidKey])) {
+                    $fileIds[] = (int) $row[$fidKey];
+                }
+            }
+        }
+        $fileIds = array_values(array_unique(array_filter($fileIds)));
+
+        $assetPaths = [];
+        if ($fileIds !== []) {
+            $assets = db_connect()->table('file_assets')
+                ->select('id, path')
+                ->whereIn('id', $fileIds)
+                ->where('deleted_at IS NULL', null, false)
+                ->get()->getResultArray();
+            foreach ($assets as $asset) {
+                if (! empty($asset['path'])) {
+                    $assetPaths[(int) $asset['id']] = ltrim((string) $asset['path'], '/');
+                }
+            }
+        }
+
+        $resolveField = static function (?string $rawUrl, int $fileId) use ($assetPaths): ?string {
+            $rawUrl    = trim((string) $rawUrl);
+            $assetPath = $fileId > 0 ? ($assetPaths[$fileId] ?? '') : '';
+
+            if ($rawUrl !== '') {
+                if (str_starts_with($rawUrl, 'http://') || str_starts_with($rawUrl, 'https://')) {
+                    return $rawUrl;
+                }
+                $rel = ltrim($rawUrl, '/');
+                if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $rel, $m)) {
+                    $fid = (int) $m[1];
+                    if (! empty($assetPaths[$fid])) {
+                        $cand = $assetPaths[$fid];
+                        if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cand))) {
+                            return $cand;
+                        }
+                    }
+                    return 'index.php/file/' . $fid;
+                }
+                if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel))) {
+                    return $rel;
+                }
+                if ($assetPath !== '' && is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $assetPath))) {
+                    return $assetPath;
+                }
+                if ($fileId > 0) {
+                    return 'index.php/file/' . $fileId;
+                }
+                return $rel;
+            }
+
+            if ($assetPath !== '') {
+                if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $assetPath))) {
+                    return $assetPath;
+                }
+                return 'index.php/file/' . $fileId;
+            }
+
+            return $fileId > 0 ? ('index.php/file/' . $fileId) : null;
+        };
+
+        foreach ($rows as &$row) {
+            $row['cover_url'] = $resolveField($row['cover_url'] ?? null, (int) ($row['cover_file_id'] ?? 0));
+            if (array_key_exists('course_cover_url', $row) || array_key_exists('course_cover_file_id', $row)) {
+                $row['course_cover_url'] = $resolveField($row['course_cover_url'] ?? null, (int) ($row['course_cover_file_id'] ?? 0));
+            }
+        }
+        unset($row);
+    }
+
+    private function toMediaUrl(?string $raw): ?string
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+            return $raw;
+        }
+        $rel = ltrim($raw, '/');
+        if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $rel, $m)) {
+            return site_url('file/' . $m[1]);
+        }
+        return base_url($rel);
     }
 }

@@ -116,16 +116,12 @@ $defaultJp  = $defaultMin > 0 ? (int) max(1, round($defaultMin / 45)) : 4;
             <textarea name="learning_objectives" rows="3" class="form-control"><?= esc((string) $val('learning_objectives')) ?></textarea>
         </div>
 
-        <div class="col-md-6">
-            <label class="form-label small fw-semibold">Unggah Gambar Sampul (JPG/PNG/WEBP, maks. 3 MB)</label>
-            <input type="file" name="cover_image" class="form-control" accept="image/png,image/jpeg,image/webp">
-        </div>
-        <div class="col-md-6">
-            <label class="form-label small fw-semibold">Atau URL / Path Gambar Sampul</label>
-            <input type="text" name="cover_url" class="form-control"
-                   value="<?= esc((string) $val('cover_url'), 'attr') ?>"
-                   placeholder="uploads/learning/courses/contoh.jpg">
-        </div>
+        <?= view('main/workspace/pages/admin/learning/_cover_picker', [
+            'currentCoverUrl'    => $val('cover_url'),
+            'currentCoverFileId' => $course['cover_file_id'] ?? null,
+            'existingCovers'     => $existingCovers ?? [],
+            'placeholderPath'    => 'uploads/learning/courses/contoh.jpg',
+        ]) ?>
     </div>
 
     <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">

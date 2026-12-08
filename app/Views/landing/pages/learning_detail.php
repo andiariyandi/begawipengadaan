@@ -21,7 +21,14 @@ $resolveMediaUrl = static function (?string $raw, ?string $fallback = null): ?st
     if ($raw === '') {
         return $fallback;
     }
-    return str_starts_with($raw, 'http') ? $raw : base_url(ltrim($raw, '/'));
+    if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+        return $raw;
+    }
+    $rel = ltrim($raw, '/');
+    if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $rel, $m)) {
+        return site_url('file/' . $m[1]);
+    }
+    return base_url($rel);
 };
 
 $renderPagerFromCi = static function ($pager, string $group, string $zoneId, string $unitLabel): void {
@@ -115,7 +122,7 @@ if ($catalogType === 'classes') {
         'hybrid'  => 'Hybrid LMS',
         default   => 'Online LMS',
     };
-    $coverImg        = $resolveMediaUrl($item['cover_url'] ?? $item['course_cover_url'] ?? '', base_url('assets/main/images/resources/course-details-img-1.jpg'));
+    $coverImg        = $resolveMediaUrl(! empty($item['cover_url']) ? $item['cover_url'] : ($item['course_cover_url'] ?? ''), base_url('assets/main/images/resources/course-details-img-1.jpg'));
     $durationText    = format_learning_jp($item['duration_minutes'] ?? 180);
     $crumbParentUrl  = site_url('arena-belajar/kelas');
     $crumbParentLbl  = 'Kelas & Batch';
@@ -283,7 +290,7 @@ if ($catalogType === 'classes') {
                 <div class="col-lg-8 lrn-stage__left">
                     <div class="lrn-stage__headrow">
                         <div class="lrn-stage__thumb">
-                            <img src="<?= esc((string) $coverImg, 'attr') ?>" alt="<?= esc($entityHeading) ?>" loading="eager">
+                            <img src="<?= esc((string) $coverImg) ?>" alt="<?= esc($entityHeading) ?>" loading="eager">
                             <?php if ($catalogType === 'classes'): ?>
                                 <span class="lrn-stage__thumbtag">
                                     <i class="fas <?= ($item['delivery_mode'] ?? 'online') === 'offline' ? 'fa-map-marker-alt' : 'fa-laptop-house' ?>"></i>

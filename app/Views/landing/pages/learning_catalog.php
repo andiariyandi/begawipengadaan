@@ -75,7 +75,14 @@ $resolveMediaUrl = static function (?string $raw): ?string {
     if ($raw === '') {
         return null;
     }
-    return str_starts_with($raw, 'http') ? $raw : base_url(ltrim($raw, '/'));
+    if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+        return $raw;
+    }
+    $rel = ltrim($raw, '/');
+    if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $rel, $m)) {
+        return site_url('file/' . $m[1]);
+    }
+    return base_url($rel);
 };
 
 $formatDuration = static function ($mins): string {
@@ -364,7 +371,7 @@ if ($totalItems === 0 && ! empty($items)) {
                         <?php if ($catalogType === 'classes'):
                             $clsCode    = (string) ($item['code'] ?? $item['id']);
                             $clsUrl     = route_to($detailRoute, $clsCode);
-                            $clsCover   = $resolveMediaUrl($item['cover_url'] ?? $item['course_cover_url'] ?? '');
+                            $clsCover   = $resolveMediaUrl(! empty($item['cover_url']) ? $item['cover_url'] : ($item['course_cover_url'] ?? ''));
                             $cap        = (int) ($item['capacity'] ?? 0);
                             $enrolled   = (int) ($item['enrolled_count'] ?? 0);
                             $clsWin     = \App\Services\LearningService::evaluateClassWindow($item, $enrolled);
@@ -408,7 +415,7 @@ if ($totalItems === 0 && ! empty($items)) {
                                 <article class="evt-gal-card evt-gal-card--compact <?= $cardTone ?>">
                                     <a href="<?= esc($clsUrl, 'attr') ?>" class="evt-gal-card__media">
                                         <?php if ($clsCover): ?>
-                                            <img src="<?= esc($clsCover, 'attr') ?>" alt="<?= esc($item['name'] ?? '') ?>" loading="lazy"
+                                            <img src="<?= esc($clsCover) ?>" alt="<?= esc($item['name'] ?? '') ?>" loading="lazy"
                                                  onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
                                             <div class="evt-card-placeholder evt-card-placeholder--compact evt-card-placeholder--modern" style="display: none;">
                                                 <div class="evt-card-placeholder__orb evt-card-placeholder__orb--a"></div>
@@ -495,7 +502,7 @@ if ($totalItems === 0 && ! empty($items)) {
                                 <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
                                     <a href="<?= esc($crsUrl, 'attr') ?>" class="evt-gal-card__media">
                                         <?php if ($crsCover): ?>
-                                            <img src="<?= esc($crsCover, 'attr') ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy"
+                                            <img src="<?= esc($crsCover) ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy"
                                                  onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
                                             <div class="lrn-gal-media--fallback lrn-gal-media--course" style="display: none;">
                                                 <i class="fas fa-book-open"></i>
@@ -573,7 +580,7 @@ if ($totalItems === 0 && ! empty($items)) {
                                 <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
                                     <a href="<?= esc($trUrl, 'attr') ?>" class="evt-gal-card__media">
                                         <?php if ($avatar): ?>
-                                            <img src="<?= esc($avatar, 'attr') ?>" alt="<?= esc($trName) ?>" loading="lazy"
+                                            <img src="<?= esc($avatar) ?>" alt="<?= esc($trName) ?>" loading="lazy"
                                                  onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
                                             <div class="lrn-gal-media--fallback" style="display: none;">
                                                 <strong style="font-size: 28px; color: #fbbf24;"><?= esc($init) ?></strong>
@@ -634,7 +641,7 @@ if ($totalItems === 0 && ! empty($items)) {
                                 <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
                                     <a href="<?= esc($progUrl, 'attr') ?>" class="evt-gal-card__media">
                                         <?php if ($progCover): ?>
-                                            <img src="<?= esc($progCover, 'attr') ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy"
+                                            <img src="<?= esc($progCover) ?>" alt="<?= esc($item['title'] ?? '') ?>" loading="lazy"
                                                  onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
                                             <div class="lrn-gal-media--fallback lrn-gal-media--program" style="display: none;">
                                                 <i class="fas fa-layer-group"></i>

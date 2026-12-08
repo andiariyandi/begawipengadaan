@@ -30,7 +30,14 @@ $resolveMediaUrl = static function (?string $raw): ?string {
     if ($raw === '') {
         return null;
     }
-    return str_starts_with($raw, 'http') ? $raw : base_url(ltrim($raw, '/'));
+    if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+        return $raw;
+    }
+    $rel = ltrim($raw, '/');
+    if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $rel, $m)) {
+        return site_url('file/' . $m[1]);
+    }
+    return base_url($rel);
 };
 
 $formatDuration = static function ($mins): string {
@@ -231,7 +238,7 @@ $totalTrainersAll = (int) ($stats['trainers_count'] ?? count($featuredTrainers))
                     <?php foreach ($activeClasses as $cls):
                         $clsCode    = (string) ($cls['code'] ?? $cls['id']);
                         $clsUrl     = site_url('arena-belajar/kelas/' . $clsCode);
-                        $clsCover   = $resolveMediaUrl($cls['cover_url'] ?? $cls['course_cover_url'] ?? '');
+                        $clsCover   = $resolveMediaUrl(! empty($cls['cover_url']) ? $cls['cover_url'] : ($cls['course_cover_url'] ?? ''));
                         $cap        = (int) ($cls['capacity'] ?? 0);
                         $enrolled   = (int) ($cls['enrolled_count'] ?? 0);
                         $clsWin     = \App\Services\LearningService::evaluateClassWindow($cls, $enrolled);
@@ -274,7 +281,7 @@ $totalTrainersAll = (int) ($stats['trainers_count'] ?? count($featuredTrainers))
                             <article class="evt-gal-card evt-gal-card--compact <?= $cardTone ?>">
                                 <a href="<?= esc($clsUrl, 'attr') ?>" class="evt-gal-card__media">
                                     <?php if ($clsCover): ?>
-                                        <img src="<?= esc($clsCover, 'attr') ?>"
+                                        <img src="<?= esc($clsCover) ?>"
                                              alt="<?= esc($cls['name'] ?? 'Kelas PBJ') ?>"
                                              loading="lazy"
                                              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
@@ -405,7 +412,7 @@ $totalTrainersAll = (int) ($stats['trainers_count'] ?? count($featuredTrainers))
                             <article class="evt-gal-card evt-gal-card--compact evt-gal-card--open">
                                 <a href="<?= esc($progUrl, 'attr') ?>" class="evt-gal-card__media">
                                     <?php if ($progCover): ?>
-                                        <img src="<?= esc($progCover, 'attr') ?>"
+                                        <img src="<?= esc($progCover) ?>"
                                              alt="<?= esc($prog['title'] ?? 'Program PBJ') ?>"
                                              loading="lazy"
                                              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
@@ -521,7 +528,7 @@ $totalTrainersAll = (int) ($stats['trainers_count'] ?? count($featuredTrainers))
                             <article class="evt-gal-card evt-gal-card--compact <?= $cardTone ?>">
                                 <a href="<?= esc($crsUrl, 'attr') ?>" class="evt-gal-card__media">
                                     <?php if ($crsCover): ?>
-                                        <img src="<?= esc($crsCover, 'attr') ?>"
+                                        <img src="<?= esc($crsCover) ?>"
                                              alt="<?= esc($crs['title'] ?? 'Course PBJ') ?>"
                                              loading="lazy"
                                              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">

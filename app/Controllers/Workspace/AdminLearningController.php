@@ -123,6 +123,126 @@ class AdminLearningController extends BaseController
         return ['url' => $relPath, 'file_id' => (int) $this->db->insertID(), 'error' => null];
     }
 
+    private function listExistingCoverFiles(string $subFolder): array
+    {
+        $dir = rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'learning' . DIRECTORY_SEPARATOR . $subFolder;
+        if (! is_dir($dir)) {
+            return [];
+        }
+        $files = @scandir($dir) ?: [];
+        $relList = [];
+        foreach ($files as $fn) {
+            if ($fn === '.' || $fn === '..' || str_starts_with($fn, '.')) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($fn, PATHINFO_EXTENSION));
+            if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                continue;
+            }
+            $full = $dir . DIRECTORY_SEPARATOR . $fn;
+            if (! is_file($full) || filesize($full) < 100) {
+                continue;
+            }
+            $relList[] = 'uploads/learning/' . $subFolder . '/' . $fn;
+        }
+        rsort($relList);
+        if ($relList === []) {
+            return [];
+        }
+        $assetMap = [];
+        $rows = $this->db->table('file_assets')->select('id, path')->whereIn('path', $relList)->where('deleted_at IS NULL')->get()->getResultArray();
+        foreach ($rows as $r) {
+            $assetMap[(string) $r['path']] = (int) $r['id'];
+        }
+        $out = [];
+        foreach (array_slice($relList, 0, 24) as $rel) {
+            $out[] = [
+                'rel_path' => $rel,
+                'filename' => basename($rel),
+                'file_id'  => $assetMap[$rel] ?? null,
+                'url'      => base_url($rel),
+            ];
+        }
+        return $out;
+    }
+
+    private function resolveCoverSelection(?UploadedFile $file, string $subFolder, string $resourceType, int $actorId, ?array $existing): array
+    {
+        $upload = $this->storeCoverImage($file, $subFolder, $resourceType, $actorId);
+        if ($upload['error'] !== null) {
+            return ['cover_url' => null, 'cover_file_id' => null, 'error' => $upload['error']];
+        }
+        if ($upload['url'] !== null) {
+            return ['cover_url' => $upload['url'], 'cover_file_id' => $upload['file_id'], 'error' => null];
+        }
+        if ($this->request->getPost('remove_cover') === '1') {
+            return ['cover_url' => null, 'cover_file_id' => null, 'error' => null];
+        }
+
+        $posted = trim((string) $this->request->getPost('cover_url'));
+        if ($posted === '') {
+            return [
+                'cover_url'     => $existing['cover_url'] ?? null,
+                'cover_file_id' => $existing['cover_file_id'] ?? null,
+                'error'         => null,
+            ];
+        }
+
+        $baseUrlHost = rtrim(base_url('/'), '/') . '/';
+        if (str_starts_with($posted, $baseUrlHost)) {
+            $posted = substr($posted, strlen($baseUrlHost));
+        }
+
+        if (preg_match('#^(?:https?://[^/]+/)?(?:index\.php/)?file/(\d+)$#', ltrim($posted, '/'), $m)) {
+            $fid   = (int) $m[1];
+            $asset = $this->db->table('file_assets')->where('id', $fid)->where('deleted_at IS NULL')->get()->getRowArray();
+            return [
+                'cover_url'     => ($asset && ! empty($asset['path'])) ? (string) $asset['path'] : ('index.php/file/' . $fid),
+                'cover_file_id' => $asset ? $fid : null,
+                'error'         => null,
+            ];
+        }
+
+        $cleanRel = str_starts_with($posted, 'http://') || str_starts_with($posted, 'https://') ? $posted : ltrim($posted, '/');
+        if ($cleanRel === ($existing['cover_url'] ?? '') && ! empty($existing['cover_file_id'])) {
+            return ['cover_url' => $cleanRel, 'cover_file_id' => (int) $existing['cover_file_id'], 'error' => null];
+        }
+
+        $fileId = null;
+        if (! str_starts_with($cleanRel, 'http')) {
+            $asset = $this->db->table('file_assets')->select('id')->where('path', $cleanRel)->where('deleted_at IS NULL')->get()->getRowArray();
+            if ($asset) {
+                $fileId = (int) $asset['id'];
+            } else {
+                $phys = rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
+                if (is_file($phys)) {
+                    $now  = date('Y-m-d H:i:s');
+                    $mime = @mime_content_type($phys) ?: 'image/png';
+                    $this->db->table('file_assets')->insert([
+                        'disk'             => 'local',
+                        'path'             => $cleanRel,
+                        'original_name'    => basename($phys),
+                        'stored_name'      => basename($phys),
+                        'extension'        => strtolower(pathinfo($phys, PATHINFO_EXTENSION) ?: 'png'),
+                        'mime_type'        => $mime,
+                        'size_bytes'       => (int) (@filesize($phys) ?: 0),
+                        'visibility'       => 'public',
+                        'lifecycle_status' => 'available',
+                        'resource_type'    => $resourceType,
+                        'resource_id'      => $existing ? (int) $existing['id'] : null,
+                        'uploaded_by'      => $actorId,
+                        'available_at'     => $now,
+                        'created_at'       => $now,
+                        'updated_at'       => $now,
+                    ]);
+                    $fileId = (int) $this->db->insertID();
+                }
+            }
+        }
+
+        return ['cover_url' => $cleanRel, 'cover_file_id' => $fileId, 'error' => null];
+    }
+
     // =========================================================================
     // 1. HUB RINGKASAN & INTEGRITAS ARENA BELAJAR
     // =========================================================================
@@ -173,28 +293,53 @@ class AdminLearningController extends BaseController
         $now     = date('Y-m-d H:i:s');
         $fixed   = 0;
 
-        $classes = $this->db->table('learning_classes')
-            ->where('deleted_at IS NULL')
-            ->get()->getResultArray();
-
-        foreach ($classes as $cls) {
-            $upd = [];
-            if (empty($cls['registration_open_at'])) {
-                $upd['registration_open_at'] = ! empty($cls['created_at']) ? $cls['created_at'] : $now;
-            }
-            if (empty($cls['registration_close_at'])) {
-                $upd['registration_close_at'] = ! empty($cls['end_at']) ? $cls['end_at'] : (! empty($cls['start_at']) ? $cls['start_at'] : date('Y-m-d 23:59:59', strtotime('+14 days')));
-            }
-            if (empty($cls['cover_url']) && ! empty($cls['cover_file_id'])) {
-                $fa = $this->db->table('file_assets')->select('path')->where('id', (int) $cls['cover_file_id'])->get()->getRowArray();
-                if ($fa && ! empty($fa['path'])) {
-                    $upd['cover_url'] = $fa['path'];
+        foreach (['programs', 'courses', 'learning_classes'] as $tbl) {
+            $rows = $this->db->table($tbl)->where('deleted_at IS NULL')->get()->getResultArray();
+            foreach ($rows as $row) {
+                $upd = [];
+                if ($tbl === 'learning_classes') {
+                    if (empty($row['registration_open_at'])) {
+                        $upd['registration_open_at'] = ! empty($row['created_at']) ? $row['created_at'] : $now;
+                    }
+                    if (empty($row['registration_close_at'])) {
+                        $upd['registration_close_at'] = ! empty($row['end_at']) ? $row['end_at'] : (! empty($row['start_at']) ? $row['start_at'] : date('Y-m-d 23:59:59', strtotime('+14 days')));
+                    }
                 }
-            }
-            if ($upd !== []) {
-                $upd['updated_at'] = $now;
-                $this->db->table('learning_classes')->where('id', (int) $cls['id'])->update($upd);
-                $fixed++;
+                if (empty($row['cover_url']) && ! empty($row['cover_file_id'])) {
+                    $fa = $this->db->table('file_assets')->select('path')->where('id', (int) $row['cover_file_id'])->get()->getRowArray();
+                    if ($fa && ! empty($fa['path'])) {
+                        $upd['cover_url'] = $fa['path'];
+                    }
+                } elseif (! empty($row['cover_url']) && empty($row['cover_file_id']) && ! str_starts_with((string) $row['cover_url'], 'http')) {
+                    $relPath = ltrim((string) $row['cover_url'], '/');
+                    $fa      = $this->db->table('file_assets')->select('id')->where('path', $relPath)->where('deleted_at IS NULL')->get()->getRowArray();
+                    if ($fa) {
+                        $upd['cover_file_id'] = (int) $fa['id'];
+                    } else {
+                        $phys = rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+                        if (is_file($phys)) {
+                            $mime = @mime_content_type($phys) ?: 'image/png';
+                            $this->db->table('file_assets')->insert([
+                                'owner_user_id'    => $actorId,
+                                'visibility'       => 'public',
+                                'storage_driver'   => 'local',
+                                'path'             => $relPath,
+                                'original_name'    => basename($relPath),
+                                'mime_type'        => $mime,
+                                'size_bytes'       => (int) @filesize($phys),
+                                'lifecycle_status' => 'available',
+                                'created_at'       => $now,
+                                'updated_at'       => $now,
+                            ]);
+                            $upd['cover_file_id'] = (int) $this->db->insertID();
+                        }
+                    }
+                }
+                if ($upd !== []) {
+                    $upd['updated_at'] = $now;
+                    $this->db->table($tbl)->where('id', (int) $row['id'])->update($upd);
+                    $fixed++;
+                }
             }
         }
 
@@ -244,7 +389,10 @@ class AdminLearningController extends BaseController
                 ['label' => 'Program', 'url' => route_to('workspace.admin.learning.programs')],
                 ['label' => $program ? 'Ubah #' . $id : 'Tambah', 'url' => ''],
             ]),
-            ['program' => $program]
+            [
+                'program'        => $program,
+                'existingCovers' => $this->listExistingCoverFiles('programs'),
+            ]
         ));
     }
 
@@ -262,9 +410,9 @@ class AdminLearningController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $upload = $this->storeCoverImage($this->request->getFile('cover_image'), 'programs', 'program_cover', $actorId);
-        if ($upload['error'] !== null) {
-            return redirect()->back()->withInput()->with('error', $upload['error']);
+        $cover = $this->resolveCoverSelection($this->request->getFile('cover_image'), 'programs', 'program_cover', $actorId, $existing);
+        if ($cover['error'] !== null) {
+            return redirect()->back()->withInput()->with('error', $cover['error']);
         }
 
         $title      = trim((string) $this->request->getPost('title'));
@@ -285,8 +433,8 @@ class AdminLearningController extends BaseController
             'status'              => $status,
             'visibility'          => $visibility,
             'featured'            => $this->request->getPost('featured') ? 1 : 0,
-            'cover_url'           => $upload['url'] ?: (trim((string) $this->request->getPost('cover_url')) ?: ($existing['cover_url'] ?? null)),
-            'cover_file_id'       => $upload['file_id'] ?: ($existing['cover_file_id'] ?? null),
+            'cover_url'           => $cover['cover_url'],
+            'cover_file_id'       => $cover['cover_file_id'],
             'updated_by'          => $actorId,
             'updated_at'          => $now,
         ];
@@ -378,14 +526,15 @@ class AdminLearningController extends BaseController
                 throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Course tidak ditemukan.');
             }
         }
-        $programs = $this->db->table('programs')->where('deleted_at IS NULL')->orderBy('title', 'ASC')->get()->getResultArray();
+        $programs       = $this->db->table('programs')->where('deleted_at IS NULL')->orderBy('title', 'ASC')->get()->getResultArray();
+        $existingCovers = $this->listExistingCoverFiles('courses');
 
         return view('main/workspace/pages/admin/learning/course_form', array_merge(
             $this->baseViewData($course ? 'Ubah Course' : 'Tambah Course Baru', [
                 ['label' => 'Course', 'url' => route_to('workspace.admin.learning.courses')],
                 ['label' => $course ? 'Ubah #' . $id : 'Tambah', 'url' => ''],
             ]),
-            compact('course', 'programs')
+            compact('course', 'programs', 'existingCovers')
         ));
     }
 
@@ -403,9 +552,9 @@ class AdminLearningController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $upload = $this->storeCoverImage($this->request->getFile('cover_image'), 'courses', 'course_cover', $actorId);
-        if ($upload['error'] !== null) {
-            return redirect()->back()->withInput()->with('error', $upload['error']);
+        $cover = $this->resolveCoverSelection($this->request->getFile('cover_image'), 'courses', 'course_cover', $actorId, $existing);
+        if ($cover['error'] !== null) {
+            return redirect()->back()->withInput()->with('error', $cover['error']);
         }
 
         $title      = trim((string) $this->request->getPost('title'));
@@ -432,8 +581,8 @@ class AdminLearningController extends BaseController
             'status'              => $status,
             'visibility'          => $visibility,
             'featured'            => $this->request->getPost('featured') ? 1 : 0,
-            'cover_url'           => $upload['url'] ?: (trim((string) $this->request->getPost('cover_url')) ?: ($existing['cover_url'] ?? null)),
-            'cover_file_id'       => $upload['file_id'] ?: ($existing['cover_file_id'] ?? null),
+            'cover_url'           => $cover['cover_url'],
+            'cover_file_id'       => $cover['cover_file_id'],
             'updated_by'          => $actorId,
             'updated_at'          => $now,
         ];
@@ -545,6 +694,7 @@ class AdminLearningController extends BaseController
                 'batchStages'         => $parsed['stages'],
                 'batchStagesSubtitle' => $parsed['stages_subtitle'],
                 'customDuration'      => $parsed['custom_duration_minutes'],
+                'existingCovers'      => $this->listExistingCoverFiles('classes'),
             ]
         ));
     }
@@ -596,9 +746,9 @@ class AdminLearningController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Standar kurikulum PBJ mewajibkan Bobot Post-Test = 60% dan total (Kuis + Tugas + Post-Test) = 100%.');
         }
 
-        $upload = $this->storeCoverImage($this->request->getFile('cover_image'), 'classes', 'class_cover', $actorId);
-        if ($upload['error'] !== null) {
-            return redirect()->back()->withInput()->with('error', $upload['error']);
+        $cover = $this->resolveCoverSelection($this->request->getFile('cover_image'), 'classes', 'class_cover', $actorId, $existing);
+        if ($cover['error'] !== null) {
+            return redirect()->back()->withInput()->with('error', $cover['error']);
         }
 
         $rawStages     = (array) ($this->request->getPost('batch_stages') ?: []);
@@ -647,8 +797,8 @@ class AdminLearningController extends BaseController
             'quiz_weight'           => $quizW,
             'assignment_weight'     => $assignW,
             'post_test_weight'      => $postTestW,
-            'cover_url'             => $upload['url'] ?: (trim((string) $this->request->getPost('cover_url')) ?: ($existing['cover_url'] ?? null)),
-            'cover_file_id'         => $upload['file_id'] ?: ($existing['cover_file_id'] ?? null),
+            'cover_url'             => $cover['cover_url'],
+            'cover_file_id'         => $cover['cover_file_id'],
             'updated_by'            => $actorId,
             'updated_at'            => $now,
         ];

@@ -17,6 +17,7 @@ $finalScore  = $enrollment['final_score'] ?? null;
 $fmtCover = static function ($row): string {
     $candidates = [
         $row['class_cover_url'] ?? null,
+        $row['class_cover_path'] ?? null,
         $row['cover_url'] ?? null,
         $row['course_cover_url'] ?? null,
         $row['cover_path'] ?? null,
@@ -24,10 +25,17 @@ $fmtCover = static function ($row): string {
     foreach ($candidates as $cand) {
         if (! empty($cand) && is_string($cand)) {
             $cand = trim($cand);
+            if ($cand === '') {
+                continue;
+            }
             if (str_starts_with($cand, 'http://') || str_starts_with($cand, 'https://')) {
                 return $cand;
             }
-            return base_url($cand);
+            $rel = ltrim($cand, '/');
+            if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $rel, $m)) {
+                return site_url('file/' . $m[1]);
+            }
+            return base_url($rel);
         }
     }
     return base_url('assets/main/images/resources/course-details-img-1.jpg');
