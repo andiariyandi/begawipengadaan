@@ -22,7 +22,7 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
         run: |
-          set -e
+          set -euo pipefail
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
@@ -35,8 +35,8 @@ jobs:
 
           echo "=== SSH Keyscan ==="
 
-          for attempt in $(seq 1 20); do
-            echo "Keyscan Attempt $attempt/20"
+          for attempt in $(seq 1 10); do
+            echo "Keyscan Attempt $attempt/10"
 
             if ssh-keyscan -T 10 -p "$SERVER_PORT" "$SERVER_HOST" \
               > /tmp/begawi_known_hosts 2>/dev/null \
@@ -49,44 +49,11 @@ jobs:
               exit 0
             fi
 
-            if [ "$attempt" -eq 20 ]; then
-              echo "SSH Keyscan failed."
-              exit 1
-            fi
-
             sleep 5
           done
 
-      - name: Test SSH Connection
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-        run: |
-          set -e
-
-          for attempt in $(seq 1 20); do
-            echo "SSH Test Attempt $attempt/20"
-
-            if ssh -i ~/.ssh/begawi_deploy \
-              -p "$SERVER_PORT" \
-              -o BatchMode=yes \
-              -o ConnectTimeout=20 \
-              -o ServerAliveInterval=30 \
-              -o ServerAliveCountMax=3 \
-              "$SERVER_USER@$SERVER_HOST" "true"; then
-
-              echo "SSH connection successful!"
-              exit 0
-            fi
-
-            if [ "$attempt" -eq 20 ]; then
-              echo "SSH connection failed after 20 attempts."
-              exit 1
-            fi
-
-            sleep 5
-          done
+          echo "ERROR: SSH Keyscan failed."
+          exit 1
 
       - name: Deploy to Production
         env:
@@ -94,31 +61,46 @@ jobs:
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
-          set -e
+          set -euo pipefail
 
-          for attempt in $(seq 1 20); do
-            echo "======================================"
-            echo "Deployment SSH Attempt $attempt/20"
-            echo "======================================"
+          echo "======================================"
+          echo "Starting Production Deployment"
+          echo "======================================"
 
-            set +e
-
-            ssh -i ~/.ssh/begawi_deploy \
-              -p "$SERVER_PORT" \
-              -o BatchMode=yes \
-              -o ConnectTimeout=30 \
-              -o ServerAliveInterval=30 \
-              -o ServerAliveCountMax=5 \
-              "$SERVER_USER@$SERVER_HOST" 'bash -se' <<'REMOTE'
+          ssh -vvv -T \
+            -i ~/.ssh/begawi_deploy \
+            -p "$SERVER_PORT" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            -o StrictHostKeyChecking=yes \
+            "$SERVER_USER@$SERVER_HOST" 'bash -se' <<'REMOTE'
 
           set -Eeuo pipefail
 
           cd /opt/docker/apps/begawi-pengadaan
 
+          echo "======================================"
+          echo "STEP 1: Environment Check"
+          echo "======================================"
+
+          echo "Hostname: $(hostname)"
+          echo "Branch: $(git branch --show-current)"
+          echo "Current Commit: $(git rev-parse --short HEAD)"
+
+          if [ "$(git branch --show-current)" != "main" ]; then
+            echo "ERROR: Production branch is not main."
+            exit 1
+          fi
+
           retry() {
-            max_attempts="$1"
-            delay="$2"
+            local max_attempts="$1"
+            local delay="$2"
             shift 2
+
+            local attempt
 
             for attempt in $(seq 1 "$max_attempts"); do
               echo "Attempt $attempt/$max_attempts: $*"
@@ -128,7 +110,7 @@ jobs:
               fi
 
               if [ "$attempt" -eq "$max_attempts" ]; then
-                echo "Command failed after $max_attempts attempts."
+                echo "ERROR: Command failed after $max_attempts attempts."
                 return 1
               fi
 
@@ -137,61 +119,57 @@ jobs:
             done
           }
 
-          echo "=== Git Pull ==="
+          echo "======================================"
+          echo "STEP 2: Git Pull"
+          echo "======================================"
 
-          retry 20 5 git pull --ff-only origin main
+          retry 5 10 git pull --ff-only origin main
 
-          echo "=== Build Application Image ==="
+          echo "Updated Commit: $(git rev-parse --short HEAD)"
 
-          retry 5 10 docker compose build app
+          echo "======================================"
+          echo "STEP 3: Build Application Image"
+          echo "======================================"
 
-          echo "=== Composer Install ==="
+          docker compose build app
 
-          retry 5 10 docker compose run --rm app \
+          echo "======================================"
+          echo "STEP 4: Composer Install"
+          echo "======================================"
+
+          retry 3 10 docker compose run --rm app \
             composer install \
             --no-dev \
             --optimize-autoloader \
             --no-interaction
 
-          echo "=== Fix Permissions ==="
+          echo "======================================"
+          echo "STEP 5: Fix Permissions"
+          echo "======================================"
 
           chown -R www-data:www-data writable
 
           find writable -type d -exec chmod 775 {} \;
           find writable -type f -exec chmod 664 {} \;
 
-          echo "=== Start Application ==="
+          echo "======================================"
+          echo "STEP 6: Start Application"
+          echo "======================================"
 
           docker compose up -d --no-build
 
-          echo "=== Container Status ==="
+          echo "======================================"
+          echo "STEP 7: Container Status"
+          echo "======================================"
 
           docker compose ps
 
-          echo "=== Deployment Completed ==="
+          echo "======================================"
+          echo "DEPLOYMENT COMPLETED"
+          echo "======================================"
 
           REMOTE
 
-            ssh_status=$?
-            set -e
-
-            if [ "$ssh_status" -eq 0 ]; then
-              echo "Deployment completed successfully!"
-              exit 0
-            fi
-
-            if [ "$ssh_status" -ne 255 ]; then
-              echo "Deployment command failed with exit code $ssh_status."
-              exit "$ssh_status"
-            fi
-
-            echo "SSH connection interrupted during deployment."
-
-            if [ "$attempt" -eq 20 ]; then
-              echo "Deployment failed after 20 SSH attempts."
-              exit 1
-            fi
-
-            echo "Reconnecting in 10 seconds..."
-            sleep 10
-          done
+          echo "======================================"
+          echo "Production Deployment Successful!"
+          echo "======================================"
