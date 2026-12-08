@@ -29,7 +29,7 @@
             <div>
                 <h6 class="text-lg fw-semibold text-primary-light mb-4">Pengendalian Hero Carousel &amp; Sorotan Portal Publik</h6>
                 <p class="text-secondary-light mb-0 text-sm">
-                    Kelola seluruh slide hero carousel, status unggulan (<code>is_featured</code>), dan urutan tayang slide untuk <strong>Arena Belajar, Bunga Rampai, Regulasi, Berita, dan Event &amp; Agenda</strong>.
+                    Kelola seluruh slide hero carousel, status unggulan (<code>is_featured</code>), dan urutan tayang slide untuk <strong>Arena Belajar, Bunga Rampai, Regulasi, dan Berita</strong>.
                 </p>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -56,7 +56,6 @@
                         <li><a class="dropdown-item py-8 text-sm fw-medium d-flex align-items-center gap-2" href="<?= site_url('bunga-rampai') ?>" target="_blank"><iconify-icon icon="solar:library-bold" class="text-info-600"></iconify-icon> Hero Bunga Rampai</a></li>
                         <li><a class="dropdown-item py-8 text-sm fw-medium d-flex align-items-center gap-2" href="<?= site_url('regulasi') ?>" target="_blank"><iconify-icon icon="solar:document-text-bold" class="text-success-600"></iconify-icon> Hero Regulasi PBJ</a></li>
                         <li><a class="dropdown-item py-8 text-sm fw-medium d-flex align-items-center gap-2" href="<?= site_url('berita') ?>" target="_blank"><iconify-icon icon="solar:newspaper-bold" class="text-purple"></iconify-icon> Hero Warta Berita</a></li>
-                        <li><a class="dropdown-item py-8 text-sm fw-medium d-flex align-items-center gap-2" href="<?= site_url('event') ?>" target="_blank"><iconify-icon icon="solar:calendar-bold" class="text-warning-main"></iconify-icon> Hero Event &amp; Agenda</a></li>
                         <li><hr class="dropdown-divider my-4"></li>
                         <li><a class="dropdown-item py-8 text-sm fw-medium d-flex align-items-center gap-2" href="<?= site_url('/') ?>" target="_blank"><iconify-icon icon="solar:home-smile-bold" class="text-cyan"></iconify-icon> Hero Slider Beranda Utama</a></li>
                     </ul>
@@ -124,9 +123,9 @@
                 </div>
                 <p class="fw-medium text-sm text-primary-light mt-12 mb-0 d-flex align-items-center gap-2">
                     <span class="d-inline-flex align-items-center gap-1 text-info-main">
-                        <iconify-icon icon="solar:check-circle-bold" class="text-xs"></iconify-icon> 8 Entitas
+                        <iconify-icon icon="solar:check-circle-bold" class="text-xs"></iconify-icon> 7 Entitas
                     </span>
-                    Program, Course, Kelas, Artikel, Media, Reg, News, Event
+                    Program, Course, Kelas, Artikel, Media, Reg, News
                 </p>
             </div>
         </div>
@@ -202,15 +201,6 @@
                     </span>
                 </button>
             </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link px-20 py-12 <?= $activeTab === 'event' ? 'active' : '' ?>" id="tab-event-btn" data-bs-toggle="pill" data-bs-target="#tab-event" type="button" role="tab">
-                    <span class="d-flex align-items-center gap-2">
-                        <iconify-icon icon="solar:calendar-bold" class="text-lg"></iconify-icon>
-                        <span>Event &amp; Agenda</span>
-                        <span class="badge text-xs px-8 py-2 rounded-pill bg-warning-100 text-warning-main count-badge-event"><?= (int) $stats['event']['carousel_count'] ?></span>
-                    </span>
-                </button>
-            </li>
         </ul>
     </div>
 </div>
@@ -268,17 +258,6 @@
                     'limit'       => $settings['news']['limit'],
                     'carousel_cnt'=> $stats['news']['carousel_count'],
                     'breakdown'   => 'Warta Publikasi & Rilis Pers',
-                ],
-                [
-                    'name'        => 'Event & Agenda',
-                    'slug'        => 'event',
-                    'icon'        => 'solar:calendar-bold',
-                    'url'         => site_url('event'),
-                    'target_tab'  => '#tab-event-btn',
-                    'mode'        => $settings['event']['mode'],
-                    'limit'       => $settings['event']['limit'],
-                    'carousel_cnt'=> $stats['event']['carousel_count'],
-                    'breakdown'   => 'Webinar, Workshop & Bimtek',
                 ],
             ];
             ?>
@@ -369,7 +348,6 @@
                     <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold filter-pill" data-filter="knowledge">Bunga Rampai</button>
                     <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold filter-pill" data-filter="regulation">Regulasi PBJ</button>
                     <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold filter-pill" data-filter="news">Berita</button>
-                    <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold filter-pill" data-filter="event">Event &amp; Agenda</button>
                 </div>
             </div>
 
@@ -396,8 +374,7 @@
                                 array_filter($knowledgeArticles, fn($i) => ! empty($i['carousel_enabled']) || ! empty($i['is_featured'])),
                                 array_filter($knowledgeMedia, fn($i) => ! empty($i['carousel_enabled']) || ! empty($i['is_featured'])),
                                 array_filter($regulations, fn($i) => ! empty($i['carousel_enabled']) || ! empty($i['is_featured'])),
-                                array_filter($news, fn($i) => ! empty($i['carousel_enabled']) || ! empty($i['is_featured'])),
-                                array_filter($events, fn($i) => ! empty($i['carousel_enabled']) || ! empty($i['is_featured']))
+                                array_filter($news, fn($i) => ! empty($i['carousel_enabled']) || ! empty($i['is_featured']))
                             );
                             ?>
                             <?php if (empty($allActive)): ?>
@@ -800,99 +777,6 @@
         </div>
     </div>
 
-    <!-- TAB 6: EVENT & AGENDA -->
-    <div class="tab-pane fade <?= $activeTab === 'event' ? 'show active' : '' ?>" id="tab-event" role="tabpanel">
-        <div class="card basic-data-table mb-24">
-            <div class="card-header border-bottom bg-base py-16 px-24 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div>
-                    <h5 class="card-title text-md fw-semibold text-primary-light mb-1 d-flex align-items-center gap-2">
-                        <iconify-icon icon="solar:calendar-bold" class="text-warning-main text-xl"></iconify-icon>
-                        <span>Sorotan Hero Slider Event &amp; Agenda</span>
-                    </h5>
-                    <p class="text-secondary-light text-xs mb-0">Pilih agenda kegiatan, webinar nasional, atau workshop PBJ yang tampil pada headline carousel <code>/event</code>.</p>
-                </div>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <div class="position-relative">
-                        <input type="text" class="form-control form-control-sm radius-8 table-quick-search pe-36" placeholder="Cari kegiatan..." style="width: 220px;">
-                        <button type="button" class="btn p-0 position-absolute end-0 top-50 translate-middle-y me-10 text-secondary-light search-clear-btn d-none border-0 bg-transparent">
-                            <iconify-icon icon="solar:close-circle-bold" class="text-sm"></iconify-icon>
-                        </button>
-                    </div>
-                    <span class="text-xs text-secondary-light fw-medium search-count-badge">Menampilkan <strong class="text-primary-light count-num">0</strong> item</span>
-                    <button type="button" class="btn btn-outline-warning-600 btn-sm radius-8 px-12 py-8 fw-semibold text-xs d-flex align-items-center gap-1"
-                            onclick="openDiscoveryForFeature('event')">
-                        <iconify-icon icon="solar:add-circle-bold"></iconify-icon> Tambah Konten
-                    </button>
-                    <a href="<?= site_url('event') ?>" target="_blank" class="btn btn-neutral-200 text-secondary-light btn-sm radius-8 px-12 py-8 fw-semibold text-xs d-flex align-items-center gap-1">
-                        <iconify-icon icon="solar:link-external-linear"></iconify-icon> Preview Web
-                    </a>
-                </div>
-            </div>
-
-            <!-- Filter Pills Toolbar for Event -->
-            <div class="card-body p-20 pt-16 border-bottom bg-neutral-50 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div class="d-flex flex-wrap align-items-center gap-2 filter-pills-bar">
-                    <button type="button" class="btn btn-sm btn-primary-600 radius-8 px-12 py-6 text-xs fw-semibold filter-pill active" data-filter="all">Semua Agenda</button>
-                    <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold filter-pill" data-filter="carousel_only">Hanya Slider Aktif</button>
-                    <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold filter-pill" data-filter="featured_only">Hanya Agenda Unggulan</button>
-                </div>
-                <div class="dropdown">
-                    <button class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-12 py-6 text-xs fw-semibold dropdown-toggle d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
-                        <iconify-icon icon="solar:tuning-bold"></iconify-icon> Aksi Modul
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end radius-8 shadow border-0 py-8 text-xs">
-                        <li>
-                            <button class="dropdown-item py-6 text-danger-600 d-flex align-items-center gap-2" onclick="triggerBulkAction('event', 'disable_all_carousel')">
-                                <iconify-icon icon="solar:close-circle-bold"></iconify-icon> Nonaktifkan Semua Slider
-                            </button>
-                        </li>
-                        <li>
-                            <button class="dropdown-item py-6 text-secondary-light d-flex align-items-center gap-2" onclick="triggerBulkAction('event', 'reset_order')">
-                                <iconify-icon icon="solar:restart-bold"></iconify-icon> Reset Nomor Urutan
-                            </button>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-
-            <div class="card-body p-24">
-                <div class="table-responsive">
-                    <table class="table bordered-table mb-0 filterable-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 80px;">Banner</th>
-                                <th>Nama Kegiatan &amp; Jadwal Pelaksanaan</th>
-                                <th style="width: 150px;">Tipe &amp; Moda</th>
-                                <th style="width: 130px;" class="text-center">Tampil di Slider</th>
-                                <th style="width: 120px;" class="text-center">Agenda Unggulan</th>
-                                <th style="width: 100px;" class="text-center">Urutan</th>
-                                <th style="width: 110px;" class="text-end">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($events)): ?>
-                                <tr class="empty-state-row">
-                                    <td colspan="7" class="text-center py-40">
-                                        <div class="text-secondary-light mb-8"><iconify-icon icon="solar:calendar-line-duotone" class="text-4xl"></iconify-icon></div>
-                                        <h6 class="fw-semibold text-primary-light mb-1">Belum Ada Agenda di Slider atau Agenda Unggulan</h6>
-                                        <p class="text-secondary-light text-xs mb-3">Klik tombol "Tambah Konten" di atas untuk mencari dan mengaktifkan event / agenda.</p>
-                                        <button type="button" class="btn btn-sm btn-outline-warning-600 radius-8 px-14 py-6 text-xs fw-semibold" onclick="openDiscoveryForFeature('event')">
-                                            <iconify-icon icon="solar:add-circle-bold"></iconify-icon> Tambah Konten Event &amp; Agenda
-                                        </button>
-                                    </td>
-                                </tr>
-                            <?php else: ?>
-                                <?php foreach ($events as $item): ?>
-                                    <?= view('dashboard/landing/spotlight_hub/item_row', ['item' => $item]) ?>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
 </div>
 
 <!-- Modal 1: Temukan & Tambah Konten ke Slider (AJAX Discovery Modal) -->
@@ -930,7 +814,6 @@
                             </optgroup>
                             <option value="regulation">Regulasi PBJ</option>
                             <option value="news">Warta Berita</option>
-                            <option value="event">Event &amp; Agenda</option>
                         </select>
                     </div>
                     <div class="col-md-7">
@@ -985,7 +868,6 @@
                         <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-14 py-6 text-xs fw-semibold sim-portal-pill" data-portal="knowledge">Bunga Rampai</button>
                         <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-14 py-6 text-xs fw-semibold sim-portal-pill" data-portal="regulation">Regulasi PBJ</button>
                         <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-14 py-6 text-xs fw-semibold sim-portal-pill" data-portal="news">Berita</button>
-                        <button type="button" class="btn btn-sm btn-outline-neutral-300 bg-white text-secondary-light radius-8 px-14 py-6 text-xs fw-semibold sim-portal-pill" data-portal="event">Event &amp; Agenda</button>
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <span class="text-xs text-secondary-light">Format Layar:</span>
@@ -1232,41 +1114,6 @@
                         </div>
                     </div>
 
-                    <!-- 5. Event & Agenda -->
-                    <div class="accordion-item border border-neutral-200 radius-8 overflow-hidden">
-                        <h2 class="accordion-header" id="headingEvent">
-                            <button class="accordion-button collapsed fw-semibold text-primary-light py-14 px-18 bg-neutral-50" type="button" data-bs-toggle="collapse" data-bs-target="#collapseEvent">
-                                <iconify-icon icon="solar:calendar-bold" class="text-warning-main me-2 text-lg"></iconify-icon>
-                                Mode Slider Event &amp; Agenda
-                            </button>
-                        </h2>
-                        <div id="collapseEvent" class="accordion-collapse collapse">
-                            <div class="accordion-body p-18 bg-base">
-                                <form method="post" action="<?= site_url('dashboard/landing/sorotan-carousel/pengaturan') ?>" class="ajax-settings-form">
-                                    <?= csrf_field() ?>
-                                    <input type="hidden" name="group" value="event">
-                                    <div class="row gy-3">
-                                        <div class="col-md-7">
-                                            <label class="form-label text-xs fw-semibold text-primary-light">Mode Kurasi Sorotan:</label>
-                                            <select name="spotlight_mode" class="form-select form-select-sm radius-8">
-                                                <option value="all" <?= ($settings['event']['mode'] === 'all') ? 'selected' : '' ?>>Semua Agenda Aktif (Prioritas Sorotan &amp; Terdekat)</option>
-                                                <option value="featured" <?= ($settings['event']['mode'] === 'featured') ? 'selected' : '' ?>>Khusus Agenda Unggulan (is_featured = 1)</option>
-                                                <option value="upcoming" <?= ($settings['event']['mode'] === 'upcoming') ? 'selected' : '' ?>>Khusus Agenda Mendatang</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-3">
-                                            <label class="form-label text-xs fw-semibold text-primary-light">Batas Slide (Limit):</label>
-                                            <input type="number" min="3" max="15" name="spotlight_limit" class="form-control form-control-sm radius-8" value="<?= (int) $settings['event']['limit'] ?>" required>
-                                        </div>
-                                        <div class="col-md-2 d-flex align-items-end">
-                                            <button type="submit" class="btn btn-primary-600 btn-sm radius-8 w-100 py-8 fw-semibold">Simpan</button>
-                                        </div>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
             </div>
             <div class="modal-footer py-14 px-24 border-top">
@@ -1285,8 +1132,7 @@ window.SPOTLIGHT_DATA = {
     arena: <?= json_encode(array_values(array_filter(array_merge($programs, $courses, $classes), fn($i) => !empty($i['carousel_enabled'])))) ?>,
     knowledge: <?= json_encode(array_values(array_filter(array_merge($knowledgeArticles, $knowledgeMedia), fn($i) => !empty($i['carousel_enabled'])))) ?>,
     regulation: <?= json_encode(array_values(array_filter($regulations, fn($i) => !empty($i['carousel_enabled'])))) ?>,
-    news: <?= json_encode(array_values(array_filter($news, fn($i) => !empty($i['carousel_enabled'])))) ?>,
-    event: <?= json_encode(array_values(array_filter($events, fn($i) => !empty($i['carousel_enabled'])))) ?>
+    news: <?= json_encode(array_values(array_filter($news, fn($i) => !empty($i['carousel_enabled'])))) ?>
 };
 
 document.addEventListener('DOMContentLoaded', function () {

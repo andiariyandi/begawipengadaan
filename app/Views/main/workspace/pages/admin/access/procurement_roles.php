@@ -22,7 +22,7 @@
                 ?>
                     <tr>
                         <td>
-                            <a href="<?= route_to('workspace.admin.access.users.detail', $a['user_id']) ?>" class="fw-bold text-navy text-decoration-none"><?= esc($a['user_name'] ?? '-') ?></a>
+                            <span role="button" tabindex="0" class="fw-bold text-navy ws-user-trigger d-inline-block" data-ws-user-id="<?= (int) $a['user_id'] ?>"><?= esc($a['user_name'] ?? '-') ?></span>
                             <div class="small text-muted"><?= esc($a['email'] ?? '-') ?></div>
                         </td>
                         <td><span class="badge bg-primary-subtle text-primary me-1"><?= esc($a['role_key'] ?? '') ?></span> <strong class="small text-navy"><?= esc($a['role_name'] ?? '-') ?></strong></td>

@@ -19,7 +19,10 @@ $preTestAttempt    = $preTestAttempt ?? null;
 $postTestAttempt   = $postTestAttempt ?? null;
 $selfPacedProgress = $selfPacedProgress ?? [];
 $rundownItems      = $rundownItems ?? [];
-$certificate       = $certificate ?? ($selfPacedProgress['certificate'] ?? []);
+$meetingPlatform   = $meetingPlatform ?? \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assessmentConfig, $event['meeting_url'] ?? null);
+$locationDisplay   = ! empty($event['location']) ? (string) $event['location'] : (($event['mode'] ?? 'online') === 'online' ? ($meetingPlatform['noun'] ?? 'Daring / Platform Online') : 'Pemerintah Provinsi Lampung');
+$docMaterials      = array_values(array_filter($materials, static fn($m): bool => ($m['category'] ?? '') !== 'virtual_background'));
+$virtualBgItems    = array_values(array_filter($materials, static fn($m): bool => ($m['category'] ?? '') === 'virtual_background'));
 
 $hasMaterials  = ! empty($materials);
 $hasPreTest    = (! empty($preTest['enabled']) && ! empty($preTest['questions']));
@@ -40,9 +43,10 @@ $modeLabel = match ($event['mode'] ?? 'online') {
 };
 
 $eventStatusText = match ($eventState ?? 'upcoming') {
-    'finished' => 'Selesai',
-    'ongoing'  => 'Berlangsung',
-    default    => 'Terjadwal',
+    'cancelled' => 'Dibatalkan Panitia',
+    'finished'  => 'Selesai',
+    'ongoing'   => 'Berlangsung',
+    default     => 'Terjadwal',
 };
 
 $hasCert       = (! empty($certificate) && ($certificate['status'] ?? '') === 'issued') || ! empty($selfPacedProgress['has_certificate']);
@@ -52,7 +56,9 @@ $hasRecording  = ! empty($selfPacedProgress['recording_embed_url']) || ! empty($
 
 // Choose smartest initial tab so participant immediately sees actionable content
 $defaultTab = 'info';
-if ($hasMaterials || $hasRecording || $isSelfPaced) {
+if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (! empty($hasAttended) || ($isSelfPaced && ! $hasMaterials && ! $hasRecording))) {
+    $defaultTab = 'assessments';
+} elseif ($hasMaterials || $hasRecording || $isSelfPaced) {
     $defaultTab = 'materials';
 } elseif ($hasPreTest || $hasPostTest) {
     $defaultTab = 'assessments';
@@ -79,7 +85,8 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                 </p>
             </div>
             <div class="wsp-hero__aside">
-                <a href="<?= route_to('workspace.participant.events') ?>" class="wsp-hero__btn wsp-hero__btn--ghost">
+                <?php $backEventsRoute = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer') ? 'workspace.trainer.events' : 'workspace.participant.events'; ?>
+                <a href="<?= route_to($backEventsRoute) ?>" class="wsp-hero__btn wsp-hero__btn--ghost">
                     <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
                     <span>Event Saya</span>
                 </a>
@@ -135,7 +142,23 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
     </nav>
 
     <!-- 3. Focal Approval Gate OR Presensi Action Strip -->
-    <?php if (! $isRegistrationApproved): ?>
+    <?php if (($eventState ?? '') === 'cancelled'): ?>
+        <div class="alert alert-danger border border-danger-subtle rounded-4 shadow-xs d-flex align-items-start gap-3 p-3 mb-3">
+            <iconify-icon icon="solar:close-circle-bold-duotone" class="fs-2 text-danger flex-shrink-0"></iconify-icon>
+            <div class="min-w-0">
+                <strong class="d-block text-danger-emphasis">Kegiatan Ini Telah Dibatalkan oleh Panitia</strong>
+                <p class="mb-0 small text-dark">
+                    <?= ! empty($event['cancellation_reason']) ? esc($event['cancellation_reason']) : 'Pelaksanaan acara dibatalkan/dijadwalkan ulang. Silakan cek katalog event lainnya di Portal Publik.' ?>
+                </p>
+            </div>
+        </div>
+    <?php elseif (! $isRegistrationApproved): ?>
+        <?php
+        $canReRegister = ($regStatusRaw === 'cancelled')
+            && ! in_array(strtolower((string) ($event['status'] ?? '')), ['cancelled', 'draft', 'archived'], true)
+            && ! empty($event['slug'])
+            && ($endTs >= $now || $isSelfPaced);
+        ?>
         <div class="wsp-state-banner wsp-state-banner--warning">
             <div class="wsp-state-banner__lead">
                 <div class="wsp-state-banner__icon wsp-kpi-card__icon--amber">
@@ -143,15 +166,22 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                 </div>
                 <div class="min-w-0">
                     <strong class="d-block" style="color: #082f5c;">
-                        <?= $regStatusRaw === 'cancelled' ? 'Akses Kegiatan Tidak Tersedia' : 'Menunggu Persetujuan Panitia' ?>
+                        <?= $regStatusRaw === 'cancelled' ? 'Pendaftaran Anda Dibatalkan' : 'Menunggu Persetujuan Panitia' ?>
                     </strong>
                     <p class="mb-0 text-muted small">
                         <?= $regStatusRaw === 'cancelled'
-                            ? 'Pendaftaran Anda telah dibatalkan atau tidak disetujui penyelenggara.'
+                            ? 'Akses ruang kegiatan ditutup karena pendaftaran dibatalkan atau tidak disetujui penyelenggara.'
                             : 'Tautan ruang sesi, presensi, materi, dan asesmen terbuka otomatis setelah pendaftaran disetujui.' ?>
                     </p>
                 </div>
             </div>
+            <?php if ($canReRegister): ?>
+                <div class="ms-auto flex-shrink-0">
+                    <a href="<?= site_url('event/' . $event['slug']) ?>" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                        <iconify-icon icon="solar:refresh-circle-bold-duotone" class="me-1"></iconify-icon>Daftar Ulang di Portal Event
+                    </a>
+                </div>
+            <?php endif; ?>
         </div>
     <?php elseif ($hasAttended): ?>
         <div id="presensi" class="wsp-ev-attended-bar">
@@ -207,9 +237,15 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
             <div class="d-flex align-items-center gap-2 small text-muted">
                 <iconify-icon icon="solar:clock-circle-bold-duotone" class="text-primary fs-5"></iconify-icon>
                 <span>
-                    <?= $isPresensiClosed
-                        ? ($isSelfPaced ? 'Sesi langsung telah berakhir. Event aktif dalam mode Pembelajaran Mandiri.' : 'Waktu presensi kehadiran telah ditutup penyelenggara.')
-                        : 'Presensi kehadiran belum dibuka. Form aktif otomatis saat sesi dimulai.' ?>
+                    <?php if ($isPresensiClosed): ?>
+                        <?php if ($isSelfPaced): ?>
+                            Sesi langsung telah berakhir. Event aktif dalam mode Pembelajaran Mandiri.
+                        <?php else: ?>
+                            Waktu presensi kehadiran telah ditutup<?php if (! empty($event['attendance_close_at'])): ?> pada <strong><?= esc(date('d M Y, H:i', strtotime($event['attendance_close_at']))) ?> WIB</strong><?php endif; ?>.
+                        <?php endif; ?>
+                    <?php else: ?>
+                        Presensi kehadiran belum dibuka. Form aktif otomatis saat sesi dimulai.
+                    <?php endif; ?>
                 </span>
             </div>
             <span class="small fw-bold text-dark"><?= $isPresensiClosed ? 'Ditutup' : 'Belum Dibuka' ?></span>
@@ -251,10 +287,19 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                 <div class="tab-content" id="eventRoomTabContent">
                     <!-- TAB A: MATERI & REKAMAN -->
                     <div class="tab-pane fade <?= $defaultTab === 'materials' ? 'show active' : '' ?>" id="ev-tab-mat" role="tabpanel">
-                        <?php if ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['instructions'])): ?>
+                        <?php if ($isRegistrationApproved && $isSelfPaced && (! empty($selfPacedProgress['instructions']) || ! empty($assessmentConfig['self_paced']['extended_until']))): ?>
                             <div class="p-3 rounded-3 bg-light border-start border-4 border-primary small text-dark mb-3">
-                                <strong class="d-block mb-1" style="color: #082f5c;">Petunjuk Pembelajaran Mandiri</strong>
-                                <?= nl2br(esc($selfPacedProgress['instructions'])) ?>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                    <strong style="color: #082f5c;">Petunjuk Pembelajaran Mandiri</strong>
+                                    <?php if (! empty($assessmentConfig['self_paced']['extended_until'])): ?>
+                                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill">
+                                            Batas Klaim: <?= esc(date('d M Y, H:i', strtotime((string) $assessmentConfig['self_paced']['extended_until']))) ?> WIB
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if (! empty($selfPacedProgress['instructions'])): ?>
+                                    <?= nl2br(esc($selfPacedProgress['instructions'])) ?>
+                                <?php endif; ?>
                             </div>
                         <?php endif; ?>
 
@@ -286,42 +331,89 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                             </div>
                         <?php elseif (! $hasMaterials): ?>
                             <div class="p-4 bg-light rounded-3 text-center text-muted small">
-                                Belum ada berkas materi presentasi yang diunggah panitia untuk kegiatan ini.
+                                Belum ada berkas materi atau virtual background yang diunggah panitia untuk kegiatan ini.
                             </div>
                         <?php else: ?>
-                            <div class="wsp-ev-mat-grid" id="sectionMaterials">
-                                <?php foreach ($materials as $mat): ?>
-                                    <?php
-                                    $ext   = strtolower($mat['extension'] ?? 'pdf');
-                                    $isPdf = ($ext === 'pdf');
-                                    ?>
-                                    <div class="wsp-ev-mat-card">
-                                        <div class="min-w-0">
-                                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                                <span class="small fw-bold text-uppercase text-primary"><?= esc($ext) ?></span>
-                                                <span class="text-muted font-monospace" style="font-size: 11px;"><?= esc($mat['size_human'] ?? '') ?></span>
-                                            </div>
-                                            <h3 class="h6 fw-bold text-dark mb-1 text-truncate" style="font-size: 13.5px;" title="<?= esc($mat['title']) ?>">
-                                                <?= esc($mat['title']) ?>
-                                            </h3>
-                                            <?php if (! empty($mat['speaker'])): ?>
-                                                <span class="d-block text-muted text-truncate" style="font-size: 11.5px;"><?= esc($mat['speaker']) ?></span>
-                                            <?php endif; ?>
-                                        </div>
-
-                                        <div class="d-flex gap-2">
-                                            <a href="<?= route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>" class="btn btn-primary btn-sm flex-grow-1 rounded-pill fw-semibold">
-                                                Unduh
-                                            </a>
-                                            <?php if ($isPdf): ?>
-                                                <a href="<?= esc($mat['url']) ?>" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill px-3" title="Preview PDF">
-                                                    <iconify-icon icon="solar:eye-linear"></iconify-icon>
-                                                </a>
-                                            <?php endif; ?>
-                                        </div>
+                            <?php if ($virtualBgItems !== []): ?>
+                                <div class="mb-4">
+                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                        <strong class="small text-navy"><i class="fas fa-image text-info me-1"></i>Virtual Background Resmi (<?= count($virtualBgItems) ?>)</strong>
+                                        <span class="small text-muted">Klik unduh untuk dipakai di <?= esc($meetingPlatform['label'] ?? 'Ruang Daring') ?></span>
                                     </div>
-                                <?php endforeach; ?>
-                            </div>
+                                    <div class="row g-2">
+                                        <?php foreach ($virtualBgItems as $vbg):
+                                            $vbgPreviewUrl = route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $vbg['id']) . '?inline=1';
+                                            $vbgDlUrl      = route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $vbg['id']);
+                                        ?>
+                                            <div class="col-12 col-sm-6">
+                                                <div class="border rounded-3 bg-light overflow-hidden h-100 d-flex flex-column">
+                                                    <a href="<?= $vbgPreviewUrl ?>" class="d-block bg-dark ws-vbg-preview-trigger" style="height: 120px;"
+                                                       data-title="<?= esc($vbg['title'], 'attr') ?>"
+                                                       data-src="<?= esc($vbgPreviewUrl, 'attr') ?>"
+                                                       data-dl="<?= esc($vbgDlUrl, 'attr') ?>">
+                                                        <img src="<?= $vbgPreviewUrl ?>" alt="<?= esc($vbg['title'], 'attr') ?>" class="w-100 h-100 object-fit-cover">
+                                                    </a>
+                                                    <div class="p-2 px-3 d-flex align-items-center justify-content-between gap-2 bg-white">
+                                                        <div class="min-w-0">
+                                                            <div class="fw-bold small text-dark text-truncate" title="<?= esc($vbg['title'], 'attr') ?>"><?= esc($vbg['title']) ?></div>
+                                                            <div class="text-muted" style="font-size: 11px;"><?= esc(strtoupper((string) ($vbg['extension'] ?? 'PNG'))) ?> &middot; <?= esc($vbg['size_human'] ?? '') ?></div>
+                                                        </div>
+                                                        <div class="d-flex gap-1 flex-shrink-0">
+                                                            <a href="<?= $vbgPreviewUrl ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-2 py-1 ws-vbg-preview-trigger"
+                                                               data-title="<?= esc($vbg['title'], 'attr') ?>"
+                                                               data-src="<?= esc($vbgPreviewUrl, 'attr') ?>"
+                                                               data-dl="<?= esc($vbgDlUrl, 'attr') ?>"
+                                                               title="Pratinjau Penuh">
+                                                                <iconify-icon icon="solar:eye-linear"></iconify-icon>
+                                                            </a>
+                                                            <a href="<?= $vbgDlUrl ?>" class="btn btn-primary btn-xs rounded-pill px-2.5 py-1 fw-semibold" title="Unduh Background">
+                                                                <iconify-icon icon="solar:download-minimalistic-bold-duotone" class="me-1"></iconify-icon>Unduh
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($docMaterials !== []): ?>
+                                <div class="wsp-ev-mat-grid" id="sectionMaterials">
+                                    <?php foreach ($docMaterials as $mat): ?>
+                                        <?php
+                                        $ext     = strtolower($mat['extension'] ?? 'pdf');
+                                        $isPdf   = ($ext === 'pdf');
+                                        $isImage = in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true);
+                                        ?>
+                                        <div class="wsp-ev-mat-card">
+                                            <div class="min-w-0">
+                                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                                    <span class="small fw-bold text-uppercase text-primary"><?= esc($ext) ?></span>
+                                                    <span class="text-muted font-monospace" style="font-size: 11px;"><?= esc($mat['size_human'] ?? '') ?></span>
+                                                </div>
+                                                <h3 class="h6 fw-bold text-dark mb-1 text-truncate" style="font-size: 13.5px;" title="<?= esc($mat['title']) ?>">
+                                                    <?= esc($mat['title']) ?>
+                                                </h3>
+                                                <?php if (! empty($mat['speaker'])): ?>
+                                                    <span class="d-block text-muted text-truncate" style="font-size: 11.5px;"><?= esc($mat['speaker']) ?></span>
+                                                <?php endif; ?>
+                                            </div>
+
+                                            <div class="d-flex gap-2">
+                                                <a href="<?= route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>" class="btn btn-primary btn-sm flex-grow-1 rounded-pill fw-semibold">
+                                                    Unduh
+                                                </a>
+                                                <?php if ($isPdf || $isImage): ?>
+                                                    <a href="<?= route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>?inline=1" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill px-3" title="<?= $isImage ? 'Lihat Gambar' : 'Preview PDF' ?>">
+                                                        <iconify-icon icon="solar:eye-linear"></iconify-icon>
+                                                    </a>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
 
@@ -423,10 +515,17 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <?php foreach ($rundownItems as $rItem): ?>
+                                        <?php foreach ($rundownItems as $rItem):
+                                            $rdStartTs = ! empty($rItem['start_time']) ? strtotime('1970-01-01 ' . $rItem['start_time'] . ':00 UTC') : false;
+                                            $rdEndTs   = ! empty($rItem['end_time']) ? strtotime('1970-01-01 ' . $rItem['end_time'] . ':00 UTC') : false;
+                                            $rdMins    = ($rdStartTs !== false && $rdEndTs !== false && $rdEndTs > $rdStartTs) ? (int) round(($rdEndTs - $rdStartTs) / 60) : 0;
+                                        ?>
                                             <tr>
-                                                <td class="font-monospace fw-semibold text-primary">
+                                                <td class="font-monospace fw-semibold text-primary text-nowrap">
                                                     <?= esc($rItem['start_time']) ?><?= ! empty($rItem['end_time']) ? ' - ' . esc($rItem['end_time']) : '' ?>
+                                                    <?php if ($rdMins > 0): ?>
+                                                        <span class="d-block text-muted fw-normal" style="font-size: 10.5px;">(<?= $rdMins ?> mnt)</span>
+                                                    <?php endif; ?>
                                                 </td>
                                                 <td>
                                                     <strong class="d-block text-dark"><?= esc($rItem['title']) ?></strong>
@@ -457,9 +556,9 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                 <?php if (! $isRegistrationApproved): ?>
                     <p class="small text-muted mb-0">Tautan ruang sesi dan lokasi tampil setelah pendaftaran disetujui.</p>
                 <?php elseif (! empty($event['meeting_url'])): ?>
-                    <p class="small text-muted mb-2">Masuk ruang pertemuan daring (Zoom / Google Meet):</p>
-                    <a href="<?= esc($event['meeting_url']) ?>" target="_blank" class="btn btn-success btn-sm w-100 rounded-pill py-2 fw-semibold">
-                        <iconify-icon icon="solar:square-top-down-bold-duotone" class="me-1"></iconify-icon>Buka Ruang Sesi
+                    <p class="small text-muted mb-2">Masuk ruang pertemuan daring (<?= esc($meetingPlatform['label'] ?? 'Online') ?>):</p>
+                    <a href="<?= esc($event['meeting_url']) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm w-100 rounded-pill py-2 fw-semibold">
+                        <iconify-icon icon="solar:square-top-down-bold-duotone" class="me-1"></iconify-icon><?= esc($meetingPlatform['button'] ?? 'Buka Ruang Sesi') ?>
                     </a>
                 <?php else: ?>
                     <p class="small text-muted mb-1">Mode: <strong class="text-dark"><?= esc($modeLabel) ?></strong></p>
@@ -467,9 +566,19 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                         <?= ! empty($event['location']) ? esc($event['location']) : 'Lokasi / tautan akan diinformasikan panitia.' ?>
                     </p>
                 <?php endif; ?>
+                <?php if (! empty($event['slug'])): ?>
+                    <div class="d-flex gap-2 mt-3 pt-2 border-top">
+                        <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode((string) $event['title']) ?>&dates=<?= date('Ymd\THis', $startTs) ?>/<?= date('Ymd\THis', $endTs) ?>&ctz=Asia/Jakarta&details=<?= urlencode((string) ($event['summary'] ?: $event['title'])) ?>&location=<?= urlencode($locationDisplay) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-xs rounded-pill flex-grow-1 py-1 small fw-semibold">
+                            <i class="far fa-calendar-plus me-1"></i>Google Calendar
+                        </a>
+                        <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-3 py-1 small fw-semibold" title="Unduh file .ICS">
+                            .ICS
+                        </a>
+                    </div>
+                <?php endif; ?>
             </div>
 
-            <!-- Sertifikat Event & Self-Paced Claim -->
+            <!-- Sertifikat Event & Checklist Kelayakan -->
             <div class="wsp-panel p-3">
                 <h2 class="wsp-panel__title mb-2">
                     <iconify-icon icon="solar:medal-ribbons-star-bold-duotone" class="text-warning fs-5"></iconify-icon>
@@ -478,37 +587,94 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
 
                 <?php if (! $isCertEnabled): ?>
                     <p class="small text-muted mb-0">Kegiatan ini diselenggarakan tanpa penerbitan sertifikat.</p>
-                <?php elseif ($hasCert && ! empty($certificate['id'])): ?>
-                    <div class="p-2 px-3 rounded-3 bg-success-subtle border border-success-subtle mb-2">
-                        <span class="d-block small fw-bold text-success">Sertifikat Resmi Terbit</span>
-                        <code class="fw-bold text-dark small"><?= esc($certificate['certificate_number'] ?? '-') ?></code>
-                    </div>
-                    <div class="d-grid gap-2">
-                        <a href="<?= route_to('workspace.participant.certificate.download', $certificate['id']) ?>" class="btn btn-success btn-sm rounded-pill py-2 fw-semibold">
-                            Unduh Sertifikat
-                        </a>
-                        <?php if (! empty($certificate['certificate_number'])): ?>
-                            <a href="<?= site_url('verifikasi-sertifikat/' . urlencode($certificate['certificate_number'])) ?>" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill py-1">
-                                Validasi Dokumen
-                            </a>
-                        <?php endif; ?>
-                    </div>
-                <?php elseif ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['is_eligible_for_cert'])): ?>
-                    <p class="small text-primary fw-semibold mb-2">Seluruh syarat Pembelajaran Mandiri terpenuhi.</p>
-                    <form action="<?= site_url('workspace/peserta/event-saya/' . ($event['slug'] ?: $event['id']) . '/klaim-sertifikat-mandiri') ?>" method="post">
-                        <?= csrf_field() ?>
-                        <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2 fw-bold">
-                            Klaim E-Sertifikat
-                        </button>
-                    </form>
                 <?php else: ?>
-                    <p class="small text-muted mb-0">
-                        <?= $hasAttended
-                            ? 'Kehadiran tercatat. Sertifikat sedang dalam antrean penerbitan.'
-                            : 'Sertifikat terbuka setelah Anda mengisi presensi atau menyelesaikan syarat evaluasi.' ?>
-                    </p>
+                    <?php
+                    $preReqOk     = ! $hasPreTest || $preAttempted;
+                    $postReqOk    = ! $hasPostTest || $postPassed;
+                    $minPostScore = (int) ($assessmentConfig['self_paced']['min_post_test_score'] ?? ($postTest['passing_score'] ?? 70));
+                    $spExtUntil   = $assessmentConfig['self_paced']['extended_until'] ?? null;
+                    ?>
+                    <ul class="list-unstyled small mb-3 d-flex flex-column gap-1">
+                        <li class="d-flex align-items-center justify-content-between">
+                            <span class="text-muted">1. Persetujuan Panitia</span>
+                            <span class="fw-bold <?= $isRegistrationApproved ? 'text-success' : 'text-warning' ?>"><?= $isRegistrationApproved ? '✓ Sah' : '○ Antre' ?></span>
+                        </li>
+                        <li class="d-flex align-items-center justify-content-between">
+                            <span class="text-muted">2. Kehadiran / Presensi</span>
+                            <span class="fw-bold <?= $hasAttended ? 'text-success' : 'text-muted' ?>"><?= $hasAttended ? '✓ Hadir' : ($isSelfPaced ? 'Via Post-Test (≥ ' . $minPostScore . ')' : '○ Belum') ?></span>
+                        </li>
+                        <?php if ($hasPreTest): ?>
+                            <li class="d-flex align-items-center justify-content-between">
+                                <span class="text-muted">3. Pre-Test Diagnostik</span>
+                                <span class="fw-bold <?= $preReqOk ? 'text-success' : 'text-muted' ?>"><?= $preReqOk ? '✓ Selesai' : '○ Belum' ?></span>
+                            </li>
+                        <?php endif; ?>
+                        <?php if ($hasPostTest): ?>
+                            <li class="d-flex align-items-center justify-content-between">
+                                <span class="text-muted"><?= $hasPreTest ? '4.' : '3.' ?> Post-Test (Min. <?= $minPostScore ?>)</span>
+                                <span class="fw-bold <?= $postReqOk ? 'text-success' : 'text-muted' ?>"><?= $postReqOk ? '✓ Lulus (' . (int) ($postTestAttempt['score'] ?? 0) . ')' : '○ Belum' ?></span>
+                            </li>
+                        <?php endif; ?>
+                    </ul>
+                    <?php if ($isSelfPaced && ! empty($spExtUntil)): ?>
+                        <p class="text-muted mb-2" style="font-size: 11.5px;">
+                            <iconify-icon icon="solar:calendar-mark-bold-duotone" class="text-primary me-1"></iconify-icon>
+                            Batas klaim mandiri s.d. <strong><?= esc(date('d M Y, H:i', strtotime((string) $spExtUntil))) ?> WIB</strong>
+                        </p>
+                    <?php endif; ?>
+
+                    <?php if ($hasCert && ! empty($certificate['id'])): ?>
+                        <div class="p-2 px-3 rounded-3 bg-success-subtle border border-success-subtle mb-2">
+                            <span class="d-block small fw-bold text-success">Sertifikat Resmi Terbit</span>
+                            <code class="fw-bold text-dark small"><?= esc($certificate['certificate_number'] ?? '-') ?></code>
+                        </div>
+                        <div class="d-grid gap-2">
+                            <a href="<?= route_to('workspace.participant.certificate.download', $certificate['id']) ?>" class="btn btn-success btn-sm rounded-pill py-2 fw-semibold">
+                                Unduh Sertifikat
+                            </a>
+                            <?php if (! empty($certificate['certificate_number'])): ?>
+                                <a href="<?= site_url('verifikasi-sertifikat/' . urlencode($certificate['certificate_number'])) ?>" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill py-1">
+                                    Validasi Dokumen
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    <?php elseif ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['is_eligible_for_cert'])): ?>
+                        <p class="small text-primary fw-semibold mb-2">Seluruh syarat Pembelajaran Mandiri terpenuhi.</p>
+                        <form action="<?= route_to('workspace.participant.event.claim-certificate', $event['slug'] ?: $event['id']) ?>" method="post">
+                            <?= csrf_field() ?>
+                            <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2 fw-bold">
+                                Klaim E-Sertifikat
+                            </button>
+                        </form>
+                    <?php else: ?>
+                        <p class="small text-muted mb-0">
+                            <?= $hasAttended
+                                ? 'Kehadiran tercatat. Sertifikat menunggu penerbitan panitia.'
+                                : 'Lengkapi syarat di atas untuk membuka penerbitan E-Sertifikat.' ?>
+                        </p>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
+
+            <?php if (! $hasAttended && ! $hasCert && ! in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true) && in_array($eventState ?? 'upcoming', ['upcoming', 'ongoing'], true)): ?>
+                <div class="wsp-panel p-3 border border-danger-subtle">
+                    <h2 class="wsp-panel__title mb-1 text-danger" style="font-size: 0.9rem;">
+                        <iconify-icon icon="solar:logout-3-bold-duotone" class="text-danger fs-5"></iconify-icon>
+                        <span>Pembatalan Kehadiran</span>
+                    </h2>
+                    <p class="text-muted small mb-2" style="font-size: 11.5px;">Berhalangan hadir? Batalkan pendaftaran agar kursi dapat dialihkan ke antrean waitlist.</p>
+                    <form action="<?= route_to('workspace.participant.event.cancel', $event['slug'] ?: $event['id']) ?>" method="post">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="btn btn-outline-danger btn-sm w-100 rounded-pill fw-semibold"
+                                data-confirm="Batalkan pendaftaran Anda pada event &quot;<?= esc($event['title'] ?? 'Event', 'attr') ?>&quot;? Kursi Anda akan dilepaskan."
+                                data-title="Batalkan Pendaftaran Event"
+                                data-type="danger"
+                                data-btn-text="Ya, Batalkan">
+                            Batalkan Pendaftaran
+                        </button>
+                    </form>
+                </div>
+            <?php endif; ?>
         </aside>
     </div>
 </div>
@@ -525,6 +691,10 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                         <h5 class="modal-title h6 fw-bold mb-0" id="modalTakePreTestLabel"><?= esc($preTest['title']) ?></h5>
                         <small class="text-white-50">Durasi: <?= (int) ($preTest['duration_minutes'] ?? 15) ?> Menit &bull; Passing Score: <?= (int) ($preTest['passing_score'] ?? 70) ?>%</small>
                     </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 ms-auto me-2">
+                    <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 ws-qz-progress" data-total="<?= count($preTest['questions']) ?>">0/<?= count($preTest['questions']) ?> dijawab</span>
+                    <span class="badge bg-light text-dark rounded-pill px-2.5 py-1 font-monospace ws-qz-timer" data-minutes="<?= (int) ($preTest['duration_minutes'] ?? 15) ?>">--:--</span>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -581,7 +751,7 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
             <div class="modal-header ws-modal-head--navy py-3 px-4">
                 <div>
                     <h5 class="modal-title fw-bold mb-0" id="modalPreTestReviewLabel">Hasil &amp; Pembahasan Pre-Test</h5>
-                    <small class="text-white-50">Skor Anda: <strong class="<?= $prePassed ? 'text-warning' : 'text-danger-subtle' ?>"><?= (int) $preTestAttempt['score'] ?> / 100</strong> (<?= (int) $preTestAttempt['correct_count'] ?> dari <?= (int) $preTestAttempt['total_questions'] ?> Benar)</small>
+                    <small class="text-white-50">Skor Anda: <strong class="<?= $prePassed ? 'text-warning' : 'text-danger-subtle' ?>"><?= (int) $preTestAttempt['score'] ?> / 100</strong> (<?= (int) $preTestAttempt['correct_count'] ?> dari <?= (int) $preTestAttempt['total_questions'] ?> Benar &bull; Min. Lulus <?= (int) ($preTest['passing_score'] ?? 70) ?>)</small>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -651,6 +821,10 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
                         <small class="text-white-50">Durasi: <?= (int) ($postTest['duration_minutes'] ?? 15) ?> Menit &bull; Passing Score: <?= (int) ($postTest['passing_score'] ?? 70) ?>%</small>
                     </div>
                 </div>
+                <div class="d-flex align-items-center gap-2 ms-auto me-2">
+                    <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 ws-qz-progress" data-total="<?= count($postTest['questions']) ?>">0/<?= count($postTest['questions']) ?> dijawab</span>
+                    <span class="badge bg-light text-dark rounded-pill px-2.5 py-1 font-monospace ws-qz-timer" data-minutes="<?= (int) ($postTest['duration_minutes'] ?? 15) ?>">--:--</span>
+                </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post">
@@ -706,7 +880,7 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
             <div class="modal-header ws-modal-head--navy py-3 px-4">
                 <div>
                     <h5 class="modal-title fw-bold mb-0" id="modalPostTestReviewLabel">Hasil &amp; Pembahasan Post-Test</h5>
-                    <small class="text-white-50">Skor Anda: <strong class="<?= $postPassed ? 'text-warning' : 'text-danger-subtle' ?>"><?= (int) $postTestAttempt['score'] ?> / 100</strong> (<?= (int) $postTestAttempt['correct_count'] ?> dari <?= (int) $postTestAttempt['total_questions'] ?> Benar)</small>
+                    <small class="text-white-50">Skor Anda: <strong class="<?= $postPassed ? 'text-warning' : 'text-danger-subtle' ?>"><?= (int) $postTestAttempt['score'] ?> / 100</strong> (<?= (int) $postTestAttempt['correct_count'] ?> dari <?= (int) $postTestAttempt['total_questions'] ?> Benar &bull; Min. Lulus <?= (int) ($postTest['passing_score'] ?? 70) ?>)</small>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -763,5 +937,98 @@ if ($hasMaterials || $hasRecording || $isSelfPaced) {
     </div>
 </div>
 <?php endif; ?>
+
+<div class="modal fade" id="wsVbgPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow overflow-hidden">
+            <div class="modal-header ws-modal-head--navy py-2 px-4">
+                <h5 class="modal-title h6 fw-bold mb-0" id="wsVbgPreviewTitle">Virtual Background</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-2 bg-dark text-center">
+                <img id="wsVbgPreviewImg" src="" alt="Virtual Background" class="img-fluid rounded-2" style="max-height: 70vh; object-fit: contain;">
+            </div>
+            <div class="modal-footer bg-white py-2 px-4 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>
+                <a id="wsVbgPreviewDl" href="#" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold">
+                    <iconify-icon icon="solar:download-minimalistic-bold-duotone" class="me-1"></iconify-icon>Unduh Gambar
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var vbgModalEl = document.getElementById('wsVbgPreviewModal');
+    if (vbgModalEl && typeof bootstrap !== 'undefined') {
+        document.addEventListener('click', function (ev) {
+            var trg = ev.target && ev.target.closest ? ev.target.closest('.ws-vbg-preview-trigger') : null;
+            if (!trg) return;
+            ev.preventDefault();
+            var tEl = document.getElementById('wsVbgPreviewTitle');
+            var iEl = document.getElementById('wsVbgPreviewImg');
+            var dEl = document.getElementById('wsVbgPreviewDl');
+            if (tEl) tEl.textContent = trg.dataset.title || 'Virtual Background';
+            if (iEl) iEl.src = trg.dataset.src || '';
+            if (dEl) dEl.href = trg.dataset.dl || '#';
+            bootstrap.Modal.getOrCreateInstance(vbgModalEl).show();
+        });
+    }
+    document.querySelectorAll('#modalTakePreTest, #modalTakePostTest').forEach(function (modalEl) {
+        var progressBadge = modalEl.querySelector('.ws-qz-progress');
+        var timerBadge = modalEl.querySelector('.ws-qz-timer');
+        var total = parseInt(progressBadge?.dataset.total || '0', 10);
+        var durationMin = parseInt(timerBadge?.dataset.minutes || '15', 10);
+        var timerId = null;
+
+        function updateProgress() {
+            var groups = new Set();
+            modalEl.querySelectorAll('input[type="radio"]:checked').forEach(function (inp) {
+                groups.add(inp.name);
+            });
+            modalEl.querySelectorAll('label.form-check').forEach(function (lbl) {
+                var r = lbl.querySelector('input[type="radio"]');
+                lbl.classList.toggle('border-primary', !!(r && r.checked));
+                lbl.classList.toggle('bg-primary-subtle', !!(r && r.checked));
+                lbl.classList.toggle('bg-light', !(r && r.checked));
+            });
+            if (progressBadge) {
+                progressBadge.textContent = groups.size + '/' + total + ' dijawab';
+                progressBadge.className = 'badge rounded-pill px-2.5 py-1 ws-qz-progress ' + (groups.size >= total && total > 0 ? 'bg-success text-white' : 'bg-warning text-dark');
+            }
+        }
+
+        modalEl.addEventListener('change', updateProgress);
+        modalEl.addEventListener('shown.bs.modal', function () {
+            updateProgress();
+            if (!timerBadge || timerId) return;
+            var left = Math.max(60, durationMin * 60);
+            function tick() {
+                var m = Math.floor(left / 60);
+                var s = left % 60;
+                if (left <= 0) {
+                    timerBadge.textContent = '00:00 · Habis';
+                    timerBadge.className = 'badge rounded-pill px-2.5 py-1 font-monospace ws-qz-timer bg-danger text-white';
+                    var mb = modalEl.querySelector('.modal-body');
+                    if (mb && !mb.querySelector('.ws-qz-expired-alert')) {
+                        var ex = document.createElement('div');
+                        ex.className = 'alert alert-warning border-0 rounded-3 small mb-3 ws-qz-expired-alert';
+                        ex.innerHTML = '<i class="fas fa-clock me-1"></i><strong>Waktu Pengerjaan Telah Habis.</strong> Silakan periksa dan segera kirimkan jawaban Anda.';
+                        mb.insertBefore(ex, mb.firstChild);
+                    }
+                    clearInterval(timerId);
+                    return;
+                }
+                timerBadge.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+                timerBadge.className = 'badge rounded-pill px-2.5 py-1 font-monospace ws-qz-timer ' + (left <= 60 ? 'bg-danger text-white' : 'bg-light text-dark');
+                left--;
+            }
+            tick();
+            timerId = setInterval(tick, 1000);
+        });
+    });
+});
+</script>
 
 <?= $this->endSection() ?>

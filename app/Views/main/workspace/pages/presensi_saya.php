@@ -2,11 +2,15 @@
 
 <?= $this->section('content') ?>
 <?php
-$attendances    = $attendances ?? [];
-$summary        = $summary ?? [];
+$attendances          = $attendances ?? [];
+$openAttendanceEvents = $openAttendanceEvents ?? [];
+$summary              = $summary ?? [];
 $sectionContent = $sectionContent ?? [];
 $totalCount     = (int) ($summary['total'] ?? count($attendances));
 $presentCount   = (int) ($summary['present'] ?? 0);
+$isTrainerCtx   = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer');
+$evListRoute    = $isTrainerCtx ? 'workspace.trainer.events' : 'workspace.participant.events';
+$evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
 ?>
 
 <div class="wsp-shell">
@@ -24,7 +28,7 @@ $presentCount   = (int) ($summary['present'] ?? 0);
                 </div>
             </div>
             <div class="wsp-hero__aside">
-                <a href="<?= route_to('workspace.participant.events') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
+                <a href="<?= route_to($evListRoute) ?>" class="wsp-hero__btn wsp-hero__btn--accent">
                     <iconify-icon icon="solar:calendar-mark-bold-duotone"></iconify-icon>
                     <span>Event Saya</span>
                 </a>
@@ -68,6 +72,31 @@ $presentCount   = (int) ($summary['present'] ?? 0);
             </form>
         </div>
     </section>
+
+    <?php if ($openAttendanceEvents !== []): ?>
+        <section class="wsp-panel p-3 border border-success-subtle bg-success-subtle bg-opacity-25">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h6 fw-bold text-success-emphasis mb-0">
+                    <iconify-icon icon="solar:door-open-bold-duotone" class="me-1"></iconify-icon>
+                    Presensi Sedang Dibuka Sekarang (<?= count($openAttendanceEvents) ?>)
+                </h2>
+                <span class="small text-muted">Belum tercatat hadir</span>
+            </div>
+            <div class="d-flex flex-column gap-2">
+                <?php foreach ($openAttendanceEvents as $oe): ?>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 bg-white rounded-3 border">
+                        <div class="min-w-0">
+                            <strong class="small d-block text-navy text-truncate"><?= esc($oe['title']) ?></strong>
+                            <small class="text-muted"><?= ! empty($oe['start_at']) ? date('d M Y, H:i', strtotime($oe['start_at'])) . ' WIB' : '' ?> &middot; <?= esc(ucfirst((string) ($oe['mode'] ?? 'online'))) ?></small>
+                        </div>
+                        <a href="<?= route_to($evDetailRoute, (string) ($oe['slug'] ?: $oe['event_id'])) ?>#presensi" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+                            Buka Ruang &amp; Check-In
+                        </a>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <!-- 3. Compact Attendance History Panel -->
     <section class="wsp-panel">
@@ -122,11 +151,18 @@ $presentCount   = (int) ($summary['present'] ?? 0);
                                 'excused', 'izin'   => 'Izin',
                                 default             => ucfirst($statusRaw),
                             };
+                            $statusIcon = match ($statusRaw) {
+                                'present', 'hadir'  => 'fas fa-check-circle',
+                                'absent', 'alpa'    => 'fas fa-times-circle',
+                                'late', 'terlambat' => 'fas fa-clock',
+                                'excused', 'izin'   => 'fas fa-file-alt',
+                                default             => 'fas fa-info-circle',
+                            };
                             ?>
                             <tr>
                                 <td>
                                     <?php if (! empty($att['event_id'])): ?>
-                                        <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="fw-bold text-decoration-none d-block" style="color: #082f5c;">
+                                        <a href="<?= route_to($evDetailRoute, (string) ($att['event_slug'] ?: $att['event_id'])) ?>" class="fw-bold text-decoration-none d-block" style="color: #082f5c;">
                                             <?= esc($att['event_title']) ?>
                                         </a>
                                     <?php else: ?>
@@ -141,7 +177,7 @@ $presentCount   = (int) ($summary['present'] ?? 0);
                                 </td>
                                 <td>
                                     <span class="badge <?= $badge ?> rounded-pill px-3 py-1 fw-semibold">
-                                        <i class="fas fa-check-circle me-1"></i> <?= esc($statusLabel) ?>
+                                        <i class="<?= $statusIcon ?> me-1"></i> <?= esc($statusLabel) ?>
                                     </span>
                                 </td>
                                 <td class="text-muted small">
@@ -152,7 +188,7 @@ $presentCount   = (int) ($summary['present'] ?? 0);
                                 </td>
                                 <td class="text-end">
                                     <?php if (! empty($att['event_id'])): ?>
-                                        <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                        <a href="<?= route_to($evDetailRoute, (string) ($att['event_slug'] ?: $att['event_id'])) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                                             Ruang Event
                                         </a>
                                     <?php endif; ?>

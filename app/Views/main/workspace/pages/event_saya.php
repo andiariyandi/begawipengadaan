@@ -2,11 +2,15 @@
 
 <?= $this->section('content') ?>
 <?php
-$events            = $events ?? [];
-$historyEvents     = $historyEvents ?? [];
-$pendingEvents     = $pendingEvents ?? [];
-$attendanceEvents  = $attendanceEvents ?? [];
-$certificateEvents = $certificateEvents ?? [];
+$events               = $events ?? [];
+$historyEvents        = $historyEvents ?? [];
+$pendingEvents        = $pendingEvents ?? [];
+$attendanceEvents     = $attendanceEvents ?? [];
+$openAttendanceEvents = $openAttendanceEvents ?? [];
+$certificateEvents    = $certificateEvents ?? [];
+$isTrainerCtx         = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer');
+$evDetailRouteName    = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
+$evAttRouteName       = $isTrainerCtx ? 'workspace.trainer.attendance' : 'workspace.participant.attendance';
 
 if ($pendingEvents === [] && $events !== []) {
     foreach ($events as $evItem) {
@@ -30,7 +34,9 @@ $fmtEventLatestTs = static function (array $row): int {
 };
 
 $renderEventCard = static function (array $ev, string $context = 'all') use ($fmtEventLatestTs): string {
-    $now        = time();
+    $isTrainerRoute   = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer');
+    $detailRouteName  = $isTrainerRoute ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
+    $now              = time();
     $eventId    = (int) ($ev['event_id'] ?? 0);
     $startAt    = ! empty($ev['start_at']) ? strtotime($ev['start_at']) : $now;
     $endAt      = ! empty($ev['end_at']) ? strtotime($ev['end_at']) : $now;
@@ -40,15 +46,27 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
     $isFinished = ! empty($ev['is_finished']) || (($ev['event_status'] ?? '') === 'finished' || $endAt < $now);
     $isOngoing  = ! empty($ev['is_ongoing']) || (! $isFinished && $startAt <= $now && $endAt >= $now);
 
-    if ($isPending) {
+    $isEventCancelled = ! empty($ev['is_event_cancelled']) || strtolower((string) ($ev['event_status'] ?? '')) === 'cancelled';
+    $isSelfPacedActive = ! $isEventCancelled && ! empty($ev['is_self_paced_active']);
+
+    if ($isEventCancelled) {
+        $statusClass = 'bg-danger text-white';
+        $statusLabel = 'Acara Dibatalkan';
+    } elseif ($isPending) {
         $statusClass = 'bg-warning text-dark';
         $statusLabel = 'Pending';
     } elseif ($regStatus === 'cancelled') {
         $statusClass = 'bg-secondary text-white';
         $statusLabel = 'Dibatalkan';
-    } elseif (in_array($regStatus, ['rejected', 'no_show'], true)) {
+    } elseif ($regStatus === 'no_show') {
+        $statusClass = 'bg-danger text-white';
+        $statusLabel = 'Tidak Hadir';
+    } elseif ($regStatus === 'rejected') {
         $statusClass = 'bg-danger text-white';
         $statusLabel = 'Ditolak';
+    } elseif ($isSelfPacedActive) {
+        $statusClass = 'bg-primary text-white';
+        $statusLabel = 'Mandiri Buka';
     } elseif ($isFinished) {
         $statusClass = 'bg-primary text-white';
         $statusLabel = 'Selesai';
@@ -67,12 +85,13 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
         default                 => 'Online',
     };
 
-    $detailUrl = route_to('workspace.participant.event.detail', (string) $eventId);
-    $coverUrl  = ! empty($ev['cover_file_id'])
+    $detailUrl = route_to($detailRouteName, (string) ($ev['slug'] ?: $eventId));
+    $coverUrl  = $ev['cover_url'] ?? (! empty($ev['cover_file_id'])
         ? site_url('file/' . (int) $ev['cover_file_id'])
-        : (! empty($ev['cover_path']) ? (str_starts_with((string) $ev['cover_path'], 'http') ? $ev['cover_path'] : base_url($ev['cover_path'])) : null);
+        : (! empty($ev['cover_path']) ? (str_starts_with((string) $ev['cover_path'], 'http') ? $ev['cover_path'] : base_url($ev['cover_path'])) : null));
 
-    $searchBlob = strtolower(($ev['title'] ?? '') . ' ' . ($ev['type'] ?? '') . ' ' . ($ev['location'] ?? ''));
+    $typeRaw    = strtolower((string) ($ev['type'] ?? 'webinar'));
+    $searchBlob = strtolower(($ev['title'] ?? '') . ' ' . $typeRaw . ' ' . ($ev['location'] ?? ''));
     $latestTs   = $fmtEventLatestTs($ev);
 
     ob_start();
@@ -80,6 +99,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
     <article class="wsp-class-card ws-paginated-item ws-event-card-item"
              data-title="<?= esc($searchBlob) ?>"
              data-mode="<?= esc($modeRaw) ?>"
+             data-type="<?= esc($typeRaw) ?>"
              data-latest="<?= $latestTs ?>"
              data-event-id="<?= $eventId ?>"
              data-name="<?= esc($ev['title'] ?? '') ?>">
@@ -103,6 +123,8 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 <span class="wsp-card-pct-pill text-success-emphasis" style="background: rgba(220, 252, 231, 0.94); color: #15803d !important;">Hadir</span>
             <?php elseif ($isApproved && ! empty($ev['is_presensi_active'])): ?>
                 <span class="wsp-card-pct-pill">Presensi Buka</span>
+            <?php elseif ($isApproved && $isSelfPacedActive && empty($ev['certificate_id'])): ?>
+                <span class="wsp-card-pct-pill" style="background: rgba(219, 234, 254, 0.95); color: #1d4ed8 !important;">Mandiri</span>
             <?php endif; ?>
         </div>
 
@@ -113,7 +135,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 </h2>
                 <div class="wsp-class-card__course mt-1">
                     <iconify-icon icon="solar:map-point-bold-duotone" class="text-danger flex-shrink-0"></iconify-icon>
-                    <span><?= ! empty($ev['location']) ? esc($ev['location']) : esc($modeLabel . ' Terjadwal') ?></span>
+                    <span><?= ! empty($ev['location']) ? esc($ev['location']) : esc($modeRaw === 'online' ? ($ev['platform_noun'] ?? 'Daring / Platform Online') : ($modeLabel . ' Terjadwal')) ?></span>
                 </div>
             </div>
 
@@ -133,15 +155,25 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                         <iconify-icon icon="solar:qr-code-bold-duotone"></iconify-icon>
                         <span>Presensi</span>
                     </a>
-                <?php elseif (! empty($ev['certificate_id']) && ($ev['certificate_status'] ?? '') === 'issued' && $context === 'finished'): ?>
+                <?php elseif (! empty($ev['certificate_id']) && ($ev['certificate_status'] ?? '') === 'issued'): ?>
                     <a href="<?= route_to('workspace.participant.certificate.download', (string) $ev['certificate_id']) ?>" class="btn btn-success btn-sm flex-grow-1">
                         <iconify-icon icon="solar:download-minimalistic-bold-duotone"></iconify-icon>
                         <span>Sertifikat</span>
                     </a>
+                <?php elseif ($isApproved && $isSelfPacedActive): ?>
+                    <a href="<?= $detailUrl ?>" class="btn btn-primary btn-sm flex-grow-1">
+                        <iconify-icon icon="solar:play-circle-bold-duotone"></iconify-icon>
+                        <span>Pelajari Mandiri</span>
+                    </a>
                 <?php else: ?>
-                    <a href="<?= $detailUrl ?>" class="btn <?= $isApproved ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm flex-grow-1">
-                        <iconify-icon icon="<?= $isApproved ? 'solar:login-3-bold-duotone' : 'solar:clock-circle-linear' ?>"></iconify-icon>
-                        <span><?= $isApproved ? 'Masuk Event' : 'Cek Status' ?></span>
+                    <a href="<?= $detailUrl ?>" class="btn <?= $isApproved && ! $isEventCancelled ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm flex-grow-1">
+                        <iconify-icon icon="<?= $isApproved && ! $isEventCancelled ? 'solar:login-3-bold-duotone' : 'solar:clock-circle-linear' ?>"></iconify-icon>
+                        <span><?= $isEventCancelled ? 'Lihat Info' : ($isApproved ? 'Masuk Event' : 'Cek Status') ?></span>
+                    </a>
+                <?php endif; ?>
+                <?php if (! $isFinished && ! $isEventCancelled && ! empty($ev['slug'])): ?>
+                    <a href="<?= route_to('public.events.ics', $ev['slug']) ?>" class="btn btn-outline-secondary btn-sm" title="Unduh Jadwal (.ics)">
+                        <iconify-icon icon="solar:calendar-add-bold-duotone"></iconify-icon>
                     </a>
                 <?php endif; ?>
                 <a href="<?= $detailUrl ?>" class="btn btn-outline-secondary btn-sm" title="Detail Event">
@@ -207,6 +239,24 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
         </div>
     </section>
 
+    <?php if ($openAttendanceEvents !== []): ?>
+        <div class="alert alert-success border border-success-subtle rounded-4 shadow-xs d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3">
+            <div class="d-flex align-items-center gap-2 small">
+                <iconify-icon icon="solar:qr-code-bold-duotone" class="fs-4 text-success flex-shrink-0"></iconify-icon>
+                <div>
+                    <strong class="text-success-emphasis">Presensi Sedang Dibuka!</strong>
+                    <span class="text-muted">Anda terdaftar di <?= count($openAttendanceEvents) ?> agenda yang membuka check-in:</span>
+                    <?php foreach (array_slice($openAttendanceEvents, 0, 2) as $oeIdx => $oe): ?>
+                        <?= $oeIdx > 0 ? ', ' : '' ?><a href="<?= route_to($evDetailRouteName, (string) ($oe['slug'] ?: $oe['event_id'])) ?>#presensi" class="fw-bold text-success-emphasis text-decoration-underline"><?= esc($oe['title']) ?></a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <a href="<?= route_to($evDetailRouteName, (string) ($openAttendanceEvents[0]['slug'] ?: $openAttendanceEvents[0]['event_id'])) ?>#presensi" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+                Check-In Sekarang
+            </a>
+        </div>
+    <?php endif; ?>
+
     <!-- 3. Unified Single Toolbar: Tabs + Search + Mode + Sort -->
     <div class="wsp-unified-bar">
         <ul class="nav wsp-tabs" id="eventTab" role="tablist">
@@ -252,6 +302,17 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
                 <input type="text" id="wsEventSearchInput" class="form-control" placeholder="Cari judul atau lokasi event...">
             </div>
+            <select id="wsEventTypeSelect" class="form-select wsp-sort-select" aria-label="Filter tipe event">
+                <option value="all" selected>Semua Tipe</option>
+                <option value="webinar">Webinar</option>
+                <option value="bimtek">Bimtek</option>
+                <option value="workshop">Workshop</option>
+                <option value="sosialisasi">Sosialisasi</option>
+                <option value="seminar">Seminar</option>
+                <option value="pelatihan">Pelatihan</option>
+                <option value="rakor">Rapat Koordinasi</option>
+                <option value="klinik">Klinik Pengadaan</option>
+            </select>
             <select id="wsEventModeSelect" class="form-select wsp-sort-select" aria-label="Filter mode event">
                 <option value="all" selected>Semua Mode</option>
                 <option value="online">Online</option>
@@ -263,6 +324,9 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 <option value="name-asc">Judul Event (A-Z)</option>
                 <option value="oldest-asc">Event Terlama</option>
             </select>
+            <button type="button" id="wsEventResetBtn" class="btn btn-sm btn-outline-secondary rounded-3 d-none" title="Reset Pencarian & Filter">
+                <i class="fas fa-times me-1"></i>Reset
+            </button>
         </div>
     </div>
 
@@ -338,10 +402,31 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                         <h2 class="wsp-panel__title">Daftar Kehadiran Event</h2>
                         <span class="small text-muted">Riwayat presensi resmi yang tercatat untuk akun Anda</span>
                     </div>
-                    <a href="<?= route_to('workspace.participant.attendance') ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                    <a href="<?= route_to($evAttRouteName) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                         Buka Halaman Presensi
                     </a>
                 </div>
+
+                <?php if ($openAttendanceEvents !== []): ?>
+                    <div class="mb-3 p-3 rounded-3 bg-success-subtle border border-success-subtle">
+                        <div class="small fw-bold text-success-emphasis mb-2">
+                            <i class="fas fa-door-open me-1"></i>Presensi Sedang Dibuka (Belum Check-In)
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            <?php foreach ($openAttendanceEvents as $oe): ?>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 bg-white rounded-3 border">
+                                    <div class="min-w-0">
+                                        <strong class="small d-block text-navy text-truncate"><?= esc($oe['title']) ?></strong>
+                                        <small class="text-muted"><?= ! empty($oe['start_at']) ? date('d M Y, H:i', strtotime($oe['start_at'])) . ' WIB' : '' ?></small>
+                                    </div>
+                                    <a href="<?= route_to($evDetailRouteName, (string) ($oe['slug'] ?: $oe['event_id'])) ?>#presensi" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+                                        Isi Presensi
+                                    </a>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <?php if ($attendanceEvents === []): ?>
                     <div class="text-center py-4 text-muted small">
@@ -377,7 +462,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                                             <?= ! empty($att['attendance_recorded_at']) ? esc(date('d/m/Y H:i', strtotime($att['attendance_recorded_at']))) . ' WIB' : '-' ?>
                                         </td>
                                         <td class="text-end">
-                                            <a href="<?= route_to('workspace.participant.event.detail', (string) $att['event_id']) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                            <a href="<?= route_to($evDetailRouteName, (string) ($att['slug'] ?: $att['event_id'])) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                                                 Detail
                                             </a>
                                         </td>
@@ -407,21 +492,35 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                         <article class="wsp-class-card ws-paginated-item ws-event-card-item"
                                  data-title="<?= esc(strtolower(($cev['title'] ?? '') . ' ' . ($cev['certificate_number'] ?? ''))) ?>"
                                  data-mode="<?= esc(strtolower($cev['mode'] ?? 'online')) ?>"
+                                 data-type="<?= esc(strtolower($cev['type'] ?? 'webinar')) ?>"
                                  data-latest="<?= $latestTs ?>"
                                  data-event-id="<?= (int) $cev['event_id'] ?>"
                                  data-name="<?= esc($cev['title'] ?? '') ?>">
+                            <div class="wsp-class-card__cover" style="height: 110px;">
+                                <?php if (! empty($cev['cover_url'])): ?>
+                                    <img src="<?= esc($cev['cover_url']) ?>" alt="<?= esc($cev['title']) ?>" onerror="this.style.display='none';">
+                                <?php endif; ?>
+                                <div class="wsp-class-card__scrim"></div>
+                                <span class="wsp-class-card__code"><?= esc(strtoupper($cev['type'] ?? 'EVENT')) ?></span>
+                                <span class="wsp-card-pct-pill" style="background: rgba(220, 252, 231, 0.94); color: #15803d !important;">Terbit</span>
+                            </div>
                             <div class="wsp-class-card__body">
-                                <span class="small fw-bold text-success text-uppercase" style="font-size: 10.5px;">Sertifikat Resmi</span>
                                 <h3 class="wsp-class-card__title"><?= esc($cev['title']) ?></h3>
                                 <div class="small text-muted">
-                                    No: <code class="text-dark fw-bold"><?= esc($cev['certificate_number']) ?></code>
+                                    <div>No: <code class="text-dark fw-bold"><?= esc($cev['certificate_number']) ?></code></div>
+                                    <div><i class="far fa-calendar-alt text-primary me-1"></i><?= ! empty($cev['start_at']) ? esc(date('d M Y', strtotime($cev['start_at']))) : '-' ?></div>
                                 </div>
                                 <div class="wsp-class-card__actions">
                                     <a href="<?= route_to('workspace.participant.certificate.download', $cev['certificate_id']) ?>" class="btn btn-success btn-sm flex-grow-1">
                                         <iconify-icon icon="solar:download-minimalistic-bold-duotone"></iconify-icon>
                                         <span>Unduh PDF</span>
                                     </a>
-                                    <a href="<?= route_to('workspace.participant.event.detail', (string) $cev['event_id']) ?>" class="btn btn-outline-secondary btn-sm" title="Detail Event">
+                                    <?php if (! empty($cev['certificate_number'])): ?>
+                                        <a href="<?= site_url('verifikasi-sertifikat/' . urlencode($cev['certificate_number'])) ?>" target="_blank" class="btn btn-outline-primary btn-sm" title="Validasi Publik QR">
+                                            <iconify-icon icon="solar:shield-check-bold-duotone"></iconify-icon>
+                                        </a>
+                                    <?php endif; ?>
+                                    <a href="<?= route_to($evDetailRouteName, (string) ($cev['slug'] ?: $cev['event_id'])) ?>" class="btn btn-outline-secondary btn-sm" title="Detail Event">
                                         <iconify-icon icon="solar:info-circle-linear"></iconify-icon>
                                     </a>
                                 </div>
@@ -437,10 +536,13 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const searchInput = document.getElementById('wsEventSearchInput');
+    const typeSelect = document.getElementById('wsEventTypeSelect');
     const modeSelect = document.getElementById('wsEventModeSelect');
     const sortSelect = document.getElementById('wsEventSortSelect');
+    const resetBtn = document.getElementById('wsEventResetBtn');
     const tabContent = document.getElementById('eventTabContent');
 
+    let currentType = 'all';
     let currentMode = 'all';
     let currentSearch = '';
     let currentSort = 'latest-desc';
@@ -449,11 +551,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const activePane = tabContent ? tabContent.querySelector('.tab-pane.active') : document;
         if (!activePane) return;
 
+        const isFiltering = (currentSearch !== '' || currentMode !== 'all' || currentType !== 'all');
+        if (resetBtn) {
+            resetBtn.classList.toggle('d-none', !isFiltering);
+        }
+
         const items = activePane.querySelectorAll('.ws-event-card-item');
         const paginationCtrl = activePane.querySelector('.ws-pagination-controls');
         if (!items || items.length === 0) return;
-
-        const isFiltering = (currentSearch !== '' || currentMode !== 'all');
 
         if (!isFiltering && paginationCtrl) {
             paginationCtrl.style.display = '';
@@ -475,10 +580,12 @@ document.addEventListener('DOMContentLoaded', function () {
         items.forEach(item => {
             const title = (item.getAttribute('data-title') || '').toLowerCase();
             const mode = (item.getAttribute('data-mode') || 'online').toLowerCase();
+            const type = (item.getAttribute('data-type') || 'webinar').toLowerCase();
             const matchSearch = currentSearch === '' || title.includes(currentSearch);
+            const matchType = currentType === 'all' || type === currentType;
             const matchMode = currentMode === 'all' || mode === currentMode || (currentMode === 'offline' && mode === 'tatap_muka');
 
-            if (matchSearch && matchMode) {
+            if (matchSearch && matchType && matchMode) {
                 item.classList.remove('d-none');
                 item.style.display = '';
                 visibleCount++;
@@ -538,6 +645,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    if (typeSelect) {
+        typeSelect.addEventListener('change', function () {
+            currentType = this.value || 'all';
+            filterEvents();
+        });
+    }
+
     if (modeSelect) {
         modeSelect.addEventListener('change', function () {
             currentMode = this.value || 'all';
@@ -559,6 +673,18 @@ document.addEventListener('DOMContentLoaded', function () {
             filterEvents();
         });
     });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function () {
+            currentSearch = '';
+            currentType = 'all';
+            currentMode = 'all';
+            if (searchInput) searchInput.value = '';
+            if (typeSelect) typeSelect.value = 'all';
+            if (modeSelect) modeSelect.value = 'all';
+            filterEvents();
+        });
+    }
 });
 </script>
 <?= $this->endSection() ?>

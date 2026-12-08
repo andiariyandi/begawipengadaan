@@ -204,7 +204,7 @@ class FileController extends Controller
                 $isRegistered = $db->table('event_registrations')
                     ->where('event_id', $eventId)
                     ->where('user_id', $userId)
-                    ->whereIn('status', ['registered', 'attended', 'confirmed'])
+                    ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
                     ->countAllResults() > 0;
 
                 return $isRegistered;

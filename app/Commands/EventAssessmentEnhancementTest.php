@@ -443,7 +443,7 @@ class EventAssessmentEnhancementTest extends BaseCommand
                 'postTestAttempt'      => $service->getUserAttempt($eventId, $testUserId, 'post_test'),
                 'selfPacedProgress'    => $service->getSelfPacedProgress($eventId, $testUserId, $regId, false),
             ]);
-            if (str_contains($htmlWs, 'Materi &amp; Bahan Tayangan Presentasi') && str_contains($htmlWs, 'modalTakePreTest') && str_contains($htmlWs, 'modalTakePostTest')) {
+            if (str_contains($htmlWs, 'Materi &amp; Rekaman') && str_contains($htmlWs, 'modalTakePreTest') && str_contains($htmlWs, 'modalTakePostTest')) {
                 CLI::write("[PASS] 15. Render Workspace Peserta sukses memuat berkas tayangan, Pre-Test modal, dan Post-Test modal.", 'green');
                 $passed++;
             } else {
@@ -669,8 +669,8 @@ class EventAssessmentEnhancementTest extends BaseCommand
             if (
                 ! empty($repeatClaim['success']) &&
                 $repeatClaim['certificate_number'] === $spCert['certificate_number'] &&
-                str_contains($htmlSpWs, 'Mode Pembelajaran Mandiri (Self-Paced Learning)') &&
-                str_contains($htmlSpWs, 'E-Sertifikat Pembelajaran Mandiri Anda Telah Terbit!')
+                str_contains($htmlSpWs, 'Petunjuk Pembelajaran Mandiri') &&
+                str_contains($htmlSpWs, 'Sertifikat Resmi Terbit')
             ) {
                 CLI::write("[PASS] 23. Klaim berulang idempoten & view workspace mandiri render sempurna dengan player video rekaman dan sertifikat.", 'green');
                 $passed++;

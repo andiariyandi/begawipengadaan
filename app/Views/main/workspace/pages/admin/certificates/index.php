@@ -160,7 +160,7 @@ $buildUrl = static function (array $overrides = []) use ($baseUrl, $filterStatus
     </div>
 
     <div class="table-responsive">
-        <table class="table align-middle mb-0">
+        <table class="table align-middle mb-0 ws-no-datatable">
             <thead>
                 <tr>
                     <th>Nomor Sertifikat</th>
@@ -187,7 +187,12 @@ $buildUrl = static function (array $overrides = []) use ($baseUrl, $filterStatus
                             </a>
                         </td>
                         <td>
-                            <div class="fw-bold text-navy"><?= esc($c['holder_name'] ?: '-') ?></div>
+                            <?php $certUid = (int) ($c['user_id'] ?? 0); ?>
+                            <?php if ($certUid > 0): ?>
+                                <div role="button" tabindex="0" class="fw-bold text-navy ws-user-trigger d-inline-block" data-ws-user-id="<?= $certUid ?>"><?= esc($c['holder_name'] ?: '-') ?></div>
+                            <?php else: ?>
+                                <div class="fw-bold text-navy"><?= esc($c['holder_name'] ?: '-') ?></div>
+                            <?php endif; ?>
                             <div class="small text-muted"><?= esc($c['holder_email'] ?? '-') ?></div>
                         </td>
                         <td class="small">

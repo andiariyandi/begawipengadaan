@@ -12,7 +12,6 @@
                 'knowledge'  => 'Bunga Rampai',
                 'regulation' => 'Regulasi PBJ',
                 'news'       => 'Berita PBJ (Hero Carousel)',
-                'event'      => 'Event & Agenda',
             ];
             foreach ($spotTabs as $tKey => $tLbl):
             ?>

@@ -83,9 +83,10 @@ class EventPublicController extends BaseController
         $builder = $this->db->table('events e')
             ->select('e.*, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name, fa.path AS cover_path')
             ->join('users u', 'u.id = e.created_by', 'left')
-            ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left');
+            ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left');
         PublicVisibilityGuard::applyPublicEvents($builder, 'e');
-        $this->applyCatalogFilters($builder, $type, $mode, $timeline, $keyword, $now);
+        $selfPacedAllIds = $this->getPublicSelfPacedIds($now);
+        $this->applyCatalogFilters($builder, $type, $mode, $timeline, $keyword, $now, $selfPacedAllIds);
 
         // Count total matching items
         $countBuilder = clone $builder;
@@ -94,9 +95,8 @@ class EventPublicController extends BaseController
         $currentPage  = min($page, $totalPages);
         $offset       = ($currentPage - 1) * $perPage;
 
-        // Sorting: item unggulan No. 1 terlebih dahulu, lalu urut berdasarkan tanggal terbaru
+        // Sorting: event unggulan berada di urutan awal galeri, diikuti tanggal terbaru
         $builder->orderBy('e.is_featured', 'DESC')
-            ->orderBy('CASE WHEN e.is_featured = 1 THEN COALESCE(e.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
             ->orderBy('e.start_at', 'DESC')
             ->orderBy('e.id', 'DESC');
 
@@ -117,10 +117,12 @@ class EventPublicController extends BaseController
             }
         }
 
-        $selfPacedMap = $this->resolveSelfPacedActiveMap($rawItems);
+        $assessmentSvcForCat = new \App\Services\EventAssessmentService();
+        $selfPacedMap        = $assessmentSvcForCat->resolveSelfPacedActiveMap($rawItems);
+        $platformMap         = $assessmentSvcForCat->resolveMeetingPlatformMap($rawItems);
 
         // Format event items
-        $items = array_map(function ($row) use ($now, $regCountMap, $selfPacedMap) {
+        $items = array_map(function ($row) use ($now, $regCountMap, $selfPacedMap, $platformMap) {
             $start = ! empty($row['start_at']) ? strtotime($row['start_at']) : time();
             $end   = ! empty($row['end_at']) ? strtotime($row['end_at']) : $start;
 
@@ -131,6 +133,7 @@ class EventPublicController extends BaseController
             $remaining    = $isUnlimited ? null : max(0, $capacity - $regCount);
             $isPast       = strtotime($row['end_at']) < strtotime($now);
             $isSelfPaced  = ! empty($selfPacedMap[(int) $row['id']]);
+            $platformMeta = $platformMap[(int) $row['id']] ?? ['noun' => 'Daring / Online'];
             [$isRegOpen]  = $this->computeRegistrationWindowState($row, $isSelfPaced);
 
             return [
@@ -142,7 +145,7 @@ class EventPublicController extends BaseController
                 'mode'                  => $row['mode'],
                 'mode_label'            => $this->formatModeLabel($row['mode']),
                 'status'                => $row['status'],
-                'status_label'          => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen, $isSelfPaced),
+                'status_label'          => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen, $isSelfPaced, $row['registration_open_at'] ?? null, $row['registration_close_at'] ?? null),
                 'summary'               => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
                 'description'           => $row['description'],
                 'start_at'              => $row['start_at'],
@@ -152,7 +155,9 @@ class EventPublicController extends BaseController
                 'start_month'           => $this->formatShortMonthId($start),
                 'start_year'            => date('Y', $start),
                 'time_range'            => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
-                'location'              => $row['location'] ?: ($row['mode'] === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
+                'location'              => $row['location'] ?: ($row['mode'] === 'online' ? $platformMeta['noun'] : 'Bandar Lampung'),
+                'location_raw'          => (string) ($row['location'] ?? ''),
+                'platform_label'        => (string) ($platformMeta['label'] ?? 'Platform Online'),
                 'meeting_url'           => $row['meeting_url'] ?? '',
                 'capacity'              => $capacity,
                 'is_unlimited'          => $isUnlimited,
@@ -166,155 +171,9 @@ class EventPublicController extends BaseController
                 'registration_open_at'  => $row['registration_open_at'],
                 'registration_close_at' => $row['registration_close_at'],
                 'is_featured'           => (int) ($row['is_featured'] ?? 0),
-                'cover_url'             => ! empty($row['cover_file_id']) ? site_url('file/' . (int) $row['cover_file_id']) : (! empty($row['cover_path']) ? (str_starts_with($row['cover_path'], 'http') ? $row['cover_path'] : base_url($row['cover_path'])) : null),
+                'cover_url'             => $this->resolveEventCoverUrl(! empty($row['cover_file_id']) ? (int) $row['cover_file_id'] : null, $row['cover_path'] ?? null),
             ];
         }, $rawItems);
-
-        // Featured Slider Events (respect spotlight_mode & spotlight_limit settings)
-        $sliderEvents = [];
-        $spotlightMode  = (string) (setting('event.spotlight_mode') ?? 'all');
-        $spotlightLimit = (int) (setting('event.spotlight_limit') ?? 5);
-        if ($spotlightLimit < 3) {
-            $spotlightLimit = 3;
-        } elseif ($spotlightLimit > 15) {
-            $spotlightLimit = 15;
-        }
-        if ($currentPage === 1 && empty($keyword) && empty($type) && empty($mode)) {
-            $selectCols = 'e.*, COALESCE(u.name, u.username, "Biro PBJ Setda Lampung") AS creator_name, fa.path AS cover_path';
-
-            // 1. Priority 1: Manual active slider events (carousel_enabled = 1)
-            $manualBuilder = $this->db->table('events e')
-                ->select($selectCols)
-                ->join('users u', 'u.id = e.created_by', 'left')
-                ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left');
-            PublicVisibilityGuard::applyPublicEvents($manualBuilder, 'e');
-            $manualBuilder->where('e.carousel_enabled', 1);
-
-            if ($spotlightMode === 'upcoming') {
-                $manualBuilder->where('e.end_at >=', $now);
-            } elseif ($spotlightMode !== 'all' && ! empty($spotlightMode) && $spotlightMode !== 'featured') {
-                $manualBuilder->where('e.type', $spotlightMode);
-            }
-
-            $manualEvents = $manualBuilder
-                ->orderBy('CASE WHEN e.carousel_order IS NULL THEN 9999 ELSE e.carousel_order END', 'ASC', false)
-                ->orderBy('e.id', 'DESC')
-                ->limit($spotlightLimit)
-                ->get()->getResultArray();
-
-            $sliderRaw = $manualEvents;
-
-            // 2. Priority 2: Fill remaining quota with newest events according to mode
-            if (count($sliderRaw) < $spotlightLimit) {
-                $remaining = $spotlightLimit - count($sliderRaw);
-                $usedIds   = array_column($sliderRaw, 'id');
-
-                $fillerBuilder = $this->db->table('events e')
-                    ->select($selectCols)
-                    ->join('users u', 'u.id = e.created_by', 'left')
-                    ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left');
-                PublicVisibilityGuard::applyPublicEvents($fillerBuilder, 'e');
-
-                if (! empty($usedIds)) {
-                    $fillerBuilder->whereNotIn('e.id', $usedIds);
-                }
-
-                if ($spotlightMode === 'upcoming') {
-                    $fillerBuilder->where('e.end_at >=', $now);
-                } elseif ($spotlightMode !== 'all' && ! empty($spotlightMode) && $spotlightMode !== 'featured') {
-                    $fillerBuilder->where('e.type', $spotlightMode);
-                }
-
-                $fillerEvents = $fillerBuilder
-                    ->orderBy('CASE WHEN e.status = "open_registration" THEN 0 WHEN e.status = "coming_soon" THEN 1 ELSE 2 END', 'ASC', false)
-                    ->orderBy('e.start_at', 'ASC')
-                    ->orderBy('e.id', 'DESC')
-                    ->limit($remaining)
-                    ->get()->getResultArray();
-
-                $sliderRaw = array_merge($sliderRaw, $fillerEvents);
-            }
-
-            // Fallback to all published events if specific filter returned empty
-            if (empty($sliderRaw) && ! empty($rawItems)) {
-                $sliderRaw = array_slice($rawItems, 0, min($spotlightLimit, count($rawItems)));
-            }
-
-            // Batch pre-fetch slider registration counts (Eliminates N+1 loop)
-            $sliderIds = array_column($sliderRaw, 'id');
-            $sliderRegMap = [];
-            if (! empty($sliderIds)) {
-                $sRows = $this->db->table('event_registrations')
-                    ->select('event_id, COUNT(id) AS total')
-                    ->whereIn('event_id', $sliderIds)
-                    ->whereIn('status', ['registered', 'attended', 'confirmed', 'promoted'])
-                    ->groupBy('event_id')
-                    ->get()->getResultArray();
-                foreach ($sRows as $sr) {
-                    $sliderRegMap[(int) $sr['event_id']] = (int) $sr['total'];
-                }
-            }
-
-            $sliderSelfPacedMap = $this->resolveSelfPacedActiveMap($sliderRaw);
-
-            $sliderEvents = array_map(function ($row) use ($now, $sliderRegMap, $sliderSelfPacedMap) {
-                $start = ! empty($row['start_at']) ? strtotime($row['start_at']) : time();
-                $end   = ! empty($row['end_at']) ? strtotime($row['end_at']) : $start;
-
-                $regCount = $sliderRegMap[(int) $row['id']] ?? 0;
-
-                $capacity     = (int) ($row['capacity'] ?? 0);
-                $isUnlimited  = ($capacity <= 0);
-                $remaining    = $isUnlimited ? null : max(0, $capacity - $regCount);
-                $isPast       = strtotime($row['end_at']) < strtotime($now);
-                $isSelfPaced  = ! empty($sliderSelfPacedMap[(int) $row['id']]);
-                [$isRegOpen]  = $this->computeRegistrationWindowState($row, $isSelfPaced);
-
-                $coverUrl = null;
-                if (! empty($row['cover_file_id'])) {
-                    $coverUrl = site_url('file/' . (int) $row['cover_file_id']);
-                } elseif (! empty($row['cover_path'])) {
-                    $coverUrl = str_starts_with($row['cover_path'], 'http') ? $row['cover_path'] : base_url($row['cover_path']);
-                }
-
-                return [
-                    'id'                    => (int) $row['id'],
-                    'title'                 => $row['title'],
-                    'slug'                  => $row['slug'],
-                    'type'                  => $row['type'],
-                    'type_label'            => $this->formatTypeLabel($row['type']),
-                    'mode'                  => $row['mode'],
-                    'mode_label'            => $this->formatModeLabel($row['mode']),
-                    'status'                => $row['status'],
-                    'status_label'          => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen, $isSelfPaced),
-                    'summary'               => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
-                    'description'           => $row['description'],
-                    'start_at'              => $row['start_at'],
-                    'end_at'                => $row['end_at'],
-                    'start_date'            => $this->formatShortDateId($start),
-                    'start_day'             => date('d', $start),
-                    'start_month'           => $this->formatShortMonthId($start),
-                    'start_year'            => date('Y', $start),
-                    'time_range'            => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
-                    'location'              => $row['location'] ?: ($row['mode'] === 'online' ? 'Daring via Zoom / Platform Online' : 'Bandar Lampung'),
-                    'meeting_url'           => $row['meeting_url'] ?? '',
-                    'capacity'              => $capacity,
-                    'is_unlimited'          => $isUnlimited,
-                    'registered'            => $regCount,
-                    'remaining'             => $remaining,
-                    'is_past'               => $isPast,
-                    'is_self_paced'         => $isSelfPaced,
-                    'is_reg_open'           => $isRegOpen,
-                    'waitlist_enabled'      => (int) ($row['waitlist_enabled'] ?? 0),
-                    'certificate_enabled'   => (int) ($row['certificate_enabled'] ?? 0),
-                    'registration_open_at'  => $row['registration_open_at'],
-                    'registration_close_at' => $row['registration_close_at'],
-                    'cover_url'             => $coverUrl,
-                ];
-            }, $sliderRaw);
-        }
-
-        $spotlightEvent = ! empty($sliderEvents) ? $sliderEvents[0] : null;
 
         // Live KPI Metrics (strictly authentic database counts, zero dummy data)
         $stats = [
@@ -336,11 +195,15 @@ class EventPublicController extends BaseController
                     ->orWhere('registration_open_at <=', $now)
                 ->groupEnd()
                 ->groupStart()
-                    ->where('registration_close_at IS NULL', null, false)
-                    ->orWhere('registration_close_at >=', $now)
+                    ->where('registration_close_at >=', $now)
+                    ->orGroupStart()
+                        ->where('registration_close_at IS NULL', null, false)
+                        ->where('end_at >=', $now)
+                    ->groupEnd()
                 ->groupEnd()
                 ->countAllResults(),
-            'total_attendees'   => (int) $this->db->table('event_registrations er')->join('events ev', 'ev.id = er.event_id')->where('ev.deleted_at', null)->where('ev.visibility', 'public')->whereIn('er.status', ['registered', 'attended', 'confirmed', 'promoted'])->countAllResults(),
+            'self_paced_count'  => count($selfPacedAllIds),
+            'total_attendees'   => (int) $this->db->table('event_registrations er')->join('events ev', 'ev.id = er.event_id')->where('ev.deleted_at', null)->where('ev.visibility', 'public')->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)->countAllResults(),
         ];
 
         // Type counts for all 8 supported dashboard event types (Optimized via 1 GROUP BY query)
@@ -371,40 +234,54 @@ class EventPublicController extends BaseController
             ->limit(3)
             ->get()->getResultArray();
 
-        // Calendar grouped events for calendar tab view (respecting active filters)
-        $calendarGrouped = [];
+        // Calendar grouped events for calendar tab view (prioritise current/upcoming months ascending, archive past months descending)
+        $calendarGrouped        = [];
+        $calendarArchiveGrouped = [];
         if ($viewMode === 'calendar') {
             $calBuilder = $this->db->table('events e')
-                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.status, e.capacity, e.waitlist_enabled, e.certificate_enabled, e.registration_open_at, e.registration_close_at');
+                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.meeting_url, e.status, e.capacity, e.waitlist_enabled, e.certificate_enabled, e.registration_open_at, e.registration_close_at');
             PublicVisibilityGuard::applyPublicEvents($calBuilder, 'e');
-            $this->applyCatalogFilters($calBuilder, $type, $mode, $timeline, $keyword, $now);
+            $this->applyCatalogFilters($calBuilder, $type, $mode, $timeline, $keyword, $now, $selfPacedAllIds);
             $allCalendarEvents = $calBuilder
                 ->orderBy('e.start_at', 'ASC')
                 ->get()->getResultArray();
 
             $calSelfPacedMap = $this->resolveSelfPacedActiveMap($allCalendarEvents);
+            $calPlatformMap  = $assessmentSvcForCat->resolveMeetingPlatformMap($allCalendarEvents);
 
             $idMonths = [
                 'January' => 'Januari', 'February' => 'Februari', 'March' => 'Maret', 'April' => 'April',
                 'May' => 'Mei', 'June' => 'Juni', 'July' => 'Juli', 'August' => 'Agustus',
                 'September' => 'September', 'October' => 'Oktober', 'November' => 'November', 'December' => 'Desember',
             ];
+            $currentMonthYm = date('Y-m');
+            $archiveBuckets = [];
             foreach ($allCalendarEvents as $ce) {
                 $ceStartTs   = strtotime($ce['start_at']);
                 $ceIsPast    = strtotime($ce['end_at']) < strtotime($now);
                 $ceSelfPaced = ! empty($calSelfPacedMap[(int) $ce['id']]);
+                $cePlatMeta  = $calPlatformMap[(int) $ce['id']] ?? ['noun' => 'Daring / Platform Online'];
                 [$ceRegOpen] = $this->computeRegistrationWindowState($ce, $ceSelfPaced);
-                $ce['month_short']   = $this->formatShortMonthId($ceStartTs);
-                $ce['type_label']    = $this->formatTypeLabel((string) $ce['type']);
-                $ce['mode_label']    = $this->formatModeLabel((string) $ce['mode']);
-                $ce['is_past']       = $ceIsPast;
-                $ce['is_reg_open']   = $ceRegOpen;
-                $ce['is_self_paced'] = $ceSelfPaced;
-                $ce['status_label']  = $this->formatStatusLabel((string) $ce['status'], $ceIsPast, $ceRegOpen, $ceSelfPaced);
+                $ce['month_short']      = $this->formatShortMonthId($ceStartTs);
+                $ce['type_label']       = $this->formatTypeLabel((string) $ce['type']);
+                $ce['mode_label']       = $this->formatModeLabel((string) $ce['mode']);
+                $ce['location_display'] = $ce['location'] ?: (($ce['mode'] ?? '') === 'online' ? ($cePlatMeta['noun'] ?? 'Daring / Platform Online') : 'Bandar Lampung');
+                $ce['is_past']          = $ceIsPast;
+                $ce['is_reg_open']      = $ceRegOpen;
+                $ce['is_self_paced']    = $ceSelfPaced;
+                $ce['status_label']     = $this->formatStatusLabel((string) $ce['status'], $ceIsPast, $ceRegOpen, $ceSelfPaced, $ce['registration_open_at'] ?? null, $ce['registration_close_at'] ?? null);
 
                 $engMonth = date('F', $ceStartTs);
                 $monthKey = ($idMonths[$engMonth] ?? $engMonth) . ' ' . date('Y', $ceStartTs);
-                $calendarGrouped[$monthKey][] = $ce;
+                $eventYm  = date('Y-m', $ceStartTs);
+                if (! $ceIsPast || $eventYm >= $currentMonthYm) {
+                    $calendarGrouped[$monthKey][] = $ce;
+                } else {
+                    $archiveBuckets[$monthKey][] = $ce;
+                }
+            }
+            if ($archiveBuckets !== []) {
+                $calendarArchiveGrouped = array_reverse($archiveBuckets, true);
             }
         }
 
@@ -420,8 +297,6 @@ class EventPublicController extends BaseController
             'pageTitle'        => $pageTitle,
             'viewMode'         => $viewMode,
             'items'            => $items,
-            'spotlightEvent'   => $spotlightEvent,
-            'sliderEvents'     => $sliderEvents,
             'totalItems'       => $totalItems,
             'currentPage'      => $currentPage,
             'totalPages'       => $totalPages,
@@ -432,26 +307,39 @@ class EventPublicController extends BaseController
             'selectedTimeline' => $timeline,
             'stats'            => $stats,
             'typeCounts'       => $typeCounts,
-            'upcomingSidebar'  => $upcomingSidebar,
-            'calendarGrouped'  => $calendarGrouped,
+            'upcomingSidebar'        => $upcomingSidebar,
+            'calendarGrouped'        => $calendarGrouped,
+            'calendarArchiveGrouped' => $calendarArchiveGrouped,
         ]);
     }
 
     /**
      * Event Detail page with countdown, rundown, speaker info, and registration widget
      */
-    public function detail(string $slug): string
+    public function detail(string $slug): string|\CodeIgniter\HTTP\RedirectResponse
     {
-        $eventBuilder = $this->db->table('events e')
+        $isLoggedIn = (bool) (session()->get('isLoggedIn') || session()->get('logged_in') || (int) session()->get('user_id') > 0);
+        $event      = $this->db->table('events e')
             ->select('e.*, COALESCE(u.name, u.username, "Biro Pengadaan Barang dan Jasa Provinsi Lampung") AS creator_name, fa.path AS cover_path')
             ->join('users u', 'u.id = e.created_by', 'left')
-            ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
+            ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left')
             ->where('e.slug', $slug)
-            ->where('e.visibility', 'public');
-        PublicVisibilityGuard::applyPublicEvents($eventBuilder, 'e');
-        $event = $eventBuilder->get()->getRowArray();
+            ->where('e.deleted_at', null)
+            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->get()
+            ->getRowArray();
 
         if (! $event) {
+            throw PageNotFoundException::forPageNotFound('Event atau agenda tidak ditemukan: ' . esc($slug));
+        }
+
+        $visibility = strtolower(trim((string) ($event['visibility'] ?? 'public')));
+        if ($visibility === 'internal' && ! $isLoggedIn) {
+            session()->set('redirect_url', site_url('event/' . $slug));
+            return redirect()->to(route_to('dashboard.auth.login'))
+                ->with('error', 'Kegiatan ini bersifat internal ASN/OPD. Silakan masuk terlebih dahulu untuk melihat detail dan mendaftar.');
+        }
+        if (! in_array($visibility, ['public', 'internal'], true)) {
             throw PageNotFoundException::forPageNotFound('Event atau agenda tidak ditemukan: ' . esc($slug));
         }
 
@@ -533,7 +421,7 @@ class EventPublicController extends BaseController
         // Related upcoming events + fallback recent public events (strictly enforce PublicVisibilityGuard)
         $relatedBuilder = $this->db->table('events e')
             ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.cover_file_id, e.certificate_enabled, fa.path AS cover_path')
-            ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
+            ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left')
             ->where('e.id !=', $event['id'])
             ->where('e.end_at >=', date('Y-m-d H:i:s'))
             ->orderBy('e.start_at', 'ASC')
@@ -545,7 +433,7 @@ class EventPublicController extends BaseController
             $excludeIds = array_merge([(int) $event['id']], array_column($relatedEvents, 'id'));
             $fallbackBuilder = $this->db->table('events e')
                 ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.cover_file_id, e.certificate_enabled, fa.path AS cover_path')
-                ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
+                ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left')
                 ->whereNotIn('e.id', $excludeIds)
                 ->orderBy('e.start_at', 'DESC')
                 ->limit(3 - count($relatedEvents));
@@ -558,55 +446,60 @@ class EventPublicController extends BaseController
             $relItem['type_label'] = $this->formatTypeLabel((string) ($relItem['type'] ?? ''));
             $relItem['mode_label'] = $this->formatModeLabel((string) ($relItem['mode'] ?? ''));
             $relItem['start_date'] = $this->formatShortDateId($relTs);
-            $relItem['cover_url']  = ! empty($relItem['cover_file_id'])
-                ? site_url('file/' . (int) $relItem['cover_file_id'])
-                : (! empty($relItem['cover_path']) ? (str_starts_with($relItem['cover_path'], 'http') ? $relItem['cover_path'] : base_url($relItem['cover_path'])) : null);
+            $relItem['cover_url']  = $this->resolveEventCoverUrl(! empty($relItem['cover_file_id']) ? (int) $relItem['cover_file_id'] : null, $relItem['cover_path'] ?? null);
         }
         unset($relItem);
 
-        // Safe resolution of event cover image
-        $coverUrl = null;
-        if (! empty($event['cover_file_id'])) {
-            $coverUrl = site_url('file/' . (int) $event['cover_file_id']);
-        } elseif (! empty($event['cover_path'])) {
-            $coverUrl = str_starts_with($event['cover_path'], 'http') ? $event['cover_path'] : base_url($event['cover_path']);
-        }
+        // Safe resolution of event cover image & dynamic CMS contact info
+        $coverUrl        = $this->resolveEventCoverUrl(! empty($event['cover_file_id']) ? (int) $event['cover_file_id'] : null, $event['cover_path'] ?? null);
+        $eventMaterials  = $assessmentSvc->getMaterials((int) $event['id']);
+        $materialsCount  = count($eventMaterials);
+        $virtualBgCount  = count(array_filter($eventMaterials, static fn($m): bool => ($m['category'] ?? '') === 'virtual_background'));
+        $meetingPlatform = \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assessmentConfig, $event['meeting_url'] ?? null);
+        $contactEmail    = trim((string) (function_exists('setting') ? setting('organization.email', 'biropbj@lampungprov.go.id') : 'biropbj@lampungprov.go.id')) ?: 'biropbj@lampungprov.go.id';
+        $contactPhone    = trim((string) (function_exists('setting') ? setting('helpdesk.wa_phone', setting('organization.phone', '+62 851-1777-9783')) : '+62 851-1777-9783')) ?: '+62 851-1777-9783';
 
         return view('landing/pages/event_detail', [
-            'title'           => $event['title'] . ' | Event PBJ Lampung',
-            'metaDescription' => $event['summary'] ?: ('Jadwal dan pendaftaran resmi: ' . $event['title']),
-            'pageTitle'       => 'Detail Event & Agenda',
-            'event'           => $event,
-            'coverUrl'        => $coverUrl,
-            'typeLabel'       => $this->formatTypeLabel($event['type']),
-            'modeLabel'       => $this->formatModeLabel($event['mode']),
-            'statusLabel'     => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen, $isSelfPacedOpen),
-            'startTime'       => $startTime,
-            'endTime'         => $endTime,
-            'isPast'          => $isPast,
-            'isOngoing'       => $isOngoing,
-            'registeredCount' => $regCount,
-            'capacity'        => $capacity,
-            'isUnlimited'     => $isUnlimited,
-            'remainingSeats'  => $remaining,
-            'isRegistered'    => $isRegistered,
-            'isWaitlisted'    => $isWaitlisted,
-            'isCancelled'     => $isCancelled,
-            'isRejected'      => $isRejected,
-            'userRegData'     => $userRegData,
-            'userAttendance'  => $userAttendance,
-            'isRegOpen'       => $isRegOpen,
-            'regOpenAt'       => $regOpenAt,
-            'regCloseAt'      => $regCloseAt,
-            'isPresensiOpen'  => $isPresensiOpen,
-            'attOpenAt'       => $attOpenAt,
-            'attCloseAt'      => $attCloseAt,
-            'relatedEvents'   => $relatedEvents,
-            'shareUrl'        => site_url('event/' . $event['slug']),
-            'isSelfPacedOpen' => $isSelfPacedOpen,
-            'selfPaced'       => $selfPaced,
+            'title'            => $event['title'] . ' | Event PBJ Lampung',
+            'metaDescription'  => $event['summary'] ?: ('Jadwal dan pendaftaran resmi: ' . $event['title']),
+            'pageTitle'        => 'Detail Event & Agenda',
+            'ogImage'          => $coverUrl,
+            'event'            => $event,
+            'coverUrl'         => $coverUrl,
+            'materialsCount'   => $materialsCount,
+            'virtualBgCount'   => $virtualBgCount,
+            'meetingPlatform'  => $meetingPlatform,
+            'contactEmail'     => $contactEmail,
+            'contactPhone'     => $contactPhone,
+            'typeLabel'        => $this->formatTypeLabel($event['type']),
+            'modeLabel'        => $this->formatModeLabel($event['mode']),
+            'statusLabel'      => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen, $isSelfPacedOpen, $event['registration_open_at'] ?? null, $event['registration_close_at'] ?? null),
+            'startTime'        => $startTime,
+            'endTime'          => $endTime,
+            'isPast'           => $isPast,
+            'isOngoing'        => $isOngoing,
+            'registeredCount'  => $regCount,
+            'capacity'         => $capacity,
+            'isUnlimited'      => $isUnlimited,
+            'remainingSeats'   => $remaining,
+            'isRegistered'     => $isRegistered,
+            'isWaitlisted'     => $isWaitlisted,
+            'isCancelled'      => $isCancelled,
+            'isRejected'       => $isRejected,
+            'userRegData'      => $userRegData,
+            'userAttendance'   => $userAttendance,
+            'isRegOpen'        => $isRegOpen,
+            'regOpenAt'        => $regOpenAt,
+            'regCloseAt'       => $regCloseAt,
+            'isPresensiOpen'   => $isPresensiOpen,
+            'attOpenAt'        => $attOpenAt,
+            'attCloseAt'       => $attCloseAt,
+            'relatedEvents'    => $relatedEvents,
+            'shareUrl'         => site_url('event/' . $event['slug']),
+            'isSelfPacedOpen'  => $isSelfPacedOpen,
+            'selfPaced'        => $selfPaced,
             'assessmentConfig' => $assessmentConfig,
-            'rundownItems'    => $rundownItems,
+            'rundownItems'     => $rundownItems,
         ]);
     }
 
@@ -677,10 +570,15 @@ class EventPublicController extends BaseController
         $userId = (int) session()->get('user_id');
         if ($userId < 1 || session()->get('isLoggedIn') !== true) {
             session()->set('redirect_url', site_url('event/' . $slug));
-            return redirect()->to(site_url('masuk'))->with('error', 'Silakan masuk ke akun Anda terlebih dahulu untuk mendaftar kegiatan ini.');
+            return redirect()->to(route_to('dashboard.auth.login'))->with('error', 'Silakan masuk ke akun Anda terlebih dahulu untuk mendaftar kegiatan ini.');
         }
 
-        $event = $this->db->table('events')->where(['slug' => $slug, 'visibility' => 'public', 'deleted_at' => null])->whereIn('status', ['coming_soon', 'open_registration', 'full', 'finished'])->get()->getRowArray();
+        $event = $this->db->table('events')
+            ->where(['slug' => $slug, 'deleted_at' => null])
+            ->whereIn('visibility', ['public', 'internal'])
+            ->whereIn('status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->get()
+            ->getRowArray();
         if (! $event) {
             throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }
@@ -744,6 +642,14 @@ class EventPublicController extends BaseController
 
         if (! $this->db->transStatus()) {
             return redirect()->back()->with('error', 'Gagal memproses pendaftaran event. Silakan coba kembali.');
+        }
+
+        // Sinkronisasi status kuota ('full') bila pendaftar baru mengisi kursi terakhir
+        if ($capacity > 0 && $status === 'registered' && ($currentCount + 1) >= $capacity) {
+            try {
+                (new \App\Services\Communication\CommunicationService())->reconcileEventCapacityAndWaitlist((int) $event['id']);
+            } catch (\Throwable) {
+            }
         }
 
         // Kirim notifikasi personal ke peserta & shared ke panitia/operator event
@@ -811,7 +717,7 @@ class EventPublicController extends BaseController
         $userId = (int) session()->get('user_id');
         if ($userId < 1 || session()->get('isLoggedIn') !== true) {
             session()->set('redirect_url', $targetUrl);
-            return redirect()->to(site_url('dashboard/masuk'))
+            return redirect()->to(route_to('dashboard.auth.login'))
                 ->with('message', 'Silakan masuk ke akun Anda terlebih dahulu. Setelah masuk, sistem otomatis memeriksa pendaftaran dan mencatat kehadiran Anda.');
         }
 
@@ -823,7 +729,7 @@ class EventPublicController extends BaseController
             ->get()
             ->getRowArray();
 
-        if (! $event || in_array(($event['status'] ?? ''), ['draft', 'cancelled'], true)) {
+        if (! $event || in_array(($event['status'] ?? ''), ['draft', 'cancelled', 'archived'], true)) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Kegiatan tidak ditemukan atau tidak aktif.');
         }
 
@@ -887,23 +793,30 @@ class EventPublicController extends BaseController
         $now   = date('Y-m-d H:i:s');
         $regId = (int) $reg['id'];
 
-        $this->db->transBegin();
-        try {
-            $att = $this->db->table('attendances')
-                ->where('event_registration_id', $regId)
-                ->get()
-                ->getRowArray();
+        $existingAtt = $this->db->table('attendances')
+            ->where('event_registration_id', $regId)
+            ->get()
+            ->getRowArray();
 
-            if ($att) {
+        if ($existingAtt && in_array(strtolower((string) ($existingAtt['status'] ?? '')), ['present', 'hadir'], true)) {
+            return redirect()->to($participantStatusUrl)
+                ->with('info', 'Kehadiran Anda pada kegiatan "' . esc($event['title']) . '" sebelumnya sudah tercatat (Hadir).');
+        }
+
+        $this->db->transBegin();
+        $attendanceId = 0;
+        try {
+            if ($existingAtt) {
                 $this->db->table('attendances')
-                    ->where('id', $att['id'])
+                    ->where('id', $existingAtt['id'])
                     ->update([
                         'status'      => 'present',
                         'recorded_by' => $userId,
-                        'recorded_at' => $att['recorded_at'] ?? $now,
+                        'recorded_at' => $now,
                         'notes'       => 'Hadir via Smart QR Check-in',
                         'updated_at'  => $now,
                     ]);
+                $attendanceId = (int) $existingAtt['id'];
             } else {
                 $this->db->table('attendances')->insert([
                     'event_registration_id' => $regId,
@@ -914,6 +827,7 @@ class EventPublicController extends BaseController
                     'created_at'            => $now,
                     'updated_at'            => $now,
                 ]);
+                $attendanceId = (int) $this->db->insertID();
             }
             $this->db->transCommit();
         } catch (\Throwable $e) {
@@ -924,6 +838,18 @@ class EventPublicController extends BaseController
 
         try {
             $this->auditService->log($userId, 'attendance.checkin_qr', 'attendances', 'event_registration', $regId, ['event_id' => $eventId]);
+            (new \App\Services\NotificationService($this->db))->send(
+                $userId,
+                'event_attendance_confirmed',
+                'Presensi Event Terkonfirmasi',
+                "Presensi kehadiran Anda pada kegiatan '{$event['title']}' berhasil dicatat via QR dengan status Hadir.",
+                [
+                    'event_id'        => $eventId,
+                    'registration_id' => $regId,
+                    'attendance_id'   => $attendanceId,
+                    'url'             => site_url('workspace/peserta/presensi-saya'),
+                ]
+            );
         } catch (\Throwable) {
         }
 
@@ -962,30 +888,41 @@ class EventPublicController extends BaseController
         };
     }
 
-    private function formatStatusLabel(string $status, bool $isPast, bool $isRegOpen = false, bool $isSelfPaced = false): string
+    private function formatStatusLabel(string $status, bool $isPast, bool $isRegOpen = false, bool $isSelfPaced = false, ?string $regOpenAt = null, ?string $regCloseAt = null): string
     {
+        $st = strtolower(trim($status));
+        if ($st === 'cancelled') {
+            return 'Dibatalkan';
+        }
+        if ($st === 'draft') {
+            return 'Draf (Belum Dibuka)';
+        }
         if ($isPast) {
             if ($isSelfPaced) {
                 return 'Pembelajaran Mandiri';
             }
             return $isRegOpen ? 'Acara Selesai · Pendaftaran Buka' : 'Selesai';
         }
-        return match (strtolower($status)) {
-            'open_registration' => 'Pendaftaran Dibuka',
-            'published'         => 'Pendaftaran Dibuka',
-            'coming_soon'       => 'Segera Dibuka',
-            'full'              => 'Kuota Penuh',
-            'finished'          => $isRegOpen ? 'Acara Selesai · Pendaftaran Buka' : 'Selesai',
-            'cancelled'         => 'Dibatalkan',
-            'draft'             => 'Draf (Belum Dibuka)',
-            default             => 'Terjadwal',
+        if ($isRegOpen) {
+            return $st === 'full' ? 'Kuota Penuh (Waitlist)' : 'Pendaftaran Dibuka';
+        }
+        $regCloseTs = ! empty($regCloseAt) ? strtotime($regCloseAt) : null;
+        if ($regCloseTs !== null && $regCloseTs < time()) {
+            return 'Pendaftaran Ditutup';
+        }
+        return match ($st) {
+            'open_registration', 'published' => 'Pendaftaran Dibuka',
+            'coming_soon'                    => 'Segera Dibuka',
+            'full'                           => 'Kuota Penuh',
+            'finished'                       => 'Selesai',
+            default                          => 'Terjadwal',
         };
     }
 
     /**
      * Terapkan filter katalog event publik (dipakai bersama oleh mode Katalog & Kalender).
      */
-    private function applyCatalogFilters($builder, string $type, string $mode, string $timeline, string $keyword, string $now): void
+    private function applyCatalogFilters($builder, string $type, string $mode, string $timeline, string $keyword, string $now, array $selfPacedIds = []): void
     {
         if ($type !== '') {
             $builder->where('e.type', $type);
@@ -999,6 +936,8 @@ class EventPublicController extends BaseController
             $builder->where('e.end_at >=', $now);
         } elseif ($timeline === 'past') {
             $builder->where('e.end_at <', $now);
+        } elseif ($timeline === 'self_paced') {
+            $builder->whereIn('e.id', $selfPacedIds !== [] ? $selfPacedIds : [0]);
         } elseif ($timeline === 'open') {
             $builder->groupStart()
                 ->where('e.status', 'open_registration')
@@ -1013,8 +952,11 @@ class EventPublicController extends BaseController
                 ->orWhere('e.registration_open_at <=', $now)
             ->groupEnd()
             ->groupStart()
-                ->where('e.registration_close_at IS NULL', null, false)
-                ->orWhere('e.registration_close_at >=', $now)
+                ->where('e.registration_close_at >=', $now)
+                ->orGroupStart()
+                    ->where('e.registration_close_at IS NULL', null, false)
+                    ->where('e.end_at >=', $now)
+                ->groupEnd()
             ->groupEnd();
         }
 
@@ -1029,63 +971,31 @@ class EventPublicController extends BaseController
     }
 
     /**
+     * Ambil ID event publik lampau yang sedang membuka Pembelajaran Mandiri.
+     *
+     * @return int[]
+     */
+    private function getPublicSelfPacedIds(string $now): array
+    {
+        $pastPublic = $this->db->table('events e')
+            ->select('e.id, e.end_at')
+            ->where('e.deleted_at', null)
+            ->where('e.visibility', 'public')
+            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->where('e.end_at <', $now)
+            ->get()->getResultArray();
+
+        return array_keys($this->resolveSelfPacedActiveMap($pastPublic));
+    }
+
+    /**
      * Deteksi batch status Pembelajaran Mandiri aktif pada kumpulan event lampau (tanpa query N+1).
      *
      * @return array<int, bool>
      */
     private function resolveSelfPacedActiveMap(array $rows): array
     {
-        $now = time();
-        $pastIds = [];
-        foreach ($rows as $r) {
-            $id = (int) ($r['id'] ?? 0);
-            $endTs = ! empty($r['end_at']) ? strtotime((string) $r['end_at']) : 0;
-            if ($id > 0 && $endTs > 0 && $endTs < $now) {
-                $pastIds[] = $id;
-            }
-        }
-        if ($pastIds === []) {
-            return [];
-        }
-
-        $activeMap = [];
-        $assetRows = $this->db->table('file_assets')
-            ->select('resource_id, metadata')
-            ->where('resource_type', 'event_assessment')
-            ->whereIn('resource_id', $pastIds)
-            ->where('deleted_at IS NULL')
-            ->orderBy('id', 'DESC')
-            ->get()->getResultArray();
-
-        $seenIds = [];
-        foreach ($assetRows as $ar) {
-            $eid = (int) ($ar['resource_id'] ?? 0);
-            if ($eid <= 0 || isset($seenIds[$eid])) {
-                continue;
-            }
-            $seenIds[$eid] = true;
-            $parsed = is_string($ar['metadata']) ? json_decode($ar['metadata'], true) : $ar['metadata'];
-            $sp = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
-            if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $now)) {
-                $activeMap[$eid] = true;
-            }
-        }
-
-        foreach ($pastIds as $eid) {
-            if (isset($seenIds[$eid])) {
-                continue;
-            }
-            $filePath = WRITEPATH . 'uploads/events/assessments/assessment_' . $eid . '.json';
-            if (is_file($filePath)) {
-                $parsed = json_decode((string) @file_get_contents($filePath), true);
-                $sp = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
-                if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $now)) {
-                    $activeMap[$eid] = true;
-                }
-            }
-        }
-
-        return $activeMap;
+        return (new \App\Services\EventAssessmentService())->resolveSelfPacedActiveMap($rows);
     }
 
     private function formatShortMonthId(int $ts): string
@@ -1105,6 +1015,110 @@ class EventPublicController extends BaseController
             12 => 'Des',
             default => date('M', $ts),
         };
+    }
+
+    /**
+     * Unduh file undangan kalender (.ics) resmi WIB/UTC.
+     */
+    public function downloadIcs(string $slug)
+    {
+        $isLoggedIn = (bool) (session()->get('isLoggedIn') || session()->get('logged_in') || (int) session()->get('user_id') > 0);
+        $event      = $this->db->table('events e')
+            ->where('e.slug', $slug)
+            ->where('e.deleted_at', null)
+            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->get()
+            ->getRowArray();
+
+        if (! $event) {
+            throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
+        }
+
+        $visibility = strtolower(trim((string) ($event['visibility'] ?? 'public')));
+        $userId     = (int) session()->get('user_id');
+        if ($visibility === 'internal' && ! $isLoggedIn) {
+            session()->set('redirect_url', site_url('event/' . $slug));
+            return redirect()->to(route_to('dashboard.auth.login'))
+                ->with('error', 'Silakan masuk terlebih dahulu untuk mengunduh jadwal event internal ini.');
+        }
+        if ($visibility === 'restricted') {
+            if (! $isLoggedIn || $userId < 1) {
+                throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
+            }
+            $hasRestrictedReg = $this->db->table('event_registrations')
+                ->where(['event_id' => (int) $event['id'], 'user_id' => $userId])
+                ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
+                ->countAllResults() > 0;
+            if (! $hasRestrictedReg) {
+                throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
+            }
+        }
+        if (! in_array($visibility, ['public', 'internal', 'restricted'], true)) {
+            throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
+        }
+
+        $assessmentSvc = new \App\Services\EventAssessmentService();
+        $assCfg        = $assessmentSvc->getAssessmentConfig((int) $event['id']);
+        $platformMeta  = \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assCfg, $event['meeting_url'] ?? null);
+
+        $startTs = ! empty($event['start_at']) ? strtotime((string) $event['start_at']) : time();
+        $endTs   = ! empty($event['end_at']) ? strtotime((string) $event['end_at']) : ($startTs + 3600);
+        $escapeIcs = static function (string $txt): string {
+            $txt = str_replace(["\r\n", "\r", "\n"], "\\n", $txt);
+            return str_replace(['\\', ';', ','], ['\\\\', '\;', '\,'], $txt);
+        };
+
+        $summary  = $escapeIcs((string) ($event['title'] ?? 'Event PBJ BegawiPengadaan'));
+        $descRaw  = trim((string) ($event['summary'] ?: strip_tags((string) ($event['description'] ?? ''))));
+        $eventUrl = site_url('event/' . $event['slug']);
+        $desc     = $escapeIcs(($descRaw !== '' ? $descRaw . "\n\n" : '') . 'Info & Pendaftaran: ' . $eventUrl);
+        $loc      = $escapeIcs((string) ($event['location'] ?: (($event['mode'] ?? '') === 'online' ? ($platformMeta['noun'] ?? 'Daring (Online)') : 'Pemerintah Provinsi Lampung')));
+        $uid      = 'event-' . (int) $event['id'] . '@begawipengadaan.test';
+
+        $ics = implode("\r\n", [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//BegawiPengadaan//Event Kalender PBJ//ID',
+            'CALSCALE:GREGORIAN',
+            'METHOD:PUBLISH',
+            'BEGIN:VEVENT',
+            'UID:' . $uid,
+            'DTSTAMP:' . gmdate('Ymd\THis\Z'),
+            'DTSTART:' . gmdate('Ymd\THis\Z', $startTs),
+            'DTEND:' . gmdate('Ymd\THis\Z', $endTs),
+            'SUMMARY:' . $summary,
+            'DESCRIPTION:' . $desc,
+            'LOCATION:' . $loc,
+            'URL:' . $eventUrl,
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ]);
+
+        $safeSlug = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) $event['slug']) ?: 'event';
+        return $this->response
+            ->setStatusCode(200)
+            ->setHeader('Content-Type', 'text/calendar; charset=utf-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="agenda-' . $safeSlug . '.ics"')
+            ->setBody($ics);
+    }
+
+    private function resolveEventCoverUrl(?int $fileId, ?string $coverPath): ?string
+    {
+        $coverPath = trim((string) $coverPath);
+        if ($coverPath !== '') {
+            if (str_starts_with($coverPath, 'http://') || str_starts_with($coverPath, 'https://')) {
+                return $coverPath;
+            }
+            $rel = ltrim($coverPath, '/');
+            if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel))) {
+                return base_url($rel);
+            }
+        }
+        if ($fileId !== null && $fileId > 0) {
+            return site_url('file/' . $fileId);
+        }
+        return $coverPath !== '' ? base_url(ltrim($coverPath, '/')) : null;
     }
 
     private function formatShortDateId(int $ts): string

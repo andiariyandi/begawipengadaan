@@ -19,7 +19,9 @@ class EventAssessmentService
     public function getAssessmentConfig(int $eventId): array
     {
         $defaultConfig = [
-            'jp'        => 4,
+            'jp'                     => 4,
+            'meeting_platform'       => 'auto',
+            'meeting_platform_label' => '',
             'pre_test'  => [
                 'enabled'          => false,
                 'title'            => 'Pre-Test Pemahaman Materi',
@@ -86,6 +88,10 @@ class EventAssessmentService
     {
         $result = $default;
         $result['jp'] = max(1, min(120, (int) ($data['jp'] ?? ($default['jp'] ?? 4))));
+        $allowedPlatforms = ['auto', 'zoom', 'gmeet', 'msteams', 'youtube', 'other'];
+        $rawPlatform = strtolower(trim((string) ($data['meeting_platform'] ?? ($default['meeting_platform'] ?? 'auto'))));
+        $result['meeting_platform'] = in_array($rawPlatform, $allowedPlatforms, true) ? $rawPlatform : 'auto';
+        $result['meeting_platform_label'] = mb_substr(trim((string) ($data['meeting_platform_label'] ?? ($default['meeting_platform_label'] ?? ''))), 0, 80);
 
         foreach (['pre_test', 'post_test'] as $type) {
             if (isset($data[$type]) && is_array($data[$type])) {
@@ -215,6 +221,10 @@ class EventAssessmentService
      */
     public function getMaterials(int $eventId): array
     {
+        if (! function_exists('site_url')) {
+            helper('url');
+        }
+
         $rows = $this->db->table('file_assets')
             ->where('resource_type', 'event_material')
             ->where('resource_id', $eventId)
@@ -233,12 +243,14 @@ class EventAssessmentService
             }
 
             $ext = strtolower((string) ($row['extension'] ?? pathinfo($row['original_name'], PATHINFO_EXTENSION)));
+            $isImage = in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true);
             $icon = match ($ext) {
-                'pdf'           => 'fas fa-file-pdf text-danger',
-                'ppt', 'pptx'   => 'fas fa-file-powerpoint text-warning',
-                'xls', 'xlsx'   => 'fas fa-file-excel text-success',
-                'doc', 'docx'   => 'fas fa-file-word text-primary',
-                default         => 'fas fa-file-alt text-secondary',
+                'pdf'                   => 'fas fa-file-pdf text-danger',
+                'ppt', 'pptx'           => 'fas fa-file-powerpoint text-warning',
+                'xls', 'xlsx'           => 'fas fa-file-excel text-success',
+                'doc', 'docx'           => 'fas fa-file-word text-primary',
+                'png', 'jpg', 'jpeg', 'webp' => 'fas fa-image text-info',
+                default                 => 'fas fa-file-alt text-secondary',
             };
 
             $materials[] = [
@@ -250,7 +262,9 @@ class EventAssessmentService
                 'category'      => $meta['category'] ?? 'materi_tayang',
                 'original_name' => $row['original_name'],
                 'stored_name'   => $row['stored_name'],
+                'path'          => (string) ($row['path'] ?? ''),
                 'extension'     => $ext,
+                'is_image'      => $isImage,
                 'mime_type'     => $row['mime_type'],
                 'size_bytes'    => (int) $row['size_bytes'],
                 'size_human'    => $this->formatBytes((int) $row['size_bytes']),
@@ -265,6 +279,103 @@ class EventAssessmentService
     }
 
     /**
+     * Deteksi batch status Pembelajaran Mandiri aktif pada kumpulan event lampau (tanpa N+1 query).
+     *
+     * @return array<int, bool>
+     */
+    public function resolveSelfPacedActiveMap(array $rows): array
+    {
+        $now = time();
+        $pastIds = [];
+        foreach ($rows as $r) {
+            $id = (int) ($r['event_id'] ?? $r['id'] ?? 0);
+            $endTs = ! empty($r['end_at']) ? strtotime((string) $r['end_at']) : 0;
+            if ($id > 0 && $endTs > 0 && $endTs < $now) {
+                $pastIds[] = $id;
+            }
+        }
+        if ($pastIds === []) {
+            return [];
+        }
+
+        $activeMap = [];
+        $assetRows = $this->db->table('file_assets')
+            ->select('resource_id, metadata')
+            ->where('resource_type', 'event_assessment')
+            ->whereIn('resource_id', $pastIds)
+            ->where('deleted_at IS NULL')
+            ->orderBy('id', 'DESC')
+            ->get()->getResultArray();
+
+        $seenIds = [];
+        foreach ($assetRows as $ar) {
+            $eid = (int) ($ar['resource_id'] ?? 0);
+            if ($eid <= 0 || isset($seenIds[$eid])) {
+                continue;
+            }
+            $seenIds[$eid] = true;
+            $parsed = is_string($ar['metadata']) ? json_decode($ar['metadata'], true) : $ar['metadata'];
+            $sp = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
+            if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $now)) {
+                $activeMap[$eid] = true;
+            }
+        }
+
+        foreach ($pastIds as $eid) {
+            if (isset($seenIds[$eid])) {
+                continue;
+            }
+            $filePath = WRITEPATH . 'uploads/events/assessments/assessment_' . $eid . '.json';
+            if (is_file($filePath)) {
+                $parsed = json_decode((string) @file_get_contents($filePath), true);
+                $sp = is_array($parsed) ? ($parsed['self_paced'] ?? []) : [];
+                if (! empty($sp['enabled']) && (empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= $now)) {
+                    $activeMap[$eid] = true;
+                }
+            }
+        }
+
+        return $activeMap;
+    }
+
+    /**
+     * Perbarui metadata materi event tanpa harus mengunggah ulang berkas.
+     */
+    public function updateMaterialMetadata(int $fileAssetId, int $eventId, array $metadata): bool
+    {
+        $row = $this->db->table('file_assets')
+            ->where('id', $fileAssetId)
+            ->where('resource_type', 'event_material')
+            ->where('resource_id', $eventId)
+            ->where('deleted_at IS NULL')
+            ->get()->getRowArray();
+
+        if (! $row) {
+            return false;
+        }
+
+        $oldMeta = ! empty($row['metadata'])
+            ? (is_string($row['metadata']) ? (json_decode($row['metadata'], true) ?: []) : (array) $row['metadata'])
+            : [];
+
+        $newTitle = trim((string) ($metadata['title'] ?? ''));
+        $newMeta = array_merge($oldMeta, [
+            'title'      => $newTitle !== '' ? $newTitle : ($oldMeta['title'] ?? pathinfo((string) $row['original_name'], PATHINFO_FILENAME)),
+            'speaker'    => trim((string) ($metadata['speaker'] ?? ($oldMeta['speaker'] ?? ''))),
+            'category'   => trim((string) ($metadata['category'] ?? ($oldMeta['category'] ?? 'materi_tayang'))),
+            'notes'      => trim((string) ($metadata['notes'] ?? ($oldMeta['notes'] ?? ''))),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        return (bool) $this->db->table('file_assets')
+            ->where('id', $fileAssetId)
+            ->update([
+                'metadata'   => json_encode($newMeta, JSON_UNESCAPED_UNICODE),
+                'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+    }
+
+    /**
      * Upload an event presentation or handout material.
      */
     public function uploadMaterial(int $eventId, UploadedFile $file, array $metadata = [], ?int $actorId = null): ?int
@@ -273,7 +384,7 @@ class EventAssessmentService
             return null;
         }
 
-        $allowedExtensions = ['pdf', 'ppt', 'pptx', 'xls', 'xlsx', 'doc', 'docx'];
+        $allowedExtensions = ['pdf', 'ppt', 'pptx', 'xls', 'xlsx', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'webp'];
         $ext = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
         if (! in_array($ext, $allowedExtensions, true)) {
             return null;
@@ -308,7 +419,7 @@ class EventAssessmentService
             'extension'        => $ext,
             'mime_type'        => $file->getClientMimeType() ?: 'application/octet-stream',
             'size_bytes'       => (int) ($file->getSize() ?: 0),
-            'visibility'       => 'public',
+            'visibility'       => 'restricted',
             'lifecycle_status' => 'available',
             'resource_type'    => 'event_material',
             'resource_id'      => $eventId,
@@ -593,6 +704,63 @@ class EventAssessmentService
     }
 
     /**
+     * Rekap skor Pre-Test & Post-Test per individu peserta untuk Studio Admin Event.
+     */
+    public function getParticipantSubmissionsSummary(int $eventId): array
+    {
+        $rows = $this->db->table('file_assets fa')
+            ->select('fa.uploaded_by, fa.metadata, fa.created_at, u.name AS user_name, u.email AS user_email')
+            ->join('users u', 'u.id = fa.uploaded_by', 'left')
+            ->where('fa.resource_type', 'event_quiz_submission')
+            ->where('fa.resource_id', $eventId)
+            ->where('fa.deleted_at IS NULL')
+            ->orderBy('fa.id', 'ASC')
+            ->get()->getResultArray();
+
+        $byUser = [];
+        foreach ($rows as $r) {
+            $meta = is_string($r['metadata']) ? json_decode($r['metadata'], true) : $r['metadata'];
+            if (! is_array($meta)) {
+                continue;
+            }
+            $uid = (int) ($meta['user_id'] ?? $r['uploaded_by'] ?? 0);
+            if ($uid <= 0) {
+                continue;
+            }
+            if (! isset($byUser[$uid])) {
+                $byUser[$uid] = [
+                    'user_id'           => $uid,
+                    'user_name'         => trim((string) ($r['user_name'] ?? '')) ?: ('Peserta #' . $uid),
+                    'user_email'        => (string) ($r['user_email'] ?? '-'),
+                    'pre_score'         => null,
+                    'pre_passed'        => null,
+                    'post_score'        => null,
+                    'post_passed'       => null,
+                    'last_submitted_at' => (string) ($meta['submitted_at'] ?? $r['created_at'] ?? ''),
+                ];
+            }
+            $qType = (string) ($meta['quiz_type'] ?? '');
+            $score = (int) ($meta['score'] ?? 0);
+            $pass  = ! empty($meta['is_passed']);
+            $subAt = (string) ($meta['submitted_at'] ?? $r['created_at'] ?? '');
+            if ($qType === 'pre_test') {
+                $byUser[$uid]['pre_score']  = $score;
+                $byUser[$uid]['pre_passed'] = $pass;
+            } elseif ($qType === 'post_test') {
+                $byUser[$uid]['post_score']  = $score;
+                $byUser[$uid]['post_passed'] = $pass;
+            }
+            if ($subAt > $byUser[$uid]['last_submitted_at']) {
+                $byUser[$uid]['last_submitted_at'] = $subAt;
+            }
+        }
+
+        $out = array_values($byUser);
+        usort($out, static fn(array $a, array $b): int => strcmp($b['last_submitted_at'], $a['last_submitted_at']));
+        return $out;
+    }
+
+    /**
      * Check self-paced learning progress for a participant.
      */
     public function getSelfPacedProgress(int $eventId, int $userId, int $registrationId, bool $isPast = false): array
@@ -774,5 +942,120 @@ class EventAssessmentService
         }
         $exists = $this->db->table('users')->where('id', $userId)->countAllResults();
         return $exists > 0 ? $userId : null;
+    }
+
+    /**
+     * Selesaikan metadata platform ruang meeting (Zoom / Google Meet / Microsoft Teams / YouTube / Lainnya)
+     * tanpa mengubah skema database.
+     *
+     * @return array{key: string, label: string, button: string, noun: string, icon: string}
+     */
+    public static function resolveMeetingPlatformMeta(array $assessmentConfig, ?string $meetingUrl = null): array
+    {
+        $key         = strtolower(trim((string) ($assessmentConfig['meeting_platform'] ?? 'auto')));
+        $customLabel = trim((string) ($assessmentConfig['meeting_platform_label'] ?? ''));
+
+        if ($key === '' || $key === 'auto') {
+            $url = strtolower(trim((string) $meetingUrl));
+            if ($url !== '') {
+                if (str_contains($url, 'meet.google.com')) {
+                    $key = 'gmeet';
+                } elseif (str_contains($url, 'teams.microsoft.com') || str_contains($url, 'teams.live.com')) {
+                    $key = 'msteams';
+                } elseif (str_contains($url, 'zoom.us') || str_contains($url, 'zoom.com')) {
+                    $key = 'zoom';
+                } elseif (str_contains($url, 'youtube.com') || str_contains($url, 'youtu.be')) {
+                    $key = 'youtube';
+                } else {
+                    $key = 'other';
+                }
+            } else {
+                $key = 'other';
+            }
+        }
+
+        return match ($key) {
+            'zoom' => [
+                'key'    => 'zoom',
+                'label'  => 'Zoom Meeting',
+                'button' => 'Gabung Ruang Zoom',
+                'noun'   => 'Daring via Zoom',
+                'icon'   => 'fas fa-video',
+            ],
+            'gmeet' => [
+                'key'    => 'gmeet',
+                'label'  => 'Google Meet',
+                'button' => 'Gabung Google Meet',
+                'noun'   => 'Daring via Google Meet',
+                'icon'   => 'fas fa-video',
+            ],
+            'msteams' => [
+                'key'    => 'msteams',
+                'label'  => 'Microsoft Teams',
+                'button' => 'Gabung Microsoft Teams',
+                'noun'   => 'Daring via Microsoft Teams',
+                'icon'   => 'fas fa-users',
+            ],
+            'youtube' => [
+                'key'    => 'youtube',
+                'label'  => 'YouTube Live',
+                'button' => 'Tonton Live Streaming',
+                'noun'   => 'Siaran YouTube Live',
+                'icon'   => 'fab fa-youtube',
+            ],
+            default => [
+                'key'    => 'other',
+                'label'  => $customLabel !== '' ? $customLabel : 'Ruang Pertemuan Daring',
+                'button' => 'Gabung ' . ($customLabel !== '' ? $customLabel : 'Ruang Pertemuan Daring'),
+                'noun'   => 'Daring via ' . ($customLabel !== '' ? $customLabel : 'Platform Online'),
+                'icon'   => 'fas fa-video',
+            ],
+        };
+    }
+
+    /**
+     * Ambil peta metadata platform meeting untuk sekumpulan event sekaligus (tanpa query N+1).
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array{key: string, label: string, button: string, noun: string, icon: string}>
+     */
+    public function resolveMeetingPlatformMap(array $rows): array
+    {
+        $ids = array_values(array_filter(array_unique(array_map(
+            static fn($r): int => (int) ($r['event_id'] ?? $r['id'] ?? 0),
+            $rows
+        ))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $assetRows = $this->db->table('file_assets')
+            ->select('resource_id, metadata')
+            ->where('resource_type', 'event_assessment')
+            ->whereIn('resource_id', $ids)
+            ->where('deleted_at IS NULL')
+            ->orderBy('id', 'DESC')
+            ->get()->getResultArray();
+
+        $cfgByEvent = [];
+        foreach ($assetRows as $ar) {
+            $eid = (int) ($ar['resource_id'] ?? 0);
+            if ($eid > 0 && ! isset($cfgByEvent[$eid])) {
+                $parsed = is_string($ar['metadata']) ? json_decode($ar['metadata'], true) : $ar['metadata'];
+                if (is_array($parsed)) {
+                    $cfgByEvent[$eid] = $parsed;
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $r) {
+            $eid = (int) ($r['event_id'] ?? $r['id'] ?? 0);
+            if ($eid > 0) {
+                $out[$eid] = self::resolveMeetingPlatformMeta($cfgByEvent[$eid] ?? [], $r['meeting_url'] ?? null);
+            }
+        }
+
+        return $out;
     }
 }

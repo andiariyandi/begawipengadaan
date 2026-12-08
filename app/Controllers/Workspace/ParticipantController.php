@@ -1044,6 +1044,22 @@ class ParticipantController extends BaseController
         ]);
     }
 
+    private function isTrainerEventContext(): bool
+    {
+        $uri = ltrim(preg_replace('#^index\.php/?#', '', trim(uri_string(), '/')) ?? '', '/');
+        if (str_starts_with($uri, 'workspace/trainer')) {
+            return true;
+        }
+        $referer = (string) $this->request->getHeaderLine('Referer');
+        return str_contains($referer, '/workspace/trainer/');
+    }
+
+    private function eventDetailRedirectUrl(array $event): string
+    {
+        $key = (string) ($event['slug'] ?: $event['id']);
+        return route_to($this->isTrainerEventContext() ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail', $key);
+    }
+
     public function myEvents()
     {
         $userId = $this->userId();
@@ -1068,6 +1084,7 @@ class ParticipantController extends BaseController
                 e.certificate_enabled,
                 e.attendance_open_at,
                 e.attendance_close_at,
+                e.cancellation_reason,
                 e.summary,
                 e.created_at AS event_created_at,
                 fa.path AS cover_path,
@@ -1080,10 +1097,10 @@ class ParticipantController extends BaseController
                 c.status AS certificate_status
             ')
             ->join('events e', 'e.id = er.event_id')
-            ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
+            ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left')
             ->join('users u', 'u.id = e.created_by', 'left')
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
-            ->join('certificates c', 'c.source_type = \'event_registration\' AND c.source_id = er.id', 'left')
+            ->join('certificates c', 'c.source_type = \'event_registration\' AND c.source_id = er.id AND c.status = \'issued\'', 'left')
             ->where('er.user_id', $userId)
             ->where('e.deleted_at IS NULL')
             ->orderBy('COALESCE(e.start_at, e.created_at, er.registered_at)', 'DESC', false)
@@ -1095,8 +1112,12 @@ class ParticipantController extends BaseController
         $historyEvents = [];
         $pendingEvents = [];
         $attendanceEvents = [];
+        $openAttendanceEvents = [];
         $certificateEvents = [];
         $pendingApprovalCount = 0;
+        $assessmentSvcForMy = new \App\Services\EventAssessmentService();
+        $selfPacedMap = $assessmentSvcForMy->resolveSelfPacedActiveMap($events);
+        $platformMap  = $assessmentSvcForMy->resolveMeetingPlatformMap($events);
 
         foreach ($events as &$ev) {
             $startAt = ! empty($ev['start_at']) ? strtotime($ev['start_at']) : $now;
@@ -1111,31 +1132,56 @@ class ParticipantController extends BaseController
                 $pendingApprovalCount++;
             }
 
+            $isEventCancelled = (strtolower((string) ($ev['event_status'] ?? '')) === 'cancelled');
             $hasAttended = (! empty($ev['attendance_status']) && in_array(strtolower($ev['attendance_status']), ['present', 'hadir'], true));
             $isFinished = ($ev['event_status'] === 'finished' || $endAt < $now);
-            $isOngoing = (! $isFinished && $startAt <= $now && $endAt >= $now);
-            $isUpcoming = (! $isFinished && ! $isOngoing);
+            $isOngoing = (! $isEventCancelled && ! $isFinished && $startAt <= $now && $endAt >= $now);
+            $isUpcoming = (! $isEventCancelled && ! $isFinished && ! $isOngoing);
+            $isSelfPacedActive = (! $isEventCancelled && ! empty($selfPacedMap[(int) ($ev['event_id'] ?? 0)]));
 
             $isPresensiActive = ($attOpenAt !== null && $attOpenAt <= $now && ($attCloseAt === null || $attCloseAt > $now));
             $isPresensiClosed = ($attCloseAt !== null && $attCloseAt <= $now);
 
+            $coverUrl = null;
+            if (! empty($ev['cover_path'])) {
+                $rel = ltrim((string) $ev['cover_path'], '/');
+                if (is_file(rtrim(FCPATH, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel))) {
+                    $coverUrl = base_url($rel);
+                }
+            }
+            if ($coverUrl === null && ! empty($ev['cover_file_id'])) {
+                $coverUrl = site_url('file/' . (int) $ev['cover_file_id']);
+            } elseif ($coverUrl === null && ! empty($ev['cover_path'])) {
+                $coverUrl = str_starts_with((string) $ev['cover_path'], 'http') ? $ev['cover_path'] : base_url($ev['cover_path']);
+            }
+            $ev['cover_url'] = $coverUrl;
+
             $ev['is_approved'] = $isApproved;
             $ev['is_pending_approval'] = $isPendingApproval;
+            $ev['is_event_cancelled'] = $isEventCancelled;
+            $ev['is_self_paced_active'] = $isSelfPacedActive;
             $ev['has_attended'] = $hasAttended;
             $ev['is_finished'] = $isFinished;
             $ev['is_ongoing'] = $isOngoing;
             $ev['is_upcoming'] = $isUpcoming;
-            $ev['is_presensi_active'] = $isPresensiActive;
+            $ev['is_presensi_active'] = (! $isEventCancelled && $isPresensiActive);
             $ev['is_presensi_closed'] = $isPresensiClosed;
+            $pm = $platformMap[(int) ($ev['event_id'] ?? 0)] ?? null;
+            $ev['platform_label'] = (string) ($pm['label'] ?? 'Platform Online');
+            $ev['platform_noun']  = (string) ($pm['noun'] ?? 'Daring via Platform Online');
 
             $isCancelledOrRejected = in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true);
-            if ($isPendingApproval) {
+            if ($isPendingApproval && ! $isEventCancelled && ! $isFinished) {
                 $pendingEvents[] = $ev;
             }
-            if ($isFinished || $isCancelledOrRejected) {
+            if ($isFinished || $isEventCancelled || $isCancelledOrRejected) {
                 $historyEvents[] = $ev;
             } else {
                 $activeEvents[] = $ev;
+            }
+
+            if ($isApproved && ! $isEventCancelled && $isPresensiActive && ! $hasAttended) {
+                $openAttendanceEvents[] = $ev;
             }
 
             if ($hasAttended) {
@@ -1149,14 +1195,15 @@ class ParticipantController extends BaseController
         unset($ev);
 
         return view('main/workspace/pages/event_saya', [
-            'pageTitle'          => 'Event Saya',
-            'breadcrumbTail'     => [['label' => 'Event Saya']],
-            'events'             => $events,
-            'activeEvents'       => $activeEvents,
-            'historyEvents'      => $historyEvents,
-            'pendingEvents'      => $pendingEvents,
-            'attendanceEvents'   => $attendanceEvents,
-            'certificateEvents'  => $certificateEvents,
+            'pageTitle'             => 'Event Saya',
+            'breadcrumbTail'        => [['label' => 'Event Saya']],
+            'events'                => $events,
+            'activeEvents'          => $activeEvents,
+            'historyEvents'         => $historyEvents,
+            'pendingEvents'         => $pendingEvents,
+            'attendanceEvents'      => $attendanceEvents,
+            'openAttendanceEvents'  => $openAttendanceEvents,
+            'certificateEvents'     => $certificateEvents,
             'summary'            => [
                 'total'            => count($events),
                 'active'           => count($activeEvents),
@@ -1186,7 +1233,7 @@ class ParticipantController extends BaseController
 
         $query = $db->table('events e')
             ->select('e.*, fa.path AS cover_path, u.name AS creator_name, u.email AS creator_email')
-            ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
+            ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left')
             ->join('users u', 'u.id = e.created_by', 'left')
             ->where('e.deleted_at IS NULL');
 
@@ -1218,10 +1265,12 @@ class ParticipantController extends BaseController
             ->where('event_registration_id', (int) $registration['id'])
             ->get()->getRowArray();
 
-        // Get certificate
+        // Get certificate (issued)
         $certificate = $db->table('certificates')
             ->where('source_type', 'event_registration')
             ->where('source_id', (int) $registration['id'])
+            ->where('status', 'issued')
+            ->orderBy('id', 'DESC')
             ->get()->getRowArray();
 
         // Presensi states
@@ -1229,9 +1278,10 @@ class ParticipantController extends BaseController
         $openAt = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
         $closeAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
 
-        $isPresensiActive = ($openAt !== null && $openAt <= $now && ($closeAt === null || $closeAt > $now));
-        $isPresensiClosed = ($closeAt !== null && $closeAt <= $now);
-        $isPresensiNotOpenYet = ($openAt === null || $openAt > $now);
+        $isEventCancelled = (strtolower((string) ($event['status'] ?? '')) === 'cancelled');
+        $isPresensiActive = (! $isEventCancelled && $openAt !== null && $openAt <= $now && ($closeAt === null || $closeAt > $now));
+        $isPresensiClosed = ($isEventCancelled || ($closeAt !== null && $closeAt <= $now));
+        $isPresensiNotOpenYet = (! $isEventCancelled && ($openAt === null || $openAt > $now));
 
         $hasAttended = ($attendance && in_array(strtolower($attendance['status']), ['present', 'hadir'], true));
 
@@ -1240,7 +1290,9 @@ class ParticipantController extends BaseController
         $endAt = ! empty($event['end_at']) ? strtotime($event['end_at']) : $now;
 
         $eventState = 'upcoming'; // Belum Dimulai
-        if ($event['status'] === 'finished' || $endAt < $now) {
+        if ($isEventCancelled) {
+            $eventState = 'cancelled';
+        } elseif ($event['status'] === 'finished' || $endAt < $now) {
             $eventState = 'finished'; // Selesai
         } elseif ($startAt <= $now && $endAt >= $now) {
             $eventState = 'ongoing'; // Berlangsung
@@ -1249,6 +1301,7 @@ class ParticipantController extends BaseController
         $assessmentSvc = new \App\Services\EventAssessmentService();
         $materials = $assessmentSvc->getMaterials($eventId);
         $assessmentConfig = $assessmentSvc->getAssessmentConfig($eventId);
+        $meetingPlatform = \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assessmentConfig, $event['meeting_url'] ?? null);
         $preTestAttempt = $assessmentSvc->getUserAttempt($eventId, $userId, 'pre_test');
         $postTestAttempt = $assessmentSvc->getUserAttempt($eventId, $userId, 'post_test');
         $selfPacedProgress = $assessmentSvc->getSelfPacedProgress($eventId, $userId, (int) $registration['id'], $eventState === 'finished');
@@ -1256,11 +1309,12 @@ class ParticipantController extends BaseController
         $regStatusLower = strtolower((string) ($registration['status'] ?? 'registered'));
         $isRegistrationApproved = in_array($regStatusLower, ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true);
         $rundownItems = (new \App\Services\EventRundownService())->getRundown($eventId, $event);
+        $backRoute = $this->isTrainerEventContext() ? 'workspace.trainer.events' : 'workspace.participant.events';
 
         return view('main/workspace/pages/detail_event', [
             'pageTitle'              => $event['title'] . ' | Event Saya',
             'breadcrumbTail'         => [
-                ['label' => 'Event Saya', 'url' => route_to('workspace.participant.events')],
+                ['label' => 'Event Saya', 'url' => route_to($backRoute)],
                 ['label' => $event['title']],
             ],
             'event'                  => $event,
@@ -1275,6 +1329,7 @@ class ParticipantController extends BaseController
             'eventState'             => $eventState,
             'materials'              => $materials,
             'assessmentConfig'       => $assessmentConfig,
+            'meetingPlatform'        => $meetingPlatform,
             'preTestAttempt'         => $preTestAttempt,
             'postTestAttempt'        => $postTestAttempt,
             'selfPacedProgress'      => $selfPacedProgress,
@@ -1327,7 +1382,7 @@ class ParticipantController extends BaseController
             }
 
             $label = $quizType === 'pre_test' ? 'Pre-Test' : 'Post-Test';
-            return redirect()->to(site_url('workspace/peserta/event-saya/' . ($event['slug'] ?: $eventId)))
+            return redirect()->to($this->eventDetailRedirectUrl($event))
                 ->with('success', $label . ' berhasil diselesaikan! Skor Anda: ' . $result['score'] . ' / 100.')
                 ->with('quiz_result', $result);
         } catch (\Throwable $e) {
@@ -1367,7 +1422,7 @@ class ParticipantController extends BaseController
                 ->countAllResults() > 0;
 
             if (! $isApproved) {
-                return redirect()->to(site_url('workspace/peserta/event-saya/' . ($event['slug'] ?: $eventId)))
+                return redirect()->to($this->eventDetailRedirectUrl($event))
                     ->with('error', 'Pendaftaran Anda harus berstatus Disetujui (Approved) oleh Panitia/Operator untuk mengunduh materi event.');
             }
         }
@@ -1415,6 +1470,15 @@ class ParticipantController extends BaseController
             $safeName = 'materi-event.pdf';
         }
 
+        if ($this->request->getGet('inline') === '1') {
+            $mime = (string) ($file['mime_type'] ?: (@mime_content_type($fullPath) ?: 'application/pdf'));
+            return $this->response
+                ->setStatusCode(200)
+                ->setHeader('Content-Type', $mime)
+                ->setHeader('Content-Disposition', 'inline; filename="' . $safeName . '"')
+                ->setBody((string) file_get_contents($fullPath));
+        }
+
         return $this->response->download($fullPath, null)->setFileName($safeName);
     }
 
@@ -1446,10 +1510,66 @@ class ParticipantController extends BaseController
         $assessmentSvc = new \App\Services\EventAssessmentService();
         try {
             $result = $assessmentSvc->claimSelfPacedCertificate($eventId, $userId, (int) $registration['id'], $userId);
-            return redirect()->to(site_url('workspace/peserta/event-saya/' . ($event['slug'] ?: $eventId)))
+            return redirect()->to($this->eventDetailRedirectUrl($event))
                 ->with('success', 'Selamat! ' . $result['message'] . (! empty($result['certificate_number']) ? ' Nomor Sertifikat: ' . $result['certificate_number'] : ''));
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', 'Gagal klaim sertifikat: ' . $e->getMessage());
+        }
+    }
+
+    public function cancelEventRegistration(string $idOrSlug)
+    {
+        $userId = $this->userId();
+        $db     = db_connect();
+
+        $query = $db->table('events')->where('deleted_at IS NULL');
+        if (is_numeric($idOrSlug)) {
+            $query->where('id', (int) $idOrSlug);
+        } else {
+            $query->where('slug', $idOrSlug);
+        }
+        $event = $query->get()->getRowArray();
+        if (! $event) {
+            return redirect()->to(route_to('workspace.participant.events'))->with('error', 'Event tidak ditemukan.');
+        }
+
+        $eventId      = (int) $event['id'];
+        $registration = $db->table('event_registrations')->where(['event_id' => $eventId, 'user_id' => $userId])->get()->getRowArray();
+        if (! $registration) {
+            return redirect()->to(route_to('workspace.participant.events'))->with('error', 'Anda tidak memiliki pendaftaran aktif pada event ini.');
+        }
+
+        $regStatus = strtolower((string) ($registration['status'] ?? ''));
+        if (in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true)) {
+            return redirect()->back()->with('error', 'Pendaftaran Anda sudah berstatus nonaktif.');
+        }
+
+        $att = $db->table('attendances')->where('event_registration_id', (int) $registration['id'])->get()->getRowArray();
+        if ($att && in_array(strtolower((string) ($att['status'] ?? '')), ['present', 'hadir'], true)) {
+            return redirect()->back()->with('error', 'Kehadiran Anda sudah tercatat, sehingga pendaftaran tidak dapat dibatalkan.');
+        }
+
+        $cert = $db->table('certificates')->where(['source_type' => 'event_registration', 'source_id' => (int) $registration['id'], 'status' => 'issued'])->get()->getRowArray();
+        if ($cert) {
+            return redirect()->back()->with('error', 'E-Sertifikat telah diterbitkan, pendaftaran tidak dapat dibatalkan.');
+        }
+
+        try {
+            $comm = new \App\Services\Communication\CommunicationService();
+            $ok   = $comm->updateRegistrationStatus((int) $registration['id'], 'cancelled', $userId, 'Dibatalkan mandiri oleh peserta');
+            if (! $ok) {
+                return redirect()->back()->with('error', 'Gagal membatalkan pendaftaran event.');
+            }
+
+            $evListRoute = $this->isTrainerEventContext() ? 'workspace.trainer.events' : 'workspace.participant.events';
+            return redirect()->to(route_to($evListRoute))->with('ws_status_modal', [
+                'type'    => 'info',
+                'title'   => 'Pendaftaran Event Dibatalkan',
+                'message' => 'Keikutsertaan Anda pada event <strong>' . esc($event['title']) . '</strong> telah dibatalkan. Kuota otomatis dibuka bagi pendaftar lain.',
+                'badge'   => 'Dibatalkan',
+            ]);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal membatalkan pendaftaran: ' . $e->getMessage());
         }
     }
 
@@ -1463,7 +1583,30 @@ class ParticipantController extends BaseController
             ->join('event_registrations er', 'er.id = a.event_registration_id')
             ->join('events e', 'e.id = er.event_id')
             ->where('er.user_id', $userId)
+            ->where('e.deleted_at IS NULL')
             ->orderBy('a.recorded_at', 'DESC')
+            ->get()->getResultArray();
+
+        $nowSql = date('Y-m-d H:i:s');
+        $openAttendanceEvents = $db->table('event_registrations er')
+            ->select('e.id AS event_id, e.title, e.slug, e.type, e.mode, e.start_at, e.location, a.status AS attendance_status')
+            ->join('events e', 'e.id = er.event_id')
+            ->join('attendances a', 'a.event_registration_id = er.id', 'left')
+            ->where('er.user_id', $userId)
+            ->where('e.deleted_at IS NULL')
+            ->whereNotIn('e.status', ['cancelled', 'draft', 'archived'])
+            ->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+            ->where('e.attendance_open_at IS NOT NULL', null, false)
+            ->where('e.attendance_open_at <=', $nowSql)
+            ->groupStart()
+                ->where('e.attendance_close_at IS NULL', null, false)
+                ->orWhere('e.attendance_close_at >', $nowSql)
+            ->groupEnd()
+            ->groupStart()
+                ->where('a.id IS NULL', null, false)
+                ->orWhere('a.status !=', 'present')
+            ->groupEnd()
+            ->orderBy('e.start_at', 'DESC')
             ->get()->getResultArray();
 
         $presentCount = 0;
@@ -1474,9 +1617,10 @@ class ParticipantController extends BaseController
         }
 
         return view('main/workspace/pages/presensi_saya', [
-            'pageTitle'      => 'Presensi Saya',
-            'breadcrumbTail' => [['label' => 'Presensi Saya']],
-            'attendances'    => $attendances,
+            'pageTitle'            => 'Presensi Saya',
+            'breadcrumbTail'       => [['label' => 'Presensi Saya']],
+            'attendances'          => $attendances,
+            'openAttendanceEvents' => $openAttendanceEvents,
             'summary'        => [
                 'total'   => count($attendances),
                 'present' => $presentCount,
@@ -1505,14 +1649,17 @@ class ParticipantController extends BaseController
         $commService = new \App\Services\Communication\CommunicationService();
         try {
             $result = $commService->validateAndCheckIn($code, $userId);
-            $eventTitle = $result['event']['title'] ?? 'Event';
-            $successMsg = '✓ Kehadiran berhasil dicatat';
+            $eventTitle = (string) ($result['event']['title'] ?? 'Event PBJ');
+            $eventSlug  = (string) ($result['event']['slug'] ?? ($result['event']['id'] ?? ''));
             return redirect()->back()
-                ->with('message', $successMsg)
-                ->with('attendance_success', [
-                    'event_title' => $eventTitle,
-                    'recorded_at' => date('d M Y, H:i') . ' WIB',
-                    'status'      => 'Hadir (Terverifikasi)',
+                ->with('success', "Presensi berhasil dicatat! Kehadiran Anda pada \"{$eventTitle}\" tercatat Hadir.")
+                ->with('ws_status_modal', [
+                    'type'       => 'success',
+                    'title'      => 'Presensi Berhasil Tercatat!',
+                    'message'    => 'Kehadiran Anda pada agenda <strong>' . esc($eventTitle) . '</strong> tercatat resmi pada <strong>' . date('d M Y, H:i') . ' WIB</strong>.',
+                    'badge'      => 'Hadir Terverifikasi',
+                    'actionUrl'  => $eventSlug !== '' ? route_to('workspace.participant.event.detail', $eventSlug) : null,
+                    'actionText' => 'Buka Ruang Event',
                 ]);
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('error', $e->getMessage());

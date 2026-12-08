@@ -167,9 +167,9 @@ if ($anomalies > 0):
                     <tr>
                         <td><input type="checkbox" name="selected_ids[]" value="<?= (int) $u['id'] ?>" class="form-check-input ws-user-chk" form="wsBulkUserForm"></td>
                         <td>
-                            <a href="<?= route_to('workspace.admin.access.users.detail', $u['id']) ?>" class="fw-bold text-navy text-decoration-none d-block">
+                            <span role="button" tabindex="0" class="fw-bold text-navy ws-user-trigger d-inline-block" data-ws-user-id="<?= (int) $u['id'] ?>">
                                 <?= esc($u['name'] ?: $u['username']) ?>
-                            </a>
+                            </span>
                             <div class="small text-muted">
                                 @<?= esc($u['username']) ?> &middot; <?= esc($u['email']) ?>
                                 <?php if (! empty($u['nip'])): ?><span class="ms-1 font-monospace text-dark">NIP: <?= esc($u['nip']) ?></span><?php endif; ?>

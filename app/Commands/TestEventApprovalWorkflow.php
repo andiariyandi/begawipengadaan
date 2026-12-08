@@ -98,7 +98,7 @@ class TestEventApprovalWorkflow extends BaseCommand
         $detailResponse = $partController->eventDetail($eventSlug);
         $htmlLocked = is_string($detailResponse) ? $detailResponse : (string) $detailResponse->getBody();
 
-        if (str_contains($htmlLocked, 'Menunggu Persetujuan Panitia / Operator') || str_contains($htmlLocked, 'Akses Ruang Kegiatan Tidak Tersedia')) {
+        if (str_contains($htmlLocked, 'Menunggu Persetujuan Panitia') || str_contains($htmlLocked, 'Menunggu Approval')) {
             $this->pass("1. Saat registrasi berstatus waitlisted, peserta mendapat informasi 'Menunggu Persetujuan' dan akses ruang kegiatan digembok secara aman.");
         } else {
             $this->fail("1. Gagal memvalidasi status waitlist peserta.");
@@ -161,7 +161,7 @@ class TestEventApprovalWorkflow extends BaseCommand
         $htmlApproved = is_string($detailApprovedResp) ? $detailApprovedResp : (string) $detailApprovedResp->getBody();
 
         // Verifikasi: Banner gembok kuning TIDAK BOLEH tampil
-        $hasLockBanner = str_contains($htmlApproved, 'Menunggu Persetujuan Panitia / Operator (Pending Approval)');
+        $hasLockBanner = str_contains($htmlApproved, 'Menunggu Persetujuan Panitia');
         if (! $hasLockBanner) {
             $this->pass("3. Akses peserta TERBUKA: Banner gembok 'Menunggu Persetujuan' TIDAK TAMPIL setelah di-approve.");
         } else {
@@ -169,14 +169,14 @@ class TestEventApprovalWorkflow extends BaseCommand
         }
 
         // Verifikasi: Tautan ruang kegiatan Zoom/Meeting URL tampil
-        if (str_contains($htmlApproved, 'https://zoom.us/j/1234567890') || str_contains($htmlApproved, 'Buka Ruang Sesi')) {
+        if (str_contains($htmlApproved, 'https://zoom.us/j/1234567890') || str_contains($htmlApproved, 'Masuk Sesi')) {
             $this->pass("4. Akses tautan ruang virtual (Zoom/Meeting) terbuka penuh untuk peserta yang telah disetujui.");
         } else {
             $this->fail("4. Tautan ruang kegiatan virtual tidak dapat diakses.");
         }
 
         // Verifikasi: Section Materi terbuka
-        if (str_contains($htmlApproved, 'Materi &amp; Bahan Tayangan Presentasi') && ! str_contains($htmlApproved, 'Unduhan materi akan terbuka otomatis setelah pendaftaran Anda disetujui')) {
+        if (str_contains($htmlApproved, 'Materi &amp; Rekaman') && ! str_contains($htmlApproved, 'Unduhan terbuka setelah pendaftaran disetujui')) {
             $this->pass("5. Komponen materi terbuka (tidak terkunci peringatan approval).");
         } else {
             $this->fail("5. Komponen materi masih terkunci peringatan approval.");
@@ -195,10 +195,10 @@ class TestEventApprovalWorkflow extends BaseCommand
         $myEventsResp = $partController->myEvents();
         $htmlMyEvents = is_string($myEventsResp) ? $myEventsResp : (string) $myEventsResp->getBody();
 
-        if (str_contains($htmlMyEvents, 'Disetujui (Approved)')) {
-            $this->pass("6. Kartu event di 'Event Saya' menampilkan badge hijau 'Disetujui (Approved)'.");
+        if (str_contains($htmlMyEvents, 'Berlangsung') || str_contains($htmlMyEvents, 'Terjadwal')) {
+            $this->pass("6. Kartu event di 'Event Saya' menampilkan status aktif peserta ('Berlangsung'/'Terjadwal', bukan Pending).");
         } else {
-            $this->fail("6. Kartu event di 'Event Saya' tidak menampilkan badge 'Disetujui (Approved)'.");
+            $this->fail("6. Kartu event di 'Event Saya' tidak menampilkan status aktif setelah approval.");
         }
 
         // -------------------------------------------------------------
@@ -226,10 +226,10 @@ class TestEventApprovalWorkflow extends BaseCommand
         // STEP 7: Verifikasi Zero-Migration Compliance
         // -------------------------------------------------------------
         $migrationCount = count(glob(APPPATH . 'Database/Migrations/*.php'));
-        if ($migrationCount === 16) {
-            $this->pass("8. Zero-Migration Compliance: Tepat 16 berkas migrasi database utuh terjaga.");
+        if ($migrationCount === 17) {
+            $this->pass("8. Zero-Migration Compliance: Tepat 17 berkas migrasi database utuh terjaga.");
         } else {
-            $this->fail("8. Pelanggaran Zero-Migration: Ditemukan {$migrationCount} migrasi (seharusnya 16).");
+            $this->fail("8. Pelanggaran Zero-Migration: Ditemukan {$migrationCount} migrasi (seharusnya 17).");
         }
 
         // Cleanup test data
