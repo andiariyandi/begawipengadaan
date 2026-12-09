@@ -107,28 +107,26 @@ class RegulationLandingTest extends BaseCommand
             }
         }
 
-        // 6. Carousel Headline & Indicators Verification
-        CLI::write(">>> TEST 6: Hero Carousel & Indicator Dots Verification", 'cyan');
+        // 6. Gallery Featured Ordering, Dynamic Category Covers & Mobile Bar Verification (No Hero Carousel)
+        CLI::write(">>> TEST 6: Clean Gallery Layout, Category Cover & Mobile Appbar Verification", 'cyan');
         try {
             $_GET = [];
             $indexHtml = $controller->index();
-            $hasCarousel       = str_contains($indexHtml, 'id="regulationHeadlineCarousel"');
-            $hasIndicators     = str_contains($indexHtml, 'carousel-indicators evt-headline__indicators');
-            $hasSlideTo        = str_contains($indexHtml, 'data-bs-slide-to="0"');
-            $hasAriaCurrent    = str_contains($indexHtml, 'aria-current="true"');
-            $hasSyncScript     = str_contains($indexHtml, 'syncIndicatorDots');
-            $hasSafeModal      = str_contains($indexHtml, 'bootstrap.Modal.getInstance(modalEl)') || ! str_contains($indexHtml, 'bootstrap.Modal.getOrCreateInstance');
+            $noHeroCarousel = ! str_contains($indexHtml, 'id="regulationHeadlineCarousel"') && ! str_contains($indexHtml, 'carousel-indicators');
+            $hasMobileBar   = str_contains($indexHtml, 'evt-mob-appbar');
+            $hasGalleryGrid = str_contains($indexHtml, 'evt-gal-grid');
+            $hasSafeModal   = str_contains($indexHtml, 'bootstrap.Modal.getInstance(modalEl)') || ! str_contains($indexHtml, 'bootstrap.Modal.getOrCreateInstance');
 
-            if ($hasCarousel && $hasIndicators && $hasSlideTo && $hasAriaCurrent && $hasSyncScript && $hasSafeModal) {
+            if ($noHeroCarousel && $hasMobileBar && $hasGalleryGrid && $hasSafeModal) {
                 $passed++;
-                CLI::write("  [OK] Hero Carousel, Indicators, Dot Sync Script, and Safe Modal verified 100%", 'green');
+                CLI::write("  [OK] Clean Regulasi gallery (zero hero carousel), category covers & mobile appbar verified 100%", 'green');
             } else {
                 $failed++;
-                CLI::error("  [FAIL] Carousel check failed: carousel={$hasCarousel}, indicators={$hasIndicators}, slideTo={$hasSlideTo}, ariaCurrent={$hasAriaCurrent}, syncScript={$hasSyncScript}, safeModal={$hasSafeModal}");
+                CLI::error("  [FAIL] Gallery check failed: noHero={$noHeroCarousel}, mobBar={$hasMobileBar}, grid={$hasGalleryGrid}, safeModal={$hasSafeModal}");
             }
         } catch (\Throwable $e) {
             $failed++;
-            CLI::error('  [FAIL] Carousel test error: ' . $e->getMessage());
+            CLI::error('  [FAIL] Gallery check error: ' . $e->getMessage());
         }
 
         // 7. Regulation Settings & Service Verification

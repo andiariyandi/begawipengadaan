@@ -9,7 +9,8 @@ $competencies     = $competencies ?? [];
 $transitions      = $transitions ?? [];
 $stages           = $regulation['stages'] ?? [];
 $workflowStatuses = $workflowStatuses ?? [];
-$coverImgUrl      = ! empty($regulation['cover_file_id']) ? base_url('file/' . (int) $regulation['cover_file_id']) : null;
+$catCoverId       = ! empty($regulation['category_cover_file_id']) ? (int) $regulation['category_cover_file_id'] : (! empty($regulation['cover_file_id']) ? (int) $regulation['cover_file_id'] : 0);
+$coverImgUrl      = $catCoverId > 0 ? base_url('file/' . $catCoverId) : null;
 ?>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-24">
@@ -61,7 +62,7 @@ $coverImgUrl      = ! empty($regulation['cover_file_id']) ? base_url('file/' . (
                         </span>
                         <?php if (! empty($regulation['is_featured'])): ?>
                             <span class="badge bg-warning-50 text-warning-700 border border-warning-200 radius-6 px-10 py-4 text-xs fw-bold">
-                                <iconify-icon icon="solar:star-bold" class="me-1"></iconify-icon>Regulasi Sorotan Utama
+                                <iconify-icon icon="solar:star-bold" class="me-1"></iconify-icon>Regulasi Unggulan
                             </span>
                         <?php endif; ?>
                     </div>
@@ -382,12 +383,12 @@ $coverImgUrl      = ! empty($regulation['cover_file_id']) ? base_url('file/' . (
                 <h6 class="text-md fw-semibold mb-0">Tindakan Workflow &amp; Status</h6>
             </div>
             <div class="card-body p-20">
-                <?php if (($regulation['workflow_status'] ?? '') === 'draft'): ?>
+                <?php if (in_array($regulation['workflow_status'] ?? '', ['draft', 'revision_required'], true)): ?>
                     <form action="<?= site_url('dashboard/regulasi/dokumen/' . (int) $regulation['id'] . '/submit') ?>" method="post" class="mb-12">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-primary-600 w-100 radius-8 py-10 d-flex align-items-center justify-content-center gap-2">
                             <iconify-icon icon="solar:plain-2-outline"></iconify-icon>
-                            <span>Submit untuk Peninjauan</span>
+                            <span><?= ($regulation['workflow_status'] ?? '') === 'revision_required' ? 'Ajukan Ulang Setelah Revisi' : 'Submit untuk Peninjauan' ?></span>
                         </button>
                     </form>
                 <?php endif; ?>

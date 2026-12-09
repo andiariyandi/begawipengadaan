@@ -1195,7 +1195,7 @@ body.workspace-body .bp-topbar .bp-nav-btn--accent:hover {
 :is(body.landing-public, body.workspace-body) .bp-wa-widget {
     left: 20px;
     bottom: 22px;
-    z-index: 1055;
+    z-index: 1040;
 }
 
 :is(body.landing-public, body.workspace-body) .bp-wa-trigger-btn {
@@ -2116,15 +2116,52 @@ body.ws-focus-mode {
 
 @media (max-width: 767.98px) {
     .lp-float-toast-stack {
-        top: 68px;
+        top: auto;
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
         right: 12px;
         left: 12px;
         width: auto;
+        z-index: 1140;
     }
 
-    /* Reduce floating clutter on detail & verification focus screens */
-    body.landing-public:has(.evt-focus__cta, .lrn-folio__aside, .cert-official-card, .cert-search-card) .bp-promo-float {
+    /* Reduce floating clutter on detail, Ruang Event & focus screens */
+    body:is(.landing-public, .workspace-body):has(.evt-focus__cta, .lrn-folio__aside, .cert-official-card, .cert-search-card, .wsp-ev-grid, #wsBulkAttForm) .bp-promo-float {
         display: none !important;
+    }
+
+    /* Hide WhatsApp floating FAB while Bootstrap modal or fullscreen sheet is active */
+    body.modal-open .bp-wa-widget,
+    body.modal-open .scroll-to-top,
+    body.modal-open .bp-promo-float {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    /* Mobile App-Like Bottom Sheet for Share Caption Modal */
+    .evt-share-caption-modal .modal-dialog {
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100%;
+        min-height: 100%;
+        align-items: flex-end !important;
+    }
+
+    .evt-share-caption-modal .modal-content {
+        border-radius: 22px 22px 0 0 !important;
+        max-height: 90dvh !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .evt-share-caption-modal .evt-cap-textarea {
+        font-size: 16px !important;
+        max-height: 30dvh;
+    }
+
+    .evt-share-caption-modal .modal-footer .btn {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
     }
 }
 

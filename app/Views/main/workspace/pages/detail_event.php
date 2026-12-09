@@ -33,7 +33,7 @@ $postAttempted = (! empty($postTestAttempt));
 $postPassed    = ($postAttempted && ! empty($postTestAttempt['is_passed']));
 
 $startTs = ! empty($event['start_at']) ? strtotime($event['start_at']) : $now;
-$endTs   = ! empty($event['end_at']) ? strtotime($event['end_at']) : $now;
+$endTs   = ! empty($event['end_at']) ? strtotime($event['end_at']) : ($startTs + 3600);
 $regDate = ! empty($registration['registered_at']) ? date('d M Y, H:i', strtotime($registration['registered_at'])) : '-';
 
 $modeLabel = match ($event['mode'] ?? 'online') {
@@ -85,7 +85,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
         <div class="wsp-hero__inner">
             <div class="wsp-hero__main">
                 <h1 class="wsp-hero__title"><?= esc($event['title'] ?? 'Detail Event') ?></h1>
-                <p class="wsp-hero__desc">
+                <p class="wsp-hero__desc wsp-hero__desc--unclamped">
                     <span><?= esc(date('d M Y', $startTs)) ?>, <?= esc(date('H:i', $startTs)) ?>&ndash;<?= esc(date('H:i', $endTs)) ?> WIB</span>
                     &middot;
                     <span><?= esc($modeLabel) ?></span>
@@ -95,7 +95,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     &middot;
                     <strong class="text-white"><?= esc($eventStatusText) ?></strong>
                     &middot;
-                    <span><?= $isRegistrationApproved ? 'Pendaftaran Disetujui' : ($regStatusRaw === 'cancelled' ? 'Dibatalkan' : 'Menunggu Approval') ?></span>
+                    <span><?= $isRegistrationApproved ? 'Pendaftaran Disetujui' : ($regStatusRaw === 'cancelled' ? 'Dibatalkan' : ($regStatusRaw === 'rejected' ? 'Tidak Disetujui' : ($regStatusRaw === 'no_show' ? 'Tidak Hadir' : 'Menunggu Approval'))) ?></span>
                 </p>
             </div>
             <div class="wsp-hero__aside">
@@ -113,9 +113,13 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
     </section>
 
     <!-- 2. Compact 5-Stage Horizontal Journey Bar -->
-    <nav class="wsp-ev-stepper" aria-label="Tahapan Keikutsertaan">
-        <div class="wsp-ev-step wsp-ev-step--done">
-            <span class="wsp-ev-step__dot">✓</span>
+    <?php
+    $isStep1Active = ! in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true);
+    $step2Title    = $isRegistrationApproved ? 'Reg #' . (int) ($registration['id'] ?? 0) . ' Aktif' : ($regStatusRaw === 'cancelled' ? 'Dibatalkan' : ($regStatusRaw === 'rejected' ? 'Ditolak' : ($regStatusRaw === 'no_show' ? 'Tidak Hadir' : 'Menunggu Admin')));
+    ?>
+    <nav class="wsp-ev-stepper ws-ev-stepper-mobile-hint" id="wsEvRoomStepper" aria-label="Tahapan Keikutsertaan">
+        <div class="wsp-ev-step <?= $isStep1Active ? 'wsp-ev-step--done' : 'wsp-ev-step--warn' ?>">
+            <span class="wsp-ev-step__dot"><?= $isStep1Active ? '✓' : '!' ?></span>
             <div class="wsp-ev-step__text">
                 <span class="wsp-ev-step__title">1. Terdaftar</span>
                 <span class="wsp-ev-step__meta"><?= esc($regDate) ?></span>
@@ -126,7 +130,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
             <span class="wsp-ev-step__dot"><?= $isRegistrationApproved ? '✓' : '2' ?></span>
             <div class="wsp-ev-step__text">
                 <span class="wsp-ev-step__title">2. Persetujuan</span>
-                <span class="wsp-ev-step__meta"><?= $isRegistrationApproved ? 'Reg #' . (int) ($registration['id'] ?? 0) . ' Aktif' : 'Menunggu Admin' ?></span>
+                <span class="wsp-ev-step__meta"><?= esc($step2Title) ?></span>
             </div>
         </div>
 
@@ -174,14 +178,19 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     <iconify-icon icon="solar:user-block-rounded-bold-duotone"></iconify-icon>
                 </div>
                 <div class="min-w-0">
-                    <strong class="d-block" style="color: #082f5c;">
-                        <?= $regStatusRaw === 'cancelled' ? 'Pendaftaran Anda Dibatalkan' : 'Menunggu Persetujuan Panitia' ?>
-                    </strong>
-                    <p class="mb-0 text-muted small">
-                        <?= $regStatusRaw === 'cancelled'
-                            ? 'Akses ruang kegiatan ditutup karena pendaftaran dibatalkan atau tidak disetujui penyelenggara.'
-                            : 'Tautan ruang sesi, presensi, materi, dan asesmen terbuka otomatis setelah pendaftaran disetujui.' ?>
-                    </p>
+                    <?php
+                    $blockedTitle = match ($regStatusRaw) {
+                        'cancelled' => 'Pendaftaran Anda Dibatalkan',
+                        'rejected'  => 'Pendaftaran Tidak Disetujui',
+                        'no_show'   => 'Tercatat Tidak Hadir',
+                        default     => 'Menunggu Persetujuan Panitia',
+                    };
+                    $blockedDesc = in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true)
+                        ? 'Akses ruang kegiatan ditutup sesuai status registrasi saat ini.'
+                        : 'Tautan ruang sesi, presensi, materi, dan asesmen terbuka otomatis setelah pendaftaran disetujui.';
+                    ?>
+                    <strong class="d-block" style="color: #082f5c;"><?= esc($blockedTitle) ?></strong>
+                    <p class="mb-0 text-muted small"><?= esc($blockedDesc) ?></p>
                 </div>
             </div>
             <?php if ($canReRegister): ?>
@@ -237,6 +246,10 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     <button type="submit" class="wsp-checkin-submit">
                         <iconify-icon icon="solar:check-circle-bold-duotone"></iconify-icon>
                         <span>Konfirmasi</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-semibold flex-shrink-0 d-inline-flex align-items-center justify-content-center gap-1" style="min-height: 40px;" data-bs-toggle="modal" data-bs-target="#wsQrScannerModal" title="Scan QR via Kamera">
+                        <iconify-icon icon="solar:camera-bold-duotone"></iconify-icon>
+                        <span class="d-none d-sm-inline">Scan QR</span>
                     </button>
                 </form>
             </div>
@@ -515,7 +528,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php if (! empty($rundownItems)): ?>
                             <h3 class="h6 fw-bold mb-2" style="color: #082f5c;">Susunan Acara (Rundown)</h3>
                             <div class="table-responsive">
-                                <table class="table table-sm table-bordered align-middle mb-0 small">
+                                <table class="table table-bordered align-middle mb-0 small ws-no-datatable ws-mob-card-table">
                                     <thead class="table-light">
                                         <tr>
                                             <th style="width: 120px;">Waktu</th>
@@ -530,19 +543,19 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                                             $rdMins    = ($rdStartTs !== false && $rdEndTs !== false && $rdEndTs > $rdStartTs) ? (int) round(($rdEndTs - $rdStartTs) / 60) : 0;
                                         ?>
                                             <tr>
-                                                <td class="font-monospace fw-semibold text-primary text-nowrap">
+                                                <td data-label="Waktu" class="font-monospace fw-semibold text-primary text-nowrap">
                                                     <?= esc($rItem['start_time']) ?><?= ! empty($rItem['end_time']) ? ' - ' . esc($rItem['end_time']) : '' ?>
                                                     <?php if ($rdMins > 0): ?>
                                                         <span class="d-block text-muted fw-normal" style="font-size: 10.5px;">(<?= $rdMins ?> mnt)</span>
                                                     <?php endif; ?>
                                                 </td>
-                                                <td>
+                                                <td data-label="Sesi &amp; Agenda">
                                                     <strong class="d-block text-dark"><?= esc($rItem['title']) ?></strong>
                                                     <?php if (! empty($rItem['description'])): ?>
                                                         <small class="text-muted"><?= esc($rItem['description']) ?></small>
                                                     <?php endif; ?>
                                                 </td>
-                                                <td class="text-muted"><?= esc($rItem['speaker'] ?: 'Panitia') ?></td>
+                                                <td data-label="Fasilitator" class="text-muted"><?= esc($rItem['speaker'] ?: 'Panitia') ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     </tbody>
@@ -583,17 +596,17 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     </p>
                 <?php endif; ?>
                 <?php if (! empty($event['slug'])): ?>
-                    <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
-                        <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode((string) $event['title']) ?>&dates=<?= date('Ymd\THis', $startTs) ?>/<?= date('Ymd\THis', $endTs) ?>&ctz=Asia/Jakarta&details=<?= urlencode((string) ($event['summary'] ?: $event['title'])) ?>&location=<?= urlencode($locationDisplay) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-xs rounded-pill flex-grow-1 py-1 small fw-semibold">
-                            <i class="far fa-calendar-plus me-1"></i>Google Calendar
-                        </a>
-                        <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-2 py-1 small fw-semibold" title="Unduh file .ICS">
-                            .ICS
-                        </a>
-                        <button type="button" class="btn btn-outline-success btn-xs rounded-pill px-2.5 py-1 small fw-semibold" data-bs-toggle="modal" data-bs-target="#wsUserShareCaptionModal" title="Generate Auto Caption Share">
-                            <i class="fas fa-bullhorn me-1"></i>Bagikan
-                        </button>
-                    </div>
+                        <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
+                            <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode((string) $event['title']) ?>&dates=<?= date('Ymd\THis', $startTs) ?>/<?= date('Ymd\THis', $endTs) ?>&ctz=Asia/Jakarta&details=<?= urlencode((string) ($event['summary'] ?: $event['title'])) ?>&location=<?= urlencode($locationDisplay) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-xs rounded-pill flex-grow-1 py-1 small fw-semibold">
+                                <i class="far fa-calendar-plus me-1"></i>Google Calendar
+                            </a>
+                            <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-2 py-1 small fw-semibold" title="Unduh file .ICS">
+                                .ICS
+                            </a>
+                            <button type="button" class="btn btn-outline-success btn-xs rounded-pill px-2 py-1 small fw-semibold" data-bs-toggle="modal" data-bs-target="#wsUserShareCaptionModal" title="Generate Auto Caption Share">
+                                <i class="fas fa-bullhorn me-1"></i>Bagikan
+                            </button>
+                        </div>
                 <?php endif; ?>
             </div>
 
@@ -675,17 +688,19 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                 <?php endif; ?>
             </div>
 
-            <?php if (! $hasAttended && ! $hasCert && ! in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true) && (in_array($eventState ?? 'upcoming', ['upcoming', 'ongoing'], true) || $isRegWinOpen)): ?>
+            <?php if (! $hasAttended && ! $hasCert && ! in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true) && ($eventState ?? 'upcoming') !== 'cancelled' && (in_array($eventState ?? 'upcoming', ['upcoming', 'ongoing'], true) || $isRegWinOpen)): ?>
                 <div class="wsp-panel p-3 border border-danger-subtle">
                     <h2 class="wsp-panel__title mb-1 text-danger" style="font-size: 0.9rem;">
                         <iconify-icon icon="solar:logout-3-bold-duotone" class="text-danger fs-5"></iconify-icon>
                         <span>Pembatalan Kehadiran</span>
                     </h2>
-                    <p class="text-muted small mb-2" style="font-size: 11.5px;">Berhalangan hadir? Batalkan pendaftaran agar kursi dapat dialihkan ke antrean waitlist.</p>
+                    <p class="text-muted small mb-2" style="font-size: 11.5px;">
+                        <?= $isRegistrationApproved ? 'Berhalangan hadir? Batalkan pendaftaran agar kursi dapat dialihkan ke antrean waitlist.' : 'Batalkan keikutsertaan untuk keluar dari daftar antrean waitlist event ini.' ?>
+                    </p>
                     <form action="<?= route_to('workspace.participant.event.cancel', $event['slug'] ?: $event['id']) ?>" method="post">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-outline-danger btn-sm w-100 rounded-pill fw-semibold"
-                                data-confirm="Batalkan pendaftaran Anda pada event &quot;<?= esc($event['title'] ?? 'Event', 'attr') ?>&quot;? Kursi Anda akan dilepaskan."
+                                data-confirm="Batalkan pendaftaran Anda pada event &quot;<?= esc($event['title'] ?? 'Event', 'attr') ?>&quot;?"
                                 data-title="Batalkan Pendaftaran Event"
                                 data-type="danger"
                                 data-btn-text="Ya, Batalkan">
@@ -696,32 +711,73 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
             <?php endif; ?>
         </aside>
     </div>
+
+    <?php
+    // Sticky Contextual Mobile Action Dock (< 992px): brings critical action (Join Room / Presensi / Quiz / Certificate) right above bottom bar
+    $dockAction = null;
+    if (($eventState ?? '') !== 'cancelled') {
+        if ($hasCert && ! empty($certificate['id'])) {
+            $dockAction = ['href' => route_to('workspace.participant.certificate.download', $certificate['id']), 'cls' => 'btn-success', 'icon' => 'fas fa-download', 'label' => 'Unduh E-Sertifikat', 'sub' => 'Sertifikat resmi terbit'];
+        } elseif ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['is_eligible_for_cert'])) {
+            $dockAction = ['href' => '#ev-tab-test-btn', 'cls' => 'btn-primary', 'icon' => 'fas fa-certificate', 'label' => 'Klaim E-Sertifikat', 'sub' => 'Syarat mandiri terpenuhi', 'scrollTarget' => '.wsp-ev-side'];
+        } elseif ($isRegistrationApproved && ! empty($isPresensiActive) && ! $hasAttended) {
+            $dockAction = ['modal' => '#wsQrScannerModal', 'cls' => 'btn-warning text-dark', 'icon' => 'fas fa-qrcode', 'label' => 'Scan QR / Check-In', 'sub' => 'Presensi sedang dibuka'];
+        } elseif ($isRegistrationApproved && ! empty($event['meeting_url']) && ($eventState ?? 'upcoming') === 'ongoing') {
+            $dockAction = ['href' => (string) $event['meeting_url'], 'target' => '_blank', 'cls' => 'btn-success', 'icon' => 'fas fa-video', 'label' => $meetingPlatform['button'] ?? 'Gabung Ruang Sesi', 'sub' => $meetingPlatform['label'] ?? 'Sesi sedang berlangsung'];
+        } elseif ($isRegistrationApproved && $hasPostTest && ! $postPassed && ($hasAttended || $isSelfPaced)) {
+            $dockAction = ['modal' => '#modalTakePostTest', 'cls' => 'btn-primary', 'icon' => 'fas fa-award', 'label' => 'Kerjakan Post-Test', 'sub' => 'Evaluasi pemahaman'];
+        }
+    }
+    ?>
+    <?php if ($dockAction !== null): ?>
+        <div class="ws-mob-sticky-bar d-lg-none" id="wsEvRoomStickyDock">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="min-w-0">
+                    <span class="d-block text-muted fw-bold" style="font-size: 10.5px; text-transform: uppercase;">Aksi Prioritas</span>
+                    <span class="d-block fw-semibold text-dark text-truncate" style="font-size: 12.5px;"><?= esc($dockAction['sub']) ?></span>
+                </div>
+                <?php if (! empty($dockAction['modal'])): ?>
+                    <button type="button" class="btn <?= esc($dockAction['cls'], 'attr') ?> btn-sm rounded-pill px-3 fw-bold flex-shrink-0" style="min-height: 44px;" data-bs-toggle="modal" data-bs-target="<?= esc($dockAction['modal'], 'attr') ?>">
+                        <i class="<?= esc($dockAction['icon'], 'attr') ?> me-1"></i><?= esc($dockAction['label']) ?>
+                    </button>
+                <?php elseif (! empty($dockAction['scrollTarget'])): ?>
+                    <button type="button" class="btn <?= esc($dockAction['cls'], 'attr') ?> btn-sm rounded-pill px-3 fw-bold flex-shrink-0" style="min-height: 44px;" onclick="document.querySelector('<?= esc($dockAction['scrollTarget'], 'attr') ?>')?.scrollIntoView({behavior:'smooth'});">
+                        <i class="<?= esc($dockAction['icon'], 'attr') ?> me-1"></i><?= esc($dockAction['label']) ?>
+                    </button>
+                <?php else: ?>
+                    <a href="<?= esc($dockAction['href'], 'attr') ?>" <?= ! empty($dockAction['target']) ? 'target="_blank" rel="noopener noreferrer"' : '' ?> class="btn <?= esc($dockAction['cls'], 'attr') ?> btn-sm rounded-pill px-3 fw-bold flex-shrink-0 d-inline-flex align-items-center" style="min-height: 44px;">
+                        <i class="<?= esc($dockAction['icon'], 'attr') ?> me-1"></i><?= esc($dockAction['label']) ?>
+                    </a>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
 </div>
 
 <!-- ================= MODALS TAKE PRE-TEST & POST-TEST ================= -->
 <?php if ($isRegistrationApproved && $hasPreTest): ?>
 <div class="modal fade" id="modalTakePreTest" tabindex="-1" aria-labelledby="modalTakePreTestLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 shadow">
-            <div class="modal-header ws-modal-head--navy py-3 px-4">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-edit fs-5 text-warning"></i>
-                    <div>
-                        <h5 class="modal-title h6 fw-bold mb-0" id="modalTakePreTestLabel"><?= esc($preTest['title']) ?></h5>
-                        <small class="text-white-50">Durasi: <?= (int) ($preTest['duration_minutes'] ?? 15) ?> Menit &bull; Passing Score: <?= (int) ($preTest['passing_score'] ?? 70) ?>%</small>
+            <div class="modal-header ws-modal-head--navy py-3 px-3 px-md-4 flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                    <i class="fas fa-edit fs-5 text-warning flex-shrink-0"></i>
+                    <div class="min-w-0">
+                        <h5 class="modal-title h6 fw-bold mb-0 text-truncate" id="modalTakePreTestLabel"><?= esc($preTest['title']) ?></h5>
+                        <small class="text-white-50 d-block">Durasi: <?= (int) ($preTest['duration_minutes'] ?? 15) ?> Menit &bull; Passing: <?= (int) ($preTest['passing_score'] ?? 70) ?>%</small>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 ms-auto me-2">
-                    <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 ws-qz-progress" data-total="<?= count($preTest['questions']) ?>">0/<?= count($preTest['questions']) ?> dijawab</span>
-                    <span class="badge bg-light text-dark rounded-pill px-2.5 py-1 font-monospace ws-qz-timer" data-minutes="<?= (int) ($preTest['duration_minutes'] ?? 15) ?>">--:--</span>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <span class="badge bg-warning text-dark rounded-pill px-2 py-1 ws-qz-progress" data-total="<?= count($preTest['questions']) ?>">0/<?= count($preTest['questions']) ?> dijawab</span>
+                    <span class="badge bg-light text-dark rounded-pill px-2 py-1 font-monospace ws-qz-timer" data-minutes="<?= (int) ($preTest['duration_minutes'] ?? 15) ?>">--:--</span>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post">
+            <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post" class="d-flex flex-column flex-fill overflow-hidden" style="min-height: 0;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="quiz_type" value="pre_test">
 
-                <div class="modal-body p-4 bg-light">
+                <div class="modal-body p-3 p-md-4 bg-light">
                     <?php if (! empty($preTest['instructions'])): ?>
                         <div class="alert alert-info border-0 rounded-3 small mb-3">
                             <i class="fas fa-info-circle me-1"></i> <?= nl2br(esc($preTest['instructions'])) ?>
@@ -732,12 +788,12 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php foreach ($preTest['questions'] as $qIdx => $q): ?>
                             <div class="card border rounded-3 p-3 bg-white shadow-none">
                                 <div class="d-flex align-items-start gap-2 mb-2">
-                                    <span class="badge bg-primary text-white rounded-pill px-2 py-1 small"><?= $qIdx + 1 ?></span>
+                                    <span class="badge bg-primary text-white rounded-pill px-2 py-1 small flex-shrink-0"><?= $qIdx + 1 ?></span>
                                     <div class="fw-semibold text-dark"><?= nl2br(esc($q['question'])) ?></div>
                                 </div>
-                                <div class="ms-4 d-flex flex-column gap-2 mt-2">
+                                <div class="ms-0 ms-sm-4 d-flex flex-column gap-2 mt-2">
                                     <?php foreach ($q['options'] as $optIdx => $optText): ?>
-                                        <label class="form-check p-2 rounded-2 border bg-light d-flex align-items-center gap-2 cursor-pointer mb-0">
+                                        <label class="form-check p-2 rounded-2 border bg-light d-flex align-items-center gap-2 cursor-pointer mb-0 ws-qz-option">
                                             <input class="form-check-input ms-1" type="radio" name="answers[<?= esc($q['id']) ?>]" value="<?= $optIdx ?>" required>
                                             <span class="small text-dark font-medium"><?= esc($optText) ?></span>
                                         </label>
@@ -747,14 +803,14 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php endforeach; ?>
                     </div>
                 </div>
-                <div class="modal-footer bg-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                    <div class="d-flex align-items-center gap-2 ws-qz-submit-wrap">
+                <div class="modal-footer bg-white py-3 px-3 px-md-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" style="min-height: 44px;" data-bs-dismiss="modal">Batal</button>
+                    <div class="d-flex flex-wrap align-items-center gap-2 ws-qz-submit-wrap">
                         <span class="small text-warning-emphasis fw-semibold d-none ws-qz-confirm-hint">Kirim semua jawaban sekarang?</span>
-                        <button type="button" class="btn btn-primary px-4 rounded-pill fw-semibold ws-qz-ask-btn">
+                        <button type="button" class="btn btn-primary px-4 rounded-pill fw-semibold ws-qz-ask-btn" style="min-height: 44px;">
                             <i class="fas fa-paper-plane me-1"></i> Kirim Jawaban Pre-Test
                         </button>
-                        <button type="submit" class="btn btn-success px-4 rounded-pill fw-semibold d-none ws-qz-real-submit">
+                        <button type="submit" class="btn btn-success px-4 rounded-pill fw-semibold d-none ws-qz-real-submit" style="min-height: 44px;">
                             <i class="fas fa-check me-1"></i> Ya, Kirim Sekarang
                         </button>
                     </div>
@@ -767,7 +823,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 
 <?php if ($isRegistrationApproved && $preAttempted && ! empty($preTestAttempt['review'])): ?>
 <div class="modal fade" id="modalPreTestReview" tabindex="-1" aria-labelledby="modalPreTestReviewLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 shadow">
             <div class="modal-header ws-modal-head--navy py-3 px-4">
                 <div>
@@ -832,27 +888,27 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 
 <?php if ($isRegistrationApproved && $hasPostTest): ?>
 <div class="modal fade" id="modalTakePostTest" tabindex="-1" aria-labelledby="modalTakePostTestLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 shadow">
-            <div class="modal-header ws-modal-head--navy py-3 px-4">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-award fs-5 text-warning"></i>
-                    <div>
-                        <h5 class="modal-title h6 fw-bold mb-0" id="modalTakePostTestLabel"><?= esc($postTest['title']) ?></h5>
-                        <small class="text-white-50">Durasi: <?= (int) ($postTest['duration_minutes'] ?? 15) ?> Menit &bull; Passing Score: <?= (int) ($postTest['passing_score'] ?? 70) ?>%</small>
+            <div class="modal-header ws-modal-head--navy py-3 px-3 px-md-4 flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                    <i class="fas fa-award fs-5 text-warning flex-shrink-0"></i>
+                    <div class="min-w-0">
+                        <h5 class="modal-title h6 fw-bold mb-0 text-truncate" id="modalTakePostTestLabel"><?= esc($postTest['title']) ?></h5>
+                        <small class="text-white-50 d-block">Durasi: <?= (int) ($postTest['duration_minutes'] ?? 15) ?> Menit &bull; Passing: <?= (int) ($postTest['passing_score'] ?? 70) ?>%</small>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 ms-auto me-2">
-                    <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 ws-qz-progress" data-total="<?= count($postTest['questions']) ?>">0/<?= count($postTest['questions']) ?> dijawab</span>
-                    <span class="badge bg-light text-dark rounded-pill px-2.5 py-1 font-monospace ws-qz-timer" data-minutes="<?= (int) ($postTest['duration_minutes'] ?? 15) ?>">--:--</span>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <span class="badge bg-warning text-dark rounded-pill px-2 py-1 ws-qz-progress" data-total="<?= count($postTest['questions']) ?>">0/<?= count($postTest['questions']) ?> dijawab</span>
+                    <span class="badge bg-light text-dark rounded-pill px-2 py-1 font-monospace ws-qz-timer" data-minutes="<?= (int) ($postTest['duration_minutes'] ?? 15) ?>">--:--</span>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post">
+            <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post" class="d-flex flex-column flex-fill overflow-hidden" style="min-height: 0;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="quiz_type" value="post_test">
 
-                <div class="modal-body p-4 bg-light">
+                <div class="modal-body p-3 p-md-4 bg-light">
                     <?php if (! empty($postTest['instructions'])): ?>
                         <div class="alert alert-info border-0 rounded-3 small mb-3">
                             <i class="fas fa-info-circle me-1"></i> <?= nl2br(esc($postTest['instructions'])) ?>
@@ -863,12 +919,12 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php foreach ($postTest['questions'] as $qIdx => $q): ?>
                             <div class="card border rounded-3 p-3 bg-white shadow-none">
                                 <div class="d-flex align-items-start gap-2 mb-2">
-                                    <span class="badge bg-info text-white rounded-pill px-2 py-1 small"><?= $qIdx + 1 ?></span>
+                                    <span class="badge bg-info text-white rounded-pill px-2 py-1 small flex-shrink-0"><?= $qIdx + 1 ?></span>
                                     <div class="fw-semibold text-dark"><?= nl2br(esc($q['question'])) ?></div>
                                 </div>
-                                <div class="ms-4 d-flex flex-column gap-2 mt-2">
+                                <div class="ms-0 ms-sm-4 d-flex flex-column gap-2 mt-2">
                                     <?php foreach ($q['options'] as $optIdx => $optText): ?>
-                                        <label class="form-check p-2 rounded-2 border bg-light d-flex align-items-center gap-2 cursor-pointer mb-0">
+                                        <label class="form-check p-2 rounded-2 border bg-light d-flex align-items-center gap-2 cursor-pointer mb-0 ws-qz-option">
                                             <input class="form-check-input ms-1" type="radio" name="answers[<?= esc($q['id']) ?>]" value="<?= $optIdx ?>" required>
                                             <span class="small text-dark font-medium"><?= esc($optText) ?></span>
                                         </label>
@@ -878,14 +934,14 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php endforeach; ?>
                     </div>
                 </div>
-                <div class="modal-footer bg-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                    <div class="d-flex align-items-center gap-2 ws-qz-submit-wrap">
+                <div class="modal-footer bg-white py-3 px-3 px-md-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" style="min-height: 44px;" data-bs-dismiss="modal">Batal</button>
+                    <div class="d-flex flex-wrap align-items-center gap-2 ws-qz-submit-wrap">
                         <span class="small text-warning-emphasis fw-semibold d-none ws-qz-confirm-hint">Kirim semua jawaban Post-Test?</span>
-                        <button type="button" class="btn btn-primary px-4 rounded-pill fw-semibold ws-qz-ask-btn">
+                        <button type="button" class="btn btn-primary px-4 rounded-pill fw-semibold ws-qz-ask-btn" style="min-height: 44px;">
                             <i class="fas fa-paper-plane me-1"></i> Kirim Jawaban Post-Test
                         </button>
-                        <button type="submit" class="btn btn-success px-4 rounded-pill fw-semibold d-none ws-qz-real-submit">
+                        <button type="submit" class="btn btn-success px-4 rounded-pill fw-semibold d-none ws-qz-real-submit" style="min-height: 44px;">
                             <i class="fas fa-check me-1"></i> Ya, Kirim Sekarang
                         </button>
                     </div>
@@ -898,7 +954,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 
 <?php if ($isRegistrationApproved && $postAttempted && ! empty($postTestAttempt['review'])): ?>
 <div class="modal fade" id="modalPostTestReview" tabindex="-1" aria-labelledby="modalPostTestReviewLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 shadow">
             <div class="modal-header ws-modal-head--navy py-3 px-4">
                 <div>
@@ -971,18 +1027,18 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 <?php endif; ?>
 
 <div class="modal fade" id="wsVbgPreviewModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow overflow-hidden">
-            <div class="modal-header ws-modal-head--navy py-2 px-4">
+            <div class="modal-header ws-modal-head--navy py-2 px-3 px-md-4">
                 <h5 class="modal-title h6 fw-bold mb-0" id="wsVbgPreviewTitle">Virtual Background</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-2 bg-dark text-center">
-                <img id="wsVbgPreviewImg" src="" alt="Virtual Background" class="img-fluid rounded-2" style="max-height: 70vh; object-fit: contain;">
+            <div class="modal-body p-2 bg-dark text-center d-flex align-items-center justify-content-center">
+                <img id="wsVbgPreviewImg" src="" alt="Virtual Background" class="img-fluid rounded-2" style="max-height: 75vh; object-fit: contain;">
             </div>
-            <div class="modal-footer bg-white py-2 px-4 d-flex justify-content-between">
-                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Tutup</button>
-                <a id="wsVbgPreviewDl" href="#" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold">
+            <div class="modal-footer bg-white py-2 px-3 px-md-4 d-flex justify-content-between gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Tutup</button>
+                <a id="wsVbgPreviewDl" href="#" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold d-inline-flex align-items-center" style="min-height: 44px;">
                     <iconify-icon icon="solar:download-minimalistic-bold-duotone" class="me-1"></iconify-icon>Unduh Gambar
                 </a>
             </div>
@@ -992,6 +1048,16 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    if (document.getElementById('wsEvRoomStickyDock')) {
+        document.body.classList.add('has-ws-sticky-dock');
+    }
+    var stepperEl = document.getElementById('wsEvRoomStepper');
+    if (stepperEl) {
+        var activeStep = stepperEl.querySelector('.wsp-ev-step--active, .wsp-ev-step--warn');
+        if (activeStep && typeof activeStep.scrollIntoView === 'function') {
+            activeStep.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+        }
+    }
     var vbgModalEl = document.getElementById('wsVbgPreviewModal');
     if (vbgModalEl && typeof bootstrap !== 'undefined') {
         document.addEventListener('click', function (ev) {
@@ -1006,6 +1072,10 @@ document.addEventListener('DOMContentLoaded', function () {
             if (dEl) dEl.href = trg.dataset.dl || '#';
             bootstrap.Modal.getOrCreateInstance(vbgModalEl).show();
         });
+        vbgModalEl.addEventListener('hidden.bs.modal', function () {
+            var iEl = document.getElementById('wsVbgPreviewImg');
+            if (iEl) iEl.src = '';
+        });
     }
     document.querySelectorAll('#modalTakePreTest, #modalTakePostTest').forEach(function (modalEl) {
         var progressBadge = modalEl.querySelector('.ws-qz-progress');
@@ -1017,9 +1087,12 @@ document.addEventListener('DOMContentLoaded', function () {
         var total = parseInt(progressBadge?.dataset.total || '0', 10);
         var durationMin = parseInt(timerBadge?.dataset.minutes || '15', 10);
         var left = Math.max(60, durationMin * 60);
+        var warnThreshold = Math.min(60, Math.floor(left / 2));
         var timerId = null;
+        var isSubmitting = false;
 
         function resetInlineConfirm() {
+            if (isSubmitting) return;
             if (askBtn) askBtn.classList.remove('d-none');
             if (realSubBtn) realSubBtn.classList.add('d-none');
             if (confirmHint) confirmHint.classList.add('d-none');
@@ -1032,6 +1105,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 askBtn.classList.add('d-none');
                 realSubBtn.classList.remove('d-none');
                 if (confirmHint) confirmHint.classList.remove('d-none');
+            });
+            qzForm.addEventListener('submit', function (ev) {
+                if (isSubmitting) {
+                    ev.preventDefault();
+                    return;
+                }
+                isSubmitting = true;
+                realSubBtn.disabled = true;
+                realSubBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Mengirim...';
             });
         }
 
@@ -1049,7 +1131,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             if (progressBadge) {
                 progressBadge.textContent = groups.size + '/' + total + ' dijawab';
-                progressBadge.className = 'badge rounded-pill px-2.5 py-1 ws-qz-progress ' + (groups.size >= total && total > 0 ? 'bg-success text-white' : 'bg-warning text-dark');
+                progressBadge.className = 'badge rounded-pill px-2 py-1 ws-qz-progress ' + (groups.size >= total && total > 0 ? 'bg-success text-white' : 'bg-warning text-dark');
             }
         }
 
@@ -1062,6 +1144,8 @@ document.addEventListener('DOMContentLoaded', function () {
             resetInlineConfirm();
         });
         modalEl.addEventListener('shown.bs.modal', function () {
+            var oldExp = modalEl.querySelector('.ws-qz-expired-alert');
+            if (oldExp && left > 0) oldExp.remove();
             updateProgress();
             if (!timerBadge || timerId) return;
             function tick() {
@@ -1069,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var s = left % 60;
                 if (left <= 0) {
                     timerBadge.textContent = '00:00 · Habis';
-                    timerBadge.className = 'badge rounded-pill px-2.5 py-1 font-monospace ws-qz-timer bg-danger text-white';
+                    timerBadge.className = 'badge rounded-pill px-2 py-1 font-monospace ws-qz-timer bg-danger text-white';
                     var mb = modalEl.querySelector('.modal-body');
                     if (mb && !mb.querySelector('.ws-qz-expired-alert')) {
                         var ex = document.createElement('div');
@@ -1078,10 +1162,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         mb.insertBefore(ex, mb.firstChild);
                     }
                     clearInterval(timerId);
+                    timerId = null;
                     return;
                 }
                 timerBadge.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-                timerBadge.className = 'badge rounded-pill px-2.5 py-1 font-monospace ws-qz-timer ' + (left <= 60 ? 'bg-danger text-white' : 'bg-light text-dark');
+                timerBadge.className = 'badge rounded-pill px-2 py-1 font-monospace ws-qz-timer ' + (left <= warnThreshold ? 'bg-danger text-white' : 'bg-light text-dark');
                 left--;
             }
             tick();

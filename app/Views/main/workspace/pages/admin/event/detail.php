@@ -45,7 +45,7 @@ $tabs = [
         </div>
     </div>
 
-    <nav class="ws-cms-tabbar__scroll" aria-label="Tab Studio Event">
+    <nav class="ws-cms-tabbar__scroll" id="wsStudioTabScroll" aria-label="Tab Studio Event">
         <?php foreach ($tabs as $tb): ?>
             <a href="<?= route_to('workspace.admin.events.detail', $eventId) . '?tab=' . $tb['key'] ?>"
                class="btn btn-sm ws-cms-tabbar__item <?= $activeTab === $tb['key'] ? 'btn-primary fw-semibold' : 'btn-light text-dark' ?> rounded-3">
@@ -54,6 +54,17 @@ $tabs = [
         <?php endforeach; ?>
     </nav>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var studioTabNav = document.getElementById('wsStudioTabScroll');
+    if (studioTabNav) {
+        var actStudioTab = studioTabNav.querySelector('.btn-primary');
+        if (actStudioTab && typeof actStudioTab.scrollIntoView === 'function') {
+            actStudioTab.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+        }
+    }
+});
+</script>
 
 <?php if ($activeTab === 'overview'): ?>
     <div class="row g-3">
@@ -135,7 +146,9 @@ $tabs = [
                         <li class="d-flex justify-content-between"><span>Buka Daftar</span><strong><?= ! empty($event['registration_open_at']) ? date('d M Y H:i', strtotime((string) $event['registration_open_at'])) : '-' ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Tutup Daftar</span><strong><?= ! empty($event['registration_close_at']) ? date('d M Y H:i', strtotime((string) $event['registration_close_at'])) : '-' ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Lokasi</span><strong><?= esc($event['location'] ?: '-') ?></strong></li>
-                        <li class="d-flex justify-content-between"><span>Platform Ruang</span><strong><?= esc($meetingPlatform['label'] ?? 'Platform Online') ?></strong></li>
+                        <?php if (strtolower((string) ($event['mode'] ?? 'online')) !== 'offline'): ?>
+                            <li class="d-flex justify-content-between"><span>Platform Ruang</span><strong><?= esc($meetingPlatform['label'] ?? 'Platform Online') ?></strong></li>
+                        <?php endif; ?>
                         <?php
                         $ovAttLbl = match ($attendanceState ?? 'not_open') {
                             'open'   => '<span class="badge bg-success-subtle text-success">Presensi Buka</span>',
@@ -155,7 +168,7 @@ $tabs = [
                     <?php if (! empty($event['slug'])): ?>
                         <div class="d-flex gap-2 mt-2">
                             <button type="button" class="btn btn-xs btn-outline-secondary flex-grow-1 rounded-2 py-1 fw-semibold"
-                                    onclick="navigator.clipboard && navigator.clipboard.writeText(<?= json_encode(site_url('event/' . $event['slug']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>).then(() => { this.innerHTML = '<i class=\'fas fa-check text-success me-1\'></i>Tautan Disalin!'; setTimeout(() => { this.innerHTML = '<i class=\'fas fa-link me-1\'></i>Salin Tautan'; }, 2000); });">
+                                    onclick="wsCopyStudioLink(this, <?= json_encode(site_url('event/' . $event['slug']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>)">
                                 <i class="fas fa-link me-1"></i>Salin Tautan
                             </button>
                             <button type="button" class="btn btn-xs btn-outline-primary flex-grow-1 rounded-2 py-1 fw-semibold"
@@ -163,6 +176,27 @@ $tabs = [
                                 <i class="fas fa-bullhorn me-1"></i>Auto Caption
                             </button>
                         </div>
+                        <script>
+                        function wsCopyStudioLink(btn, urlText) {
+                            function onOk() {
+                                btn.innerHTML = '<i class="fas fa-check text-success me-1"></i>Tautan Disalin!';
+                                setTimeout(function () { btn.innerHTML = '<i class="fas fa-link me-1"></i>Salin Tautan'; }, 2000);
+                            }
+                            if (navigator.clipboard && navigator.clipboard.writeText) {
+                                navigator.clipboard.writeText(urlText).then(onOk).catch(function () {
+                                    var ta = document.createElement('textarea');
+                                    ta.value = urlText; document.body.appendChild(ta); ta.select();
+                                    try { document.execCommand('copy'); onOk(); } catch (e) {}
+                                    document.body.removeChild(ta);
+                                });
+                            } else {
+                                var ta = document.createElement('textarea');
+                                ta.value = urlText; document.body.appendChild(ta); ta.select();
+                                try { document.execCommand('copy'); onOk(); } catch (e) {}
+                                document.body.removeChild(ta);
+                            }
+                        }
+                        </script>
                     <?php endif; ?>
                     <?php
                     $pendingCertCnt = max(0, (int) ($regStats['attended'] ?? 0) - (int) ($regStats['certified'] ?? 0));
@@ -238,9 +272,9 @@ $tabs = [
     <script>
     (function () {
         var box = document.getElementById('wsStudioRundownList');
-        var init = <?= json_encode($rundownItems, JSON_UNESCAPED_UNICODE) ?>;
-        var evStartStr = <?= json_encode((string) ($event['start_at'] ?? '')) ?>;
-        var evEndStr = <?= json_encode((string) ($event['end_at'] ?? '')) ?>;
+        var init = <?= json_encode($rundownItems, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        var evStartStr = <?= json_encode((string) ($event['start_at'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        var evEndStr = <?= json_encode((string) ($event['end_at'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
         function syncStudioRundownHidden() {
             var hid = document.getElementById('wsStudioRundownInput');
@@ -540,9 +574,9 @@ $tabs = [
                     <input type="number" name="jp" min="1" max="120" class="form-control form-control-sm" value="<?= (int) ($assessmentConfig['jp'] ?? 4) ?>">
                 </div>
                 <div class="col-md-9">
-                    <div class="d-flex flex-wrap gap-3 small">
-                        <span class="badge bg-info-subtle text-info px-3 py-2">Pre-Test: <?= (int) ($assessmentStats['pre_test_count'] ?? 0) ?> peserta &middot; Rata-rata <?= $assessmentStats['pre_test_avg'] ?? 0 ?></span>
-                        <span class="badge bg-primary-subtle text-primary px-3 py-2">Post-Test: <?= (int) ($assessmentStats['post_test_count'] ?? 0) ?> peserta &middot; Lulus <?= (int) ($assessmentStats['post_test_passed'] ?? 0) ?> &middot; Rata-rata <?= $assessmentStats['post_test_avg'] ?? 0 ?></span>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        <span class="badge bg-info-subtle text-info px-3 py-2 text-wrap text-start">Pre-Test: <?= (int) ($assessmentStats['pre_test_count'] ?? 0) ?> peserta &middot; Rata-rata <?= $assessmentStats['pre_test_avg'] ?? 0 ?></span>
+                        <span class="badge bg-primary-subtle text-primary px-3 py-2 text-wrap text-start">Post-Test: <?= (int) ($assessmentStats['post_test_count'] ?? 0) ?> peserta &middot; Lulus <?= (int) ($assessmentStats['post_test_passed'] ?? 0) ?> &middot; Rata-rata <?= $assessmentStats['post_test_avg'] ?? 0 ?></span>
                     </div>
                 </div>
             </div>
@@ -588,8 +622,8 @@ $tabs = [
             <?php endforeach; ?>
         </div>
 
-        <div class="wsh-panel p-4 mb-3" id="wsSelfPacedBox">
-            <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
+        <div class="wsh-panel p-3 p-md-4 mb-3" id="wsSelfPacedBox">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 mb-3 border-bottom">
                 <div>
                     <h2 class="h6 fw-bold text-navy mb-0">Mode Pembelajaran Mandiri (Self-Paced Pasca Event)</h2>
                     <p class="small text-muted mb-0">Izinkan peserta menonton rekaman paparan dan lulus Post-Test secara mandiri untuk mengklaim E-Sertifikat setelah event selesai.</p>
@@ -661,7 +695,7 @@ $tabs = [
             </div>
         </div>
         <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0 ws-mob-card-table" data-ws-title="Rekap Skor Evaluasi <?= esc($event['title'] ?? '', 'attr') ?>">
+            <table class="table align-middle mb-0 ws-mob-card-table" data-ws-title="Rekap Skor Evaluasi <?= esc($event['title'] ?? '', 'attr') ?>">
                 <thead>
                     <tr>
                         <th>Nama Peserta</th>
@@ -676,10 +710,10 @@ $tabs = [
                         <tr><td colspan="5" class="text-center text-muted py-3 small">Belum ada peserta yang mengirimkan jawaban Pre-Test atau Post-Test.</td></tr>
                     <?php else: foreach ($assessmentSubmissions as $sub): ?>
                         <tr>
-                            <td>
+                            <td data-label="Nama Peserta">
                                 <?php $subUid = (int) ($sub['user_id'] ?? 0); ?>
                                 <?php if ($subUid > 0): ?>
-                                    <button type="button" class="ws-user-trigger small text-start" data-ws-user-id="<?= $subUid ?>" title="Lihat Detail Profil">
+                                    <button type="button" class="ws-user-trigger small text-start d-block" data-ws-user-id="<?= $subUid ?>" title="Lihat Detail Profil">
                                         <?= esc($sub['user_name']) ?> <i class="fas fa-id-card ws-user-trigger-caret"></i>
                                     </button>
                                 <?php else: ?>
@@ -687,21 +721,21 @@ $tabs = [
                                 <?php endif; ?>
                                 <div class="text-muted" style="font-size: 11px;"><?= esc($sub['user_email']) ?></div>
                             </td>
-                            <td class="text-center">
+                            <td data-label="Pre-Test" class="text-center">
                                 <?php if ($sub['pre_score'] !== null): ?>
                                     <span class="badge <?= $sub['pre_passed'] ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' ?>"><?= (int) $sub['pre_score'] ?></span>
                                 <?php else: ?>
                                     <span class="text-muted small">-</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-center">
+                            <td data-label="Post-Test" class="text-center">
                                 <?php if ($sub['post_score'] !== null): ?>
                                     <span class="badge <?= $sub['post_passed'] ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?>"><?= (int) $sub['post_score'] ?> <?= $sub['post_passed'] ? 'Lulus' : 'Belum' ?></span>
                                 <?php else: ?>
                                     <span class="text-muted small">-</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-center small fw-semibold">
+                            <td data-label="Selisih" class="text-center small fw-semibold">
                                 <?php if ($sub['pre_score'] !== null && $sub['post_score'] !== null):
                                     $delta = (int) $sub['post_score'] - (int) $sub['pre_score'];
                                 ?>
@@ -710,7 +744,7 @@ $tabs = [
                                     <span class="text-muted">-</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end small text-muted">
+                            <td data-label="Terakhir Dikirim" class="text-end small text-muted">
                                 <?= ! empty($sub['last_submitted_at']) ? date('d M Y H:i', strtotime((string) $sub['last_submitted_at'])) : '-' ?>
                             </td>
                         </tr>
@@ -722,8 +756,8 @@ $tabs = [
 
     <script>
     (function () {
-        var initPre  = <?= json_encode($preCfg['questions'] ?? [], JSON_UNESCAPED_UNICODE) ?>;
-        var initPost = <?= json_encode($postCfg['questions'] ?? [], JSON_UNESCAPED_UNICODE) ?>;
+        var initPre  = <?= json_encode($preCfg['questions'] ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        var initPost = <?= json_encode($postCfg['questions'] ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         var qUid = 1;
 
         function buildQuestionCard(qType, item) {
@@ -736,16 +770,16 @@ $tabs = [
             div.className = 'p-2 rounded-3 bg-light border ws-ev-qitem';
             var html =
                 '<div class="d-flex gap-2 mb-2">' +
-                '<input type="text" class="form-control form-control-sm q-text" placeholder="Tuliskan pertanyaan..." value="' + (item.question || '').replace(/"/g, '&quot;') + '">' +
-                '<button type="button" class="btn btn-sm btn-outline-danger rounded-2" onclick="this.closest(\'.ws-ev-qitem\').remove()"><i class="fas fa-trash"></i></button>' +
-                '</div><div class="row g-1">';
+                '<input type="text" class="form-control form-control-sm q-text ws-ev-touch-input" placeholder="Tuliskan pertanyaan..." value="' + (item.question || '').replace(/"/g, '&quot;') + '">' +
+                '<button type="button" class="btn btn-sm btn-outline-danger rounded-2 flex-shrink-0" style="min-width:40px;" onclick="this.closest(\'.ws-ev-qitem\').remove()"><i class="fas fa-trash"></i></button>' +
+                '</div><div class="row g-2">';
             ['A', 'B', 'C', 'D'].forEach(function (ltr, idx) {
-                html += '<div class="col-6"><div class="input-group input-group-sm">' +
+                html += '<div class="col-12 col-sm-6"><div class="input-group input-group-sm">' +
                     '<span class="input-group-text"><input type="radio" class="form-check-input mt-0 me-1 q-ans" name="' + gid + '" value="' + idx + '" ' + (ans === idx ? 'checked' : '') + '>' + ltr + '</span>' +
-                    '<input type="text" class="form-control q-opt" placeholder="Opsi ' + ltr + '" value="' + (opts[idx] || '').replace(/"/g, '&quot;') + '">' +
+                    '<input type="text" class="form-control q-opt ws-ev-touch-input" placeholder="Opsi ' + ltr + '" value="' + (opts[idx] || '').replace(/"/g, '&quot;') + '">' +
                     '</div></div>';
             });
-            html += '</div><div class="mt-2"><input type="text" class="form-control form-control-sm q-exp" placeholder="Pembahasan jawaban benar (opsional, tampil di review peserta)..." value="' + (item.explanation || '').replace(/"/g, '&quot;') + '"></div>';
+            html += '</div><div class="mt-2"><input type="text" class="form-control form-control-sm q-exp ws-ev-touch-input" placeholder="Pembahasan jawaban benar (opsional, tampil di review peserta)..." value="' + (item.explanation || '').replace(/"/g, '&quot;') + '"></div>';
             div.innerHTML = html;
             return div;
         }
@@ -779,14 +813,18 @@ $tabs = [
                 var qt = (card.querySelector('.q-text')?.value || '').trim();
                 if (!qt) return;
                 var opts = [];
-                card.querySelectorAll('.q-opt').forEach(function (inp) {
+                var rawToCleanIdx = {};
+                card.querySelectorAll('.q-opt').forEach(function (inp, rawIdx) {
                     var v = inp.value.trim();
-                    if (v) opts.push(v);
+                    if (v) {
+                        rawToCleanIdx[rawIdx] = opts.length;
+                        opts.push(v);
+                    }
                 });
                 if (opts.length < 2) return;
                 var checked = card.querySelector('.q-ans:checked');
-                var ans = checked ? Number(checked.value) : 0;
-                if (ans >= opts.length) ans = 0;
+                var rawAns = checked ? Number(checked.value) : 0;
+                var ans = Object.prototype.hasOwnProperty.call(rawToCleanIdx, rawAns) ? rawToCleanIdx[rawAns] : 0;
                 qs.push({ question: qt, options: opts, answer: ans, explanation: (card.querySelector('.q-exp')?.value || '').trim() });
             });
             return {
@@ -1047,14 +1085,18 @@ $tabs = [
                 <strong><?= (int) ($regStats['confirmed'] ?? 0) ?></strong> Terdaftar &middot;
                 <strong><?= (int) ($regStats['waitlist'] ?? 0) ?></strong> Waitlist
             </div>
-            <form id="wsBulkAttForm" action="<?= route_to('workspace.admin.events.peserta.bulk-attendance', $eventId) ?>" method="post" class="d-inline-flex align-items-center gap-1 d-none">
+            <form id="wsBulkAttForm" action="<?= route_to('workspace.admin.events.peserta.bulk-attendance', $eventId) ?>" method="post" class="d-inline-flex flex-wrap align-items-center gap-2 d-none ws-mob-sticky-bar">
                 <?= csrf_field() ?>
-                <input type="hidden" name="bulk_attendance_status" value="present">
                 <div id="wsBulkAttInputs"></div>
-                <button type="submit" class="btn btn-xs btn-success rounded-2 px-2 py-1 fw-semibold"
-                        data-confirm="Tandai Hadir untuk seluruh peserta yang dicentang?"
-                        data-title="Presensi Massal" data-type="success" data-btn-text="Ya, Tandai Hadir">
-                    <i class="fas fa-check-double me-1"></i>Tandai Hadir (<span id="wsBulkSelCount">0</span>)
+                <select name="bulk_attendance_status" class="form-select form-select-sm ws-ev-touch-input" style="width: auto; min-width: 120px;">
+                    <option value="present" selected>Tandai Hadir</option>
+                    <option value="excused">Tandai Izin</option>
+                    <option value="absent">Tandai Tidak Hadir</option>
+                </select>
+                <button type="submit" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold" style="min-height: 38px;"
+                        data-confirm="Terapkan status presensi terpilih untuk seluruh peserta yang dicentang?"
+                        data-title="Presensi Massal" data-type="success" data-btn-text="Ya, Terapkan">
+                    <i class="fas fa-check-double me-1"></i>Terapkan (<span id="wsBulkSelCount">0</span>)
                 </button>
             </form>
         </div>
@@ -1086,8 +1128,8 @@ $tabs = [
                             $searchVal = strtolower(($r['user_name'] ?? '') . ' ' . ($r['user_email'] ?? '') . ' ' . ($r['username'] ?? '') . ' ' . ($r['certificate_number'] ?? ''));
                     ?>
                         <tr class="ws-ev-reg-row">
-                            <td class="no-export">
-                                <input type="checkbox" class="form-check-input ws-ev-reg-chk" value="<?= (int) $r['id'] ?>">
+                            <td class="no-export" data-label="Pilih">
+                                <input type="checkbox" class="form-check-input ws-ev-reg-chk" value="<?= (int) $r['id'] ?>" aria-label="Pilih peserta">
                             </td>
                             <td data-label="Nama Peserta">
                                 <?php $rUid = (int) ($r['user_id'] ?? 0); $rName = $r['user_name'] ?: ($r['guest_name'] ?? 'Peserta'); ?>
@@ -1117,7 +1159,7 @@ $tabs = [
                                 <?php endif; ?>
                             </td>
                             <td data-label="Presensi Manual">
-                                <div class="d-inline-flex gap-1">
+                                <div class="d-inline-flex gap-1 ws-mob-att-segments">
                                     <form action="<?= route_to('workspace.admin.events.registration.attendance', $eventId, $r['id']) ?>" method="post">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="attendance_status" value="present">
@@ -1269,6 +1311,7 @@ $tabs = [
             });
             bulkCnt.textContent = chks.length;
             bulkForm.classList.toggle('d-none', chks.length === 0);
+            document.body.classList.toggle('has-ws-sticky-dock', chks.length > 0);
         }
         if (selAll) {
             selAll.addEventListener('change', function () {

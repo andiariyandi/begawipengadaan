@@ -17,9 +17,17 @@ $schemaAttMode = match (strtolower((string) ($event['mode'] ?? 'online'))) {
     'hybrid'  => 'https://schema.org/MixedEventAttendanceMode',
     default   => 'https://schema.org/OnlineEventAttendanceMode',
 };
-$schemaLocation = ($event['mode'] ?? 'online') === 'online'
-    ? ['@type' => 'VirtualLocation', 'url' => ! empty($event['meeting_url']) ? $event['meeting_url'] : ($shareUrl ?? site_url('event/' . $event['slug']))]
-    : ['@type' => 'Place', 'name' => $locationDisplay, 'address' => ['@type' => 'PostalAddress', 'addressLocality' => 'Bandar Lampung', 'addressRegion' => 'Lampung', 'addressCountry' => 'ID']];
+$publicShareUrl = $shareUrl ?? site_url('event/' . ($event['slug'] ?? ''));
+$placeSchema = ['@type' => 'Place', 'name' => $locationDisplay, 'address' => ['@type' => 'PostalAddress', 'addressLocality' => 'Bandar Lampung', 'addressRegion' => 'Lampung', 'addressCountry' => 'ID']];
+$virtualSchema = ['@type' => 'VirtualLocation', 'url' => $publicShareUrl];
+$modeLowerSchema = strtolower((string) ($event['mode'] ?? 'online'));
+if ($modeLowerSchema === 'online') {
+    $schemaLocation = $virtualSchema;
+} elseif ($modeLowerSchema === 'hybrid') {
+    $schemaLocation = [$placeSchema, $virtualSchema];
+} else {
+    $schemaLocation = $placeSchema;
+}
 
 $eventSchemaJson = [
     '@context'            => 'https://schema.org',
@@ -42,7 +50,7 @@ if (! empty($resolvedCover)) {
     $eventSchemaJson['image'] = [$resolvedCover];
 }
 ?>
-<script type="application/ld+json"><?= json_encode($eventSchemaJson, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/ld+json"><?= json_encode($eventSchemaJson, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 
 <?= $this->endSection() ?>
 
@@ -103,6 +111,20 @@ if (! empty($rundownItems)) {
 <section class="evt-detail-section evt-d-section evt-d-section--compact">
     <div class="container">
 
+        <!-- Compact Sticky Mobile App Bar (< 768px) -->
+        <div class="evt-mob-appbar evt-mob-appbar--sticky d-md-none">
+            <a href="<?= site_url('event') ?>" class="evt-mob-appbar__back" aria-label="Kembali ke Daftar Event">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;"><?= esc($typeLabel) ?> &middot; <?= esc($modeLabel) ?></span>
+                <p class="evt-mob-appbar__title text-truncate"><?= esc($event['title']) ?></p>
+            </div>
+            <button type="button" class="evt-mob-appbar__back" id="btnMobShareEvent" aria-label="Bagikan Event" title="Bagikan Event">
+                <i class="fas fa-share-alt text-primary"></i>
+            </button>
+        </div>
+
         <!-- Compact Breadcrumb -->
         <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
             <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
@@ -115,8 +137,17 @@ if (! empty($rundownItems)) {
         </nav>
 
         <!-- COMPACT HERO STAGE: SEAMLESS 16:9 POSTER + QUICK STRIP (LEFT) | FOCAL CTA (RIGHT) -->
+        <style>
+            @media (max-width: 991.98px) {
+                .evt-stage__row-responsive { display: flex; flex-direction: column; }
+                .evt-stage__mediacol--rich { display: contents !important; }
+                .evt-stage__media { order: 1; }
+                .evt-stage__focuscol { order: 2; }
+                .evt-stage__under { order: 3; }
+            }
+        </style>
         <div class="evt-stage mb-3">
-            <div class="row g-0 align-items-stretch">
+            <div class="row g-0 align-items-stretch evt-stage__row-responsive">
                 <!-- Left Stage: Seamless 16:9 Media + Enriched Meta Strip & Summary -->
                 <div class="col-lg-7 evt-stage__mediacol evt-stage__mediacol--rich">
                     <div class="evt-stage__media">
@@ -198,7 +229,7 @@ if (! empty($rundownItems)) {
                             <span class="text-primary fw-bold"><?= esc($typeLabel) ?></span>
                             <?php if (($event['visibility'] ?? '') === 'internal'): ?>
                                 <span class="sep">&middot;</span>
-                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2 py-0">Internal ASN</span>
+                                <span class="badge bg-info-subtle text-primary border border-info px-2 py-0">Internal ASN</span>
                             <?php endif; ?>
                             <?php if (! empty($event['certificate_enabled'])): ?>
                                 <?php $jpCount = (int) ($assessmentConfig['jp'] ?? 4); ?>
@@ -254,11 +285,11 @@ if (! empty($rundownItems)) {
                         <?php if (! $isPast && ! $isOngoing): ?>
                             <div class="evt-focus__countdown" id="countdownTimer" data-target="<?= $startTime ?>">
                                 <span class="cd-title"><i class="far fa-hourglass me-1"></i> Mulai dalam:</span>
-                                <div class="cd-units">
-                                    <span><b id="cdDays">00</b> H</span>
-                                    <span><b id="cdHours">00</b> J</span>
-                                    <span><b id="cdMinutes">00</b> M</span>
-                                    <span><b id="cdSeconds">00</b> D</span>
+                                <div class="cd-units evt-cd-units">
+                                    <span class="evt-cd-unit"><strong id="cdDays">00</strong><span>Hari</span></span>
+                                    <span class="evt-cd-unit"><strong id="cdHours">00</strong><span>Jam</span></span>
+                                    <span class="evt-cd-unit"><strong id="cdMinutes">00</strong><span>Mnt</span></span>
+                                    <span class="evt-cd-unit"><strong id="cdSeconds">00</strong><span>Dtk</span></span>
                                 </div>
                             </div>
                         <?php elseif ($isOngoing): ?>
@@ -294,7 +325,17 @@ if (! empty($rundownItems)) {
                                     </span>
                                 </div>
 
-                                <div class="d-grid gap-2">
+                                <?php
+                                $vbgPubCount = (int) ($virtualBgCount ?? 0);
+                                if ($vbgPubCount > 0):
+                                ?>
+                                    <div class="d-flex align-items-center justify-content-between gap-2 mt-2 px-2 py-1 rounded-3 bg-primary-subtle small">
+                                        <span class="fw-semibold text-primary"><i class="far fa-image me-1"></i><?= $vbgPubCount ?> Virtual Background Tersedia</span>
+                                        <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="fw-bold text-primary text-decoration-none text-nowrap">Akses VBG &rarr;</a>
+                                    </div>
+                                <?php endif; ?>
+
+                                <div class="d-grid gap-2 mt-2">
                                     <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-cta-main evt-cta-main--workspace">
                                         <i class="fas fa-rocket"></i>
                                         <span><?= $isPresensiOpen && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present') ? 'Isi Presensi &amp; Buka Workspace' : 'Buka Event di Workspace' ?></span>
@@ -652,7 +693,7 @@ if (! empty($rundownItems)) {
                         Lihat Semua <i class="fas fa-arrow-right ms-1"></i>
                     </a>
                 </div>
-                <div class="row g-3">
+                <div class="row g-3 evt-related-mob-scroll">
                     <?php foreach ($relatedEvents as $rel):
                         $relTs  = ! empty($rel['start_at']) ? strtotime((string) $rel['start_at']) : time();
                         $relDay = date('d', $relTs);
@@ -713,11 +754,12 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
         ? ['label' => 'Event Saya', 'icon' => 'fas fa-folder-open', 'url' => site_url('workspace/peserta/event-saya')]
         : ['label' => 'Katalog',    'icon' => 'fas fa-calendar-alt', 'url' => site_url('event')];
 } elseif ($isRegistered) {
+    $isSlot5PresensiPending = (! empty($isPresensiOpen) && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present'));
     $GLOBALS['bp_mob_slot5'] = [
-        'label'   => 'Masuk Ruang',
-        'icon'    => 'fas fa-rocket',
+        'label'   => $isSlot5PresensiPending ? 'Isi Presensi' : 'Masuk Ruang',
+        'icon'    => $isSlot5PresensiPending ? 'fas fa-qrcode' : 'fas fa-rocket',
         'url'     => site_url('workspace/peserta/event-saya/' . $event['slug']),
-        'variant' => 'success',
+        'variant' => $isSlot5PresensiPending ? 'cta' : 'success',
     ];
 } elseif (! empty($isWaitlisted)) {
     $GLOBALS['bp_mob_slot5'] = [
@@ -727,13 +769,24 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
         'variant' => 'amber',
     ];
 } elseif (($isPast && ! empty($isSelfPacedOpen)) || ($isRegOpen && ($isUnlimited || $remainingSeats > 0))) {
-    $GLOBALS['bp_mob_slot5'] = [
-        'type'    => 'form',
-        'action'  => site_url('event/' . $event['slug'] . '/daftar'),
-        'label'   => 'Daftar Event',
-        'icon'    => 'fas fa-ticket-alt',
-        'variant' => 'cta',
-    ];
+    $evtSlot5LoggedIn = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
+    if ($evtSlot5LoggedIn) {
+        $GLOBALS['bp_mob_slot5'] = [
+            'type'    => 'form',
+            'action'  => site_url('event/' . $event['slug'] . '/daftar'),
+            'label'   => 'Daftar Event',
+            'icon'    => 'fas fa-ticket-alt',
+            'variant' => 'cta',
+            'confirm' => 'Konfirmasi Pendaftaran|Yakin ingin mendaftar pada kegiatan "' . ($event['title'] ?? 'Event PBJ') . '"?',
+        ];
+    } else {
+        $GLOBALS['bp_mob_slot5'] = [
+            'label'   => 'Daftar / Masuk',
+            'icon'    => 'fas fa-sign-in-alt',
+            'url'     => route_to('dashboard.auth.login'),
+            'variant' => 'cta',
+        ];
+    }
 } elseif ($isRegOpen && ! empty($event['waitlist_enabled'])) {
     $GLOBALS['bp_mob_slot5'] = [
         'type'    => 'form',
@@ -741,6 +794,15 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
         'label'   => 'Waitlist',
         'icon'    => 'fas fa-clock',
         'variant' => 'amber',
+        'confirm' => 'Masuk Daftar Tunggu?|Kuota utama sedang penuh. Ajukan pendaftaran ke daftar tunggu (Waitlist)?',
+    ];
+} elseif (! $isUnlimited && $remainingSeats <= 0 && empty($event['waitlist_enabled'])) {
+    $GLOBALS['bp_mob_slot5'] = [
+        'type'          => 'popup',
+        'label'         => 'Penuh',
+        'icon'          => 'fas fa-ban',
+        'popup_title'   => 'Kuota Peserta Penuh',
+        'popup_message' => 'Mohon maaf, seluruh kuota peserta kegiatan ini telah terisi dan daftar tunggu tidak dibuka.',
     ];
 } else {
     $evtLoggedIn = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
@@ -759,8 +821,8 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
     document.addEventListener('DOMContentLoaded', function() {
         var btnCopy = document.getElementById('btnCopyLink');
         var btnMobShare = document.getElementById('btnMobShareEvent');
-        var shareUrl = <?= json_encode($shareUrl ?? current_url()) ?>;
-        var shareTitle = <?= json_encode($event['title'] ?? 'Event BegawiPengadaan') ?>;
+        var shareUrl = <?= json_encode($shareUrl ?? current_url(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        var shareTitle = <?= json_encode($event['title'] ?? 'Event BegawiPengadaan', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
         if (btnCopy) {
             btnCopy.addEventListener('click', function() {
@@ -776,10 +838,15 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
             btnMobShare.addEventListener('click', function() {
                 if (navigator.share) {
                     navigator.share({ title: shareTitle, url: shareUrl }).catch(function() {});
-                } else if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(shareUrl).then(showToast).catch(function() { fallbackCopy(shareUrl); });
                 } else {
-                    fallbackCopy(shareUrl);
+                    var capModal = document.getElementById('evtShareCaptionModal');
+                    if (capModal && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                        bootstrap.Modal.getOrCreateInstance(capModal).show();
+                    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(shareUrl).then(showToast).catch(function() { fallbackCopy(shareUrl); });
+                    } else {
+                        fallbackCopy(shareUrl);
+                    }
                 }
             });
         }
@@ -809,6 +876,7 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
             var elHours = document.getElementById('cdHours');
             var elMinutes = document.getElementById('cdMinutes');
             var elSeconds = document.getElementById('cdSeconds');
+            var cdInterval = null;
 
             function updateCountdown() {
                 var diff = targetSec - Date.now();
@@ -817,6 +885,10 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
                     if (elHours) elHours.innerText = '00';
                     if (elMinutes) elMinutes.innerText = '00';
                     if (elSeconds) elSeconds.innerText = '00';
+                    if (cdInterval) {
+                        clearInterval(cdInterval);
+                        cdInterval = null;
+                    }
                     return;
                 }
                 var days = Math.floor(diff / 86400000);
@@ -831,7 +903,7 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
             }
 
             updateCountdown();
-            setInterval(updateCountdown, 1000);
+            cdInterval = setInterval(updateCountdown, 1000);
         }
     });
 </script>

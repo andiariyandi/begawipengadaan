@@ -144,16 +144,24 @@ class EventRundownService
             $description = trim((string) ($it['description'] ?? ''));
             $speaker = trim((string) ($it['speaker'] ?? $it['facilitator'] ?? ''));
 
-            if ($title === '' && $startTime === '') {
-                continue;
-            }
-
-            // Standarisasi format jam HH:mm
+            // Standarisasi format jam HH:mm dengan validasi rentang 00:00..23:59
             if (preg_match('/^(\d{1,2}):(\d{2})/', $startTime, $m)) {
-                $startTime = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+                $hh = (int) $m[1];
+                $mm = (int) $m[2];
+                $startTime = ($hh >= 0 && $hh <= 23 && $mm >= 0 && $mm <= 59) ? sprintf('%02d:%02d', $hh, $mm) : '';
+            } else {
+                $startTime = '';
             }
             if (preg_match('/^(\d{1,2}):(\d{2})/', $endTime, $m)) {
-                $endTime = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+                $hh = (int) $m[1];
+                $mm = (int) $m[2];
+                $endTime = ($hh >= 0 && $hh <= 23 && $mm >= 0 && $mm <= 59) ? sprintf('%02d:%02d', $hh, $mm) : '';
+            } else {
+                $endTime = '';
+            }
+
+            if ($title === '' && $startTime === '') {
+                continue;
             }
 
             $clean[] = [
@@ -165,23 +173,8 @@ class EventRundownService
             ];
         }
 
-        // Urutkan berbasis jam (start_time ASC), pertahankan urutan awal jika jam identik/kosong
-        foreach ($clean as $idx => &$item) {
-            $item['_idx'] = $idx;
-        }
-        unset($item);
-
-        usort($clean, static function ($a, $b) {
-            $tA = $a['start_time'] ?: '99:99';
-            $tB = $b['start_time'] ?: '99:99';
-            $cmp = strcmp($tA, $tB);
-            return $cmp !== 0 ? $cmp : ($a['_idx'] <=> $b['_idx']);
-        });
-
-        return array_map(static function ($item) {
-            unset($item['_idx']);
-            return $item;
-        }, $clean);
+        // Pertahankan urutan eksplisit hasil susunan Admin builder agar Geser Naik/Turun selalu persisten
+        return array_values($clean);
     }
 
     /**

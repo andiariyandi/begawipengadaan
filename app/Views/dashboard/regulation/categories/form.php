@@ -85,7 +85,7 @@ $iconUrl  = $iconUrl ?? (! empty($category['icon_file_id']) ? base_url('file/' .
             <div class="card border-0 radius-16 shadow-sm mb-24 bg-white">
                 <div class="card-header border-bottom p-20 bg-white d-flex align-items-center gap-2">
                     <iconify-icon icon="solar:gallery-bold" class="text-primary-600 text-xl"></iconify-icon>
-                    <h6 class="text-base fw-bold mb-0">Ikon / Gambar Kategori</h6>
+                    <h6 class="text-base fw-bold mb-0">Cover Kategori Regulasi</h6>
                 </div>
                 <div class="card-body p-24">
                     <!-- Ukuran Size Recommendation Alert -->
@@ -93,11 +93,11 @@ $iconUrl  = $iconUrl ?? (! empty($category['icon_file_id']) ? base_url('file/' .
                         <div class="d-flex align-items-start gap-2">
                             <iconify-icon icon="solar:info-circle-bold" class="text-primary-600 text-xl flex-shrink-0 mt-1"></iconify-icon>
                             <div class="text-xs">
-                                <strong class="d-block text-primary-900 mb-1">Rekomendasi Format Ikon:</strong>
+                                <strong class="d-block text-primary-900 mb-1">Cover Otomatis Semua Regulasi di Kategori Ini:</strong>
                                 <ul class="mb-0 ps-16 text-secondary-light">
-                                    <li>Ukuran Resolusi: <strong class="text-primary-700">200 x 200 px</strong> (Rasio 1:1 / Persegi)</li>
-                                    <li>Format: <strong>PNG (Transparan), SVG, WEBP</strong></li>
-                                    <li>Maksimal Ukuran File: <strong>1 MB</strong></li>
+                                    <li>Ukuran Resolusi Ideal: <strong class="text-primary-700">1200 x 630 px</strong> (Landscape 16:9)</li>
+                                    <li>Format: <strong>PNG, JPG, WEBP</strong></li>
+                                    <li>Maksimal Ukuran File: <strong>2 MB</strong></li>
                                 </ul>
                             </div>
                         </div>

@@ -113,6 +113,20 @@ $totalAll         = $totalMediaAll + $totalArticlesAll + $totalCasesAll + $total
 <section class="evt-main-section evt-gallery-section evt-gallery-section--compact" id="kr-gallery-section">
     <div class="container">
 
+        <!-- Compact Mobile Context Bar (< 768px) -->
+        <div class="evt-mob-appbar d-md-none">
+            <a href="<?= site_url('/') ?>" class="evt-mob-appbar__back" aria-label="Beranda">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;">Pusat Pengetahuan PBJ</span>
+                <p class="evt-mob-appbar__title text-truncate">Bunga Rampai PBJ</p>
+            </div>
+            <a href="<?= site_url('bunga-rampai/artikel') ?>" class="evt-mob-appbar__pill">
+                <span class="evt-dot is-green"></span> <?= number_format($totalAll) ?> materi
+            </a>
+        </div>
+
         <!-- Editorial Header (Event Benchmark: Collapses on < 768px leaving Inline Search at top) -->
         <div class="evt-gal-head evt-gal-head--compact">
             <nav class="news-detail-breadcrumb-clean mb-1" aria-label="Breadcrumb">

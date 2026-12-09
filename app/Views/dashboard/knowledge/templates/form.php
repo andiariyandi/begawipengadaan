@@ -126,25 +126,26 @@ $currentDocCat = $row['document_category'] ?? 'kak';
                         </div>
                     </div>
 
-                    <?php if (! empty($row['cover_file_id'])): ?>
+                    <?php $attachFileId = ! empty($row['attachment_file_id']) ? (int) $row['attachment_file_id'] : (! empty($row['cover_file_id']) && empty($row['cover_url']) ? (int) $row['cover_file_id'] : 0); ?>
+                    <?php if ($attachFileId > 0): ?>
                         <div class="p-16 radius-12 bg-neutral-50 border border-neutral-200 mb-16 d-flex align-items-center gap-3">
                             <div class="w-44-px h-44-px bg-success-100 text-success-700 radius-10 d-flex align-items-center justify-content-center fw-bold fs-5">
                                 <iconify-icon icon="solar:file-check-bold"></iconify-icon>
                             </div>
                             <div class="overflow-hidden">
                                 <span class="d-block text-xs text-success-700 fw-bold">Berkas Siap Unduh</span>
-                                <span class="text-xs text-secondary-light d-block text-truncate">Asset ID #<?= (int) $row['cover_file_id'] ?></span>
+                                <span class="text-xs text-secondary-light d-block text-truncate">Asset ID #<?= $attachFileId ?></span>
                             </div>
                         </div>
                     <?php endif; ?>
 
                     <div>
                         <label class="form-label fw-semibold text-primary-light text-sm mb-8">
-                            <?= ! empty($row['cover_file_id']) ? 'Ganti Berkas Template' : 'Pilih Berkas Template' ?>
+                            <?= $attachFileId > 0 ? 'Ganti Berkas Template' : 'Pilih Berkas Template' ?>
                         </label>
                         <input type="file" name="template_file" class="form-control radius-8" accept=".docx,.doc,.xlsx,.xls,.pdf,.pptx,.ppt,.zip">
                         <span class="text-xs text-secondary-light mt-1 d-block">
-                            <?= ! empty($row['cover_file_id']) ? 'Biarkan kosong jika tidak ingin mengubah berkas saat ini.' : 'Wajib diunggah agar pengguna dapat mengunduh formulir.' ?>
+                            <?= $attachFileId > 0 ? 'Biarkan kosong jika tidak ingin mengubah berkas saat ini.' : 'Wajib diunggah agar pengguna dapat mengunduh formulir.' ?>
                         </span>
                     </div>
                 </div>
@@ -205,16 +206,10 @@ $currentDocCat = $row['document_category'] ?? 'kak';
                     </div>
 
                     <div class="p-16 border radius-12 bg-neutral-50">
-                        <div class="form-check form-switch mb-12">
+                        <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" name="featured" value="1" id="featured" <?= ! empty($row['featured']) ? 'checked' : '' ?>>
                             <label class="form-check-label fw-semibold text-sm text-primary-light" for="featured">
-                                <i class="fas fa-star text-warning me-1"></i> Template Pilihan / Unggulan
-                            </label>
-                        </div>
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="carousel_enabled" value="1" id="carousel_enabled" <?= ! empty($row['carousel_enabled']) ? 'checked' : '' ?>>
-                            <label class="form-check-label fw-semibold text-sm text-primary-light" for="carousel_enabled">
-                                Tampilkan di Slider Sorotan Beranda
+                                <i class="fas fa-star text-warning me-1"></i> Template Unggulan (Prioritas Galeri)
                             </label>
                         </div>
                     </div>

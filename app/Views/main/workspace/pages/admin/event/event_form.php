@@ -102,10 +102,10 @@ if (! empty($event['cover_path'])) {
                 <option value="restricted" <?= $vis === 'restricted' ? 'selected' : '' ?>>Terbatas (Undangan)</option>
             </select>
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold">Kuota Peserta</label>
             <?php $capVal = old('capacity', $isEdit ? ($event['capacity'] ?? '') : (string) ($defaultCapacity ?? 100)); ?>
-            <input type="number" name="capacity" id="wsEvCapacityInp" min="0" class="form-control"
+            <input type="number" name="capacity" id="wsEvCapacityInp" min="0" inputmode="numeric" class="form-control ws-ev-touch-input"
                    value="<?= esc((string) $capVal, 'attr') ?>" placeholder="Tanpa batas">
             <small class="text-muted d-block mt-1" style="font-size: 11px;">Kosongkan atau isi 0 untuk Tanpa Batas.</small>
             <?php if ($isEdit && ($activeRegistrantsCount ?? 0) > 0): ?>
@@ -117,12 +117,12 @@ if (! empty($event['cover_path'])) {
                 </div>
             <?php endif; ?>
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold">Beban Jam (JP)</label>
-            <input type="number" name="jp" min="1" max="120" class="form-control"
+            <input type="number" name="jp" min="1" max="120" inputmode="numeric" class="form-control ws-ev-touch-input"
                    value="<?= esc((string) old('jp', $assessmentConfig['jp'] ?? 4), 'attr') ?>">
         </div>
-        <div class="col-md-2 d-flex align-items-end">
+        <div class="col-12 col-md-2 d-flex align-items-end">
             <div class="form-check form-switch mb-2" title="Event unggulan diprioritaskan pada urutan awal galeri event publik">
                 <input class="form-check-input" type="checkbox" id="evFeatured" name="is_featured" value="1"
                        <?= ! empty($val('is_featured', 0)) ? 'checked' : '' ?>>
@@ -130,27 +130,27 @@ if (! empty($event['cover_path'])) {
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-12 col-sm-6 col-md-3">
             <label class="form-label small fw-semibold">Waktu Mulai Event <span class="text-danger">*</span></label>
-            <input type="datetime-local" name="start_at" class="form-control" required
+            <input type="datetime-local" name="start_at" class="form-control ws-ev-touch-input" required
                    value="<?= esc(old('start_at', $fmtDt($event['start_at'] ?? null)), 'attr') ?>">
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-sm-6 col-md-3">
             <label class="form-label small fw-semibold">Waktu Selesai Event <span class="text-danger">*</span></label>
-            <input type="datetime-local" name="end_at" id="wsEvEndAtInp" class="form-control" required
+            <input type="datetime-local" name="end_at" id="wsEvEndAtInp" class="form-control ws-ev-touch-input" required
                    value="<?= esc(old('end_at', $fmtDt($event['end_at'] ?? null)), 'attr') ?>">
             <div id="wsEvTimeWarn" class="text-danger small fw-semibold d-none mt-1">
                 <i class="fas fa-exclamation-circle me-1"></i>Waktu selesai harus setelah waktu mulai!
             </div>
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-sm-6 col-md-3">
             <label class="form-label small fw-semibold">Buka Pendaftaran</label>
-            <input type="datetime-local" name="registration_open_at" id="wsEvRegOpenInp" class="form-control"
+            <input type="datetime-local" name="registration_open_at" id="wsEvRegOpenInp" class="form-control ws-ev-touch-input"
                    value="<?= esc(old('registration_open_at', $fmtDt($event['registration_open_at'] ?? null)), 'attr') ?>">
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-sm-6 col-md-3">
             <label class="form-label small fw-semibold">Tutup Pendaftaran</label>
-            <input type="datetime-local" name="registration_close_at" id="wsEvRegCloseInp" class="form-control"
+            <input type="datetime-local" name="registration_close_at" id="wsEvRegCloseInp" class="form-control ws-ev-touch-input"
                    value="<?= esc(old('registration_close_at', $fmtDt($event['registration_close_at'] ?? null)), 'attr') ?>">
             <small class="text-muted d-block mt-1" style="font-size: 11px;">Boleh melewati selesai acara untuk daftar &amp; presensi susulan.</small>
             <div id="wsEvRegTimeWarn" class="text-danger small fw-semibold d-none mt-1">
@@ -296,14 +296,24 @@ if (! empty($event['cover_path'])) {
         </div>
     </div>
 
-    <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">
-        <a href="<?= route_to('workspace.admin.events') ?>" class="btn btn-light border rounded-3 px-4">Batal</a>
-        <button type="submit" class="btn btn-primary rounded-3 px-4 fw-semibold"
+    <div class="mt-4 pt-3 border-top d-flex flex-wrap justify-content-end gap-2">
+        <a href="<?= route_to('workspace.admin.events') ?>" class="btn btn-light border rounded-3 px-4" style="min-height: 44px; display: inline-flex; align-items: center;">Batal</a>
+        <button type="submit" id="wsEvFormPrimarySubmit" class="btn btn-primary rounded-3 px-4 fw-semibold" style="min-height: 44px;"
                 data-confirm="Simpan konfigurasi Event PBJ ini?" data-title="Simpan Event" data-type="info" data-btn-text="Ya, Simpan">
             <i class="fas fa-save me-1"></i>Simpan &amp; Kelola Studio Event
         </button>
     </div>
 </form>
+
+<!-- Mobile Sticky Save Dock (< 992px) -->
+<div class="ws-mob-sticky-bar d-lg-none" id="wsEvFormStickySaveBar">
+    <div class="d-flex align-items-center justify-content-between gap-2">
+        <a href="<?= route_to('workspace.admin.events') ?>" class="btn btn-light border rounded-pill px-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">Batal</a>
+        <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold flex-grow-1" style="min-height: 44px;" onclick="document.getElementById('wsEvFormPrimarySubmit')?.click();">
+            <i class="fas fa-save me-1"></i>Simpan Event
+        </button>
+    </div>
+</div>
 
 <script>
 (function () {
@@ -375,8 +385,12 @@ if (! empty($event['cover_path'])) {
         checkRegWindowRange();
     }
 
+    if (document.getElementById('wsEvFormStickySaveBar')) {
+        document.body.classList.add('has-ws-sticky-dock');
+    }
+
     var rundownBox = document.getElementById('wsFormRundownList');
-    var initRows = <?= json_encode($rundownInit, JSON_UNESCAPED_UNICODE) ?>;
+    var initRows = <?= json_encode($rundownInit, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var rundownModified = false;
 
     function syncFormRundownHidden() {
@@ -395,7 +409,7 @@ if (! empty($event['cover_path'])) {
             });
         });
         var isEditMode = <?= $isEdit ? 'true' : 'false' ?>;
-        inp.value = out.length ? JSON.stringify(out) : ((isEditMode || rundownModified) ? '[]' : '');
+        inp.value = out.length ? JSON.stringify(out) : ((isEditMode && rundownModified) ? '[]' : (rundownModified ? '[]' : ''));
     }
 
     function createRow(item) {
@@ -403,17 +417,17 @@ if (! empty($event['cover_path'])) {
         var row = document.createElement('div');
         row.className = 'row g-2 align-items-center ws-rd-row p-2 bg-white rounded-3 border';
         row.innerHTML =
-            '<div class="col-md-2"><input type="text" class="form-control form-control-sm rd-start font-monospace" maxlength="5" placeholder="09:45" value="' + (item.start_time || '').replace(/"/g, '&quot;') + '"></div>' +
-            '<div class="col-md-2"><input type="text" class="form-control form-control-sm rd-end font-monospace" maxlength="5" placeholder="10:00" value="' + (item.end_time || '').replace(/"/g, '&quot;') + '"></div>' +
-            '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-title" placeholder="Judul Sesi / Materi" value="' + (item.title || '').replace(/"/g, '&quot;') + '"></div>' +
-            '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-speaker" placeholder="Narasumber / Pemandu" value="' + (item.speaker || '').replace(/"/g, '&quot;') + '"></div>' +
-            '<div class="col-md-2 text-end text-nowrap">' +
-            '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-rd-up" title="Geser Naik"><i class="fas fa-arrow-up"></i></button> ' +
-            '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-rd-dn" title="Geser Turun"><i class="fas fa-arrow-down"></i></button> ' +
-            '  <button type="button" class="btn btn-xs btn-outline-primary rounded-2 ws-rd-ins" title="Sisipkan di Bawah"><i class="fas fa-plus"></i></button> ' +
+            '<div class="col-6 col-md-2"><input type="text" inputmode="numeric" class="form-control form-control-sm rd-start font-monospace ws-ev-touch-input" maxlength="5" placeholder="09:45" value="' + (item.start_time || '').replace(/"/g, '&quot;') + '"></div>' +
+            '<div class="col-6 col-md-2"><input type="text" inputmode="numeric" class="form-control form-control-sm rd-end font-monospace ws-ev-touch-input" maxlength="5" placeholder="10:00" value="' + (item.end_time || '').replace(/"/g, '&quot;') + '"></div>' +
+            '<div class="col-12 col-md-3"><input type="text" class="form-control form-control-sm rd-title ws-ev-touch-input" placeholder="Judul Sesi / Materi" value="' + (item.title || '').replace(/"/g, '&quot;') + '"></div>' +
+            '<div class="col-12 col-md-3"><input type="text" class="form-control form-control-sm rd-speaker ws-ev-touch-input" placeholder="Narasumber / Pemandu" value="' + (item.speaker || '').replace(/"/g, '&quot;') + '"></div>' +
+            '<div class="col-12 col-md-2 d-flex justify-content-end gap-1">' +
+            '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-rd-up" title="Geser Naik"><i class="fas fa-arrow-up"></i></button>' +
+            '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-rd-dn" title="Geser Turun"><i class="fas fa-arrow-down"></i></button>' +
+            '  <button type="button" class="btn btn-xs btn-outline-primary rounded-2 ws-rd-ins" title="Sisipkan di Bawah"><i class="fas fa-plus"></i></button>' +
             '  <button type="button" class="btn btn-xs btn-outline-danger rounded-2 ws-rd-del-btn" title="Hapus Baris"><i class="fas fa-times"></i></button>' +
             '</div>' +
-            '<div class="col-12"><input type="text" class="form-control form-control-sm rd-desc" placeholder="Catatan sesi (opsional)" value="' + (item.description || '').replace(/"/g, '&quot;') + '"></div>';
+            '<div class="col-12"><input type="text" class="form-control form-control-sm rd-desc ws-ev-touch-input" placeholder="Catatan sesi (opsional)" value="' + (item.description || '').replace(/"/g, '&quot;') + '"></div>';
         row.querySelector('.ws-rd-del-btn')?.addEventListener('click', function () {
             rundownModified = true;
             row.remove();

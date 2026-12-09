@@ -869,14 +869,16 @@ $bulanIndo = [
                                 </div>
 
                                 <div class="hm-reg-btn-row">
-                                    <a href="<?= esc($regReadUrl) ?>" class="evt-gal-cta hm-reg-action-btn">
+                                    <a href="<?= esc($regReadUrl) ?>" class="evt-gal-cta <?= empty($r['current_file_id']) ? 'is-primary w-100' : '' ?> hm-reg-action-btn">
                                         <iconify-icon icon="solar:book-open-bold"></iconify-icon>
                                         <span>Baca</span>
                                     </a>
-                                    <a href="<?= esc($regDlUrl) ?>" class="evt-gal-cta is-primary hm-reg-action-btn">
-                                        <iconify-icon icon="solar:download-minimalistic-bold"></iconify-icon>
-                                        <span>Unduh</span>
-                                    </a>
+                                    <?php if (! empty($r['current_file_id'])): ?>
+                                        <a href="<?= esc($regDlUrl) ?>" class="evt-gal-cta is-primary hm-reg-action-btn">
+                                            <iconify-icon icon="solar:download-minimalistic-bold"></iconify-icon>
+                                            <span>Unduh</span>
+                                        </a>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </article>

@@ -76,7 +76,7 @@ class DocumentTemplateController extends BaseKnowledgeController
             'workflow_status'   => $status,
             'visibility'        => 'public',
             'featured'          => $this->request->getPost('featured') ? 1 : 0,
-            'carousel_enabled'  => $this->request->getPost('carousel_enabled') ? 1 : 0,
+            'carousel_enabled'  => 0,
             'author_id'         => $this->currentUserId(),
             'created_at'        => $now,
             'updated_at'        => $now,
@@ -94,14 +94,11 @@ class DocumentTemplateController extends BaseKnowledgeController
             $payload['cover_url'] = site_url('file/' . $coverId);
         }
 
-        // 2. Downloadable Document File
+        // 2. Downloadable Document File (disimpan terpisah di attachment_file_id)
         $file = $this->request->getFile('template_file');
         $fileId = $this->uploadFileAsset($file, 'template_file', 'public');
         if ($fileId !== null) {
             $payload['attachment_file_id'] = $fileId;
-            if (empty($payload['cover_file_id'])) {
-                $payload['cover_file_id'] = $fileId;
-            }
         }
         $model->insert($payload);
         $id = (int) $model->getInsertID();
@@ -117,8 +114,9 @@ class DocumentTemplateController extends BaseKnowledgeController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Template tidak ditemukan.');
         }
         $fileMeta = null;
-        if (! empty($row['cover_file_id'])) {
-            $fileMeta = $this->db->table('file_assets')->where('id', (int) $row['cover_file_id'])->get()->getRowArray();
+        $attachId = ! empty($row['attachment_file_id']) ? (int) $row['attachment_file_id'] : (int) ($row['cover_file_id'] ?? 0);
+        if ($attachId > 0) {
+            $fileMeta = $this->db->table('file_assets')->where('id', $attachId)->get()->getRowArray();
         }
         return view('dashboard/knowledge/templates/detail', [
             'title'        => 'Detail Template Dokumen | Dashboard BegawiPengadaan',
@@ -179,7 +177,7 @@ class DocumentTemplateController extends BaseKnowledgeController
             'document_version'  => trim((string) $this->request->getPost('document_version')) ?: 'v1.0',
             'workflow_status'   => $status,
             'featured'          => $this->request->getPost('featured') ? 1 : 0,
-            'carousel_enabled'  => $this->request->getPost('carousel_enabled') ? 1 : 0,
+            'carousel_enabled'  => 0,
             'updated_at'        => $now,
         ];
         if ($status === 'published' && empty($row['published_at'])) {
@@ -195,14 +193,11 @@ class DocumentTemplateController extends BaseKnowledgeController
             $payload['cover_url'] = site_url('file/' . $coverId);
         }
 
-        // 2. Downloadable Document File
+        // 2. Downloadable Document File (disimpan terpisah di attachment_file_id)
         $file = $this->request->getFile('template_file');
         $fileId = $this->uploadFileAsset($file, 'template_file', 'public');
         if ($fileId !== null) {
             $payload['attachment_file_id'] = $fileId;
-            if (empty($payload['cover_file_id']) && empty($row['cover_file_id'])) {
-                $payload['cover_file_id'] = $fileId;
-            }
         }
         $model->update((int) $id, $payload);
         $cats = array_values(array_filter(array_map('intval', (array) $this->request->getPost('categories')), static fn($v) => $v > 0));

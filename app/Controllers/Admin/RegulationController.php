@@ -138,9 +138,8 @@ class RegulationController extends BaseController
             'category_id'     => 'required|is_natural_no_zero',
             'document_number' => 'required|max_length[255]',
             'document_year'   => 'required|numeric|exact_length[4]',
-            'issuer_name'     => 'permit_empty|max_length[255]',
+            'issuer_name'     => 'required|max_length[255]',
             'summary'         => 'permit_empty',
-            'cover_image'     => 'permit_empty|is_image[cover_image]|max_size[cover_image,5120]',
             'file'            => 'permit_empty|max_size[file,65536]|ext_in[file,pdf,doc,docx]',
         ];
         if (! $this->validate($rules)) {
@@ -161,16 +160,13 @@ class RegulationController extends BaseController
 
         $svc = new RegulationService();
 
-        $coverFile = $this->request->getFile('cover_image');
-        $coverFileId = $this->uploadCoverImage($coverFile);
-
         try {
             $id = $svc->create([
                 'category_id'         => (int) $post['category_id'],
                 'title'               => $post['title'],
                 'document_number'     => $post['document_number'],
                 'document_year'       => (int) $post['document_year'],
-                'issuer_name'         => $post['issuer_name'] ?? null,
+                'issuer_name'         => $post['issuer_name'],
                 'official_date'       => $this->parseDate($post['official_date'] ?? null),
                 'effective_date'      => $this->parseDate($post['effective_date'] ?? null),
                 'summary'             => $post['summary'] ?? null,
@@ -178,11 +174,11 @@ class RegulationController extends BaseController
                 'official_source_url' => $post['official_source_url'] ?? null,
                 'workflow_status'     => 'draft',
                 'legal_status'        => $post['legal_status'] ?? 'active',
-                'visibility'          => $post['visibility'] ?? 'internal',
+                'visibility'          => $post['visibility'] ?? 'public',
                 'is_featured'         => isset($post['is_featured']) && $post['is_featured'] ? 1 : 0,
-                'carousel_enabled'    => isset($post['carousel_enabled']) && $post['carousel_enabled'] ? 1 : 0,
+                'carousel_enabled'    => 0,
                 'carousel_order'      => ! empty($post['carousel_order']) ? (int) $post['carousel_order'] : null,
-                'cover_file_id'       => $coverFileId,
+                'cover_file_id'       => null,
             ], (int) session()->get('user_id'));
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('error', 'Gagal membuat regulasi: ' . $e->getMessage());
@@ -263,7 +259,10 @@ class RegulationController extends BaseController
             db_connect()->table('regulation_competencies')->where('regulation_id', $regId)->get()->getResultArray(),
             'competency_id'
         );
-        $coverImgUrl = ! empty($regulation['cover_file_id']) ? base_url('file/' . (int) $regulation['cover_file_id']) : null;
+        $catRow = (new RegulationCategoryModel())->find((int) ($regulation['category_id'] ?? 0));
+        $coverImgUrl = ! empty($catRow['icon_file_id'])
+            ? base_url('file/' . (int) $catRow['icon_file_id'])
+            : (! empty($regulation['cover_file_id']) ? base_url('file/' . (int) $regulation['cover_file_id']) : null);
 
         return view('dashboard/regulation/regulations/form', [
             'title'                => 'Ubah Regulasi | Dashboard BegawiPengadaan',
@@ -306,7 +305,7 @@ class RegulationController extends BaseController
             'category_id'     => 'required|is_natural_no_zero',
             'document_number' => 'required|max_length[255]',
             'document_year'   => 'required|numeric|exact_length[4]',
-            'cover_image'     => 'permit_empty|is_image[cover_image]|max_size[cover_image,5120]',
+            'issuer_name'     => 'required|max_length[255]',
             'file'            => 'permit_empty|max_size[file,65536]|ext_in[file,pdf,doc,docx]',
         ];
         if (! $this->validate($rules)) {
@@ -330,29 +329,19 @@ class RegulationController extends BaseController
             'title'               => $post['title'],
             'document_number'     => $post['document_number'],
             'document_year'       => (int) $post['document_year'],
-            'issuer_name'         => $post['issuer_name'] ?? null,
+            'issuer_name'         => $post['issuer_name'],
             'official_date'       => $this->parseDate($post['official_date'] ?? null),
             'effective_date'      => $this->parseDate($post['effective_date'] ?? null),
             'summary'             => $post['summary'] ?? null,
             'keywords'            => $post['keywords'] ?? null,
             'official_source_url' => $post['official_source_url'] ?? null,
             'legal_status'        => $post['legal_status'] ?? 'active',
-            'visibility'          => $post['visibility'] ?? 'internal',
+            'visibility'          => $post['visibility'] ?? 'public',
             'is_featured'         => isset($post['is_featured']) && $post['is_featured'] ? 1 : 0,
-            'carousel_enabled'    => isset($post['carousel_enabled']) && $post['carousel_enabled'] ? 1 : 0,
+            'carousel_enabled'    => 0,
             'carousel_order'      => ! empty($post['carousel_order']) ? (int) $post['carousel_order'] : null,
+            'cover_file_id'       => null,
         ];
-
-        // Handle cover image
-        if ($this->request->getPost('remove_cover')) {
-            $updateData['cover_file_id'] = null;
-        } else {
-            $coverFile = $this->request->getFile('cover_image');
-            $newCoverId = $this->uploadCoverImage($coverFile, $regId);
-            if ($newCoverId !== null) {
-                $updateData['cover_file_id'] = $newCoverId;
-            }
-        }
 
         try {
             $svc->update($regId, $updateData, (int) session()->get('user_id'));
@@ -508,7 +497,7 @@ class RegulationController extends BaseController
         }
 
         try {
-            $stored = (new FileStorageService())->storeUpload($file, 'regulations', $regId, (int) session()->get('user_id'));
+            $stored = (new FileStorageService())->storeUpload($file, 'regulations', $regId, (int) session()->get('user_id'), 'public');
             if (! $stored) {
                 return redirect()->back()->with('error', 'Upload file gagal.');
             }
@@ -871,11 +860,12 @@ class RegulationController extends BaseController
             'to'            => $this->request->getGet('to') ?: null,
         ];
 
-        $logs = (new RegulationDownloadLogModel())->browse($filters);
+        $allLogs = (new RegulationDownloadLogModel())->browse($filters);
         $pager = service('pager');
         $page = max(1, (int) ($this->request->getGet('page_logs') ?: 1));
         $perPage = 25;
-        $pager->store('logs', $page, $perPage, count($logs), 0);
+        $pager->store('logs', $page, $perPage, count($allLogs), 0);
+        $logs = array_slice($allLogs, ($page - 1) * $perPage, $perPage);
 
         return view('dashboard/regulation/download_logs/index', [
             'title'         => 'Log Download Regulasi | Dashboard BegawiPengadaan',
@@ -938,7 +928,7 @@ class RegulationController extends BaseController
                 'name'        => $post['name'],
                 'description' => $post['description'] ?? null,
                 'sort_order'  => (int) ($post['sort_order'] ?? 0),
-                'is_active'   => isset($post['is_active']) ? 1 : 1,
+                'is_active'   => isset($post['is_active']) ? 1 : 0,
             ], true);
             (new AuditService())->log((int) session()->get('user_id'), 'procurement_stage.create', 'procurement_stages', 'procurement_stage', $id);
             return redirect()->to('dashboard/regulasi/tahapan-pbj')->with('success', 'Tahapan dibuat.');
@@ -968,7 +958,12 @@ class RegulationController extends BaseController
     public function procurementStageUpdate(string $id)
     {
         $stgId = ctype_digit($id) ? (int) $id : 0;
+        $stageModel = new ProcurementStageModel();
+        if (! $stageModel->find($stgId)) {
+            return redirect()->to('dashboard/regulasi/tahapan-pbj')->with('error', 'Tahapan tidak ditemukan.');
+        }
         $rules = [
+            'key'        => "required|max_length[64]|is_unique[procurement_stages.key,id,{$stgId}]",
             'name'       => 'required|max_length[255]',
             'sort_order' => 'permit_empty|numeric',
             'description' => 'permit_empty',
@@ -978,11 +973,12 @@ class RegulationController extends BaseController
         }
         $post = $this->request->getPost();
         try {
-            (new ProcurementStageModel())->update($stgId, [
+            $stageModel->update($stgId, [
+                'key'         => strtoupper(trim((string) $post['key'])),
                 'name'        => $post['name'],
                 'description' => $post['description'] ?? null,
                 'sort_order'  => (int) ($post['sort_order'] ?? 0),
-                'is_active'   => isset($post['is_active']) ? 1 : 1,
+                'is_active'   => isset($post['is_active']) ? 1 : 0,
             ]);
             (new AuditService())->log((int) session()->get('user_id'), 'procurement_stage.update', 'procurement_stages', 'procurement_stage', $stgId);
             return redirect()->to('dashboard/regulasi/tahapan-pbj')->with('success', 'Tahapan diperbarui.');
@@ -1085,7 +1081,7 @@ class RegulationController extends BaseController
                 'key'         => $post['key'],
                 'name'        => $post['name'],
                 'description' => $post['description'] ?? null,
-                'is_active'   => isset($post['is_active']) ? 1 : 1,
+                'is_active'   => isset($post['is_active']) ? 1 : 0,
             ], true);
             (new AuditService())->log((int) session()->get('user_id'), 'competency.create', 'competencies', 'competency', $id);
             return redirect()->to('dashboard/regulasi/kompetensi-terkait')->with('success', 'Kompetensi dibuat.');
@@ -1115,7 +1111,12 @@ class RegulationController extends BaseController
     public function competencyUpdate(string $id)
     {
         $compId = ctype_digit($id) ? (int) $id : 0;
+        $compModel = new CompetencyModel();
+        if (! $compModel->find($compId)) {
+            return redirect()->to('dashboard/regulasi/kompetensi-terkait')->with('error', 'Kompetensi tidak ditemukan.');
+        }
         $rules = [
+            'key'         => "required|max_length[64]|is_unique[competencies.key,id,{$compId}]",
             'name'        => 'required|max_length[255]',
             'description' => 'permit_empty',
         ];
@@ -1124,10 +1125,11 @@ class RegulationController extends BaseController
         }
         $post = $this->request->getPost();
         try {
-            (new CompetencyModel())->update($compId, [
+            $compModel->update($compId, [
+                'key'         => strtoupper(trim((string) $post['key'])),
                 'name'        => $post['name'],
                 'description' => $post['description'] ?? null,
-                'is_active'   => isset($post['is_active']) ? 1 : 1,
+                'is_active'   => isset($post['is_active']) ? 1 : 0,
             ]);
             (new AuditService())->log((int) session()->get('user_id'), 'competency.update', 'competencies', 'competency', $compId);
             return redirect()->to('dashboard/regulasi/kompetensi-terkait')->with('success', 'Kompetensi diperbarui.');

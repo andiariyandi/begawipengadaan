@@ -53,6 +53,22 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
 <section class="evt-main-section evt-gallery-section evt-gallery-section--compact" id="event-gallery-section">
     <div class="container">
 
+        <!-- Compact Mobile Context Bar (< 768px) -->
+        <div class="evt-mob-appbar d-md-none">
+            <a href="<?= site_url('/') ?>" class="evt-mob-appbar__back" aria-label="Beranda">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;">Portal Kegiatan PBJ</span>
+                <p class="evt-mob-appbar__title text-truncate">
+                    <?= $viewMode === 'upcoming' ? 'Agenda Mendatang' : ($viewMode === 'calendar' ? 'Kalender Event' : 'Galeri Event PBJ') ?>
+                </p>
+            </div>
+            <a href="<?= site_url('event?timeline=open') ?>" class="evt-mob-appbar__pill">
+                <span class="evt-dot is-green"></span> <?= number_format((int) ($stats['open_registration'] ?? 0)) ?> dibuka
+            </a>
+        </div>
+
         <!-- Clean Editorial Header (Zero Box & Zero Badge Clutter) -->
         <div class="evt-gal-head evt-gal-head--compact">
             <nav class="news-detail-breadcrumb-clean mb-1" aria-label="Breadcrumb">
@@ -253,9 +269,9 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
         <?php if ($viewMode === 'calendar'): ?>
             <?php
             $calArchive = $calendarArchiveGrouped ?? [];
-            $renderCalGroup = static function (array $groupedMonths): void {
+            $renderCalGroup = static function (array $groupedMonths, string $anchorPrefix = 'cal-'): void {
                 foreach ($groupedMonths as $monthName => $cEvents):
-                    $monthAnchorId = 'cal-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($monthName));
+                    $monthAnchorId = $anchorPrefix . preg_replace('/[^a-z0-9]+/', '-', strtolower($monthName));
             ?>
                     <div class="evt-calendar-month-header" id="<?= esc($monthAnchorId, 'attr') ?>">
                         <div>
@@ -307,11 +323,14 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                     </div>
                                 </div>
                                 <div class="flex-shrink-0 d-flex align-items-center gap-1">
-                                    <a href="<?= route_to('public.events.ics', $ce['slug']) ?>" class="btn btn-sm btn-outline-secondary radius-8 px-2" title="Simpan ke Kalender (.ics)">
+                                    <a href="<?= route_to('public.events.ics', $ce['slug']) ?>" class="btn btn-sm btn-outline-secondary radius-8 px-2 evt-cal-ics-btn" title="Simpan ke Kalender (.ics)" aria-label="Simpan ke Kalender (.ics)">
                                         <i class="far fa-calendar-plus"></i>
                                     </a>
-                                    <a href="<?= site_url('event/' . $ce['slug']) ?>" class="btn btn-sm <?= $ceRegOpen ? 'btn-primary' : 'btn-outline-primary' ?> radius-8 px-3 fw-bold">
-                                        <?= $ceRegOpen ? 'Daftar' : 'Detail' ?>
+                                    <?php
+                                    $ceCanDaftar = $ceRegOpen && (empty($ce['capacity']) || (int) $ce['capacity'] <= 0 || ($ce['status'] ?? '') !== 'full' || ! empty($ce['waitlist_enabled']));
+                                    ?>
+                                    <a href="<?= site_url('event/' . $ce['slug']) ?>" class="btn btn-sm <?= $ceCanDaftar ? 'btn-primary' : 'btn-outline-primary' ?> radius-8 px-3 fw-bold">
+                                        <?= $ceCanDaftar ? 'Daftar' : 'Detail' ?>
                                     </a>
                                 </div>
                             </div>
@@ -360,7 +379,7 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                             <span class="text-muted fw-normal">Klik untuk lihat / sembunyikan</span>
                         </summary>
                         <div class="mt-3">
-                            <?php $renderCalGroup($calArchive); ?>
+                            <?php $renderCalGroup($calArchive, 'cal-arch-'); ?>
                         </div>
                     </details>
                 <?php endif; ?>
@@ -534,8 +553,11 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                                 'size'     => 'sm',
                                                 'iconOnly' => true,
                                             ]) ?>
-                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= ! empty($item['is_reg_open']) ? 'is-primary' : '' ?>">
-                                                <span><?= ! empty($item['is_reg_open']) ? 'Daftar' : 'Detail' ?></span>
+                                            <?php
+                                            $cardCanDaftar = ! empty($item['is_reg_open']) && ($item['is_unlimited'] || ((int) ($item['remaining'] ?? 0)) > 0 || ! empty($item['waitlist_enabled']));
+                                            ?>
+                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= $cardCanDaftar ? 'is-primary' : '' ?>">
+                                                <span><?= $cardCanDaftar ? 'Daftar' : 'Detail' ?></span>
                                                 <i class="fas fa-arrow-right"></i>
                                             </a>
                                         </div>
@@ -564,8 +586,9 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                             Halaman <strong><?= (int) $currentPage ?></strong> dari <strong><?= (int) $totalPages ?></strong> &middot; <strong><?= number_format((int) ($totalItems ?? 0)) ?></strong> agenda
                         </div>
                         <nav class="berita-pagination__list" aria-label="Navigasi Halaman Event">
-                            <a href="<?= esc($buildEvtUrl(max(1, $currentPage - 1)), 'attr') ?>"
+                            <a href="<?= $currentPage <= 1 ? '#' : esc($buildEvtUrl(max(1, $currentPage - 1)), 'attr') ?>"
                                 class="berita-pgbtn <?= $currentPage <= 1 ? 'is-disabled' : '' ?>"
+                                <?= $currentPage <= 1 ? 'aria-disabled="true" tabindex="-1" onclick="return false;"' : '' ?>
                                 aria-label="Sebelumnya">
                                 <i class="fas fa-chevron-left"></i>
                                 <span class="d-none d-sm-inline">Sebelumnya</span>
@@ -584,8 +607,9 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                 <?php endif; ?>
                             <?php endfor; ?>
 
-                            <a href="<?= esc($buildEvtUrl(min($totalPages, $currentPage + 1)), 'attr') ?>"
+                            <a href="<?= $currentPage >= $totalPages ? '#' : esc($buildEvtUrl(min($totalPages, $currentPage + 1)), 'attr') ?>"
                                 class="berita-pgbtn <?= $currentPage >= $totalPages ? 'is-disabled' : '' ?>"
+                                <?= $currentPage >= $totalPages ? 'aria-disabled="true" tabindex="-1" onclick="return false;"' : '' ?>
                                 aria-label="Berikutnya">
                                 <span class="d-none d-sm-inline">Berikutnya</span>
                                 <i class="fas fa-chevron-right"></i>

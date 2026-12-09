@@ -15,6 +15,7 @@ $map = [
     'approved'              => ['class' => 'bg-success-focus text-success-main', 'label' => 'Disetujui'],
     'rejected'              => ['class' => 'bg-danger-focus text-danger-main', 'label' => 'Ditolak'],
     'revision'              => ['class' => 'bg-warning-focus text-warning-main', 'label' => 'Perlu Revisi'],
+    'revision_required'     => ['class' => 'bg-warning-focus text-warning-main', 'label' => 'Perlu Revisi'],
     'draft'                 => ['class' => 'bg-neutral-200 text-secondary-light', 'label' => 'Draft'],
     
     // Publication / Content status

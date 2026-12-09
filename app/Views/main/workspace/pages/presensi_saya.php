@@ -69,6 +69,10 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                     <iconify-icon icon="solar:check-circle-bold-duotone"></iconify-icon>
                     <span>Konfirmasi</span>
                 </button>
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-semibold flex-shrink-0 d-inline-flex align-items-center justify-content-center gap-1" style="min-height: 40px;" data-bs-toggle="modal" data-bs-target="#wsQrScannerModal" title="Scan QR via Kamera">
+                    <iconify-icon icon="solar:camera-bold-duotone"></iconify-icon>
+                    <span class="d-none d-sm-inline">Scan QR</span>
+                </button>
             </form>
         </div>
     </section>

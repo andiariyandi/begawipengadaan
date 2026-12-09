@@ -18,6 +18,7 @@ class FileStorageService
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'image/png',
         'image/jpeg',
+        'image/webp',
     ];
 
     public function storeUpload(\CodeIgniter\HTTP\Files\UploadedFile $file, string $resourceType, ?int $resourceId, ?int $uploaderId, string $visibility = 'internal'): ?array

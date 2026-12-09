@@ -409,6 +409,22 @@
                 </div>
                 <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
             </a>
+            <a href="<?= route_to('workspace.admin.regulations') ?>" class="wsh-action-tile">
+                <span class="wsh-action-tile__ico is-navy"><iconify-icon icon="solar:scale-bold-duotone"></iconify-icon></span>
+                <div>
+                    <span class="wsh-action-tile__title">Kelola Regulasi PBJ</span>
+                    <span class="wsh-action-tile__sub">Dokumen, Kategori, Relasi &amp; Tahapan</span>
+                </div>
+                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+            </a>
+            <a href="<?= route_to('workspace.admin.knowledge') ?>" class="wsh-action-tile">
+                <span class="wsh-action-tile__ico is-emerald"><iconify-icon icon="solar:book-2-bold-duotone"></iconify-icon></span>
+                <div>
+                    <span class="wsh-action-tile__title">Kelola Bunga Rampai</span>
+                    <span class="wsh-action-tile__sub">Artikel, Kasus, FAQ, Template &amp; Media</span>
+                </div>
+                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+            </a>
         </div>
     </div>
 

@@ -106,6 +106,20 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
 <section class="evt-main-section evt-gallery-section evt-gallery-section--compact" id="regulation-gallery-section">
     <div class="container">
 
+        <!-- Compact Mobile Context Bar (< 768px) -->
+        <div class="evt-mob-appbar d-md-none">
+            <a href="<?= site_url('/') ?>" class="evt-mob-appbar__back" aria-label="Beranda">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;">JDIH &amp; Regulasi PBJ</span>
+                <p class="evt-mob-appbar__title text-truncate"><?= esc(! empty($selectedCategoryObj['name']) ? $selectedCategoryObj['name'] : 'Pusat Regulasi PBJ') ?></p>
+            </div>
+            <a href="<?= site_url('regulasi?status=active') ?>" class="evt-mob-appbar__pill">
+                <span class="evt-dot is-green"></span> <?= number_format($activeCountTotal) ?> berlaku
+            </a>
+        </div>
+
         <!-- Clean Editorial Header (Event Benchmark: Hidden on < 768px Mobile, Inline Search Preserved) -->
         <div class="evt-gal-head evt-gal-head--compact">
             <nav class="news-detail-breadcrumb-clean mb-1" aria-label="Breadcrumb">
@@ -223,7 +237,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                                 <li>
                                     <a class="evt-dd-item <?= $isAct ? 'is-active' : '' ?>" href="<?= esc($cUrl, 'attr') ?>">
                                         <span><?= esc($cIt['name']) ?></span>
-                                        <span class="evt-dd-count"><?= (int) ($cIt['total_regulations'] ?? 0) ?></span>
+                                        <span class="evt-dd-count"><?= (int) ($cIt['regulation_count'] ?? $cIt['total_regulations'] ?? 0) ?></span>
                                     </a>
                                 </li>
                             <?php endforeach; ?>
@@ -342,9 +356,13 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                     $downloadUrl = site_url('regulasi/' . $regSlug . '/unduh');
                     $hasFile     = ! empty($reg['current_file_id']);
                     $fileSizeKb  = ! empty($reg['file_size']) ? number_format((float) $reg['file_size'] / 1024, 0) : null;
-                    $coverImg    = ! empty($reg['cover_file_id'])
-                        ? site_url('file/' . (int) $reg['cover_file_id'])
-                        : (! empty($reg['cover_image_path']) ? base_url($reg['cover_image_path']) : null);
+                    $fileExtLbl  = strtoupper((string) ($reg['file_ext'] ?? 'PDF'));
+                    $catCoverId  = (int) ($reg['category_cover_file_id'] ?? 0);
+                    $coverImg    = $catCoverId > 0
+                        ? site_url('file/' . $catCoverId)
+                        : (! empty($reg['cover_file_id'])
+                            ? site_url('file/' . (int) $reg['cover_file_id'])
+                            : (! empty($reg['cover_image_path']) ? base_url($reg['cover_image_path']) : null));
 
                     $legalStatus = strtolower((string) ($reg['legal_status'] ?? 'active'));
                     if (in_array($legalStatus, ['amended', 'diubah'], true)) {
@@ -382,7 +400,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                         'summary'         => $reg['summary'] ?? '',
                         'official_source' => $reg['official_source_url'] ?? '',
                         'has_file'        => $hasFile,
-                        'file_size'       => $fileSizeKb ? $fileSizeKb . ' KB' : 'PDF',
+                        'file_size'       => $fileSizeKb ? $fileSizeKb . ' KB ' . $fileExtLbl : $fileExtLbl,
                         'detail_url'      => $detailUrl,
                         'download_url'    => $downloadUrl,
                     ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
@@ -451,7 +469,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                                 </div>
 
                                 <div class="evt-gal-card__footer">
-                                    <span class="evt-gal-card__quota"><?= $hasFile ? esc(($fileSizeKb ? $fileSizeKb . ' KB ' : '') . 'PDF') : 'Naskah JDIH' ?></span>
+                                    <span class="evt-gal-card__quota"><?= $hasFile ? esc(($fileSizeKb ? $fileSizeKb . ' KB ' : '') . $fileExtLbl) : 'Naskah JDIH' ?></span>
                                     <div class="reg-gal-actions">
                                         <button type="button"
                                             class="reg-gal-iconbtn"

@@ -593,17 +593,13 @@ class SpotlightHubController extends BaseController
             ->where('status', 'published')
             ->where('visibility', 'public');
 
-        $builder->groupStart()
-            ->where('carousel_enabled', 1)
-            ->orWhere('featured', 1)
-            ->groupEnd();
+        $builder->where('featured', 1);
 
         if ($q !== '') {
             $builder->groupStart()->like('title', $q)->orLike('summary', $q)->groupEnd();
         }
 
         $rows = $builder
-            ->orderBy('carousel_enabled', 'DESC')
             ->orderBy('CASE WHEN carousel_order IS NULL THEN 9999 ELSE carousel_order END', 'ASC', false)
             ->orderBy('featured', 'DESC')
             ->orderBy('id', 'DESC')
@@ -638,17 +634,13 @@ class SpotlightHubController extends BaseController
             ->where('c.status', 'published')
             ->where('c.visibility', 'public');
 
-        $builder->groupStart()
-            ->where('c.carousel_enabled', 1)
-            ->orWhere('c.featured', 1)
-            ->groupEnd();
+        $builder->where('c.featured', 1);
 
         if ($q !== '') {
             $builder->groupStart()->like('c.title', $q)->orLike('c.summary', $q)->groupEnd();
         }
 
         $rows = $builder
-            ->orderBy('c.carousel_enabled', 'DESC')
             ->orderBy('CASE WHEN c.carousel_order IS NULL THEN 9999 ELSE c.carousel_order END', 'ASC', false)
             ->orderBy('c.featured', 'DESC')
             ->orderBy('c.id', 'DESC')
@@ -682,17 +674,13 @@ class SpotlightHubController extends BaseController
             ->where('lc.deleted_at', null)
             ->whereIn('lc.status', ['scheduled', 'active', 'open', 'published', 'ongoing']);
 
-        $builder->groupStart()
-            ->where('lc.carousel_enabled', 1)
-            ->orWhere('lc.featured', 1)
-            ->groupEnd();
+        $builder->where('lc.featured', 1);
 
         if ($q !== '') {
             $builder->groupStart()->like('lc.name', $q)->orLike('lc.code', $q)->groupEnd();
         }
 
         $rows = $builder
-            ->orderBy('lc.carousel_enabled', 'DESC')
             ->orderBy('CASE WHEN lc.carousel_order IS NULL THEN 9999 ELSE lc.carousel_order END', 'ASC', false)
             ->orderBy('lc.featured', 'DESC')
             ->orderBy('lc.start_at', 'ASC')
@@ -728,17 +716,13 @@ class SpotlightHubController extends BaseController
             ->where('ka.visibility', 'public')
             ->whereIn('ka.type', ['article', 'case_study', 'template']); // excludes faq
 
-        $builder->groupStart()
-            ->where('ka.carousel_enabled', 1)
-            ->orWhere('ka.featured', 1)
-            ->groupEnd();
+        $builder->where('ka.featured', 1);
 
         if ($q !== '') {
             $builder->groupStart()->like('ka.title', $q)->orLike('ka.summary', $q)->groupEnd();
         }
 
         $rows = $builder
-            ->orderBy('ka.carousel_enabled', 'DESC')
             ->orderBy('CASE WHEN ka.carousel_order IS NULL THEN 9999 ELSE ka.carousel_order END', 'ASC', false)
             ->orderBy('ka.featured', 'DESC')
             ->orderBy('ka.published_at', 'DESC')
@@ -757,7 +741,7 @@ class SpotlightHubController extends BaseController
             };
             $publicRoute = match ($r['type'] ?? '') {
                 'case_study' => site_url('bunga-rampai/studi-kasus/' . ($r['slug'] ?? $r['id'])),
-                'template'   => site_url('bunga-rampai/template/' . ($r['slug'] ?? $r['id'])),
+                'template'   => site_url('bunga-rampai/template-dokumen/' . ($r['slug'] ?? $r['id'])),
                 default      => site_url('bunga-rampai/artikel/' . ($r['slug'] ?? $r['id'])),
             };
             $editRoute = match ($r['type'] ?? '') {
@@ -794,17 +778,13 @@ class SpotlightHubController extends BaseController
             ->where('km.workflow_status', 'published')
             ->where('km.visibility', 'public');
 
-        $builder->groupStart()
-            ->where('km.carousel_enabled', 1)
-            ->orWhere('km.featured', 1)
-            ->groupEnd();
+        $builder->where('km.featured', 1);
 
         if ($q !== '') {
             $builder->groupStart()->like('km.title', $q)->orLike('km.caption', $q)->groupEnd();
         }
 
         $rows = $builder
-            ->orderBy('km.carousel_enabled', 'DESC')
             ->orderBy('CASE WHEN km.sort_order IS NULL THEN 9999 ELSE km.sort_order END', 'ASC', false)
             ->orderBy('km.featured', 'DESC')
             ->orderBy('km.published_at', 'DESC')
@@ -856,15 +836,12 @@ class SpotlightHubController extends BaseController
     private function fetchRegulations(string $q = ''): array
     {
         $builder = $this->db->table('regulations r')
-            ->select('r.*, rc.name as category_name')
+            ->select('r.*, rc.name as category_name, rc.icon_file_id as category_cover_file_id')
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
             ->where('r.deleted_at', null)
-            ->where('r.workflow_status', 'published');
-
-        $builder->groupStart()
-            ->where('r.carousel_enabled', 1)
-            ->orWhere('r.is_featured', 1)
-            ->groupEnd();
+            ->where('r.workflow_status', 'published')
+            ->where('r.visibility', 'public')
+            ->where('r.is_featured', 1);
 
         if ($q !== '') {
             $builder->groupStart()
@@ -875,7 +852,6 @@ class SpotlightHubController extends BaseController
         }
 
         $rows = $builder
-            ->orderBy('r.carousel_enabled', 'DESC')
             ->orderBy('CASE WHEN r.carousel_order IS NULL THEN 9999 ELSE r.carousel_order END', 'ASC', false)
             ->orderBy('r.is_featured', 'DESC')
             ->orderBy('r.id', 'DESC')
@@ -892,12 +868,12 @@ class SpotlightHubController extends BaseController
                 'title'            => $r['title'],
                 'subtitle'         => $nomorStr ?: 'Dokumen Regulasi Hukum',
                 'summary'          => $r['summary'] ?: 'Dokumen peraturan dan ketentuan pengadaan barang dan jasa.',
-                'cover_url'        => $this->resolveCover($r['cover_file_id'] ?? null, null, $r['cover_image_path'] ?? null),
-                'carousel_enabled' => (int) ($r['carousel_enabled'] ?? 0),
+                'cover_url'        => $this->resolveCover(! empty($r['category_cover_file_id']) ? (int) $r['category_cover_file_id'] : (! empty($r['cover_file_id']) ? (int) $r['cover_file_id'] : null), null, $r['cover_image_path'] ?? null),
+                'carousel_enabled' => 0,
                 'is_featured'      => (int) ($r['is_featured'] ?? 0),
                 'carousel_order'   => $r['carousel_order'] ?? null,
                 'public_url'       => site_url('regulasi/' . ($r['slug'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/regulasi/peraturan/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('dashboard/regulasi/dokumen/' . $r['id'] . '/ubah'),
             ];
         }, $rows);
     }

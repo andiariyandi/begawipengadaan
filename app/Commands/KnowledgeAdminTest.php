@@ -394,39 +394,31 @@ class KnowledgeAdminTest extends BaseCommand
         }
 
         // -------------------------------------------------------------
-        // MODULE 7: Carousel & Konten Unggulan
+        // MODULE 7: Konten Unggulan Redirect & Studio Bunga Rampai Workspace
         // -------------------------------------------------------------
-        CLI::write(">>> [MODULE 7] Carousel & Unggulan (/dashboard/bunga-rampai/carousel-konten-unggulan)", "yellow");
+        CLI::write(">>> [MODULE 7] Carousel Redirect & Studio Bunga Rampai (/workspace/admin/bunga-rampai)", "yellow");
         try {
             $carouselController = $this->init(new KnowledgeCarouselController());
-
-            // Index
             $carIndex = $carouselController->index();
-            $this->assertContains($carIndex, 'Carousel dan Konten Unggulan', 'Carousel Index Title');
-            $this->assertContains($carIndex, '1920 x 600 px', 'Carousel Panoramic Dimension Guide (1920x600 px)');
-            $this->assertContains($carIndex, '1200 x 630 px', 'Carousel Landscape Dimension Guide (1200x630 px)');
-            $this->assertContains($carIndex, 'Banner Cover', 'Carousel Table Preview Column');
-
-            // Form
-            $carForm = $carouselController->create();
-            $this->assertContains($carForm, 'Rekomendasi Format &amp; Ukuran Banner', 'Carousel Form Guide Box');
-            $this->assertContains($carForm, '1920 x 600 px', 'Carousel Form Panoramic Guide');
-            $this->assertContains($carForm, 'previewCoverImg', 'Carousel Form Live Preview Image Element');
-            $this->assertContains($carForm, 'target_id_article', 'Carousel Form Article Selector');
-            $this->assertContains($carForm, 'target_id_media', 'Carousel Form Media Selector');
-
-            // Enable article in carousel
-            if ($createdArticleId > 0) {
-                (new ArticleModel())->update($createdArticleId, [
-                    'carousel_enabled' => 1,
-                    'carousel_order'   => 1,
-                ]);
-                $this->ok("Carousel Enable: Article #{$createdArticleId} successfully marked active");
+            if ($carIndex instanceof \CodeIgniter\HTTP\RedirectResponse) {
+                $this->ok("Legacy Carousel Controller: Safely redirects to CMS Item Unggulan");
+            } else {
+                $this->fail("Legacy Carousel Controller did not return RedirectResponse");
             }
 
-            // Verify it renders in index
-            $carIndexAfter = $carouselController->index();
-            $this->assertContains($carIndexAfter, 'Panduan E-Katalog V6', 'Carousel Index shows active article');
+            if ($createdArticleId > 0) {
+                (new ArticleModel())->update($createdArticleId, [
+                    'featured'         => 1,
+                    'carousel_enabled' => 0,
+                    'carousel_order'   => 1,
+                ]);
+                $this->ok("Gallery Featured: Article #{$createdArticleId} prioritized cleanly without hero carousel");
+            }
+
+            $wsKnowledge = new \App\Controllers\Workspace\AdminKnowledgeController();
+            $wsKnowledge->initController(\Config\Services::request(), \Config\Services::response(), \Config\Services::logger());
+            $wsHtml = $wsKnowledge->index();
+            $this->assertContains($wsHtml, 'Kelola Bunga Rampai', 'Workspace AdminKnowledge Index renders');
         } catch (\Throwable $e) {
             $this->fail("Carousel Module Exception: " . $e->getMessage());
         }

@@ -42,11 +42,12 @@ class RegulationPublicService
         $db = db_connect();
         $builder = $db->table('regulations r')
             ->select('r.id, r.title, r.slug, r.document_number, r.document_year,
-                      r.issuer_name, r.official_date, r.effective_date, r.summary,
+                      r.issuer_name, r.official_date, r.effective_date, r.summary, r.keywords,
                       r.official_source_url, r.legal_status, r.workflow_status, r.visibility,
                       r.cover_file_id, r.cover_image_path, r.is_featured, r.carousel_enabled, r.carousel_order,
                       r.published_at, r.published_by, r.created_at,
                       rc.id AS category_id, rc.name AS category_name, rc.slug AS category_slug,
+                      rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
                       v.version_number AS current_version_number, v.file_id AS current_file_id,
                       fa.size_bytes AS file_size, fa.extension AS file_ext, fa.mime_type AS file_mime,
                       COALESCE(rdc.dl_count, 0) AS download_count', false)
@@ -67,6 +68,7 @@ class RegulationPublicService
                 ->like('r.title', $keyword)
                 ->orLike('r.document_number', $keyword)
                 ->orLike('r.summary', $keyword)
+                ->orLike('r.keywords', $keyword)
                 ->orLike('r.issuer_name', $keyword)
                 ->groupEnd();
         }
@@ -93,11 +95,12 @@ class RegulationPublicService
             $builder->where("EXISTS (SELECT 1 FROM regulation_procurement_stages rps WHERE rps.regulation_id = r.id AND rps.procurement_stage_id = " . (int) $stageId . ")", null, false);
         }
 
-        // Sorting: default memprioritaskan regulasi unggulan lalu tanggal terbit terbaru
+        // Sorting: memprioritaskan regulasi unggulan lalu kriteria urut terpilih
         match ($sort) {
             'year_desc' => $builder->orderBy('r.is_featured', 'DESC')->orderBy('r.document_year', 'DESC')->orderBy('r.document_number', 'DESC'),
             'downloads' => $builder->orderBy('download_count', 'DESC')->orderBy('r.published_at', 'DESC'),
             'title'     => $builder->orderBy('r.title', 'ASC'),
+            'number'    => $builder->orderBy('r.document_number', 'ASC')->orderBy('r.document_year', 'DESC'),
             default     => $builder
                 ->orderBy('r.is_featured', 'DESC')
                 ->orderBy('CASE WHEN r.is_featured = 1 THEN COALESCE(r.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
@@ -225,7 +228,7 @@ class RegulationPublicService
             ->select('r.id, r.slug, r.title, r.document_number, r.document_year, r.legal_status,
                       r.issuer_name, r.official_date, r.effective_date, r.summary,
                       r.cover_file_id, r.cover_image_path, r.is_featured, r.carousel_enabled, r.carousel_order,
-                      rc.name AS category_name,
+                      rc.name AS category_name, rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
                       COALESCE(rdc.dl_count, 0) AS download_count', false)
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
             ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
@@ -238,91 +241,58 @@ class RegulationPublicService
             ->get()->getResultArray();
     }
     /**
-     * Fetch regulations for the landing page hero headline carousel based on spotlight mode & limit.
-     * Adheres strictly to priority rules:
-     * 1. Manual active sliders (carousel_enabled = 1) prioritized first.
-     * 2. Remaining quota filled with latest regulations based on mode without duplicate items.
+     * Ambil regulasi prioritas galeri (unggulan didahulukan, tanpa hero carousel terpisah).
      */
     public function spotlightRegulations(string $mode = 'all', int $limit = 6): array
     {
         $limit = max(1, min(15, $limit));
-        $db = db_connect();
+        $db    = db_connect();
 
-        $selectCols = 'r.id, r.slug, r.title, r.document_number, r.document_year, r.legal_status,
+        $builder = $db->table('regulations r')
+            ->select('r.id, r.slug, r.title, r.document_number, r.document_year, r.legal_status,
                       r.issuer_name, r.official_date, r.effective_date, r.summary,
-                      r.cover_file_id, r.cover_image_path, r.is_featured, r.carousel_enabled, r.carousel_order,
+                      r.cover_file_id, r.cover_image_path, r.is_featured, r.carousel_order,
                       r.published_at,
                       rc.name AS category_name, rc.slug AS category_slug,
-                      COALESCE(rdc.dl_count, 0) AS download_count';
-
-        // 1. Priority 1: Manual active slider regulations (carousel_enabled = 1)
-        $manualBuilder = $db->table('regulations r')
-            ->select($selectCols, false)
+                      rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
+                      COALESCE(rdc.dl_count, 0) AS download_count', false)
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
             ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
             ->where('r.workflow_status', 'published')
             ->where('r.visibility', 'public')
-            ->where('r.deleted_at', null)
-            ->where('r.carousel_enabled', 1);
+            ->where('r.deleted_at', null);
 
-        if ($mode !== 'all' && $mode !== '' && $mode !== 'featured') {
-            $manualBuilder->where('rc.slug', $mode);
+        if ($mode === 'featured' || $mode === 'featured_only') {
+            $builder->where('r.is_featured', 1);
+        } elseif ($mode !== 'all' && $mode !== '') {
+            $builder->where('rc.slug', $mode);
         }
 
-        $manualResults = $manualBuilder
-            ->orderBy('CASE WHEN r.carousel_order IS NULL THEN 9999 ELSE r.carousel_order END', 'ASC', false)
+        $results = $builder
+            ->orderBy('r.is_featured', 'DESC')
+            ->orderBy('CASE WHEN r.is_featured = 1 THEN COALESCE(r.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
+            ->orderBy('COALESCE(r.published_at, r.official_date, r.created_at)', 'DESC', false)
             ->orderBy('r.id', 'DESC')
             ->limit($limit)
             ->get()->getResultArray();
 
-        $finalResults = $manualResults;
-
-        // 2. Priority 2: Fill remaining quota with newest regulations
-        if (count($finalResults) < $limit) {
-            $remaining = $limit - count($finalResults);
-            $usedIds   = array_column($finalResults, 'id');
-
-            $fillerBuilder = $db->table('regulations r')
-                ->select($selectCols, false)
-                ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
-                ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
-                ->where('r.workflow_status', 'published')
-                ->where('r.visibility', 'public')
-                ->where('r.deleted_at', null);
-
-            if (! empty($usedIds)) {
-                $fillerBuilder->whereNotIn('r.id', $usedIds);
-            }
-
-            if ($mode !== 'all' && $mode !== '' && $mode !== 'featured') {
-                $fillerBuilder->where('rc.slug', $mode);
-            }
-
-            $fillerResults = $fillerBuilder
-                ->orderBy('r.published_at', 'DESC')
-                ->orderBy('r.id', 'DESC')
-                ->limit($remaining)
-                ->get()->getResultArray();
-
-            $finalResults = array_merge($finalResults, $fillerResults);
-        }
-
-        // Graceful fallback to all regulations if specific filter mode returned no results
-        if (empty($finalResults) && $mode !== 'all') {
+        if (empty($results) && $mode !== 'all') {
             return $this->spotlightRegulations('all', $limit);
         }
 
-        return $finalResults;
+        return $results;
     }
 
     
 
     /**
      * Single regulation detail. Returns null if not published+public.
+     * Mendukung slug maupun numeric ID (mis. tautan bookmark Workspace).
      */
     public function detail(string $slug): ?array
     {
-        $regulation = $this->regulations->select('regulations.*, rc.name AS category_name, rc.slug AS category_slug,
+        $builder = $this->regulations->select('regulations.*, rc.name AS category_name, rc.slug AS category_slug,
+                                                rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
                                                 v.version_number AS current_version_number,
                                                 v.file_id AS current_file_id,
                                                 v.changelog AS current_changelog,
@@ -333,8 +303,15 @@ class RegulationPublicService
                                                 fa.extension AS current_file_ext')
             ->join('regulation_categories rc', 'rc.id = regulations.category_id', 'left')
             ->join('regulation_versions v', 'v.id = regulations.current_version_id', 'left')
-            ->join('file_assets fa', 'fa.id = v.file_id', 'left')
-            ->where('regulations.slug', $slug)
+            ->join('file_assets fa', 'fa.id = v.file_id', 'left');
+
+        if (ctype_digit($slug)) {
+            $builder->where('regulations.id', (int) $slug);
+        } else {
+            $builder->where('regulations.slug', $slug);
+        }
+
+        $regulation = $builder
             ->where('regulations.workflow_status', 'published')
             ->where('regulations.visibility', 'public')
             ->where('regulations.deleted_at', null)
@@ -428,7 +405,8 @@ class RegulationPublicService
             ->select('regulations.id, regulations.slug, regulations.title, regulations.document_number,
                       regulations.document_year, regulations.issuer_name, regulations.legal_status,
                       regulations.cover_file_id, regulations.cover_image_path,
-                      rc.name AS category_name, v.version_number AS current_version_number')
+                      rc.name AS category_name, rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
+                      v.version_number AS current_version_number')
             ->join('regulation_categories rc', 'rc.id = regulations.category_id', 'left')
             ->join('regulation_versions v', 'v.id = regulations.current_version_id', 'left')
             ->where('regulations.category_id', $categoryId)
@@ -436,6 +414,7 @@ class RegulationPublicService
             ->where('regulations.workflow_status', 'published')
             ->where('regulations.visibility', 'public')
             ->where('regulations.deleted_at', null)
+            ->orderBy('regulations.is_featured', 'DESC')
             ->orderBy('regulations.published_at', 'DESC')
             ->limit($limit)
             ->findAll();
@@ -451,6 +430,20 @@ class RegulationPublicService
             ->join('file_assets fa', 'fa.id = v.file_id', 'left')
             ->where('v.regulation_id', $regulationId)
             ->where('v.is_current', 1)
+            ->get()->getRowArray();
+        return $row ?: null;
+    }
+
+    /**
+     * Lookup versi spesifik (untuk preview/unduh arsip riwayat versi).
+     */
+    public function versionById(int $regulationId, int $versionId): ?array
+    {
+        $row = db_connect()->table('regulation_versions v')
+            ->select('v.*, fa.id AS file_id, fa.path, fa.original_name, fa.size_bytes, fa.mime_type, fa.extension')
+            ->join('file_assets fa', 'fa.id = v.file_id', 'left')
+            ->where('v.regulation_id', $regulationId)
+            ->where('v.id', $versionId)
             ->get()->getRowArray();
         return $row ?: null;
     }

@@ -84,10 +84,13 @@ $coverImgUrl          = $coverImgUrl ?? (! empty($regulation['cover_file_id']) ?
 
                         <div class="col-md-6">
                             <label class="form-label fw-semibold text-primary-light text-sm mb-8">Kategori Dokumen <span class="text-danger">*</span></label>
-                            <select class="form-select radius-8" name="category_id" required>
+                            <select class="form-select radius-8" name="category_id" id="regCategorySelect" required onchange="updateDashRegCategoryCover()">
                                 <option value="">-- Pilih Kategori Regulasi --</option>
                                 <?php foreach ($categories as $c): ?>
-                                    <option value="<?= (int) $c['id'] ?>" <?= (int) old('category_id', $regulation['category_id'] ?? 0) === (int) $c['id'] ? 'selected' : '' ?>>
+                                    <option value="<?= (int) $c['id'] ?>"
+                                            data-cover-url="<?= ! empty($c['icon_file_id']) ? esc(base_url('file/' . (int) $c['icon_file_id']), 'attr') : '' ?>"
+                                            data-cat-name="<?= esc($c['name'], 'attr') ?>"
+                                            <?= (int) old('category_id', $regulation['category_id'] ?? 0) === (int) $c['id'] ? 'selected' : '' ?>>
                                         <?= esc($c['name']) ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -95,8 +98,8 @@ $coverImgUrl          = $coverImgUrl ?? (! empty($regulation['cover_file_id']) ?
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold text-primary-light text-sm mb-8">Instansi / Lembaga Penerbit</label>
-                            <input type="text" class="form-control radius-8" name="issuer_name" value="<?= esc(old('issuer_name', $regulation['issuer_name'] ?? '')) ?>" placeholder="Contoh: Presiden Republik Indonesia / LKPP">
+                            <label class="form-label fw-semibold text-primary-light text-sm mb-8">Instansi / Lembaga Penerbit <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control radius-8" name="issuer_name" value="<?= esc(old('issuer_name', $regulation['issuer_name'] ?? '')) ?>" placeholder="Contoh: Presiden Republik Indonesia / LKPP" required maxlength="255">
                         </div>
 
                         <div class="col-md-6">
@@ -228,8 +231,8 @@ $coverImgUrl          = $coverImgUrl ?? (! empty($regulation['cover_file_id']) ?
                         <label class="form-label fw-semibold text-primary-light text-sm mb-8">
                             <?= $isEdit ? 'Unggah Berkas Baru (Membuat Versi Baru)' : 'Pilih Berkas Dokumen Versi Awal (v1.0)' ?>
                         </label>
-                        <input type="file" class="form-control radius-8" name="file" id="regulationDocFileInput" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="validateDocFileSize(this, 10)">
-                        <span id="docFileFeedback" class="text-xs text-secondary-light mt-1 d-block">Maksimal 10 MB. Dokumen resmi format PDF / DOC / DOCX.</span>
+                        <input type="file" class="form-control radius-8" name="file" id="regulationDocFileInput" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="validateDocFileSize(this, 20)">
+                        <span id="docFileFeedback" class="text-xs text-secondary-light mt-1 d-block">Maksimal 20 MB. Dokumen resmi format PDF / DOC / DOCX.</span>
                     </div>
 
                     <?php if ($isEdit): ?>
@@ -243,57 +246,32 @@ $coverImgUrl          = $coverImgUrl ?? (! empty($regulation['cover_file_id']) ?
             </div>
         </div>
 
-        <!-- Kolom Kanan: Cover Image, Status & Visibilitas -->
+        <!-- Kolom Kanan: Cover Otomatis Kategori, Status & Visibilitas -->
         <div class="col-xl-4 col-lg-5">
-            <!-- Upload Cover Image / Banner Dokumen -->
+            <!-- Cover Regulasi Otomatis Mengikuti Kategori -->
             <div class="card border-0 radius-16 shadow-sm mb-24 bg-base">
-                <div class="card-header border-bottom p-20 bg-base d-flex align-items-center gap-2">
-                    <iconify-icon icon="solar:camera-bold" class="text-primary-600 text-xl"></iconify-icon>
-                    <h6 class="text-base fw-bold mb-0">Cover Banner Regulasi</h6>
+                <div class="card-header border-bottom p-20 bg-base d-flex align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <iconify-icon icon="solar:gallery-bold" class="text-primary-600 text-xl"></iconify-icon>
+                        <h6 class="text-base fw-bold mb-0">Cover Kategori Regulasi</h6>
+                    </div>
+                    <a href="<?= site_url('dashboard/regulasi/kategori') ?>" class="text-xs text-primary-600 fw-semibold">Kelola Cover</a>
                 </div>
                 <div class="card-body p-24">
-                    <!-- Ukuran Size Recommendation Alert -->
-                    <div class="alert alert-primary bg-primary-50 border-primary-200 radius-12 p-16 mb-16">
-                        <div class="d-flex align-items-start gap-2">
-                            <iconify-icon icon="solar:info-circle-bold" class="text-primary-600 text-xl flex-shrink-0 mt-1"></iconify-icon>
-                            <div class="text-xs">
-                                <strong class="d-block text-primary-900 mb-1">Rekomendasi Ukuran Banner:</strong>
-                                <ul class="mb-0 ps-16 text-secondary-light">
-                                    <li>Resolusi Ideal: <strong class="text-primary-700">1200 x 630 px</strong> (Rasio 16:9 / Landscape)</li>
-                                    <li>Format Didukung: <strong>JPG, PNG, WEBP</strong></li>
-                                    <li>Maksimal Ukuran File: <strong>3 MB</strong></li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Live Image Preview Box -->
-                    <div class="border radius-12 p-12 text-center bg-neutral-50 mb-16 position-relative" style="min-height: 160px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
-                        <img id="regulationCoverPreview" src="<?= esc($coverImgUrl ?? '') ?>" alt="Preview Cover Regulasi" class="w-100 radius-8 object-fit-cover <?= empty($coverImgUrl) ? 'd-none' : '' ?>" style="max-height: 220px;">
+                    <div class="border radius-12 p-12 text-center bg-neutral-50 mb-12 position-relative" style="min-height: 150px; display: flex; align-items-center; justify-content: center; overflow: hidden;">
+                        <img id="regulationCoverPreview" src="<?= esc($coverImgUrl ?? '') ?>" alt="Preview Cover Kategori Regulasi" class="w-100 radius-8 object-fit-cover <?= empty($coverImgUrl) ? 'd-none' : '' ?>" style="max-height: 200px;">
                         <div id="regulationCoverPlaceholder" class="<?= ! empty($coverImgUrl) ? 'd-none' : '' ?> text-secondary-light py-20">
-                            <iconify-icon icon="solar:gallery-broken" class="text-4xl mb-1 text-neutral-400"></iconify-icon>
-                            <span class="d-block text-xs">Belum ada gambar cover banner</span>
+                            <iconify-icon icon="solar:folder-with-files-bold-duotone" class="text-4xl mb-1 text-neutral-400"></iconify-icon>
+                            <span class="d-block text-xs">Cover mengikuti Kategori Regulasi yang dipilih</span>
                         </div>
                     </div>
-
-                    <div class="mb-12">
-                        <label class="form-label fw-semibold text-primary-light text-sm mb-8">Pilih Berkas Gambar</label>
-                        <input type="file" name="cover_image" id="regulationCoverInput" class="form-control radius-8" accept="image/jpeg,image/png,image/webp,image/jpg" onchange="previewImageFile(this, 'regulationCoverPreview', 'regulationCoverPlaceholder')">
-                    </div>
-
-                    <?php if ($isEdit && ! empty($regulation['cover_file_id'])): ?>
-                        <div class="form-check mt-12 pt-12 border-top">
-                            <input class="form-check-input" type="checkbox" name="remove_cover" value="1" id="remove_cover">
-                            <label class="form-check-label text-xs text-danger fw-semibold" for="remove_cover">
-                                <iconify-icon icon="solar:trash-bin-trash-outline" class="align-middle me-1"></iconify-icon>
-                                Hapus cover saat ini
-                            </label>
-                        </div>
-                    <?php endif; ?>
+                    <p class="text-xs text-secondary-light mb-0">
+                        Setiap regulasi otomatis menggunakan cover dari kategorinya. Atur gambar kategori melalui menu <strong>Kategori Regulasi</strong>.
+                    </p>
                 </div>
             </div>
 
-            <!-- Status Hukum, Visibilitas & Sorotan -->
+            <!-- Status Hukum, Visibilitas & Prioritas Galeri -->
             <div class="card border-0 radius-16 shadow-sm mb-24 bg-base">
                 <div class="card-header border-bottom p-20 bg-base d-flex align-items-center gap-2">
                     <iconify-icon icon="solar:settings-bold" class="text-warning-600 text-xl"></iconify-icon>
@@ -321,27 +299,17 @@ $coverImgUrl          = $coverImgUrl ?? (! empty($regulation['cover_file_id']) ?
                     </div>
 
                     <div class="p-16 radius-12 border bg-neutral-50 mb-16">
-                        <div class="form-check form-switch mb-0">
+                        <div class="form-check form-switch mb-12">
                             <input class="form-check-input" type="checkbox" name="is_featured" value="1" id="is_featured" <?= ! empty($regulation['is_featured']) ? 'checked' : '' ?>>
                             <label class="form-check-label fw-bold text-sm text-primary-light cursor-pointer ms-2" for="is_featured">
-                                Regulasi Unggulan / Sorotan Utama
+                                Regulasi Unggulan (Urutan Prioritas Galeri)
                             </label>
-                            <span class="text-xs text-secondary-light mt-1 d-block">Dokumen sorotan akan tampil di highlight beranda dan daftar unggulan.</span>
-                        </div>
-                    </div>
-
-                    <div class="p-16 radius-12 border bg-neutral-50 mb-16">
-                        <div class="form-check form-switch mb-12">
-                            <input class="form-check-input" type="checkbox" name="carousel_enabled" value="1" id="carousel_enabled" <?= ! empty($regulation['carousel_enabled']) ? 'checked' : '' ?>>
-                            <label class="form-check-label fw-bold text-sm text-primary-light cursor-pointer ms-2" for="carousel_enabled">
-                                Tampilkan di Slider Sorotan (Hero Carousel)
-                            </label>
-                            <span class="text-xs text-secondary-light mt-1 d-block">Regulasi akan diprioritaskan tampil pada slider hero di landing page <code>/regulasi</code>.</span>
+                            <span class="text-xs text-secondary-light mt-1 d-block">Regulasi unggulan ditampilkan lebih awal di galeri <code>/regulasi</code>.</span>
                         </div>
                         <div>
-                            <label class="form-label fw-semibold text-primary-light text-xs mb-4" for="carousel_order">Urutan Prioritas Slider (Opsional)</label>
+                            <label class="form-label fw-semibold text-primary-light text-xs mb-4" for="carousel_order">No. Urut Prioritas Galeri (Opsional)</label>
                             <input type="number" min="1" max="99" class="form-control form-control-sm radius-8" name="carousel_order" id="carousel_order" value="<?= esc(old('carousel_order', $regulation['carousel_order'] ?? '')) ?>" placeholder="Contoh: 1, 2, 3...">
-                            <span class="text-2xs text-secondary-light mt-1 d-block">Urutan terkecil akan tampil paling awal dalam rotasi slider.</span>
+                            <span class="text-2xs text-secondary-light mt-1 d-block">Urutan terkecil tampil lebih awal saat status Unggulan aktif.</span>
                         </div>
                     </div>
                 </div>
@@ -388,47 +356,32 @@ function validateDocFileSize(input, maxMb) {
     return true;
 }
 
-function previewImageFile(input, imgElementId, placeholderId) {
-    if (input.files && input.files[0]) {
-        const file = input.files[0];
-        const maxBytes = 5 * 1024 * 1024; // 5 MB
-        if (file.size > maxBytes) {
-            const actualMb = (file.size / (1024 * 1024)).toFixed(2);
-            alert(`Peringatan: Ukuran gambar cover (${actualMb} MB) melebihi batas 5 MB. Silakan pilih gambar yang lebih kecil.`);
-            input.value = '';
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const img = document.getElementById(imgElementId);
-            const ph = document.getElementById(placeholderId);
-            if (img) {
-                img.src = e.target.result;
-                img.classList.remove('d-none');
-            }
-            if (ph) {
-                ph.classList.add('d-none');
-            }
-        };
-        reader.readAsDataURL(file);
+function updateDashRegCategoryCover() {
+    const sel = document.getElementById('regCategorySelect');
+    const img = document.getElementById('regulationCoverPreview');
+    const ph  = document.getElementById('regulationCoverPlaceholder');
+    if (!sel || !img || !ph) return;
+    const opt = sel.options[sel.selectedIndex];
+    const url = opt ? (opt.getAttribute('data-cover-url') || '') : '';
+    if (url) {
+        img.src = url;
+        img.classList.remove('d-none');
+        ph.classList.add('d-none');
+    } else {
+        img.src = '';
+        img.classList.add('d-none');
+        ph.classList.remove('d-none');
     }
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    updateDashRegCategoryCover();
     const form = document.querySelector('form');
     if (form) {
         form.addEventListener('submit', function (e) {
             const docInput = document.getElementById('regulationDocFileInput');
             if (docInput && docInput.files && docInput.files[0]) {
-                if (!validateDocFileSize(docInput, 10)) {
-                    e.preventDefault();
-                    return false;
-                }
-            }
-            const coverInput = document.getElementById('regulationCoverInput');
-            if (coverInput && coverInput.files && coverInput.files[0]) {
-                if (coverInput.files[0].size > 5 * 1024 * 1024) {
-                    alert('Ukuran gambar cover melebihi batas maksimal 5 MB.');
+                if (!validateDocFileSize(docInput, 20)) {
                     e.preventDefault();
                     return false;
                 }
