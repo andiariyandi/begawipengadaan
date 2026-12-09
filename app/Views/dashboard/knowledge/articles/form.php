@@ -183,20 +183,14 @@ $coverImgUrl = ! empty($article['cover_file_id']) ? base_url('file/' . (int) $ar
                         <div class="form-check form-switch mb-12">
                             <input class="form-check-input" type="checkbox" name="featured" value="1" id="featured" <?= ! empty($article['featured']) ? 'checked' : '' ?>>
                             <label class="form-check-label fw-semibold text-sm text-primary-light" for="featured">
-                                <i class="fas fa-star text-warning me-1"></i> Konten Unggulan (Pilihan Editor)
+                                <i class="fas fa-star text-warning me-1"></i> Konten Unggulan (Prioritas Galeri)
                             </label>
                         </div>
-                        <span class="text-xs text-secondary-light d-block mb-16">Artikel unggulan diprioritaskan tampil pada etalase utama Bunga Rampai.</span>
+                        <span class="text-xs text-secondary-light d-block mb-12">Artikel unggulan ditampilkan paling awal pada galeri &amp; katalog Bunga Rampai.</span>
 
-                        <div class="form-check form-switch mb-8">
-                            <input class="form-check-input" type="checkbox" name="carousel_enabled" value="1" id="carousel_enabled" <?= ! empty($article['carousel_enabled']) ? 'checked' : '' ?>>
-                            <label class="form-check-label fw-semibold text-sm text-primary-light" for="carousel_enabled">
-                                Tampilkan di Slider Banner Carousel
-                            </label>
-                        </div>
                         <div class="mt-8">
-                            <label class="form-label text-xs fw-semibold text-secondary-light mb-4">Urutan Tampil Carousel:</label>
-                            <input type="number" name="carousel_order" min="0" class="form-control radius-8 form-control-sm" value="<?= esc(old('carousel_order', $article['carousel_order'] ?? '')) ?>" placeholder="0 = Urutan teratas">
+                            <label class="form-label text-xs fw-semibold text-secondary-light mb-4">No. Urut Prioritas Galeri (Opsional):</label>
+                            <input type="number" name="carousel_order" min="1" class="form-control radius-8 form-control-sm" value="<?= esc(old('carousel_order', $article['carousel_order'] ?? '')) ?>" placeholder="1 = Urutan teratas">
                         </div>
                     </div>
                 </div>

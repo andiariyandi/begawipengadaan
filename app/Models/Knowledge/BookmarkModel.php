@@ -181,22 +181,43 @@ class BookmarkModel extends Model
     }
 
     /**
-     * Resolve route tujuan untuk link bookmark dari grouping.
+     * Resolve route tujuan untuk link bookmark dari grouping menggunakan slug/anchor valid.
      */
     public static function routeFor(string $type, int $resourceId): ?string
     {
+        $db = db_connect();
         switch ($type) {
-            case 'knowledge_article': return site_url('bunga-rampai/artikel/' . $resourceId);
-            case 'knowledge_faq':     return site_url('bunga-rampai/faq/' . $resourceId);
-            case 'knowledge_case':    return site_url('bunga-rampai/studi-kasus/' . $resourceId);
-            case 'knowledge_template':return site_url('bunga-rampai/template-dokumen/' . $resourceId);
-            case 'knowledge_media':   return site_url('bunga-rampai/media/' . $resourceId);
-            case 'program':           return site_url('arena-belajar/program/' . $resourceId);
-            case 'course':            return site_url('arena-belajar/course/' . $resourceId);
-            case 'learning_class':    return site_url('arena-belajar/kelas/' . $resourceId);
-            case 'regulation':        return site_url('regulasi/' . $resourceId);
-            case 'news':              return site_url('berita/' . $resourceId);
-            case 'event':             return site_url('event/' . $resourceId);
+            case 'knowledge_article':
+                $row = $db->table('knowledge_articles')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('bunga-rampai/artikel/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'knowledge_faq':
+                return site_url('bunga-rampai/faq') . '#krCatFaq_' . $resourceId;
+            case 'knowledge_case':
+                $row = $db->table('knowledge_articles')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('bunga-rampai/studi-kasus/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'knowledge_template':
+                $row = $db->table('knowledge_articles')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('bunga-rampai/template-dokumen/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'knowledge_media':
+                return site_url('bunga-rampai/multimedia');
+            case 'program':
+                $row = $db->table('programs')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('arena-belajar/program/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'course':
+                $row = $db->table('courses')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('arena-belajar/course/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'learning_class':
+                $row = $db->table('learning_classes')->select('code, id')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('arena-belajar/kelas/' . (! empty($row['code']) ? $row['code'] : $resourceId));
+            case 'regulation':
+                $row = $db->table('regulations')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('regulasi/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'news':
+                $row = $db->table('news')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('berita/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+            case 'event':
+                $row = $db->table('events')->select('slug')->where('id', $resourceId)->get()->getRowArray();
+                return site_url('event/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
         }
         return null;
     }

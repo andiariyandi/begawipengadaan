@@ -182,10 +182,11 @@ $stats            = $stats ?? ['total' => count($regulations), 'active' => 0, 'p
                             <tr>
                                 <td>
                                     <div class="d-flex align-items-start gap-3">
-                                        <!-- Thumbnail Cover atau Icon -->
-                                        <?php if (! empty($r['cover_file_id'])): ?>
+                                        <!-- Thumbnail Cover Kategori atau Icon -->
+                                        <?php $thumbCoverId = ! empty($r['category_cover_file_id']) ? (int) $r['category_cover_file_id'] : (! empty($r['cover_file_id']) ? (int) $r['cover_file_id'] : 0); ?>
+                                        <?php if ($thumbCoverId > 0): ?>
                                             <div class="w-48-px h-48-px radius-8 overflow-hidden flex-shrink-0 border bg-neutral-100">
-                                                <img src="<?= base_url('file/' . (int) $r['cover_file_id']) ?>" alt="Cover" class="w-100 h-100 object-fit-cover">
+                                                <img src="<?= base_url('file/' . $thumbCoverId) ?>" alt="Cover Kategori" class="w-100 h-100 object-fit-cover">
                                             </div>
                                         <?php else: ?>
                                             <div class="w-44-px h-44-px bg-primary-50 text-primary-600 radius-8 d-flex align-items-center justify-content-center flex-shrink-0">
@@ -198,7 +199,7 @@ $stats            = $stats ?? ['total' => count($regulations), 'active' => 0, 'p
                                                 <h6 class="text-sm mb-0 fw-bold text-neutral-900"><?= esc($r['document_number'] ?? '-') ?></h6>
                                                 <?php if (! empty($r['is_featured'])): ?>
                                                     <span class="badge bg-warning-50 text-warning-700 border border-warning-200 radius-4 px-6 py-2 text-xs">
-                                                        <iconify-icon icon="solar:star-bold" class="align-middle me-1"></iconify-icon>Sorotan
+                                                        <iconify-icon icon="solar:star-bold" class="align-middle me-1"></iconify-icon>Unggulan
                                                     </span>
                                                 <?php endif; ?>
                                             </div>

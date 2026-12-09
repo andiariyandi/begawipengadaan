@@ -92,7 +92,7 @@ class AdminEventController extends BaseController
                     'er.event_id, '
                     . 'SUM(CASE WHEN er.status IN ("registered","confirmed","promoted","attended","present","completed") THEN 1 ELSE 0 END) AS registered_count, '
                     . 'SUM(CASE WHEN er.status IN ("waitlisted","waitlist","waiting","pending") THEN 1 ELSE 0 END) AS waitlist_count, '
-                    . 'SUM(CASE WHEN (a.status = "present" OR er.status IN ("attended","present","completed")) THEN 1 ELSE 0 END) AS attended_count',
+                    . 'SUM(CASE WHEN er.status NOT IN ("cancelled","rejected","no_show") AND (a.status = "present" OR er.status IN ("attended","present","completed")) THEN 1 ELSE 0 END) AS attended_count',
                     false
                 )
                 ->join('attendances a', 'a.event_registration_id = er.id', 'left')
@@ -157,8 +157,9 @@ class AdminEventController extends BaseController
                 && ($regOpTs === null || $regOpTs <= $nowTs)
                 && ($regClTs === null || $regClTs >= $nowTs)
                 && ! ($st === 'coming_soon' && $regOpTs === null)
-                && ! ($st === 'finished' && $regClTs === null);
-            $ev['is_reg_open_late'] = ($isPast && $isWindowOpenNow);
+                && ! ($st === 'finished' && $regClTs === null)
+                && ! ($isPast && $regClTs === null);
+            $ev['is_reg_open_late'] = ($isPast && $regClTs !== null && $regClTs >= $nowTs && ! in_array($st, ['draft', 'cancelled'], true));
             if ($isWindowOpenNow && $st !== 'full') {
                 $summary['open_live']++;
             }
@@ -190,6 +191,7 @@ class AdminEventController extends BaseController
             ->join('certificates c', 'c.source_type = "event_registration" AND c.source_id = er.id AND c.status = "issued"', 'left')
             ->where('e.deleted_at IS NULL')
             ->where('e.certificate_enabled', 1)
+            ->whereIn('er.status', EventRegistrationStatus::ACCESS_RAW)
             ->where('a.status', 'present')
             ->where('c.id IS NULL', null, false)
             ->countAllResults();
@@ -244,7 +246,10 @@ class AdminEventController extends BaseController
             $isPastEvent  = strtotime($endAt) < strtotime($now);
             $regClosePast = ($regClose === null || strtotime($regClose) <= strtotime($now));
             if ($isPastEvent && $regClosePast && ! empty($ev['attendance_open_at']) && empty($ev['attendance_close_at'])) {
-                $upd['attendance_close_at'] = $endAt;
+                $attOpenTs = strtotime((string) $ev['attendance_open_at']);
+                $upd['attendance_close_at'] = ($attOpenTs !== false && $attOpenTs > strtotime($endAt))
+                    ? date('Y-m-d H:i:s', $attOpenTs)
+                    : $endAt;
             }
 
             // Sinkronisasi status operasional event lampau yang masa pendaftarannya sudah berakhir menjadi finished
@@ -282,7 +287,7 @@ class AdminEventController extends BaseController
         return redirect()->back()->with('ws_status_modal', [
             'type'    => 'success',
             'title'   => 'Rekonsiliasi Integritas Event Selesai',
-            'message' => "Berhasil menormalisasi {$fixed} agenda event (status event lampau, jendela pendaftaran, penutupan presensi lewat jadwal &amp; kode presensi sertifikat).",
+            'message' => "Berhasil menormalisasi {$fixed} agenda event (status event lampau, jendela pendaftaran, penutupan presensi lewat jadwal & kode presensi sertifikat).",
             'badge'   => 'Zero Migration Sync',
         ]);
     }
@@ -352,7 +357,7 @@ class AdminEventController extends BaseController
             if (! $event || ! empty($event['deleted_at'])) {
                 throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
             }
-            $rundownItems           = $this->rundown->getRundown($id, $event);
+            $rundownItems           = $this->rundown->getRundown($id, null);
             $assessmentConfig       = $this->assessment->getAssessmentConfig($id);
             $activeRegistrantsCount = $this->db->table('event_registrations')
                 ->where('event_id', $id)
@@ -427,7 +432,7 @@ class AdminEventController extends BaseController
                 if (! $ok) {
                     return redirect()->back()->withInput()->with('error', 'Event tidak ditemukan atau gagal diperbarui.');
                 }
-                $this->comm->reconcileEventCapacityAndWaitlist($id);
+                $this->comm->reconcileEventCapacityAndWaitlist($id, strtolower($payload['status']) === 'full');
                 $savedId = $id;
             } else {
                 $savedId = $this->comm->createEvent($payload, $actorId);
@@ -455,7 +460,7 @@ class AdminEventController extends BaseController
             return redirect()->to(route_to('workspace.admin.events.detail', $savedId))->with('ws_status_modal', [
                 'type'    => 'success',
                 'title'   => $isEdit ? 'Event Diperbarui' : 'Event Baru Diterbitkan',
-                'message' => 'Data event &amp; jendela pendaftaran berhasil disimpan. Kelola rundown, materi tayang, kuis, presensi &amp; peserta di studio event.',
+                'message' => 'Data event & jendela pendaftaran berhasil disimpan. Kelola rundown, materi tayang, kuis, presensi & peserta di studio event.',
                 'badge'   => 'Event PBJ',
             ]);
         } catch (\Throwable $e) {
@@ -574,7 +579,7 @@ class AdminEventController extends BaseController
         return redirect()->to(route_to('workspace.admin.events.edit', $newId))->with('ws_status_modal', [
             'type'    => 'success',
             'title'   => 'Event Diduplikasi',
-            'message' => 'Salinan event dibuat dalam status <strong>Draft</strong> beserta rundown dan pengaturan evaluasinya. Silakan perbarui judul &amp; jadwal.',
+            'message' => 'Salinan event dibuat dalam status Draft beserta rundown dan pengaturan evaluasinya. Silakan perbarui judul & jadwal.',
             'badge'   => 'Draft Baru',
         ]);
     }
@@ -832,20 +837,29 @@ class AdminEventController extends BaseController
     public function uploadMaterial(int $id)
     {
         $actorId = $this->assertAdminOnly();
-        $file    = $this->request->getFile('material_file');
+        $event   = $this->events->detail($id);
+        if (! $event || ! empty($event['deleted_at'])) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
+
+        $file = $this->request->getFile('material_file');
         if (! $file || ! $file->isValid()) {
             return redirect()->back()->with('error', 'Pilih file bahan agenda (PDF, PPTX, DOCX, XLSX, atau gambar PNG/JPG/WEBP untuk Virtual Background) yang valid.');
         }
 
-        $fileId = $this->assessment->uploadMaterial($id, $file, [
+        $category = (string) ($this->request->getPost('category') ?: 'materi_tayang');
+        $fileId   = $this->assessment->uploadMaterial($id, $file, [
             'title'    => (string) $this->request->getPost('title'),
             'speaker'  => (string) $this->request->getPost('speaker'),
             'notes'    => (string) $this->request->getPost('notes'),
-            'category' => (string) ($this->request->getPost('category') ?: 'materi_tayang'),
+            'category' => $category,
         ], $actorId);
 
         if ($fileId === null) {
-            return redirect()->back()->with('error', 'Format file tidak didukung. Gunakan PDF, PPT, PPTX, DOC, DOCX, XLS, XLSX, atau PNG/JPG/WEBP.');
+            $errMsg = $category === 'virtual_background'
+                ? 'Kategori Virtual Background wajib berupa gambar PNG, JPG, JPEG, atau WEBP (maksimal 20 MB).'
+                : 'Format atau ukuran file tidak didukung. Gunakan PDF, PPT, PPTX, DOC, DOCX, XLS, XLSX, atau PNG/JPG/WEBP maksimal 20 MB.';
+            return redirect()->back()->with('error', $errMsg);
         }
 
         $this->audit->log($actorId, 'event.material.upload', 'file_assets', 'event', $id, ['file_id' => $fileId]);
@@ -855,6 +869,10 @@ class AdminEventController extends BaseController
     public function deleteMaterial(int $id, int $fileId)
     {
         $actorId = $this->assertAdminOnly();
+        $event   = $this->events->detail($id);
+        if (! $event || ! empty($event['deleted_at'])) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $this->assessment->deleteMaterial($fileId, $id);
         $this->audit->log($actorId, 'event.material.delete', 'file_assets', 'event', $id, ['file_id' => $fileId]);
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=materi')->with('success', 'Materi event berhasil dihapus.');
@@ -863,6 +881,10 @@ class AdminEventController extends BaseController
     public function updateMaterial(int $id, int $fileId)
     {
         $actorId = $this->assertAdminOnly();
+        $event   = $this->events->detail($id);
+        if (! $event || ! empty($event['deleted_at'])) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
         $ok = $this->assessment->updateMaterialMetadata($fileId, $id, [
             'title'    => (string) $this->request->getPost('title'),
             'speaker'  => (string) $this->request->getPost('speaker'),
@@ -879,19 +901,35 @@ class AdminEventController extends BaseController
     public function saveAssessment(int $id)
     {
         $actorId = $this->assertAdminOnly();
-
-        $preData  = json_decode((string) $this->request->getPost('pre_test_data'), true);
-        $postData = json_decode((string) $this->request->getPost('post_test_data'), true);
-        $spData   = json_decode((string) $this->request->getPost('self_paced_data'), true);
+        $event   = $this->events->detail($id);
+        if (! $event || ! empty($event['deleted_at'])) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
 
         $existingCfg = $this->assessment->getAssessmentConfig($id);
+
+        $decodeQuizField = static function (?string $raw, array $fallback): array {
+            if ($raw === null || trim($raw) === '') {
+                return $fallback;
+            }
+            $decoded = json_decode($raw, true);
+            if (json_last_error() !== JSON_ERROR_NONE || ! is_array($decoded)) {
+                return $fallback;
+            }
+            return $decoded;
+        };
+
+        $preRaw  = $this->request->getPost('pre_test_data');
+        $postRaw = $this->request->getPost('post_test_data');
+        $spRaw   = $this->request->getPost('self_paced_data');
+
         $config = [
-            'jp'                     => (int) ($this->request->getPost('jp') ?: 4),
+            'jp'                     => max(1, min(120, (int) ($this->request->getPost('jp') ?: ($existingCfg['jp'] ?? 4)))),
             'meeting_platform'       => (string) ($this->request->getPost('meeting_platform') ?? ($existingCfg['meeting_platform'] ?? 'auto')),
             'meeting_platform_label' => (string) ($this->request->getPost('meeting_platform_label') ?? ($existingCfg['meeting_platform_label'] ?? '')),
-            'pre_test'               => is_array($preData) ? $preData : [],
-            'post_test'              => is_array($postData) ? $postData : [],
-            'self_paced'             => is_array($spData) ? $spData : [],
+            'pre_test'               => $decodeQuizField($preRaw !== null ? (string) $preRaw : null, $existingCfg['pre_test'] ?? []),
+            'post_test'              => $decodeQuizField($postRaw !== null ? (string) $postRaw : null, $existingCfg['post_test'] ?? []),
+            'self_paced'             => $decodeQuizField($spRaw !== null ? (string) $spRaw : null, $existingCfg['self_paced'] ?? []),
         ];
 
         $this->assessment->saveAssessmentConfig($id, $config, $actorId);
@@ -899,7 +937,7 @@ class AdminEventController extends BaseController
 
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=assessment')->with('ws_status_modal', [
             'type'    => 'success',
-            'title'   => 'Konfigurasi Evaluasi &amp; JP Disimpan',
+            'title'   => 'Konfigurasi Evaluasi & JP Disimpan',
             'message' => 'Pengaturan JP, Pre-Test, Post-Test, dan Pembelajaran Mandiri (Self-Paced) berhasil disimpan.',
             'badge'   => $config['jp'] . ' JP',
         ]);
@@ -912,7 +950,7 @@ class AdminEventController extends BaseController
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=presensi')->with('ws_status_modal', [
             'type'    => 'success',
             'title'   => 'Kode Presensi Dibuat',
-            'message' => "Kode presensi baru untuk event ini adalah: <strong>{$code}</strong>.",
+            'message' => "Kode presensi baru untuk event ini adalah: {$code}.",
             'badge'   => $code,
         ]);
     }
@@ -992,6 +1030,10 @@ class AdminEventController extends BaseController
     public function searchAvailableUsers(int $id)
     {
         $this->assertAdminOnly();
+        $event = $this->events->detail($id);
+        if (! $event || ! empty($event['deleted_at'])) {
+            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'users' => [], 'message' => 'Event tidak ditemukan.']);
+        }
         $q = trim((string) $this->request->getGet('q'));
 
         $registeredRows = $this->db->table('event_registrations')
@@ -1094,7 +1136,7 @@ class AdminEventController extends BaseController
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=presensi')->with('ws_status_modal', [
             'type'    => 'success',
             'title'   => 'Jadwal Presensi Disimpan',
-            'message' => 'Jendela jadwal presensi' . ($customCode !== '' ? " dan kode custom <strong>{$customCode}</strong>" : '') . ' berhasil diperbarui.',
+            'message' => 'Jendela jadwal presensi' . ($customCode !== '' ? " dan kode custom {$customCode}" : '') . ' berhasil diperbarui.',
             'badge'   => $payload['attendance_code'] ?? ($event['attendance_code'] ?: 'Terjadwal'),
         ]);
     }
@@ -1102,6 +1144,11 @@ class AdminEventController extends BaseController
     public function updateRegistrationStatus(int $id, int $regId)
     {
         $actorId = $this->assertAdminOnly();
+        $regRow  = $this->db->table('event_registrations')->select('id')->where(['id' => $regId, 'event_id' => $id])->get()->getRowArray();
+        if (! $regRow) {
+            return redirect()->back()->with('error', 'Data registrasi peserta tidak cocok dengan event ini.');
+        }
+
         $status  = trim((string) $this->request->getPost('status'));
         $reason  = trim((string) $this->request->getPost('reason'));
 
@@ -1119,6 +1166,11 @@ class AdminEventController extends BaseController
     public function recordAttendance(int $id, int $regId)
     {
         $actorId = $this->assertAdminOnly();
+        $regRow  = $this->db->table('event_registrations')->select('id')->where(['id' => $regId, 'event_id' => $id])->get()->getRowArray();
+        if (! $regRow) {
+            return redirect()->back()->with('error', 'Data registrasi peserta tidak cocok dengan event ini.');
+        }
+
         $status  = trim((string) ($this->request->getPost('attendance_status') ?: 'present'));
         $notes   = trim((string) $this->request->getPost('notes'));
 
@@ -1166,12 +1218,13 @@ class AdminEventController extends BaseController
                 'updated_at'    => $now,
             ]);
             try {
+                $evTargetRef = ! empty($event['slug']) ? (string) $event['slug'] : (string) $id;
                 $notif->send(
                     (int) $row['user_id'],
                     'event_registration_approved',
                     'Pendaftaran Event Disetujui',
                     'Selamat! Pendaftaran Anda pada "' . ($event['title'] ?? '') . '" telah disetujui panitia.',
-                    ['event_id' => $id, 'url' => route_to('workspace.participant.event.detail', (string) $id)]
+                    ['event_id' => $id, 'url' => route_to('workspace.participant.event.detail', $evTargetRef)]
                 );
             } catch (\Throwable) {
             }
@@ -1184,12 +1237,21 @@ class AdminEventController extends BaseController
         } catch (\Throwable) {
         }
 
-        $this->audit->log($actorId, 'event_registration.bulk_approve', 'event', $id, ['approved_count' => $count]);
+        $this->audit->log($actorId, 'event_registration.bulk_approve', 'event_registrations', 'event', $id, ['approved_count' => $count]);
+
+        $capLimit = (int) ($event['capacity'] ?? 0);
+        $curRegTotal = (int) $this->db->table('event_registrations')
+            ->where('event_id', $id)
+            ->whereIn('status', EventRegistrationStatus::ACCESS_RAW)
+            ->countAllResults();
+        $extraNote = ($capLimit > 0 && $curRegTotal > $capLimit)
+            ? " (Catatan: total peserta disetujui saat ini {$curRegTotal} melebihi kapasitas awal {$capLimit})."
+            : '';
 
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')->with('ws_status_modal', [
             'type'    => 'success',
             'title'   => 'Waitlist Disetujui',
-            'message' => "Berhasil menyetujui {$count} peserta dari antrean waitlist.",
+            'message' => "Berhasil menyetujui {$count} peserta dari antrean waitlist.{$extraNote}",
             'badge'   => "{$count} Peserta",
         ]);
     }
@@ -1308,8 +1370,14 @@ class AdminEventController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }
 
+        $event['location_or_link'] = trim((string) ($event['location'] ?? '')) !== ''
+            ? (string) $event['location']
+            : (trim((string) ($event['meeting_url'] ?? '')) !== '' ? (string) $event['meeting_url'] : 'Portal Belajar PBJ Lampung');
+
         $participants = $this->db->table('event_registrations er')
-            ->select('er.id, er.registered_at, er.status, u.name AS user_name, u.email AS user_email, u.username, a.status AS attendance_status, a.recorded_at,
+            ->select('er.id, er.registered_at, er.status,
+                      u.name AS user_name, u.email AS user_email, u.username,
+                      a.status AS attendance_status, a.recorded_at, a.recorded_at AS attendance_recorded_at,
                       asn.institution_name AS asn_instansi, asn.position_name AS asn_jabatan, asn.employee_identifier AS asn_nip,
                       prov.business_name AS prov_instansi, prov.registrant_position AS prov_jabatan,
                       acad.institution_name AS acad_instansi, acad.role_name AS acad_jabatan,
@@ -1321,10 +1389,13 @@ class AdminEventController extends BaseController
             ->join('academic_profiles acad', 'acad.user_id = u.id', 'left')
             ->join('public_profiles pub', 'pub.user_id = u.id', 'left')
             ->where('er.event_id', $id)
-            ->orderBy('u.name', 'ASC')
+            ->whereNotIn('er.status', ['cancelled', 'rejected'])
+            ->orderBy('COALESCE(u.name, u.username, "") ASC', '', false)
             ->get()->getResultArray();
 
         foreach ($participants as &$p) {
+            $p['user_name']   = trim((string) ($p['user_name'] ?? '')) !== '' ? $p['user_name'] : ($p['username'] ?: 'Peserta');
+            $p['user_email']  = trim((string) ($p['user_email'] ?? '')) !== '' ? $p['user_email'] : '-';
             $p['institution'] = $p['asn_instansi'] ?: ($p['prov_instansi'] ?: ($p['acad_instansi'] ?: ($p['pub_instansi'] ?: '-')));
             $p['position']    = $p['asn_jabatan'] ?: ($p['prov_jabatan'] ?: ($p['acad_jabatan'] ?: '-'));
             $p['nip']         = $p['asn_nip'] ?: ($p['username'] ?: '-');
@@ -1383,6 +1454,14 @@ class AdminEventController extends BaseController
             $subByUser[(int) ($s['user_id'] ?? 0)] = $s;
         }
 
+        $safeCsvCell = static function ($val): string {
+            $str = (string) $val;
+            if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str)) {
+                return "'" . $str;
+            }
+            return $str;
+        };
+
         $fh = fopen('php://temp', 'r+');
         fwrite($fh, "\xEF\xBB\xBF");
         fputcsv($fh, ['No', 'Nama Peserta', 'Email', 'Username', 'Instansi', 'Status Registrasi', 'Kehadiran', 'Waktu Check-In', 'Pre-Test', 'Post-Test', 'Nomor Sertifikat', 'Waktu Daftar']);
@@ -1399,18 +1478,20 @@ class AdminEventController extends BaseController
                 'absent'  => 'Tidak Hadir',
                 default   => 'Belum',
             };
+            $dispName  = trim((string) ($r['user_name'] ?? '')) !== '' ? $r['user_name'] : ($r['username'] ?: 'Peserta');
+            $dispEmail = trim((string) ($r['user_email'] ?? '')) !== '' ? $r['user_email'] : '-';
             fputcsv($fh, [
                 $i + 1,
-                (string) ($r['user_name'] ?? 'Peserta'),
-                (string) ($r['user_email'] ?? '-'),
-                (string) ($r['username'] ?? '-'),
-                (string) $inst,
+                $safeCsvCell($dispName),
+                $safeCsvCell($dispEmail),
+                $safeCsvCell($r['username'] ?? '-'),
+                $safeCsvCell($inst),
                 EventRegistrationStatus::shortLabel($canonical),
                 $attLabel,
                 ! empty($r['checked_in_at']) ? date('Y-m-d H:i', strtotime((string) $r['checked_in_at'])) : '-',
                 $pre,
                 $post,
-                (string) ($r['certificate_number'] ?? '-'),
+                $safeCsvCell($r['certificate_number'] ?? '-'),
                 ! empty($r['registered_at']) ? date('Y-m-d H:i', strtotime((string) $r['registered_at'])) : '-',
             ]);
         }

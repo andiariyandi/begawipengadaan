@@ -225,9 +225,6 @@ class CommunicationService
         if (! in_array($visibility, $validVisibilities, true)) {
             $visibility = $current['visibility'] ?? 'public';
         }
-        if ($status === 'draft') {
-            $visibility = 'internal';
-        }
 
         $title = isset($data['title']) && trim((string) $data['title']) !== ''
             ? trim((string) $data['title'])
@@ -307,6 +304,8 @@ class CommunicationService
             $payload['cancelled_by']        = ($actorId && $actorId > 0) ? $actorId : null;
             $payload['cancelled_at']        = $now;
             $payload['cancellation_reason'] = trim((string) ($data['cancellation_reason'] ?? 'Dibatalkan oleh Administrator'));
+        } elseif ($status === 'cancelled' && ! empty($data['cancellation_reason'])) {
+            $payload['cancellation_reason'] = trim((string) $data['cancellation_reason']);
         } elseif ($status !== 'cancelled' && (($current['status'] ?? '') === 'cancelled')) {
             $payload['cancelled_by']        = null;
             $payload['cancelled_at']        = null;
@@ -678,11 +677,16 @@ class CommunicationService
 
         // Petugas menandai Hadir untuk pendaftar yang masih antre: otomatis disetujui (registered)
         $reg = $this->registrations->find($registrationId);
-        if ($reg && $status === 'present' && ! EventRegistrationStatus::hasAccess($reg['status'] ?? '')) {
-            if (($reg['status'] ?? '') === 'cancelled') {
-                throw new \RuntimeException('Registrasi yang dibatalkan tidak dapat ditandai hadir.');
+        if ($reg) {
+            $regStatus = (string) ($reg['status'] ?? '');
+            if ($status === 'present' && ! EventRegistrationStatus::hasAccess($regStatus)) {
+                if ($regStatus === 'cancelled') {
+                    throw new \RuntimeException('Registrasi yang dibatalkan tidak dapat ditandai hadir.');
+                }
+                $this->registrations->update($registrationId, ['status' => 'registered', 'updated_at' => date('Y-m-d H:i:s')]);
+            } elseif (in_array($status, ['absent', 'excused'], true) && ! EventRegistrationStatus::hasAccess($regStatus)) {
+                throw new \RuntimeException('Status presensi tidak hadir / izin hanya dapat dicatat untuk peserta yang sudah disetujui.');
             }
-            $this->registrations->update($registrationId, ['status' => 'registered', 'updated_at' => date('Y-m-d H:i:s')]);
         }
 
         $now = date('Y-m-d H:i:s');
@@ -1099,7 +1103,7 @@ class CommunicationService
      *
      * @return array{promoted: bool, promoted_registration_id: int|null, event_status: string|null, current_registered: int, quota: int}
      */
-    public function reconcileEventCapacityAndWaitlist(int $eventId): array
+    public function reconcileEventCapacityAndWaitlist(int $eventId, bool $preserveManualFull = false): array
     {
         if ($eventId <= 0) {
             return ['promoted' => false, 'promoted_registration_id' => null, 'event_status' => null, 'current_registered' => 0, 'quota' => 0];
@@ -1144,7 +1148,7 @@ class CommunicationService
             $waitlistedRows = $db->table('event_registrations')
                 ->where('event_id', $eventId)
                 ->whereIn('status', EventRegistrationStatus::PENDING_RAW)
-                ->orderBy('id', 'ASC')
+                ->orderBy('COALESCE(registered_at, created_at) ASC, id ASC', '', false)
                 ->limit($slotsAvailable)
                 ->get()->getResultArray();
 
@@ -1184,7 +1188,7 @@ class CommunicationService
         if (in_array($newEventStatus, ['open_registration', 'full'], true)) {
             if ($quota > 0 && $currRegistered >= $quota) {
                 $newEventStatus = 'full';
-            } elseif ($quota <= 0 || $currRegistered < $quota) {
+            } elseif (! $preserveManualFull && ($quota <= 0 || $currRegistered < $quota)) {
                 $newEventStatus = 'open_registration';
             }
 

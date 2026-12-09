@@ -37,6 +37,9 @@ class RegulationDownloadLogModel extends Model
         if (! empty($filters['to'])) {
             $builder->where('regulation_downloads.created_at <=', $filters['to'] . ' 23:59:59');
         }
+        if (! empty($filters['limit'])) {
+            $builder->limit((int) $filters['limit']);
+        }
 
         return $builder->findAll();
     }

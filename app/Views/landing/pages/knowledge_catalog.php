@@ -93,6 +93,20 @@ $totalAll         = $totalMediaAll + $totalArticlesAll + $totalCasesAll + $total
 <section class="evt-main-section evt-gallery-section evt-gallery-section--compact" id="kr-gallery-section">
     <div class="container">
 
+        <!-- Compact Mobile Context Bar (< 768px) -->
+        <div class="evt-mob-appbar d-md-none">
+            <a href="<?= site_url('bunga-rampai') ?>" class="evt-mob-appbar__back" aria-label="Bunga Rampai">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;">Katalog Bunga Rampai</span>
+                <p class="evt-mob-appbar__title text-truncate"><?= esc($meta['short']) ?></p>
+            </div>
+            <span class="evt-mob-appbar__pill">
+                <span class="evt-dot is-green"></span> <?= number_format($totalCount) ?> item
+            </span>
+        </div>
+
         <!-- Editorial Header (Auto-collapses on < 768px leaving clean inline search at top) -->
         <div class="evt-gal-head evt-gal-head--compact">
             <nav class="news-detail-breadcrumb-clean mb-1" aria-label="Breadcrumb">
@@ -590,5 +604,25 @@ $totalAll         = $totalMediaAll + $totalArticlesAll + $totalCasesAll + $total
 </section>
 
 <?= view('landing/components/knowledge_media_modal') ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var hash = window.location.hash || '';
+    if (hash.indexOf('#krCatFaq_') === 0) {
+        var colEl = document.querySelector(hash);
+        if (colEl) {
+            if (typeof bootstrap !== 'undefined' && bootstrap.Collapse) {
+                bootstrap.Collapse.getOrCreateInstance(colEl, { toggle: false }).show();
+            } else {
+                colEl.classList.add('show');
+            }
+            var card = colEl.closest('.kr-faq-item') || colEl;
+            setTimeout(function () {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 120);
+        }
+    }
+});
+</script>
 
 <?= $this->endSection() ?>

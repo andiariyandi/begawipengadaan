@@ -66,7 +66,7 @@ class RegulationAdminTest extends BaseCommand
             $response = $controller->create();
             $body = $this->extractBody($response);
             $this->assert(str_contains($body, 'Tahapan Siklus PBJ yang Diatur:'), "Tahapan PBJ checkboxes present");
-            $this->assert(str_contains($body, '1200 x 630 px'), "Recommended dimension for cover banner present");
+            $this->assert(str_contains($body, 'Cover Kategori Regulasi'), "Category cover preview present");
             $this->assert(str_contains($body, 'Kompetensi SDM Terkait:'), "Kompetensi checkboxes present");
             $this->assert(str_contains($body, 'name="is_featured"'), "Featured switch present");
         });
@@ -84,7 +84,7 @@ class RegulationAdminTest extends BaseCommand
             $this->testModule("Dokumen Regulasi - Edit View", function () use ($controller, $sampleReg) {
                 $response = $controller->edit((string) $sampleReg['id']);
                 $body = $this->extractBody($response);
-                $this->assert(str_contains($body, '1200 x 630 px'), "Banner dimension guide present");
+                $this->assert(str_contains($body, 'Cover Kategori Regulasi'), "Category cover preview present");
                 $this->assert(str_contains($body, 'Unggah Berkas Baru'), "File upload present");
             });
         }
@@ -102,7 +102,7 @@ class RegulationAdminTest extends BaseCommand
             $response = $controller->categoryCreate();
             $body = $this->extractBody($response);
             $this->assert(str_contains($body, 'Tambah Kategori'), "Form create kategori present");
-            $this->assert(str_contains($body, '200 x 200 px'), "Recommended dimension for icon 200x200 present");
+            $this->assert(str_contains($body, '1200 x 630 px'), "Recommended dimension for category cover 1200x630 present");
             $this->assert(str_contains($body, 'icon_class'), "Icon class input present");
         });
 

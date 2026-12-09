@@ -176,6 +176,18 @@ class WorkspaceFullAudit extends BaseCommand
 
             // Admin / Super Admin
             ['admin', 'workspace/admin', 'Pusat Eksekutif Workspace'],
+            ['admin', 'workspace/admin/regulasi', 'Admin Regulasi PBJ Index'],
+            ['admin', 'workspace/admin/regulasi/tambah', 'Admin Regulasi Tambah'],
+            ['admin', 'workspace/admin/regulasi/kategori', 'Admin Kategori & Cover Regulasi'],
+            ['admin', 'workspace/admin/regulasi/relasi', 'Admin Relasi Hukum Regulasi'],
+            ['admin', 'workspace/admin/regulasi/tahapan', 'Admin Tahapan Pengadaan PBJ'],
+            ['admin', 'workspace/admin/regulasi/kompetensi', 'Admin Kompetensi PBJ'],
+            ['admin', 'workspace/admin/regulasi/log-unduhan', 'Admin Log Unduhan Regulasi'],
+            ['admin', 'workspace/admin/bunga-rampai', 'Admin Studio Bunga Rampai Index'],
+            ['admin', 'workspace/admin/bunga-rampai/tambah', 'Admin Tambah Konten Bunga Rampai'],
+            ['admin', 'workspace/admin/bunga-rampai/media', 'Admin Media & Galeri Bunga Rampai'],
+            ['admin', 'workspace/admin/bunga-rampai/kategori', 'Admin Kategori Bunga Rampai'],
+            ['admin', 'workspace/admin/bunga-rampai/tagar', 'Admin Tagar Bunga Rampai'],
         ];
 
         // Add dynamic routes if sample IDs exist
@@ -195,6 +207,19 @@ class WorkspaceFullAudit extends BaseCommand
         if ($sampleEventId > 0) {
             $routesToAudit[] = ['participant', "workspace/peserta/event-saya/{$sampleEventSlug}", "Detail Event Peserta ({$sampleEventSlug})"];
             $routesToAudit[] = ['operator', "workspace/operator/event/{$sampleEventId}/peserta", "Peserta Event Operator (#{$sampleEventId})"];
+        }
+
+        $sampleReg = $db->table('regulations')->select('id')->where('deleted_at', null)->orderBy('id', 'ASC')->get()->getRowArray();
+        if ($sampleReg) {
+            $sRegId = (int) $sampleReg['id'];
+            $routesToAudit[] = ['admin', "workspace/admin/regulasi/{$sRegId}", "Detail Regulasi Admin (#{$sRegId})"];
+            $routesToAudit[] = ['admin', "workspace/admin/regulasi/{$sRegId}/ubah", "Ubah Regulasi Admin (#{$sRegId})"];
+        }
+
+        $sampleKa = $db->table('knowledge_articles')->select('id')->where('deleted_at', null)->orderBy('id', 'ASC')->get()->getRowArray();
+        if ($sampleKa) {
+            $sKaId = (int) $sampleKa['id'];
+            $routesToAudit[] = ['admin', "workspace/admin/bunga-rampai/{$sKaId}/ubah", "Ubah Konten Bunga Rampai (#{$sKaId})"];
         }
 
         $routes = Services::routes();

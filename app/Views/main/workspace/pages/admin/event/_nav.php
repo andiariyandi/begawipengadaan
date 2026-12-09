@@ -24,6 +24,8 @@ $eventTabs = [
     scrollbar-width: none;
     -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 92%, transparent 100%);
 }
 .ws-cms-tabbar__scroll::-webkit-scrollbar {
     display: none;
@@ -31,9 +33,17 @@ $eventTabs = [
 .ws-cms-tabbar__item {
     white-space: nowrap;
     flex-shrink: 0;
-    font-size: 0.76rem;
-    padding: 0.36rem 0.68rem;
+    font-size: 0.78rem;
+    padding: 0.4rem 0.72rem;
     line-height: 1.25;
+}
+@media (max-width: 767.98px) {
+    .ws-cms-tabbar__item {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        scroll-snap-align: start;
+    }
 }
 </style>
 <div class="wsh-panel p-2 mb-3">
@@ -56,9 +66,9 @@ $eventTabs = [
             <?php endif; ?>
         </nav>
         <a href="<?= site_url('event') ?>" target="_blank" rel="noopener noreferrer"
-           class="btn btn-sm btn-outline-primary rounded-3 px-2.5 fw-semibold flex-shrink-0 text-nowrap"
-           style="font-size: 0.74rem; white-space: nowrap;">
-            <i class="fas fa-external-link-alt me-1"></i>Pratinjau Portal Event
+           class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold flex-shrink-0 text-nowrap d-inline-flex align-items-center"
+           style="font-size: 0.75rem; min-height: 38px; white-space: nowrap;">
+            <i class="fas fa-external-link-alt me-1"></i><span class="d-none d-sm-inline">Pratinjau Portal Event</span><span class="d-sm-none">Portal</span>
         </a>
     </div>
 </div>

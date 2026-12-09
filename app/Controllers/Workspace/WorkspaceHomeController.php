@@ -188,6 +188,22 @@ class WorkspaceHomeController extends BaseController
                 'roles'    => ['administrator', 'super_administrator'],
             ],
             [
+                'title'    => 'Kelola Regulasi PBJ',
+                'subtitle' => 'Manajemen dokumen regulasi, cover kategori, relasi silsilah & tahapan pengadaan',
+                'url'      => route_to('workspace.admin.regulations'),
+                'icon'     => 'fas fa-gavel',
+                'badge'    => 'Administrator',
+                'roles'    => ['administrator', 'super_administrator'],
+            ],
+            [
+                'title'    => 'Kelola Bunga Rampai PBJ',
+                'subtitle' => 'Studio pengetahuan terpadu: artikel, studi kasus, FAQ, template dokumen & media visual',
+                'url'      => route_to('workspace.admin.knowledge'),
+                'icon'     => 'fas fa-book-reader',
+                'badge'    => 'Administrator',
+                'roles'    => ['administrator', 'super_administrator'],
+            ],
+            [
                 'title'    => 'Monitoring Pembelajaran Lintas Kelas',
                 'subtitle' => 'Pantau tingkat kelulusan dan progres seluruh kelas aktif',
                 'url'      => route_to('workspace.operator.learning-monitoring'),
@@ -319,7 +335,7 @@ class WorkspaceHomeController extends BaseController
         // 4. Regulasi PBJ & Dokumen Acuan (hanya jika ada kata kunci pencarian)
         if ($q !== '') {
             $regQuery = $db->table('regulations r')
-                ->select('r.id, r.title, r.document_number, rc.name AS category_name')
+                ->select('r.id, r.slug, r.title, r.document_number, rc.name AS category_name')
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
                 ->where('r.deleted_at', null)
                 ->groupStart()
@@ -335,7 +351,7 @@ class WorkspaceHomeController extends BaseController
                     $regItems[] = [
                         'title'    => ($reg['document_number'] ? $reg['document_number'] . ' - ' : '') . $reg['title'],
                         'subtitle' => 'Kategori: ' . ($reg['category_name'] ?: 'Regulasi PBJ'),
-                        'url'      => site_url('regulasi'),
+                        'url'      => site_url('regulasi/' . ($reg['slug'] ?: $reg['id'])),
                         'icon'     => 'fas fa-book',
                         'badge'    => 'Regulasi',
                     ];
@@ -345,6 +361,45 @@ class WorkspaceHomeController extends BaseController
                     'icon'  => 'fas fa-file-alt',
                     'items' => $regItems,
                 ];
+            }
+
+            // 5. Bunga Rampai PBJ (Artikel, Studi Kasus, Template, FAQ)
+            if ($db->tableExists('knowledge_articles')) {
+                $kaRows = $db->table('knowledge_articles')
+                    ->select('id, type, title, slug, summary')
+                    ->where('status', 'published')
+                    ->where('deleted_at', null)
+                    ->groupStart()
+                    ->like('title', $q)
+                    ->orLike('summary', $q)
+                    ->groupEnd()
+                    ->limit(3)
+                    ->get()->getResultArray();
+
+                if (! empty($kaRows)) {
+                    $kaItems = [];
+                    foreach ($kaRows as $ka) {
+                        $t = (string) ($ka['type'] ?? 'article');
+                        $seg = match ($t) {
+                            'case_study' => 'studi-kasus/' . ($ka['slug'] ?: $ka['id']),
+                            'template'   => 'template-dokumen/' . ($ka['slug'] ?: $ka['id']),
+                            'faq'        => 'faq#krCatFaq_' . (int) $ka['id'],
+                            default      => 'artikel/' . ($ka['slug'] ?: $ka['id']),
+                        };
+                        $kaItems[] = [
+                            'title'    => $ka['title'],
+                            'subtitle' => mb_strimwidth(strip_tags((string) ($ka['summary'] ?? '')), 0, 80, '...') ?: 'Bunga Rampai PBJ',
+                            'url'      => site_url('bunga-rampai/' . $seg),
+                            'icon'     => 'fas fa-book-reader',
+                            'badge'    => 'Bunga Rampai',
+                        ];
+                    }
+                    $categories[] = [
+                        'name'  => 'Bunga Rampai PBJ',
+                        'icon'  => 'fas fa-book-reader',
+                        'items' => $kaItems,
+                    ];
+                }
             }
         }
 

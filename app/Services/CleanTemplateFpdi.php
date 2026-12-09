@@ -128,12 +128,15 @@ class CleanTemplateFpdi extends Fpdi
         $pageStream = $page->getContentStream();
         $streams    = [
             [
-                'content' => $pageStream,
-                'ctm'     => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                'content'     => $pageStream,
+                'ctm'         => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                'font_maps'   => $fontMaps,
+                'font_names'  => $fontNames,
+                'font_widths' => $fontWidths,
             ],
         ];
 
-        // Periksa juga bila ada teks di dalam Form XObject secara rekursif dengan pelacakan CTM
+        // Periksa juga bila ada teks di dalam Form XObject secara rekursif dengan pelacakan CTM & font terisolasi
         $this->collectFormXObjectStreams(
             $pageStream,
             [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
@@ -406,17 +409,31 @@ class CleanTemplateFpdi extends Fpdi
                     }
                 }
 
-                $subRes = $xObj->value->value['Resources'] ?? null;
+                $subRes          = $xObj->value->value['Resources'] ?? null;
+                $scopedMaps      = $fontMaps;
+                $scopedNames     = $fontNames;
+                $scopedWidths    = $fontWidths;
                 if ($subRes !== null) {
-                    $fontMaps   = array_merge($fontMaps, $this->extractFontToUnicodeMaps($subRes, $parser));
-                    $fontNames  = array_merge($fontNames, $this->extractFontBaseNames($subRes, $parser));
-                    $fontWidths = array_merge($fontWidths, $this->extractFontGlyphWidths($subRes, $parser));
+                    $subMaps      = $this->extractFontToUnicodeMaps($subRes, $parser);
+                    $subNames     = $this->extractFontBaseNames($subRes, $parser);
+                    $subWidths    = $this->extractFontGlyphWidths($subRes, $parser);
+                    $scopedMaps   = array_replace($fontMaps, $subMaps);
+                    $scopedNames  = array_replace($fontNames, $subNames);
+                    $scopedWidths = array_replace($fontWidths, $subWidths);
+
+                    // Tambahkan key font baru tanpa menimpa font halaman induk agar tetap terisolasi
+                    $fontMaps   = $fontMaps + $subMaps;
+                    $fontNames  = $fontNames + $subNames;
+                    $fontWidths = $fontWidths + $subWidths;
                 }
 
                 $unfiltered = $xObj->getUnfilteredStream();
                 $streams[]  = [
-                    'content' => $unfiltered,
-                    'ctm'     => $invokedCtm,
+                    'content'     => $unfiltered,
+                    'ctm'         => $invokedCtm,
+                    'font_maps'   => $scopedMaps,
+                    'font_names'  => $scopedNames,
+                    'font_widths' => $scopedWidths,
                 ];
 
                 $this->collectFormXObjectStreams(
@@ -425,9 +442,9 @@ class CleanTemplateFpdi extends Fpdi
                     $subRes,
                     $parser,
                     $streams,
-                    $fontMaps,
-                    $fontNames,
-                    $fontWidths,
+                    $scopedMaps,
+                    $scopedNames,
+                    $scopedWidths,
                     $depth + 1
                 );
             }

@@ -118,7 +118,7 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
     </style>
 
     <div class="modal fade" id="wsEventPresenterModal" tabindex="-1" aria-labelledby="wsEventPresenterModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
             <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden" id="wsPresenterModalCard">
                 <div class="modal-header border-0 py-3 px-4" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff !important;">
                     <div class="min-w-0 pe-2">
@@ -140,10 +140,10 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                     </div>
                 </div>
 
-                <div class="modal-body px-4 pt-4 pb-3 text-center bg-white">
-                    <div class="p-3 bg-white rounded-4 border shadow-sm d-inline-block mb-3">
+                <div class="modal-body px-3 px-sm-4 pt-3 pt-sm-4 pb-3 text-center bg-white">
+                    <div class="p-2 p-sm-3 bg-white rounded-4 border shadow-sm d-inline-block mb-3">
                         <?php if ($presenterQrDataUri !== ''): ?>
-                            <img src="<?= esc($presenterQrDataUri) ?>" id="wsPresenterQrImage" alt="QR Presensi <?= esc($attCode, 'attr') ?>" class="img-fluid ws-presenter-qr-img rounded-2" style="width: 256px; height: 256px;">
+                            <img src="<?= esc($presenterQrDataUri) ?>" id="wsPresenterQrImage" alt="QR Presensi <?= esc($attCode, 'attr') ?>" class="img-fluid ws-presenter-qr-img rounded-2" style="width: min(240px, 68vw); height: auto; aspect-ratio: 1 / 1;">
                         <?php else: ?>
                             <div class="p-4 text-muted small">QR tidak tersedia.</div>
                         <?php endif; ?>
@@ -151,15 +151,15 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
 
                     <div class="mb-3">
                         <div class="text-uppercase fw-semibold text-muted mb-1" style="font-size: 0.7rem; letter-spacing: 0.12em;">Kode Sandi Kehadiran</div>
-                        <div class="ws-presenter-codepill">
-                            <span class="fw-bold font-monospace text-navy user-select-all" style="font-size: 2.15rem; line-height: 1; letter-spacing: 0.2em;"><?= esc($attCode) ?></span>
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-semibold" style="font-size: 0.76rem;" onclick="wsCopyPresensiCode(this)" title="Salin Kode">
+                        <div class="ws-presenter-codepill flex-wrap justify-content-center" style="max-width: 100%; padding: 0.5rem 0.9rem;">
+                            <span class="fw-bold font-monospace text-navy user-select-all" style="font-size: clamp(1.25rem, 6vw, 2rem); line-height: 1.1; letter-spacing: clamp(0.08em, 0.35vw, 0.2em);"><?= esc($attCode) ?></span>
+                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-semibold" style="font-size: 0.76rem; min-height: 36px;" onclick="wsCopyPresensiCode(this)" title="Salin Kode">
                                 <i class="fas fa-copy me-1"></i>Salin
                             </button>
                         </div>
                     </div>
 
-                    <div class="d-flex flex-wrap justify-content-center gap-1.5 mb-2.5">
+                    <div class="d-flex flex-wrap justify-content-center gap-1 mb-2">
                         <span class="ws-presenter-chip">
                             <i class="fas fa-tag text-primary"></i>
                             <?= esc(ucfirst((string) ($event['type'] ?? 'webinar'))) ?> &middot; <?= esc(ucfirst((string) ($event['mode'] ?? 'online'))) ?> &middot; <?= $jpValue ?> JP
@@ -174,15 +174,15 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         </span>
                     </div>
 
-                    <div class="ws-presenter-livebar mb-2.5">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1.5">
-                            <div class="d-flex align-items-center gap-1.5">
+                    <div class="ws-presenter-livebar mb-2">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="d-flex align-items-center gap-1">
                                 <span class="ws-live-dot" id="wsPresenterLiveDot" style="<?= empty($snap['is_open']) ? 'background:#94a3b8; animation:none;' : '' ?>"></span>
                                 <span class="fw-bold text-navy" style="font-size: 0.74rem;" id="wsLiveCounterText">
                                     Hadir: <?= (int) $snap['attended_total'] ?> / <?= (int) $snap['confirmed_total'] ?> Peserta (<?= (int) $snap['percent'] ?>%)
                                 </span>
                             </div>
-                            <div class="d-flex align-items-center gap-1.5" style="font-size: 0.68rem;">
+                            <div class="d-flex align-items-center gap-1" style="font-size: 0.68rem;">
                                 <span class="badge bg-success-subtle text-success rounded-pill px-2" id="wsLiveAttBadge">Sudah: <?= (int) $snap['attended_total'] ?></span>
                                 <span class="badge bg-warning-subtle text-warning rounded-pill px-2" id="wsLiveWaitBadge">Belum: <?= (int) $snap['unattended_total'] ?></span>
                             </div>
@@ -190,12 +190,12 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         <div class="progress mb-2" style="height: 5px; background: #e2e8f0;">
                             <div class="progress-bar bg-success" id="wsLiveProgressBar" role="progressbar" style="width: <?= (int) $snap['percent'] ?>%; transition: width .4s ease;"></div>
                         </div>
-                        <div id="wsLiveArrivalBanner" class="d-none mb-2 px-2.5 py-1 rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.69rem;"></div>
+                        <div id="wsLiveArrivalBanner" class="d-none mb-2 px-2 py-1 rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.69rem;"></div>
                         <div class="mb-2">
-                            <input type="search" id="wsLiveSearchInput" class="form-control form-control-sm rounded-pill bg-white" style="height: 25px; font-size: 0.7rem; padding: 0.1rem 0.75rem;" placeholder="Cari nama peserta (mendukung 100+ peserta)..." autocomplete="off">
+                            <input type="search" id="wsLiveSearchInput" class="form-control form-control-sm rounded-pill bg-white ws-ev-touch-input" style="min-height: 36px; font-size: 0.8rem; padding: 0.25rem 0.85rem;" placeholder="Cari nama peserta (mendukung 100+ peserta)..." autocomplete="off">
                         </div>
                         <div class="row g-2">
-                            <div class="col-6">
+                            <div class="col-12 col-sm-6">
                                 <div class="fw-semibold text-success mb-1" style="font-size: 0.67rem;">
                                     <i class="fas fa-check-circle me-1"></i>Sudah Presensi (<span id="wsLiveAttCount"><?= (int) $snap['attended_total'] ?></span>)
                                 </div>
@@ -210,7 +210,7 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                                     <?php endforeach; endif; ?>
                                 </div>
                             </div>
-                            <div class="col-6">
+                            <div class="col-12 col-sm-6">
                                 <div class="fw-semibold text-muted mb-1" style="font-size: 0.67rem;">
                                     <i class="far fa-clock me-1"></i>Belum Presensi (<span id="wsLiveUnattCount"><?= (int) $snap['unattended_total'] ?></span>)
                                 </div>
@@ -227,7 +227,7 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         </div>
                     </div>
 
-                    <button type="button" onclick="wsCopyPresensiLink(this)" class="btn btn-light border rounded-pill w-100 py-1.5 px-3 d-flex align-items-center justify-content-between gap-2 text-start" style="font-size: 0.7rem;" title="Klik untuk menyalin tautan auto check-in">
+                    <button type="button" onclick="wsCopyPresensiLink(this)" class="btn btn-light border rounded-pill w-100 py-2 px-3 d-flex align-items-center justify-content-between gap-2 text-start" style="font-size: 0.74rem; min-height: 40px;" title="Klik untuk menyalin tautan auto check-in">
                         <span class="text-truncate text-muted font-monospace"><?= esc($checkinDirectUrl) ?></span>
                         <span class="badge bg-primary-subtle text-primary rounded-pill flex-shrink-0"><i class="fas fa-link me-1"></i>Salin Link</span>
                     </button>
@@ -355,7 +355,7 @@ window.wsDownloadPresenterQr = function () {
     var lastSignature = null;
     var seededKnown = false;
     var knownAttendedIds = new Set();
-    var latestData = <?= json_encode($snap, JSON_UNESCAPED_UNICODE) ?>;
+    var latestData = <?= json_encode($snap, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var showAllAtt = false;
     var showAllUnatt = false;
     var bannerTimer = null;

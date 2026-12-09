@@ -449,12 +449,13 @@
             headerCells.forEach(function (th, idx) {
                 var label = headers[idx].toLowerCase();
                 var hasCheckbox = !!th.querySelector('input[type="checkbox"]');
+                var isNoSort = th.getAttribute('data-nosort') === '1' || th.classList.contains('no-sort');
                 var isActionCol = (label === 'aksi' || label === 'aksi cepat' || label === 'aksi manajemen' || label === 'tindakan' || label === 'action' || label === 'opsi');
-                if (!hasCheckbox && !isActionCol) {
+                if (!hasCheckbox && !isActionCol && !isNoSort) {
                     sortableCols.push(idx);
-                    if (label !== '') {
-                        exportableCols.push(idx);
-                    }
+                }
+                if (!hasCheckbox && !isActionCol && !th.classList.contains('no-export') && label !== '') {
+                    exportableCols.push(idx);
                 }
             });
 
@@ -1112,6 +1113,17 @@
         document.addEventListener('click', function (ev) {
             var trigger = ev.target && ev.target.closest ? ev.target.closest('.ws-user-trigger[data-ws-user-id]') : null;
             if (!trigger) return;
+            ev.preventDefault();
+            var uid = parseInt(trigger.getAttribute('data-ws-user-id') || '0', 10);
+            if (uid > 0) {
+                openUserProfileModal(uid);
+            }
+        });
+
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'Enter' && ev.key !== ' ') return;
+            var trigger = ev.target && ev.target.closest ? ev.target.closest('.ws-user-trigger[data-ws-user-id]') : null;
+            if (!trigger || trigger.tagName === 'BUTTON' || trigger.tagName === 'A') return;
             ev.preventDefault();
             var uid = parseInt(trigger.getAttribute('data-ws-user-id') || '0', 10);
             if (uid > 0) {

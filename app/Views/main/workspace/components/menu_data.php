@@ -308,7 +308,7 @@ if ($isAdmin) {
         ['Testimoni Pengguna', route_to('workspace.admin.landing.testimonials'), 'fas fa-comments', null, 'bg-success'],
         ['Tim Inovator', route_to('workspace.admin.landing.team'), 'fas fa-user-friends', null, 'bg-success'],
         ['Widget WhatsApp Helpdesk', route_to('workspace.admin.landing.helpdesk'), 'fab fa-whatsapp', null, 'bg-success'],
-        ['Item Unggulan & Hero Berita', route_to('workspace.admin.landing.spotlight'), 'fas fa-star', null, 'bg-warning text-dark'],
+        ['Berita Unggulan & Hero Carousel', route_to('workspace.admin.landing.spotlight'), 'fas fa-star', null, 'bg-warning text-dark'],
     ], false);
 
     // 4. Kelola Arena Belajar (Admin & Super Admin Only)
@@ -325,7 +325,24 @@ if ($isAdmin) {
         ['Buat Event Baru', route_to('workspace.admin.events.create'), 'fas fa-plus-circle', null, 'bg-success'],
     ], false);
 
-    // 6. Kelola Berita & Informasi (Admin & Super Admin Only)
+    // 6. Kelola Regulasi PBJ (Admin & Super Admin Only)
+    $addGroup('admin-regulations', 'Kelola Regulasi PBJ', 'fas fa-gavel', [
+        ['Daftar Regulasi', route_to('workspace.admin.regulations'), 'fas fa-gavel', null, 'bg-primary'],
+        ['Kategori & Cover Regulasi', route_to('workspace.admin.regulations.categories'), 'fas fa-folder-open', null, 'bg-info'],
+        ['Relasi Silsilah Hukum', route_to('workspace.admin.regulations.relations'), 'fas fa-project-diagram', null, 'bg-secondary'],
+        ['Tahapan Pengadaan', route_to('workspace.admin.regulations.stages'), 'fas fa-list-ol', null, 'bg-success'],
+        ['Kompetensi & Log Unduhan', route_to('workspace.admin.regulations.competencies'), 'fas fa-user-graduate', null, 'bg-primary'],
+    ], false);
+
+    // 7. Kelola Bunga Rampai (Admin & Super Admin Only)
+    $addGroup('admin-knowledge', 'Kelola Bunga Rampai', 'fas fa-book-reader', [
+        ['Studio Bunga Rampai', route_to('workspace.admin.knowledge'), 'fas fa-book-reader', null, 'bg-primary'],
+        ['Media & Galeri Visual', route_to('workspace.admin.knowledge.media'), 'fas fa-photo-video', null, 'bg-info'],
+        ['Kategori Pengetahuan', route_to('workspace.admin.knowledge.categories'), 'fas fa-folder', null, 'bg-secondary'],
+        ['Tagar & Topik PBJ', route_to('workspace.admin.knowledge.tags'), 'fas fa-tags', null, 'bg-success'],
+    ], false);
+
+    // 8. Kelola Berita & Informasi (Admin & Super Admin Only)
     $addGroup('admin-news', 'Kelola Berita PBJ', 'fas fa-newspaper', [
         ['Hub & Artikel Berita', route_to('workspace.admin.news'), 'fas fa-newspaper', null, 'bg-primary'],
         ['Tulis Artikel Baru', route_to('workspace.admin.news.create'), 'fas fa-pen-fancy', null, 'bg-success'],

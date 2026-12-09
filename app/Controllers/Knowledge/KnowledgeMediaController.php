@@ -231,7 +231,7 @@ class KnowledgeMediaController extends BaseKnowledgeController
             'visibility'      => (string) ($this->request->getPost('visibility') ?: 'public'),
             'sort_order'      => (int) ($this->request->getPost('sort_order') ?: 0),
             'featured'        => $this->request->getPost('featured') ? 1 : 0,
-            'carousel_enabled' => $this->request->getPost('carousel_enabled') ? 1 : 0,
+            'carousel_enabled' => 0,
             'created_by'      => $this->currentUserId(),
             'created_at'      => $now,
             'updated_at'      => $now,
@@ -387,7 +387,7 @@ class KnowledgeMediaController extends BaseKnowledgeController
             'visibility'      => (string) ($this->request->getPost('visibility') ?: 'public'),
             'sort_order'      => (int) ($this->request->getPost('sort_order') ?: 0),
             'featured'        => $this->request->getPost('featured') ? 1 : 0,
-            'carousel_enabled' => $this->request->getPost('carousel_enabled') ? 1 : 0,
+            'carousel_enabled' => 0,
             'updated_at'      => $now,
         ];
 

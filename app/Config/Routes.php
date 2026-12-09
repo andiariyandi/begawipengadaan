@@ -553,6 +553,70 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
             $routes->post('(:num)/cabut', 'AdminCertificateController::revoke/$1', ['as' => 'workspace.admin.certificates.revoke']);
             $routes->post('(:num)/hapus-requeue', 'AdminCertificateController::deleteAndRequeue/$1', ['as' => 'workspace.admin.certificates.delete-requeue']);
         });
+
+        // 8. Kelola Regulasi PBJ (Admin & Super Admin Only)
+        $routes->group('regulasi', static function ($routes) {
+            $routes->get('/', 'AdminRegulationController::index', ['as' => 'workspace.admin.regulations']);
+            $routes->post('rekonsiliasi', 'AdminRegulationController::reconcileIntegrity', ['as' => 'workspace.admin.regulations.reconcile']);
+            $routes->get('tambah', 'AdminRegulationController::create', ['as' => 'workspace.admin.regulations.create']);
+            $routes->post('simpan', 'AdminRegulationController::save', ['as' => 'workspace.admin.regulations.save']);
+            $routes->get('(:num)/ubah', 'AdminRegulationController::edit/$1', ['as' => 'workspace.admin.regulations.edit']);
+            $routes->post('(:num)/workflow', 'AdminRegulationController::workflow/$1', ['as' => 'workspace.admin.regulations.workflow']);
+            $routes->post('(:num)/toggle-unggulan', 'AdminRegulationController::toggleFeatured/$1', ['as' => 'workspace.admin.regulations.toggle-featured']);
+            $routes->post('(:num)/hapus', 'AdminRegulationController::delete/$1', ['as' => 'workspace.admin.regulations.delete']);
+            $routes->post('(:num)/versi/simpan', 'AdminRegulationController::addVersion/$1', ['as' => 'workspace.admin.regulations.version.save']);
+            $routes->post('(:num)/versi/aktif', 'AdminRegulationController::setCurrentVersion/$1', ['as' => 'workspace.admin.regulations.version.current']);
+            $routes->post('(:num)/kompetensi/tambah', 'AdminRegulationController::attachCompetency/$1', ['as' => 'workspace.admin.regulations.competency.attach']);
+            $routes->post('(:num)/kompetensi/(:num)/hapus', 'AdminRegulationController::detachCompetency/$1/$2', ['as' => 'workspace.admin.regulations.competency.detach']);
+
+            $routes->get('kategori', 'AdminRegulationController::categories', ['as' => 'workspace.admin.regulations.categories']);
+            $routes->post('kategori/simpan', 'AdminRegulationController::saveCategory', ['as' => 'workspace.admin.regulations.categories.save']);
+            $routes->post('kategori/(:num)/toggle', 'AdminRegulationController::toggleCategory/$1', ['as' => 'workspace.admin.regulations.categories.toggle']);
+            $routes->post('kategori/(:num)/hapus', 'AdminRegulationController::deleteCategory/$1', ['as' => 'workspace.admin.regulations.categories.delete']);
+
+            $routes->get('relasi', 'AdminRegulationController::relations', ['as' => 'workspace.admin.regulations.relations']);
+            $routes->post('relasi/simpan', 'AdminRegulationController::saveRelation', ['as' => 'workspace.admin.regulations.relations.save']);
+            $routes->post('relasi/(:num)/hapus', 'AdminRegulationController::deleteRelation/$1', ['as' => 'workspace.admin.regulations.relations.delete']);
+
+            $routes->get('tahapan', 'AdminRegulationController::stages', ['as' => 'workspace.admin.regulations.stages']);
+            $routes->post('tahapan/simpan', 'AdminRegulationController::saveStage', ['as' => 'workspace.admin.regulations.stages.save']);
+            $routes->post('tahapan/(:num)/toggle', 'AdminRegulationController::toggleStage/$1', ['as' => 'workspace.admin.regulations.stages.toggle']);
+            $routes->post('tahapan/(:num)/hapus', 'AdminRegulationController::deleteStage/$1', ['as' => 'workspace.admin.regulations.stages.delete']);
+
+            $routes->get('kompetensi', 'AdminRegulationController::competencies', ['as' => 'workspace.admin.regulations.competencies']);
+            $routes->post('kompetensi/simpan', 'AdminRegulationController::saveCompetency', ['as' => 'workspace.admin.regulations.competencies.save']);
+            $routes->post('kompetensi/(:num)/toggle', 'AdminRegulationController::toggleCompetency/$1', ['as' => 'workspace.admin.regulations.competencies.toggle']);
+            $routes->post('kompetensi/(:num)/hapus', 'AdminRegulationController::deleteCompetency/$1', ['as' => 'workspace.admin.regulations.competencies.delete']);
+
+            $routes->get('log-unduhan', 'AdminRegulationController::downloadLogs', ['as' => 'workspace.admin.regulations.download-logs']);
+            $routes->get('(:num)', 'AdminRegulationController::detail/$1', ['as' => 'workspace.admin.regulations.detail']);
+        });
+
+        // 9. Kelola Bunga Rampai & Manajemen Pengetahuan (Admin & Super Admin Only)
+        $routes->group('bunga-rampai', static function ($routes) {
+            $routes->get('/', 'AdminKnowledgeController::index', ['as' => 'workspace.admin.knowledge']);
+            $routes->post('rekonsiliasi', 'AdminKnowledgeController::reconcileIntegrity', ['as' => 'workspace.admin.knowledge.reconcile']);
+            $routes->get('tambah', 'AdminKnowledgeController::create', ['as' => 'workspace.admin.knowledge.create']);
+            $routes->post('simpan', 'AdminKnowledgeController::save', ['as' => 'workspace.admin.knowledge.save']);
+            $routes->get('(:num)/ubah', 'AdminKnowledgeController::edit/$1', ['as' => 'workspace.admin.knowledge.edit']);
+            $routes->post('(:num)/toggle-status', 'AdminKnowledgeController::toggleStatus/$1', ['as' => 'workspace.admin.knowledge.toggle-status']);
+            $routes->post('(:num)/toggle-unggulan', 'AdminKnowledgeController::toggleFeatured/$1', ['as' => 'workspace.admin.knowledge.toggle-featured']);
+            $routes->post('(:num)/hapus', 'AdminKnowledgeController::delete/$1', ['as' => 'workspace.admin.knowledge.delete']);
+
+            $routes->get('media', 'AdminKnowledgeController::media', ['as' => 'workspace.admin.knowledge.media']);
+            $routes->post('media/simpan', 'AdminKnowledgeController::saveMedia', ['as' => 'workspace.admin.knowledge.media.save']);
+            $routes->post('media/(:num)/toggle-unggulan', 'AdminKnowledgeController::toggleMediaFeatured/$1', ['as' => 'workspace.admin.knowledge.media.toggle-featured']);
+            $routes->post('media/(:num)/hapus', 'AdminKnowledgeController::deleteMedia/$1', ['as' => 'workspace.admin.knowledge.media.delete']);
+
+            $routes->get('kategori', 'AdminKnowledgeController::categories', ['as' => 'workspace.admin.knowledge.categories']);
+            $routes->post('kategori/simpan', 'AdminKnowledgeController::saveCategory', ['as' => 'workspace.admin.knowledge.categories.save']);
+            $routes->post('kategori/(:num)/toggle', 'AdminKnowledgeController::toggleCategory/$1', ['as' => 'workspace.admin.knowledge.categories.toggle']);
+            $routes->post('kategori/(:num)/hapus', 'AdminKnowledgeController::deleteCategory/$1', ['as' => 'workspace.admin.knowledge.categories.delete']);
+
+            $routes->get('tagar', 'AdminKnowledgeController::tags', ['as' => 'workspace.admin.knowledge.tags']);
+            $routes->post('tagar/simpan', 'AdminKnowledgeController::saveTag', ['as' => 'workspace.admin.knowledge.tags.save']);
+            $routes->post('tagar/(:num)/hapus', 'AdminKnowledgeController::deleteTag/$1', ['as' => 'workspace.admin.knowledge.tags.delete']);
+        });
     });
 
     // Universal SIRUP Compliance Engine v3.1 (Audit RUP Otomatis)

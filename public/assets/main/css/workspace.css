@@ -1608,6 +1608,47 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
     color: #082f5c !important;
 }
 
+/* General Bootstrap 5.0-beta3 Polyfills for Non-Badge Components & Event Mobile UX */
+.bg-primary-subtle {
+    background-color: #eff6ff !important;
+    color: #082f5c !important;
+}
+
+.bg-success-subtle {
+    background-color: #ecfdf5 !important;
+    color: #065f46 !important;
+}
+
+.bg-warning-subtle {
+    background-color: #fffbeb !important;
+    color: #92400e !important;
+}
+
+.bg-danger-subtle {
+    background-color: #fef2f2 !important;
+    color: #991b1b !important;
+}
+
+.bg-info-subtle {
+    background-color: #f0f9ff !important;
+    color: #0369a1 !important;
+}
+
+.rounded-4 {
+    border-radius: 1rem !important;
+}
+
+.object-fit-cover {
+    object-fit: cover !important;
+}
+
+.btn-xs {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.74rem;
+    line-height: 1.3;
+    border-radius: 0.42rem;
+}
+
 .badge.text-primary,
 .badge.bg-primary-subtle,
 .badge.bg-primary-subtle.text-primary,
@@ -2936,11 +2977,12 @@ body.ws-focus-mode .ws-focus-banner {
     }
 
     body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td {
-        display: flex !important;
-        align-items: flex-start !important;
-        justify-content: space-between !important;
-        gap: 12px !important;
-        padding: 6px 0 !important;
+        display: grid !important;
+        grid-template-columns: 38% minmax(0, 1fr) !important;
+        align-items: start !important;
+        column-gap: 12px !important;
+        row-gap: 4px !important;
+        padding: 7px 0 !important;
         border-top: 0 !important;
         border-bottom: 1px dashed #f1f5f9 !important;
         text-align: right !important;
@@ -2950,10 +2992,12 @@ body.ws-focus-mode .ws-focus-banner {
     }
 
     body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td > * {
-        max-width: 60%;
+        grid-column: 2;
+        max-width: 100%;
         min-width: 0;
         overflow-wrap: anywhere;
         text-align: right;
+        justify-self: end;
     }
 
     body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td:last-child {
@@ -2962,6 +3006,8 @@ body.ws-focus-mode .ws-focus-banner {
     }
 
     body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td[data-label]::before {
+        grid-column: 1;
+        grid-row: 1 / span 12;
         content: attr(data-label);
         font-size: 11px;
         font-weight: 700;
@@ -2969,16 +3015,19 @@ body.ws-focus-mode .ws-focus-banner {
         text-transform: uppercase;
         letter-spacing: 0.3px;
         text-align: left;
-        flex: 0 0 38%;
-        max-width: 38%;
         line-height: 1.35;
     }
 
     body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td.ws-mob-cell-actions {
+        display: flex !important;
         justify-content: flex-end !important;
         flex-wrap: wrap !important;
         gap: 6px !important;
         padding-top: 8px !important;
+    }
+
+    body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td.ws-mob-cell-actions:empty {
+        display: none !important;
     }
 
     body.workspace-body .workspace-shell table.ws-mob-card-table > tbody > tr > td.ws-mob-cell-actions > * {
@@ -6094,7 +6143,7 @@ a.wsp-cls-item:hover {
 
 .wsp-class-grid--quad .wsp-class-card__actions {
     gap: 5px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
 }
 
 .wsp-class-grid--quad .wsp-class-card__actions > .btn,
@@ -7743,6 +7792,124 @@ a.wsp-cls-item:hover {
     .transcript-table th,
     .transcript-table td {
         border-color: #333333 !important;
+    }
+}
+
+/* ==========================================================================
+   32. MOBILE APP-LIKE POLISH FOR AGENDA & EVENT WORKSPACE (< 768px / < 992px)
+   ========================================================================== */
+.wsp-hero__desc--unclamped {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    overflow: visible !important;
+}
+
+.ws-tabs-scroll-wrap {
+    position: relative;
+}
+
+@media (max-width: 991.98px) {
+    .ws-mob-sticky-bar {
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        z-index: 1040;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(12, 90, 166, 0.16);
+        border-radius: 16px;
+        padding: 8px 12px;
+        box-shadow: 0 10px 28px rgba(5, 34, 68, 0.16);
+    }
+
+    body.has-ws-sticky-dock .workspace-shell {
+        padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    body.has-ws-sticky-dock .bp-wa-widget,
+    body.has-ws-sticky-dock .scroll-to-top {
+        bottom: calc(134px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    /* Prevent iOS Safari auto-zoom on form controls & enforce 44px touch targets */
+    .workspace-body .wsp-search-wrap .form-control,
+    .workspace-body .wsp-sort-select,
+    .workspace-body .wsp-checkin-input,
+    .workspace-body .ws-dt-search-input,
+    .workspace-body .ws-dt-select,
+    .workspace-body #wsQrManualInput,
+    .workspace-body #wsLiveSearchInput,
+    .workspace-body .ws-ev-touch-input {
+        font-size: 16px !important;
+        min-height: 44px !important;
+    }
+
+    .workspace-body .wsp-tabs {
+        -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+        mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+    }
+
+    .workspace-body .wsp-tabs .nav-link,
+    .workspace-body .wsp-checkin-submit,
+    .workspace-body .ws-dt-export-btn,
+    .workspace-body .ws-page-btn,
+    .workspace-body .btn-xs,
+    .workspace-body .wsp-class-card__actions > .btn,
+    .workspace-body .wsp-class-card__actions > a.btn {
+        min-height: 44px !important;
+        min-width: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .workspace-body .wsp-unified-bar--sticky {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: #ffffff;
+    }
+
+    .workspace-body .ws-ev-stepper-mobile-hint {
+        scroll-snap-type: x proximity;
+        -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+        mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+    }
+
+    .workspace-body .ws-ev-stepper-mobile-hint .wsp-ev-step {
+        scroll-snap-align: center;
+    }
+
+    .workspace-body .ws-qz-option {
+        min-height: 48px !important;
+        padding: 11px 12px !important;
+        align-items: center !important;
+        cursor: pointer;
+    }
+
+    .workspace-body .ws-qz-option .form-check-input {
+        width: 20px;
+        height: 20px;
+        margin-top: 0;
+        flex-shrink: 0;
+    }
+
+    /* Quick 3-segment attendance controls in Admin Studio mobile card */
+    .workspace-body .ws-mob-att-segments {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+    }
+
+    .workspace-body .ws-mob-att-segments .btn {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
     }
 }
 

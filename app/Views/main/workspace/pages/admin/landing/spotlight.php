@@ -51,38 +51,36 @@
     <div class="alert alert-info border-0 bg-info-subtle text-dark py-2 px-3 small mb-3 rounded-3">
         <i class="fas fa-info-circle text-info me-1"></i>
         <?php if (! empty($supportsCarousel)): ?>
-            <strong>Berita PBJ</strong> masih menampilkan <strong>Hero Slider Carousel</strong> di halaman utama Berita. Mengaktifkan <em>Unggulan</em> atau <em>Hero Carousel</em> otomatis menempatkan berita tersebut pada <strong>No. Urut Pertama (#1)</strong>, diikuti berita terbit terbaru.
+            <strong>Berita PBJ</strong> adalah satu-satunya modul konten yang menampilkan <strong>Hero Slider Carousel</strong> di halaman Berita. Mengaktifkan <em>Unggulan</em> atau <em>Hero Carousel</em> otomatis menempatkan berita pada <strong>No. Urut Pertama (#1)</strong>, diikuti berita terbaru.
         <?php else: ?>
-            Modul <strong><?= esc($spotTabs[$tab] ?? $tab) ?></strong> tidak lagi memakai Hero Carousel; pengaturan di sini berfokus pada <strong>Item Unggulan</strong>. Saat diaktifkan sebagai <em>Unggulan</em>, item otomatis menempati <strong>No. Urut Pertama (#1)</strong> di galeri/katalog publik, diikuti item tanggal terbaru.
+            Modul <strong><?= esc($spotTabs[$tab] ?? $tab) ?></strong> tidak memakai Hero Carousel atau blok Spotlight terpisah. Tombol <strong>Unggulan</strong> di bawah hanya menentukan <strong>urutan tampil paling awal (#1, #2, ...)</strong> di dalam galeri/katalog publik.
         <?php endif; ?>
     </div>
 
-    <form action="<?= route_to('workspace.admin.landing.spotlight.settings') ?>" method="post" class="row g-2 align-items-end pt-2 border-top">
-        <?= csrf_field() ?>
-        <input type="hidden" name="group" value="<?= esc($cfgGroup, 'attr') ?>">
-        <div class="col-md-5">
-            <label class="form-label small fw-bold text-navy mb-1">
-                <?= ! empty($supportsCarousel) ? 'Mode Hero Carousel & Tampilan Berita' : 'Mode Prioritas Tampil (' . esc($spotTabs[$tab] ?? $tab) . ')' ?>
-            </label>
-            <select name="spotlight_mode" class="form-select form-select-sm">
-                <option value="all" <?= ($cfg['spotlight_mode'] ?? 'all') === 'all' ? 'selected' : '' ?>>Semua Terbit Terbaru (Unggulan di Urutan #1)</option>
-                <option value="featured_only" <?= ($cfg['spotlight_mode'] ?? '') === 'featured_only' ? 'selected' : '' ?>>Hanya Item Unggulan Terpilih</option>
-                <?php if (! empty($supportsCarousel)): ?>
+    <?php if (! empty($supportsCarousel)): ?>
+        <form action="<?= route_to('workspace.admin.landing.spotlight.settings') ?>" method="post" class="row g-2 align-items-end pt-2 border-top">
+            <?= csrf_field() ?>
+            <input type="hidden" name="group" value="<?= esc($cfgGroup, 'attr') ?>">
+            <div class="col-md-5">
+                <label class="form-label small fw-bold text-navy mb-1">Mode Hero Carousel &amp; Tampilan Berita</label>
+                <select name="spotlight_mode" class="form-select form-select-sm">
+                    <option value="all" <?= ($cfg['spotlight_mode'] ?? 'all') === 'all' ? 'selected' : '' ?>>Semua Terbit Terbaru (Unggulan di Urutan #1)</option>
+                    <option value="featured_only" <?= ($cfg['spotlight_mode'] ?? '') === 'featured_only' ? 'selected' : '' ?>>Hanya Berita Unggulan Terpilih</option>
                     <option value="carousel_only" <?= ($cfg['spotlight_mode'] ?? '') === 'carousel_only' ? 'selected' : '' ?>>Hanya Berita Hero Carousel Terpilih</option>
-                <?php endif; ?>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label class="form-label small fw-bold text-navy mb-1">Maksimal Item Sorotan (3–15)</label>
-            <input type="number" name="spotlight_limit" class="form-control form-control-sm" min="3" max="15" value="<?= (int) ($cfg['spotlight_limit'] ?? 6) ?>">
-        </div>
-        <div class="col-md-4 text-md-end">
-            <button type="submit" class="btn btn-primary btn-sm rounded-3 px-3 fw-semibold"
-                    data-confirm="Terapkan konfigurasi prioritas item unggulan di portal publik?" data-title="Simpan Pengaturan" data-type="info" data-btn-text="Simpan">
-                <i class="fas fa-save me-1"></i> Simpan Pengaturan
-            </button>
-        </div>
-    </form>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-bold text-navy mb-1">Maksimal Slide Hero Berita (3–15)</label>
+                <input type="number" name="spotlight_limit" class="form-control form-control-sm" min="3" max="15" value="<?= (int) ($cfg['spotlight_limit'] ?? 6) ?>">
+            </div>
+            <div class="col-md-4 text-md-end">
+                <button type="submit" class="btn btn-primary btn-sm rounded-3 px-3 fw-semibold"
+                        data-confirm="Terapkan konfigurasi Hero Carousel Berita di portal publik?" data-title="Simpan Pengaturan" data-type="info" data-btn-text="Simpan">
+                    <i class="fas fa-save me-1"></i> Simpan Pengaturan
+                </button>
+            </div>
+        </form>
+    <?php endif; ?>
 </div>
 
 <div class="wsh-panel">

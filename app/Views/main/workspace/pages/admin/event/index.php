@@ -63,10 +63,10 @@ $kpis = [
     ['title' => 'Kehadiran Tercatat', 'val' => (int) ($summary['attended'] ?? 0), 'sub' => 'Peserta berstatus Hadir (present)', 'ico' => 'solar:qr-code-bold-duotone', 'tone' => 'is-amber'],
 ];
 ?>
-<div class="row g-3 mb-4">
+<div class="row g-2 g-md-3 mb-4">
     <?php foreach ($kpis as $k): ?>
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="wsh-panel p-3 h-100 d-flex align-items-center gap-3">
+        <div class="col-6 col-xl-3">
+            <div class="wsh-panel p-2 p-md-3 h-100 d-flex align-items-center gap-2 gap-md-3">
                 <div class="wsh-kpi-card__ico <?= esc($k['tone']) ?>" style="flex-shrink:0;">
                     <iconify-icon icon="<?= esc($k['ico']) ?>"></iconify-icon>
                 </div>
@@ -109,7 +109,7 @@ $kpis = [
         <table class="table align-middle mb-0 ws-mob-card-table" id="wsEvAdminTable" data-page-size="10" data-ws-title="Daftar Event dan Agenda PBJ">
             <thead>
                 <tr>
-                    <th width="78">Sampul</th>
+                    <th width="78" data-nosort="1" class="no-sort no-export">Sampul</th>
                     <th>Judul Event</th>
                     <th>Tipe &amp; Moda</th>
                     <th>Jadwal &amp; Pendaftaran</th>

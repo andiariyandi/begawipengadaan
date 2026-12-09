@@ -77,6 +77,20 @@ $downloadUrl = $catalogType === 'templates' && ! empty($item['slug'])
 <section class="evt-detail-section evt-d-section evt-d-section--compact kr-detail-section">
     <div class="container">
 
+        <!-- Compact Sticky Mobile App Bar (< 768px) -->
+        <div class="evt-mob-appbar evt-mob-appbar--sticky d-md-none">
+            <a href="<?= esc($catalogUrl, 'attr') ?>" class="evt-mob-appbar__back" aria-label="Kembali ke <?= esc($catalogTitle) ?>">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;"><?= esc($catalogTitle) ?></span>
+                <p class="evt-mob-appbar__title text-truncate"><?= esc($itemTitle) ?></p>
+            </div>
+            <button type="button" class="evt-mob-appbar__back" onclick="window.krCopyShare('<?= esc($shareUrl, 'js') ?>', this)" aria-label="Bagikan Tautan" title="Salin Tautan">
+                <i class="fas fa-share-alt text-primary"></i>
+            </button>
+        </div>
+
         <!-- Breadcrumb (Hidden on Mobile < 768px) -->
         <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
             <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
@@ -392,8 +406,7 @@ $downloadUrl = $catalogType === 'templates' && ! empty($item['slug'])
 
 <script>
 window.krCopyShare = function (url, btn) {
-    if (!navigator.clipboard) return;
-    navigator.clipboard.writeText(url).then(function () {
+    var done = function () {
         if (typeof window.lpShowToast === 'function') {
             window.lpShowToast('Tautan materi berhasil disalin ke papan klip!', 'success');
         }
@@ -401,7 +414,20 @@ window.krCopyShare = function (url, btn) {
         var orig = btn.innerHTML;
         btn.innerHTML = '<i class="fas fa-check text-success"></i>';
         setTimeout(function () { btn.innerHTML = orig; }, 1600);
-    });
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(function () {});
+        return;
+    }
+    var tmp = document.createElement('input');
+    tmp.value = url;
+    document.body.appendChild(tmp);
+    tmp.select();
+    try {
+        document.execCommand('copy');
+        done();
+    } catch (e) {}
+    document.body.removeChild(tmp);
 };
 </script>
 

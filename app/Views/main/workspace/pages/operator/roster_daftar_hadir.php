@@ -50,6 +50,21 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
             font-weight: 700;
             text-align: center;
         }
+        @media screen and (max-width: 767.98px) {
+            .roster-sheet {
+                margin: 0.75rem auto;
+                padding: 1rem;
+                border-radius: 10px;
+            }
+            .kop-instansi {
+                flex-direction: column;
+                text-align: center;
+                gap: 0.5rem !important;
+            }
+            .kop-logo {
+                width: 60px;
+            }
+        }
         @media print {
             body {
                 background: #ffffff !important;
@@ -83,12 +98,12 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
         : route_to('workspace.operator.events.participants', (string) ($e['id'] ?? 0)));
     $resolvedBackLbl = $backLabel ?? ($isAdminRoster ? 'Kembali ke Studio Peserta' : 'Kembali ke Antrean');
     ?>
-    <div class="roster-sheet py-3 px-4 mb-3 d-flex justify-content-between align-items-center no-print">
-        <a href="<?= esc($resolvedBackUrl, 'attr') ?>" class="btn btn-outline-secondary rounded-pill px-3">
+    <div class="roster-sheet py-3 px-3 px-md-4 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2 no-print">
+        <a href="<?= esc($resolvedBackUrl, 'attr') ?>" class="btn btn-outline-secondary rounded-pill px-3" style="min-height: 44px; display: inline-flex; align-items: center;">
             <i class="fas fa-arrow-left me-1"></i> <?= esc($resolvedBackLbl) ?>
         </a>
         <div class="d-flex align-items-center gap-2">
-            <button type="button" onclick="window.print()" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">
+            <button type="button" onclick="window.print()" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm" style="min-height: 44px;">
                 <i class="fas fa-print me-1"></i> Cetak Dokumen / Simpan PDF
             </button>
         </div>
@@ -121,37 +136,37 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
         <div class="row g-2 mb-4 p-3 bg-light rounded-3 border" style="font-size: 0.82rem;">
             <div class="col-md-6">
                 <div class="d-flex">
-                    <span class="text-muted" style="width: 140px;">Nama Kegiatan</span>
+                    <span class="text-muted flex-shrink-0" style="width: 125px;">Nama Kegiatan</span>
                     <strong>: <?= esc($e['title'] ?? '-') ?></strong>
                 </div>
             </div>
             <div class="col-md-6">
                 <div class="d-flex">
-                    <span class="text-muted" style="width: 140px;">Tanggal Pelaksanaan</span>
+                    <span class="text-muted flex-shrink-0" style="width: 125px;">Tanggal Pelaksanaan</span>
                     <span>: <?= !empty($e['start_at']) ? date('d F Y', strtotime($e['start_at'])) : '-' ?></span>
                 </div>
             </div>
             <div class="col-md-6">
                 <div class="d-flex">
-                    <span class="text-muted" style="width: 140px;">Tipe / Moda</span>
+                    <span class="text-muted flex-shrink-0" style="width: 125px;">Tipe / Moda</span>
                     <span>: <?= esc(ucfirst((string) ($e['type'] ?? 'Webinar'))) ?> (<?= esc(ucfirst((string) ($e['mode'] ?? 'Online'))) ?>)</span>
                 </div>
             </div>
             <div class="col-md-6">
                 <div class="d-flex">
-                    <span class="text-muted" style="width: 140px;">Waktu Kegiatan</span>
+                    <span class="text-muted flex-shrink-0" style="width: 125px;">Waktu Kegiatan</span>
                     <span>: <?= !empty($e['start_at']) ? date('H:i', strtotime($e['start_at'])) : '09:00' ?> s.d. <?= !empty($e['end_at']) ? date('H:i', strtotime($e['end_at'])) . ' WIB' : 'Selesai' ?></span>
                 </div>
             </div>
             <div class="col-md-6">
-                <div class="d-flex">
-                    <span class="text-muted" style="width: 140px;">Lokasi / Tautan</span>
-                    <span class="text-truncate">: <?= esc($e['location_or_link'] ?? 'Portal Belajar PBJ Lampung') ?></span>
+                <div class="d-flex min-w-0">
+                    <span class="text-muted flex-shrink-0" style="width: 125px;">Lokasi / Tautan</span>
+                    <span class="text-truncate min-w-0">: <?= esc($e['location_or_link'] ?? 'Portal Belajar PBJ Lampung') ?></span>
                 </div>
             </div>
             <div class="col-md-6">
                 <div class="d-flex">
-                    <span class="text-muted" style="width: 140px;">Tingkat Kehadiran</span>
+                    <span class="text-muted flex-shrink-0" style="width: 125px;">Tingkat Kehadiran</span>
                     <strong class="text-success">: <?= (int) ($stats['present'] ?? 0) ?> / <?= (int) ($stats['total'] ?? 0) ?> Hadir (<?= (float) ($stats['attendance_rate'] ?? 0) ?>%)</strong>
                 </div>
             </div>

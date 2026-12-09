@@ -82,7 +82,7 @@ class ArticleController extends BaseKnowledgeController
             'workflow_status'  => $status,
             'visibility'       => (string) ($this->request->getPost('visibility') ?: 'internal'),
             'featured'         => $this->request->getPost('featured') ? 1 : 0,
-            'carousel_enabled' => $this->request->getPost('carousel_enabled') ? 1 : 0,
+            'carousel_enabled' => 0,
             'carousel_order'   => $this->request->getPost('carousel_order') !== null && $this->request->getPost('carousel_order') !== ''
                 ? (int) $this->request->getPost('carousel_order') : null,
             'reading_time'     => (int) ($this->request->getPost('reading_time') ?: 5),
@@ -177,7 +177,7 @@ class ArticleController extends BaseKnowledgeController
             'workflow_status'  => $status,
             'visibility'       => (string) ($this->request->getPost('visibility') ?: 'internal'),
             'featured'         => $this->request->getPost('featured') ? 1 : 0,
-            'carousel_enabled' => $this->request->getPost('carousel_enabled') ? 1 : 0,
+            'carousel_enabled' => 0,
             'carousel_order'   => $this->request->getPost('carousel_order') !== null && $this->request->getPost('carousel_order') !== ''
                 ? (int) $this->request->getPost('carousel_order') : null,
             'reading_time'     => (int) ($this->request->getPost('reading_time') ?: 5),

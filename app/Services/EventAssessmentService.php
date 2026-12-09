@@ -114,10 +114,12 @@ class EventAssessmentService
                             continue;
                         }
                         $options = [];
+                        $rawToCleanIdx = [];
                         if (isset($q['options']) && is_array($q['options'])) {
-                            foreach ($q['options'] as $opt) {
+                            foreach ($q['options'] as $rawOptIdx => $opt) {
                                 $optText = trim((string) $opt);
                                 if ($optText !== '') {
+                                    $rawToCleanIdx[(int) $rawOptIdx] = count($options);
                                     $options[] = $optText;
                                 }
                             }
@@ -126,8 +128,12 @@ class EventAssessmentService
                             continue;
                         }
 
-                        $answer = (int) ($q['answer'] ?? 0);
-                        if ($answer < 0 || $answer >= count($options)) {
+                        $rawAnswer = (int) ($q['answer'] ?? 0);
+                        if (array_key_exists($rawAnswer, $rawToCleanIdx)) {
+                            $answer = $rawToCleanIdx[$rawAnswer];
+                        } elseif ($rawAnswer >= 0 && $rawAnswer < count($options)) {
+                            $answer = $rawAnswer;
+                        } else {
                             $answer = 0;
                         }
 
@@ -147,7 +153,8 @@ class EventAssessmentService
         if (isset($data['self_paced']) && is_array($data['self_paced'])) {
             $sp = $data['self_paced'];
             $result['self_paced']['enabled'] = ! empty($sp['enabled']);
-            $result['self_paced']['recording_url'] = trim((string) ($sp['recording_url'] ?? ''));
+            $rawRecUrl = trim((string) ($sp['recording_url'] ?? ''));
+            $result['self_paced']['recording_url'] = ($rawRecUrl !== '' && preg_match('#^https?://#i', $rawRecUrl)) ? $rawRecUrl : '';
             $result['self_paced']['recording_title'] = trim((string) ($sp['recording_title'] ?? $default['self_paced']['recording_title']));
             $result['self_paced']['extended_until'] = ! empty($sp['extended_until']) ? trim((string) $sp['extended_until']) : null;
             $result['self_paced']['min_post_test_score'] = max(1, min(100, (int) ($sp['min_post_test_score'] ?? $default['self_paced']['min_post_test_score'])));
@@ -384,9 +391,43 @@ class EventAssessmentService
             return null;
         }
 
-        $allowedExtensions = ['pdf', 'ppt', 'pptx', 'xls', 'xlsx', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'webp'];
+        $maxSizeBytes = 20 * 1024 * 1024; // 20 MB
+        $sizeBytes    = (int) ($file->getSize() ?: 0);
+        if ($sizeBytes <= 0 || $sizeBytes > $maxSizeBytes) {
+            return null;
+        }
+
+        $category          = trim((string) ($metadata['category'] ?? 'materi_tayang'));
+        $imageExtensions   = ['png', 'jpg', 'jpeg', 'webp'];
+        $docExtensions     = ['pdf', 'ppt', 'pptx', 'xls', 'xlsx', 'doc', 'docx'];
+        $allowedExtensions = ($category === 'virtual_background')
+            ? $imageExtensions
+            : array_merge($docExtensions, $imageExtensions);
+
         $ext = strtolower($file->getClientExtension() ?: $file->guessExtension() ?: '');
         if (! in_array($ext, $allowedExtensions, true)) {
+            return null;
+        }
+
+        // Validasi MIME server-side berbasis konten berkas (anti spoof ekstensi)
+        $tmpPath      = $file->getTempName();
+        $detectedMime = '';
+        if ($tmpPath !== '' && is_file($tmpPath) && class_exists(\finfo::class)) {
+            $finfo        = new \finfo(FILEINFO_MIME_TYPE);
+            $detectedMime = strtolower((string) $finfo->file($tmpPath));
+        }
+        if ($detectedMime === '') {
+            $detectedMime = strtolower((string) ($file->getMimeType() ?: $file->getClientMimeType() ?: ''));
+        }
+
+        $blockedMimes = ['text/html', 'application/javascript', 'text/javascript', 'application/x-httpd-php', 'text/x-php', 'text/x-shellscript'];
+        if (in_array($detectedMime, $blockedMimes, true)) {
+            return null;
+        }
+        if (in_array($ext, $imageExtensions, true) && $detectedMime !== '' && ! str_starts_with($detectedMime, 'image/')) {
+            return null;
+        }
+        if ($ext === 'pdf' && $detectedMime !== '' && ! in_array($detectedMime, ['application/pdf', 'application/x-pdf', 'application/octet-stream'], true)) {
             return null;
         }
 
@@ -400,14 +441,15 @@ class EventAssessmentService
             return null;
         }
 
-        $now = date('Y-m-d H:i:s');
+        $now          = date('Y-m-d H:i:s');
         $relativePath = 'uploads/events/materials/' . $storedName;
+        $storedMime   = $detectedMime !== '' ? $detectedMime : ($file->getClientMimeType() ?: 'application/octet-stream');
 
         $metaPayload = [
             'title'       => trim((string) ($metadata['title'] ?? pathinfo($file->getClientName(), PATHINFO_FILENAME))),
             'speaker'     => trim((string) ($metadata['speaker'] ?? '')),
             'notes'       => trim((string) ($metadata['notes'] ?? '')),
-            'category'    => trim((string) ($metadata['category'] ?? 'materi_tayang')),
+            'category'    => $category !== '' ? $category : 'materi_tayang',
             'uploaded_at' => $now,
         ];
 
@@ -417,8 +459,8 @@ class EventAssessmentService
             'original_name'    => $file->getClientName() ?: $storedName,
             'stored_name'      => $storedName,
             'extension'        => $ext,
-            'mime_type'        => $file->getClientMimeType() ?: 'application/octet-stream',
-            'size_bytes'       => (int) ($file->getSize() ?: 0),
+            'mime_type'        => $storedMime,
+            'size_bytes'       => $sizeBytes,
             'visibility'       => 'restricted',
             'lifecycle_status' => 'available',
             'resource_type'    => 'event_material',
@@ -558,15 +600,21 @@ class EventAssessmentService
         // Auto-Presensi untuk Pembelajaran Mandiri Pasca-Acara jika syarat terpenuhi
         if ($quizType === 'post_test' && $isPassed) {
             try {
-                $evRow = $this->db->table('events')->where('id', $eventId)->get()->getRowArray();
-                $cfg   = $this->getAssessmentConfig($eventId);
-                $sp    = $cfg['self_paced'] ?? [];
+                $evRow  = $this->db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
+                $regRow = $this->db->table('event_registrations')->where('id', $registrationId)->get()->getRowArray();
+                $cfg    = $this->getAssessmentConfig($eventId);
+                $sp     = $cfg['self_paced'] ?? [];
 
-                $isPastEvent = ! empty($evRow['end_at']) && (strtotime($evRow['end_at']) < time());
-                $isSelfPaced = ! empty($sp['enabled']);
+                $evStatus        = strtolower(trim((string) ($evRow['status'] ?? '')));
+                $isPastEvent     = $evRow && ! empty($evRow['end_at']) && (strtotime((string) $evRow['end_at']) < time());
+                $isSelfPaced     = ! empty($sp['enabled']);
+                $isNotExpired    = empty($sp['extended_until']) || strtotime((string) $sp['extended_until']) >= time();
+                $hasRegAccess    = $regRow && \App\Services\Communication\EventRegistrationStatus::hasAccess((string) ($regRow['status'] ?? ''));
+                $minSelfScore    = max($passingScore, (int) ($sp['min_post_test_score'] ?? $passingScore));
+                $meetsSelfScore  = ($score >= $minSelfScore);
 
-                if ($isSelfPaced && $isPastEvent) {
-                    $reqPreTest = ! empty($cfg['pre_test']['enabled']) && ! empty($sp['require_pre_test']);
+                if ($evRow && ! in_array($evStatus, ['cancelled', 'draft', 'archived'], true) && $hasRegAccess && $isSelfPaced && $isPastEvent && $isNotExpired && $meetsSelfScore) {
+                    $reqPreTest = ! empty($cfg['pre_test']['enabled']) && ! empty($cfg['pre_test']['questions']) && ! empty($sp['require_pre_test']);
                     $preAttempt = $this->getUserAttempt($eventId, $userId, 'pre_test');
                     $preOk      = (! $reqPreTest) || (! empty($preAttempt));
 
@@ -666,6 +714,7 @@ class EventAssessmentService
             'post_test_scores'  => [],
         ];
 
+        $latestByUser = [];
         foreach ($rows as $r) {
             if (empty($r['metadata'])) {
                 continue;
@@ -674,9 +723,27 @@ class EventAssessmentService
             if (! is_array($meta)) {
                 continue;
             }
-            $type = $meta['quiz_type'] ?? '';
-            $score = (int) ($meta['score'] ?? 0);
-            $isPassed = ! empty($meta['is_passed']);
+            $type = (string) ($meta['quiz_type'] ?? '');
+            if (! in_array($type, ['pre_test', 'post_test'], true)) {
+                continue;
+            }
+            $uidKey = (int) ($meta['user_id'] ?? $r['uploaded_by'] ?? 0);
+            $dedupeKey = $type . ':' . ($uidKey > 0 ? (string) $uidKey : ('row_' . (int) ($r['id'] ?? 0)));
+            $rowId = (int) ($r['id'] ?? 0);
+            if (! isset($latestByUser[$dedupeKey]) || $rowId >= $latestByUser[$dedupeKey]['row_id']) {
+                $latestByUser[$dedupeKey] = [
+                    'row_id'    => $rowId,
+                    'type'      => $type,
+                    'score'     => (int) ($meta['score'] ?? 0),
+                    'is_passed' => ! empty($meta['is_passed']),
+                ];
+            }
+        }
+
+        foreach ($latestByUser as $entry) {
+            $type     = $entry['type'];
+            $score    = $entry['score'];
+            $isPassed = $entry['is_passed'];
 
             if ($type === 'pre_test') {
                 $stats['pre_test_count']++;
@@ -761,10 +828,33 @@ class EventAssessmentService
     }
 
     /**
+     * Kanonik tunggal penentuan apakah mode Pembelajaran Mandiri aktif saat ini.
+     */
+    public static function isSelfPacedCurrentlyActive(array $event, array $config = [], ?int $now = null): bool
+    {
+        $now ??= time();
+        $status = strtolower(trim((string) ($event['status'] ?? '')));
+        if (in_array($status, ['cancelled', 'draft', 'archived'], true)) {
+            return false;
+        }
+        $endTs = ! empty($event['end_at']) ? strtotime((string) $event['end_at']) : 0;
+        if ($endTs <= 0 || $endTs >= $now) {
+            return false;
+        }
+        $sp = $config['self_paced'] ?? [];
+        if (empty($sp['enabled'])) {
+            return false;
+        }
+        $extTs = ! empty($sp['extended_until']) ? strtotime((string) $sp['extended_until']) : null;
+        return $extTs === null || $extTs >= $now;
+    }
+
+    /**
      * Check self-paced learning progress for a participant.
      */
     public function getSelfPacedProgress(int $eventId, int $userId, int $registrationId, bool $isPast = false): array
     {
+        $eventRow  = $this->db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
         $config    = $this->getAssessmentConfig($eventId);
         $selfPaced = $config['self_paced'] ?? [];
         $preTest   = $config['pre_test'] ?? [];
@@ -774,7 +864,16 @@ class EventAssessmentService
         $postAttempt = $this->getUserAttempt($eventId, $userId, 'post_test');
         $materials   = $this->getMaterials($eventId);
 
-        $isSelfPacedEnabled = ! empty($selfPaced['enabled']);
+        $now                = time();
+        $evStatus           = strtolower(trim((string) ($eventRow['status'] ?? '')));
+        $isBlockedEvent     = (! $eventRow || in_array($evStatus, ['cancelled', 'draft', 'archived'], true));
+        $hasCertEnabled     = ($eventRow && ! empty($eventRow['certificate_enabled']));
+        $computedIsPast     = $isPast || ($eventRow && ! empty($eventRow['end_at']) && strtotime((string) $eventRow['end_at']) < $now);
+        $extendedUntil      = ! empty($selfPaced['extended_until']) ? (string) $selfPaced['extended_until'] : null;
+        $extTs              = $extendedUntil !== null ? strtotime($extendedUntil) : null;
+        $isSelfPacedExpired = ($extTs !== null && $extTs < $now);
+
+        $isSelfPacedEnabled = ! empty($selfPaced['enabled']) && ! $isBlockedEvent && ! $isSelfPacedExpired;
 
         // Requirements for self-paced certification
         $isPreTestReq = ! empty($preTest['enabled']) && ! empty($preTest['questions']) && ! empty($selfPaced['require_pre_test']);
@@ -789,7 +888,7 @@ class EventAssessmentService
 
         $hasAccessedMaterials = true; // Materials and recording are available for open self-study
 
-        $isEligible = ($isSelfPacedEnabled && $hasCompletedPreTest && $hasPassedPostTest && $hasAccessedMaterials);
+        $isEligible = ($isSelfPacedEnabled && $computedIsPast && $hasCertEnabled && $hasCompletedPreTest && $hasPassedPostTest && $hasAccessedMaterials);
 
         // Check existing certificate
         $cert = $this->db->table('certificates')
@@ -801,7 +900,10 @@ class EventAssessmentService
 
         return [
             'is_self_paced_enabled'   => $isSelfPacedEnabled,
-            'is_past'                 => $isPast,
+            'is_self_paced_expired'   => $isSelfPacedExpired,
+            'extended_until'          => $extendedUntil,
+            'certificate_enabled'     => $hasCertEnabled,
+            'is_past'                 => $computedIsPast,
             'recording_url'           => $selfPaced['recording_url'] ?? '',
             'recording_title'         => $selfPaced['recording_title'] ?? 'Rekaman Sesi Paparan Narasumber',
             'recording_embed_url'     => self::getYoutubeEmbedUrl($selfPaced['recording_url'] ?? ''),
@@ -826,10 +928,38 @@ class EventAssessmentService
      */
     public function claimSelfPacedCertificate(int $eventId, int $userId, int $registrationId, ?int $actorId = null): array
     {
-        $progress = $this->getSelfPacedProgress($eventId, $userId, $registrationId);
+        $eventRow = $this->db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
+        if (! $eventRow) {
+            throw new \RuntimeException('Agenda tidak ditemukan.');
+        }
+        $evStatus = strtolower(trim((string) ($eventRow['status'] ?? '')));
+        if (in_array($evStatus, ['cancelled', 'draft', 'archived'], true)) {
+            throw new \RuntimeException('Kegiatan telah dibatalkan atau tidak aktif untuk klaim sertifikat.');
+        }
+        if (empty($eventRow['certificate_enabled'])) {
+            throw new \RuntimeException('Sertifikat tidak diaktifkan untuk kegiatan ini.');
+        }
 
+        $regRow = $this->db->table('event_registrations')
+            ->where('id', $registrationId)
+            ->where('event_id', $eventId)
+            ->where('user_id', $userId)
+            ->get()->getRowArray();
+        if (! $regRow || ! \App\Services\Communication\EventRegistrationStatus::hasAccess((string) ($regRow['status'] ?? ''))) {
+            throw new \RuntimeException('Akses peserta belum disetujui atau pendaftaran telah dibatalkan.');
+        }
+
+        $isPast   = ! empty($eventRow['end_at']) && strtotime((string) $eventRow['end_at']) < time();
+        $progress = $this->getSelfPacedProgress($eventId, $userId, $registrationId, $isPast);
+
+        if (! empty($progress['is_self_paced_expired'])) {
+            throw new \RuntimeException('Batas waktu Pembelajaran Mandiri telah berakhir.');
+        }
         if (! $progress['is_self_paced_enabled']) {
             throw new \RuntimeException('Mode Pembelajaran Mandiri tidak diaktifkan pada agenda ini.');
+        }
+        if (! $progress['is_past']) {
+            throw new \RuntimeException('Klaim sertifikat mandiri hanya tersedia setelah agenda selesai.');
         }
 
         if (! $progress['is_eligible_for_cert']) {

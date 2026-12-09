@@ -170,7 +170,7 @@ class HomeController extends BaseController
         $regulations = [];
         try {
             $regBuilder = $db->table('regulations r')
-                ->select('r.*, rc.name AS category_name, rc.slug AS category_slug,
+                ->select('r.*, rc.name AS category_name, rc.slug AS category_slug, rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
                           v.file_id AS current_file_id,
                           COALESCE(rdc.dl_count, 0) AS downloads_count', false)
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
@@ -301,11 +301,13 @@ class HomeController extends BaseController
                 ->orderBy('sort_order', 'ASC')
                 ->get()->getResultArray();
 
-            $stageCountBuilder = $db->table('regulations')
-                ->select('stage_id, COUNT(*) AS cnt')
-                ->where('stage_id IS NOT NULL', null, false);
-            PublicVisibilityGuard::applyPublicWorkflow($stageCountBuilder, '');
-            foreach ($stageCountBuilder->groupBy('stage_id')->get()->getResultArray() as $sr) {
+            $stageCountBuilder = $db->table('regulation_procurement_stages rps')
+                ->select('rps.procurement_stage_id AS stage_id, COUNT(DISTINCT rps.regulation_id) AS cnt')
+                ->join('regulations r', 'r.id = rps.regulation_id')
+                ->where('r.deleted_at', null)
+                ->where('r.workflow_status', 'published')
+                ->where('r.visibility', 'public');
+            foreach ($stageCountBuilder->groupBy('rps.procurement_stage_id')->get()->getResultArray() as $sr) {
                 $stageRegCounts[(int) $sr['stage_id']] = (int) $sr['cnt'];
             }
         } catch (\Throwable) {

@@ -24,16 +24,22 @@ class ArticleModel extends Model
     ];
 
     /**
-     * List untuk dashboard: type=article dengan filter & pencarian.
+     * List untuk dashboard/workspace: filter opsional type (null = semua tipe), status, keyword, kategori.
      */
-    public function listArticles(string $type, ?string $status = null, ?string $keyword = null, ?int $categoryId = null): array
+    public function listArticles(?string $type, ?string $status = null, ?string $keyword = null, ?int $categoryId = null): array
     {
         $builder = $this->db->table('knowledge_articles ka')
-            ->select('ka.*, u.name AS author_name')
+            ->select('ka.*, u.name AS author_name, fa.original_name AS cover_original_name, fatt.original_name AS attachment_original_name')
             ->join('users u', 'u.id = ka.author_id', 'left')
-            ->where('ka.type', $type)
+            ->join('file_assets fa', 'fa.id = ka.cover_file_id AND fa.deleted_at IS NULL', 'left')
+            ->join('file_assets fatt', 'fatt.id = ka.attachment_file_id AND fatt.deleted_at IS NULL', 'left')
             ->where('ka.deleted_at IS NULL', null, false)
+            ->orderBy('ka.featured', 'DESC')
+            ->orderBy('CASE WHEN ka.featured = 1 THEN COALESCE(ka.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
             ->orderBy('ka.updated_at', 'DESC');
+        if ($type !== null && $type !== '') {
+            $builder->where('ka.type', $type);
+        }
         if ($status !== null && $status !== '') {
             $builder->where('ka.workflow_status', $status);
         }
@@ -57,8 +63,12 @@ class ArticleModel extends Model
     public function detail(int $id): ?array
     {
         $row = $this->db->table('knowledge_articles ka')
-            ->select('ka.*, u.name AS author_name, u.email AS author_email')
+            ->select('ka.*, u.name AS author_name, u.email AS author_email,
+                      fa.original_name AS cover_original_name, fa.mime_type AS cover_mime_type, fa.size_bytes AS cover_size_bytes,
+                      fatt.original_name AS attachment_original_name, fatt.mime_type AS attachment_mime_type, fatt.size_bytes AS attachment_size_bytes, fatt.extension AS attachment_extension')
             ->join('users u', 'u.id = ka.author_id', 'left')
+            ->join('file_assets fa', 'fa.id = ka.cover_file_id AND fa.deleted_at IS NULL', 'left')
+            ->join('file_assets fatt', 'fatt.id = ka.attachment_file_id AND fatt.deleted_at IS NULL', 'left')
             ->where('ka.id', $id)
             ->where('ka.deleted_at IS NULL', null, false)
             ->get()->getRowArray();

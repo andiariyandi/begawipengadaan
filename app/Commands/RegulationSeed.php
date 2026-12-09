@@ -469,6 +469,9 @@ class RegulationSeed extends BaseCommand
         }
         CLI::write('  [OK] Inter-regulation relations synced: ' . count($relations), 'green');
 
+        $covCount = \App\Services\Regulation\RegulationService::ensureCategoryCovers(14);
+        CLI::write('  [OK] Category covers generated/synced: ' . $covCount, 'green');
+
         CLI::newLine();
         CLI::write('==================================================================', 'green');
         CLI::write('REGULASI SEEDING COMPLETED SUCCESSFULLY!', 'green');

@@ -178,11 +178,11 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
                 <div id="wsQrAlertBox" class="alert py-2 px-3 small fw-semibold d-none mb-2 rounded-3" role="status"></div>
 
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-                    <label for="wsQrFileInput" class="btn btn-white bg-white border btn-sm rounded-3 fw-semibold flex-grow-1 mb-0" style="font-size: 12px; color: #082f5c; cursor: pointer;">
-                        <i class="fas fa-image me-1 text-primary"></i> Pilih Gambar QR dari Galeri
+                    <label for="wsQrFileInput" class="btn btn-white bg-white border btn-sm rounded-3 fw-semibold flex-grow-1 mb-0 py-2" style="font-size: 13px; color: #082f5c; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="fas fa-image me-1 text-primary"></i> Pilih Gambar QR
                     </label>
                     <input type="file" id="wsQrFileInput" accept="image/*" class="d-none">
-                    <a href="<?= esc(route_to('workspace.participant.attendance'), 'attr') ?>" class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold" style="font-size: 12px;">
+                    <a href="<?= esc(route_to('workspace.participant.attendance'), 'attr') ?>" class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold py-2" style="font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">
                         <i class="fas fa-history me-1"></i> Riwayat
                     </a>
                 </div>
@@ -190,13 +190,13 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
                 <div class="card border shadow-2xs rounded-3 p-3 bg-white">
                     <form id="wsQrCheckinForm" action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="d-flex flex-column gap-2">
                         <?= csrf_field() ?>
-                        <label for="wsQrManualInput" class="form-label mb-0 fw-bold small text-navy" style="font-size: 12px;">
+                        <label for="wsQrManualInput" class="form-label mb-0 fw-bold small text-navy" style="font-size: 12.5px;">
                             Atau Masukkan Kode Presensi Secara Manual
                         </label>
-                        <div class="input-group input-group-sm">
+                        <div class="input-group">
                             <span class="input-group-text bg-light"><i class="fas fa-key text-muted"></i></span>
-                            <input type="text" id="wsQrManualInput" name="attendance_code" class="form-control text-uppercase font-monospace fw-semibold" placeholder="BGW-EVT-XXXXX" required autocomplete="off">
-                            <button type="submit" class="btn btn-primary fw-bold px-3">
+                            <input type="text" id="wsQrManualInput" name="attendance_code" class="form-control text-uppercase font-monospace fw-semibold" placeholder="BGW-EVT-XXXXX" required autocomplete="off" style="min-height: 44px; font-size: 16px;">
+                            <button type="submit" class="btn btn-primary fw-bold px-3" style="min-height: 44px;">
                                 <i class="fas fa-check me-1"></i> Hadir
                             </button>
                         </div>
@@ -266,6 +266,12 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
         qrAlertEl.classList.remove('d-none');
     }
 
+    function resetQrPlaceholder() {
+        if (!qrReaderEl) return;
+        qrReaderEl.innerHTML = '<div class="text-center text-white p-4" id="wsQrCameraPlaceholder"><i class="fas fa-camera fa-2x mb-2 opacity-75"></i><div class="small fw-semibold" id="wsQrStatusText">Menyiapkan kamera...</div></div>';
+        qrStatusEl = document.getElementById('wsQrStatusText');
+    }
+
     function stopScanner() {
         if (nativeScanTimer) { clearInterval(nativeScanTimer); nativeScanTimer = null; }
         if (nativeStream) {
@@ -281,6 +287,7 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
             } catch (e) {}
             html5QrInstance = null;
         }
+        resetQrPlaceholder();
     }
 
     function handleQrDecoded(rawText) {
@@ -368,6 +375,7 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
         loadHtml5QrcodeLib(function (loaded) {
             if (loaded && qrReaderEl) {
                 try {
+                    qrReaderEl.innerHTML = '';
                     html5QrInstance = new window.Html5Qrcode('wsQrReader');
                     html5QrInstance.start(
                         { facingMode: 'environment' },
@@ -387,13 +395,13 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
         });
     }
 
-    if (qrFab && qrModalEl) {
-        qrFab.addEventListener('click', function () {
+    if (qrModalEl) {
+        qrModalEl.addEventListener('show.bs.modal', function () {
+            if (qrModalEl.parentElement !== document.body) {
+                document.body.appendChild(qrModalEl);
+            }
             setWsLandingHub(false);
             if (window.__setBpSideDrawer) window.__setBpSideDrawer(false);
-            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-                bootstrap.Modal.getOrCreateInstance(qrModalEl).show();
-            }
         });
 
         qrModalEl.addEventListener('shown.bs.modal', function () {
@@ -402,6 +410,16 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
 
         qrModalEl.addEventListener('hidden.bs.modal', function () {
             stopScanner();
+        });
+    }
+
+    if (qrFab && qrModalEl) {
+        qrFab.addEventListener('click', function () {
+            setWsLandingHub(false);
+            if (window.__setBpSideDrawer) window.__setBpSideDrawer(false);
+            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(qrModalEl).show();
+            }
         });
     }
 

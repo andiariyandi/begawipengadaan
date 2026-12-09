@@ -4550,25 +4550,6 @@ img, svg, video, iframe {
         text-decoration: none;
     }
 
-    /* Camera QR Scanner Modal Styling */
-    #wsQrScannerModal {
-        z-index: 1075 !important;
-    }
-
-    #wsQrReader {
-        width: 100%;
-        min-height: 230px;
-        border-radius: 14px;
-        overflow: hidden;
-        background: #052244;
-    }
-
-    #wsQrReader video {
-        width: 100% !important;
-        border-radius: 14px;
-        object-fit: cover;
-    }
-
     /* Safe Padding & Anti-Overlap Across Landing & Workspace */
     body.has-bp-bottombar .site-footer {
         padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
@@ -4585,6 +4566,46 @@ img, svg, video, iframe {
     body.has-bp-bottombar #newsCopyToast {
         bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
     }
+}
+
+/* Allow sticky headers/filters inside mobile/desktop viewports without blocking vertical scroll contexts */
+html,
+body.landing-home,
+body.landing-internal {
+    overflow-x: clip !important;
+}
+
+@media (max-width: 767.98px) {
+    .arena-bookmark-btn--icon.arena-bookmark-btn--sm {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+/* Camera QR Scanner Modal Styling (All Viewports — Strictly Above .modal-backdrop z-index: 1100) */
+#wsQrScannerModal {
+    z-index: 1125 !important;
+}
+
+#wsQrScannerModal .modal-dialog {
+    z-index: 1130 !important;
+}
+
+#wsQrReader {
+    width: 100%;
+    min-height: 230px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #052244;
+}
+
+#wsQrReader video {
+    width: 100% !important;
+    height: auto !important;
+    max-height: 55vh;
+    border-radius: 14px;
+    object-fit: cover;
+    display: block;
 }
 
 @media (min-width: 992px) {

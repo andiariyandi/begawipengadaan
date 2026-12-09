@@ -74,9 +74,12 @@ $downloadUrl = site_url('regulasi/' . $regSlug . '/unduh');
 $previewUrl  = site_url('regulasi/' . $regSlug . '/preview');
 $shareUrl    = site_url('regulasi/' . $regSlug);
 
-$resolvedCover = ! empty($regulation['cover_file_id'])
-    ? site_url('file/' . (int) $regulation['cover_file_id'])
-    : (! empty($regulation['cover_image_path']) ? base_url($regulation['cover_image_path']) : null);
+$catCoverId    = (int) ($regulation['category_cover_file_id'] ?? 0);
+$resolvedCover = $catCoverId > 0
+    ? site_url('file/' . $catCoverId)
+    : (! empty($regulation['cover_file_id'])
+        ? site_url('file/' . (int) $regulation['cover_file_id'])
+        : (! empty($regulation['cover_image_path']) ? base_url($regulation['cover_image_path']) : null));
 
 $visibleCategories = [];
 foreach ($categories as $cIt) {
@@ -91,6 +94,20 @@ foreach ($categories as $cIt) {
 
 <section class="evt-detail-section evt-d-section evt-d-section--compact reg-detail-section">
     <div class="container">
+
+        <!-- Compact Sticky Mobile App Bar (< 768px) -->
+        <div class="evt-mob-appbar evt-mob-appbar--sticky d-md-none">
+            <a href="<?= site_url('regulasi') ?>" class="evt-mob-appbar__back" aria-label="Kembali ke Pusat Regulasi">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div class="min-w-0 flex-grow-1">
+                <span class="d-block text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;"><?= esc($catName) ?> &middot; <?= esc($statusLabel) ?></span>
+                <p class="evt-mob-appbar__title text-truncate"><?= esc($docNumber) ?></p>
+            </div>
+            <button type="button" class="evt-mob-appbar__back" id="btnMobShareReg" aria-label="Salin Tautan Regulasi" title="Salin Tautan">
+                <i class="fas fa-share-alt text-primary"></i>
+            </button>
+        </div>
 
         <!-- Compact Breadcrumb (Hidden on Mobile < 768px) -->
         <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
@@ -383,16 +400,27 @@ foreach ($categories as $cIt) {
                                     </a>
                                 </div>
                             </div>
-                            <div class="reg-pdf-framewrap">
-                                <iframe id="regPdfFrame"
-                                    class="reg-pdf-frame"
-                                    data-src="<?= esc($previewUrl . '#toolbar=1&navpanes=0', 'attr') ?>"
-                                    title="Pratinjau Dokumen <?= esc($docNumber) ?>"
-                                    loading="lazy"></iframe>
-                            </div>
-                            <div class="text-xs text-muted mt-2">
-                                <i class="fas fa-info-circle text-primary me-1"></i> Jika browser seluler tidak menampilkan PDF inline, ketuk <strong>Layar Penuh</strong> atau <strong>Unduh</strong>.
-                            </div>
+                            <?php if (strtoupper($fileExt) === 'PDF'): ?>
+                                <div class="reg-pdf-framewrap">
+                                    <iframe id="regPdfFrame"
+                                        class="reg-pdf-frame"
+                                        data-src="<?= esc($previewUrl . '#toolbar=1&navpanes=0', 'attr') ?>"
+                                        title="Pratinjau Dokumen <?= esc($docNumber) ?>"
+                                        loading="lazy"></iframe>
+                                </div>
+                                <div class="text-xs text-muted mt-2">
+                                    <i class="fas fa-info-circle text-primary me-1"></i> Jika browser seluler tidak menampilkan PDF inline, ketuk <strong>Layar Penuh</strong> atau <strong>Unduh</strong>.
+                                </div>
+                            <?php else: ?>
+                                <div class="evt-d-state evt-d-state--muted text-center py-4">
+                                    <i class="fas fa-file-word text-primary fs-3 mb-2"></i>
+                                    <div class="fw-semibold text-dark mb-1">Dokumen berformat <?= esc($fileExt) ?> tidak mendukung pratinjau langsung di browser.</div>
+                                    <div class="small text-muted mb-3">Silakan unduh berkas naskah resmi di atas untuk membukanya dengan pengolah dokumen.</div>
+                                    <a href="<?= esc($downloadUrl, 'attr') ?>" class="reg-btn reg-btn--primary reg-btn--sm">
+                                        <i class="fas fa-download"></i> Unduh <?= esc($fileExt) ?> (<?= esc($fileSize) ?>)
+                                    </a>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     <?php endif; ?>
 
@@ -424,6 +452,8 @@ foreach ($categories as $cIt) {
                                     $typeConfig = match ($relType) {
                                         'amends'         => ['label' => $isIncoming ? 'Diubah oleh' : 'Mengubah', 'cls' => 'reg-rel-pill--amber', 'icon' => 'fa-pen'],
                                         'amended_by'     => ['label' => $isIncoming ? 'Mengubah' : 'Diubah oleh', 'cls' => 'reg-rel-pill--amber', 'icon' => 'fa-pen'],
+                                        'replaces'       => ['label' => $isIncoming ? 'Digantikan oleh' : 'Menggantikan', 'cls' => 'reg-rel-pill--red', 'icon' => 'fa-exchange-alt'],
+                                        'replaced_by'    => ['label' => $isIncoming ? 'Menggantikan' : 'Digantikan oleh', 'cls' => 'reg-rel-pill--red', 'icon' => 'fa-exchange-alt'],
                                         'revokes'        => ['label' => $isIncoming ? 'Dicabut oleh' : 'Mencabut', 'cls' => 'reg-rel-pill--red', 'icon' => 'fa-ban'],
                                         'revoked_by'     => ['label' => $isIncoming ? 'Mencabut' : 'Dicabut oleh', 'cls' => 'reg-rel-pill--red', 'icon' => 'fa-ban'],
                                         'implements'     => ['label' => $isIncoming ? 'Dilaksanakan oleh' : 'Melaksanakan', 'cls' => 'reg-rel-pill--green', 'icon' => 'fa-check-circle'],
@@ -522,13 +552,11 @@ foreach ($categories as $cIt) {
                                                     </span>
                                                 </td>
                                                 <td class="text-end">
-                                                    <?php if ($isCurrent && $hasFile): ?>
-                                                        <a href="<?= esc($downloadUrl, 'attr') ?>" class="reg-btn reg-btn--soft reg-btn--sm">
+                                                    <?php if ($verHasFile): ?>
+                                                        <a href="<?= esc($downloadUrl . '?version_id=' . (int) ($ver['id'] ?? 0), 'attr') ?>" class="reg-btn reg-btn--soft reg-btn--sm">
                                                             <i class="fas fa-download"></i>
-                                                            <span>Unduh</span>
+                                                            <span><?= $isCurrent ? 'Unduh' : 'Arsip' ?></span>
                                                         </a>
-                                                    <?php elseif ($verHasFile): ?>
-                                                        <span class="text-xs text-muted fw-semibold">Tersimpan</span>
                                                     <?php endif; ?>
                                                 </td>
                                             </tr>
@@ -639,8 +667,8 @@ foreach ($categories as $cIt) {
                         </div>
                     </div>
                     <div class="text-xs text-slate-600 mb-3 d-grid gap-1">
-                        <div><i class="far fa-envelope me-1 text-primary"></i> biropbj@lampungprov.go.id</div>
-                        <div><i class="fas fa-phone me-1 text-success"></i> +62 851-1777-9783</div>
+                        <div><i class="far fa-envelope me-1 text-primary"></i> <?= esc((string) setting('landing.helpdesk_email', 'biropbj@lampungprov.go.id')) ?></div>
+                        <div><i class="fas fa-phone me-1 text-success"></i> <?= esc((string) setting('landing.contact_phone', '+62 851-1777-9783')) ?></div>
                     </div>
                     <div class="d-grid gap-2">
                         <a href="<?= site_url('arena-belajar') ?>" class="reg-btn reg-btn--neutral reg-btn--sm reg-btn--full">
@@ -668,9 +696,12 @@ foreach ($categories as $cIt) {
                 </div>
                 <div class="row g-3">
                     <?php foreach (array_slice($related, 0, 3) as $rel):
-                        $relCover = ! empty($rel['cover_file_id'])
-                            ? site_url('file/' . (int) $rel['cover_file_id'])
-                            : (! empty($rel['cover_image_path']) ? base_url($rel['cover_image_path']) : null);
+                        $relCatCoverId = (int) ($rel['category_cover_file_id'] ?? 0);
+                        $relCover = $relCatCoverId > 0
+                            ? site_url('file/' . $relCatCoverId)
+                            : (! empty($rel['cover_file_id'])
+                                ? site_url('file/' . (int) $rel['cover_file_id'])
+                                : (! empty($rel['cover_image_path']) ? base_url($rel['cover_image_path']) : null));
                         $relYear   = (string) ($rel['document_year'] ?? date('Y'));
                         $relCat    = (string) ($rel['category_name'] ?? $catName);
                         $relIssuer = (string) ($rel['issuer_name'] ?? $issuerName);
@@ -806,15 +837,23 @@ if ($hasFile) {
             document.body.removeChild(tmp);
         }
 
-        if (btnCopy) {
-            btnCopy.addEventListener('click', function () {
+        var btnCopyMob = document.getElementById('btnMobShareReg');
+        [btnCopy, btnCopyMob].forEach(function (btnEl) {
+            if (!btnEl) return;
+            btnEl.addEventListener('click', function () {
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(shareUrl).then(showToast).catch(function () { fallbackCopy(shareUrl); });
                 } else {
                     fallbackCopy(shareUrl);
                 }
             });
-        }
+        });
+
+        document.querySelectorAll('a[href="#tab-ringkasan"]').forEach(function (lnk) {
+            lnk.addEventListener('click', function () {
+                switchRegTab('tab-ringkasan', document.getElementById('regTabBtnRingkasan'));
+            });
+        });
     });
 </script>
 <?= $this->endSection() ?>

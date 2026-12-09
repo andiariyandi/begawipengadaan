@@ -12,15 +12,6 @@ $isTrainerCtx         = str_starts_with(ltrim(uri_string(), '/'), 'workspace/tra
 $evDetailRouteName    = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
 $evAttRouteName       = $isTrainerCtx ? 'workspace.trainer.attendance' : 'workspace.participant.attendance';
 
-if ($pendingEvents === [] && $events !== []) {
-    foreach ($events as $evItem) {
-        $regSt = strtolower((string) ($evItem['registration_status'] ?? 'registered'));
-        if (! empty($evItem['is_pending_approval']) || in_array($regSt, ['waitlisted', 'waitlist', 'waiting', 'pending'], true)) {
-            $pendingEvents[] = $evItem;
-        }
-    }
-}
-
 $fmtEventLatestTs = static function (array $row): int {
     foreach ([$row['start_at'] ?? null, $row['event_created_at'] ?? null, $row['registered_at'] ?? null] as $dt) {
         if (! empty($dt) && is_string($dt)) {
@@ -235,9 +226,41 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                     <iconify-icon icon="solar:check-circle-bold-duotone"></iconify-icon>
                     <span>Konfirmasi</span>
                 </button>
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-semibold flex-shrink-0 d-inline-flex align-items-center justify-content-center gap-1" style="min-height: 40px;" data-bs-toggle="modal" data-bs-target="#wsQrScannerModal" title="Scan QR via Kamera">
+                    <iconify-icon icon="solar:camera-bold-duotone"></iconify-icon>
+                    <span class="d-none d-sm-inline">Scan QR</span>
+                </button>
             </form>
         </div>
     </section>
+
+    <!-- Compact Mobile 2x2 Quick Tab KPI Cards (< 768px) -->
+    <div class="row g-2 d-md-none mb-2">
+        <div class="col-6">
+            <button type="button" class="w-100 text-start border rounded-4 bg-white p-2 px-3 shadow-2xs js-ws-ev-quick-tab" data-tab-btn="#tab-semua-ev-btn">
+                <span class="d-block small text-muted" style="font-size: 11px;">Total Event</span>
+                <strong class="fs-5 text-navy"><?= count($events) ?></strong>
+            </button>
+        </div>
+        <div class="col-6">
+            <button type="button" class="w-100 text-start border rounded-4 bg-white p-2 px-3 shadow-2xs js-ws-ev-quick-tab" data-tab-btn="#tab-presensi-ev-btn">
+                <span class="d-block small text-muted" style="font-size: 11px;">Presensi</span>
+                <strong class="fs-5 text-success"><?= count($attendanceEvents) ?></strong>
+            </button>
+        </div>
+        <div class="col-6">
+            <button type="button" class="w-100 text-start border rounded-4 bg-white p-2 px-3 shadow-2xs js-ws-ev-quick-tab" data-tab-btn="#tab-pending-ev-btn">
+                <span class="d-block small text-muted" style="font-size: 11px;">Approval</span>
+                <strong class="fs-5 text-warning-emphasis"><?= count($pendingEvents) ?></strong>
+            </button>
+        </div>
+        <div class="col-6">
+            <button type="button" class="w-100 text-start border rounded-4 bg-white p-2 px-3 shadow-2xs js-ws-ev-quick-tab" data-tab-btn="#tab-sertifikat-ev-btn">
+                <span class="d-block small text-muted" style="font-size: 11px;">Sertifikat</span>
+                <strong class="fs-5 text-primary"><?= count($certificateEvents) ?></strong>
+            </button>
+        </div>
+    </div>
 
     <?php if ($openAttendanceEvents !== []): ?>
         <div class="alert alert-success border border-success-subtle rounded-4 shadow-xs d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3">
@@ -258,38 +281,38 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
     <?php endif; ?>
 
     <!-- 3. Unified Single Toolbar: Tabs + Search + Mode + Sort -->
-    <div class="wsp-unified-bar">
+    <div class="wsp-unified-bar wsp-unified-bar--sticky">
         <ul class="nav wsp-tabs" id="eventTab" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="tab-semua-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-semua-ev" type="button" role="tab">
+                <button class="nav-link active" id="tab-semua-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-semua-ev" aria-controls="tab-semua-ev" aria-selected="true" type="button" role="tab">
                     <iconify-icon icon="solar:widget-2-bold-duotone"></iconify-icon>
                     <span>Semua Event</span>
                     <span class="wsp-tab-count"><?= count($events) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-selesai-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-selesai-ev" type="button" role="tab">
+                <button class="nav-link" id="tab-selesai-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-selesai-ev" aria-controls="tab-selesai-ev" aria-selected="false" type="button" role="tab">
                     <iconify-icon icon="solar:cup-star-bold-duotone"></iconify-icon>
                     <span>Selesai</span>
                     <span class="wsp-tab-count"><?= count($historyEvents) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-pending-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-pending-ev" type="button" role="tab">
+                <button class="nav-link" id="tab-pending-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-pending-ev" aria-controls="tab-pending-ev" aria-selected="false" type="button" role="tab">
                     <iconify-icon icon="solar:hourglass-bold-duotone"></iconify-icon>
                     <span>Menunggu Approval</span>
                     <span class="wsp-tab-count"><?= count($pendingEvents) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-presensi-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-presensi-ev" type="button" role="tab">
+                <button class="nav-link" id="tab-presensi-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-presensi-ev" aria-controls="tab-presensi-ev" aria-selected="false" type="button" role="tab">
                     <iconify-icon icon="solar:user-check-bold-duotone"></iconify-icon>
                     <span>Presensi</span>
                     <span class="wsp-tab-count"><?= count($attendanceEvents) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-sertifikat-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-sertifikat-ev" type="button" role="tab">
+                <button class="nav-link" id="tab-sertifikat-ev-btn" data-bs-toggle="tab" data-bs-target="#tab-sertifikat-ev" aria-controls="tab-sertifikat-ev" aria-selected="false" type="button" role="tab">
                     <iconify-icon icon="solar:medal-ribbons-star-bold-duotone"></iconify-icon>
                     <span>Sertifikat</span>
                     <span class="wsp-tab-count"><?= count($certificateEvents) ?></span>
@@ -589,6 +612,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const container = items[0].closest('.ws-paginated-container');
         if (container) {
             container.dispatchEvent(new CustomEvent('ws:refresh-order'));
+            const pagCtrl = activePane.querySelector('.ws-pagination-controls');
+            if (pagCtrl) {
+                pagCtrl.style.display = (visibleCount === 0) ? 'none' : '';
+            }
         } else {
             items.forEach(item => {
                 item.style.display = item.dataset.wsFilterHidden === '1' ? 'none' : '';
@@ -667,8 +694,21 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    document.querySelectorAll('.js-ws-ev-quick-tab').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const targetBtn = document.querySelector(this.dataset.tabBtn);
+            if (targetBtn) {
+                targetBtn.click();
+                targetBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
+        });
+    });
+
     document.querySelectorAll('#eventTab button[data-bs-toggle="tab"]').forEach(tabEl => {
         tabEl.addEventListener('shown.bs.tab', function () {
+            if (typeof this.scrollIntoView === 'function') {
+                this.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
             sortVisibleEvents();
             filterEvents();
         });

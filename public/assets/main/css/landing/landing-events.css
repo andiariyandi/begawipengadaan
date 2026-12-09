@@ -196,6 +196,67 @@
         white-space: nowrap;
     }
 
+    /* Sticky Compact Mobile App Bar & Swipeable Strips */
+    .evt-mob-appbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid var(--evt-slate-200);
+        border-radius: 14px;
+        margin-bottom: 12px;
+        box-shadow: 0 4px 14px rgba(8, 47, 92, 0.06);
+    }
+
+    .evt-mob-appbar--sticky {
+        position: sticky;
+        top: 6px;
+        z-index: 40;
+        backdrop-filter: blur(10px);
+    }
+
+    .evt-mob-appbar__back {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        border: 1px solid var(--evt-slate-200);
+        background: #f8fafc;
+        color: #082f5c;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        flex-shrink: 0;
+        font-size: 15px;
+    }
+
+    .evt-mob-appbar__title {
+        font-size: 14px;
+        font-weight: 800;
+        color: #082f5c;
+        line-height: 1.25;
+        margin: 0;
+    }
+
+    .evt-mob-appbar__pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: #eff6ff;
+        color: #0c5aa6;
+        border: 1px solid #bfdbfe;
+        text-decoration: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+        min-height: 36px;
+    }
+
     .evt-gal-controls {
         display: flex;
         flex-wrap: wrap;
@@ -2071,12 +2132,34 @@
             width: 100%;
         }
 
-        .evt-timeline-item > div:last-child {
+        .evt-timeline-item > .flex-grow-1 {
             width: 100%;
+            max-width: 100%;
         }
 
-        .evt-timeline-item > div:last-child .btn {
+        .evt-timeline-item > div:last-child {
             width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .evt-timeline-item > div:last-child .evt-cal-ics-btn {
+            flex: 0 0 44px;
+            width: 44px !important;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+
+        .evt-timeline-item > div:last-child .btn:not(.evt-cal-ics-btn) {
+            flex: 1 1 auto;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .evt-detail-cover__media {
@@ -4279,6 +4362,7 @@
         padding-top: 12px;
         border-top: 1px solid #f1f5f9;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
@@ -5003,7 +5087,181 @@
         }
 
         .evt-gal-cta {
-            padding: 6px 12px;
-            font-size: 12px;
+            padding: 8px 14px;
+            font-size: 12.5px;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Mobile App-Like Event Polish & Touch Targets (320px - 767.98px) */
+        .evt-gal-head__count {
+            white-space: normal;
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 4px 6px;
+        }
+
+        .evt-inline-search input {
+            font-size: 16px !important;
+            min-height: 44px;
+        }
+
+        .evt-inline-search__btn,
+        .evt-inline-search__clear {
+            min-width: 44px;
+            min-height: 44px;
+        }
+
+        .evt-gal-controls {
+            position: sticky;
+            top: 0;
+            z-index: 35;
+            background: rgba(248, 250, 252, 0.96);
+            backdrop-filter: blur(8px);
+            padding: 8px 0;
+            margin-left: -4px;
+            margin-right: -4px;
+            padding-left: 4px;
+            padding-right: 4px;
+            border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+        }
+
+        .evt-view-tab,
+        .evt-dd-btn,
+        .evt-gal-reset {
+            min-height: 44px;
+        }
+
+        .evt-dd-bar {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scrollbar-width: none;
+            padding-bottom: 2px;
+            -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+            mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+        }
+
+        .evt-dd-bar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .evt-dd {
+            flex: 0 0 auto;
+        }
+
+        .evt-calendar-anchors {
+            flex-wrap: nowrap !important;
+            overflow-x: auto;
+            scroll-snap-type: x proximity;
+            scrollbar-width: none;
+            padding-bottom: 4px;
+            -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+            mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+        }
+
+        .evt-calendar-anchors::-webkit-scrollbar {
+            display: none;
+        }
+
+        .evt-calendar-anchors > a {
+            flex-shrink: 0;
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            scroll-snap-align: start;
+        }
+
+        .evt-gallery-section .berita-pgbtn {
+            min-width: 44px;
+            height: 44px;
+        }
+
+        .evt-stage__canvas {
+            padding: 16px;
+            min-height: 200px;
+        }
+
+        .evt-stage__motif {
+            width: 48px;
+            height: 48px;
+            font-size: 22px;
+            margin-bottom: 8px;
+            border-radius: 14px;
+        }
+
+        .evt-stage__brand {
+            font-size: 15px;
+        }
+
+        .evt-tool-link {
+            min-height: 44px;
+            padding: 8px 12px;
+        }
+
+        .evt-tool-ico {
+            width: 44px;
+            height: 44px;
+            font-size: 15px;
+        }
+
+        .evt-gallery-section--compact,
+        .evt-d-section--compact {
+            padding-bottom: 52px;
+        }
+
+        /* Related Events Horizontal Snap Carousel on Mobile */
+        .evt-related-mob-scroll {
+            display: flex !important;
+            flex-wrap: nowrap !important;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            gap: 12px;
+            padding-bottom: 8px;
+            scrollbar-width: none;
+        }
+
+        .evt-related-mob-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        .evt-related-mob-scroll > [class*="col-"] {
+            flex: 0 0 82%;
+            max-width: 82%;
+            scroll-snap-align: start;
+        }
+
+        /* Countdown 4 Micro-Pill Units */
+        .evt-cd-units {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
+            width: 100%;
+        }
+
+        .evt-cd-unit {
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 5px 4px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .evt-cd-unit strong {
+            display: block;
+            font-size: 15px;
+            font-weight: 800;
+            color: #082f5c;
+            line-height: 1.1;
+        }
+
+        .evt-cd-unit span {
+            display: block;
+            font-size: 10px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
         }
     }

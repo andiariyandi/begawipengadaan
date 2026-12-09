@@ -1121,26 +1121,26 @@ class ParticipantController extends BaseController
 
         foreach ($events as &$ev) {
             $startAt = ! empty($ev['start_at']) ? strtotime($ev['start_at']) : $now;
-            $endAt = ! empty($ev['end_at']) ? strtotime($ev['end_at']) : $now;
+            $endAt = ! empty($ev['end_at']) ? strtotime($ev['end_at']) : ($startAt + 3600);
             $attOpenAt = ! empty($ev['attendance_open_at']) ? strtotime((string) $ev['attendance_open_at']) : null;
             $attCloseAt = ! empty($ev['attendance_close_at']) ? strtotime((string) $ev['attendance_close_at']) : null;
 
             $regStatus = strtolower((string) ($ev['registration_status'] ?? 'registered'));
             $isApproved = in_array($regStatus, ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true);
             $isPendingApproval = in_array($regStatus, ['waitlisted', 'waitlist', 'waiting', 'pending'], true);
-            if ($isPendingApproval) {
-                $pendingApprovalCount++;
-            }
 
-            $isEventCancelled = (strtolower((string) ($ev['event_status'] ?? '')) === 'cancelled');
-            $hasAttended = (! empty($ev['attendance_status']) && in_array(strtolower($ev['attendance_status']), ['present', 'hadir'], true));
-            $isFinished = ($ev['event_status'] === 'finished' || $endAt < $now);
-            $isOngoing = (! $isEventCancelled && ! $isFinished && $startAt <= $now && $endAt >= $now);
-            $isUpcoming = (! $isEventCancelled && ! $isFinished && ! $isOngoing);
-            $isSelfPacedActive = (! $isEventCancelled && ! empty($selfPacedMap[(int) ($ev['event_id'] ?? 0)]));
+            $evStatusLower    = strtolower((string) ($ev['event_status'] ?? ''));
+            $isEventCancelled = ($evStatusLower === 'cancelled');
+            $isEventBlocked   = in_array($evStatusLower, ['cancelled', 'draft', 'archived'], true);
+            $hasAttended      = (! empty($ev['attendance_status']) && in_array(strtolower($ev['attendance_status']), ['present', 'hadir'], true));
+            $isFinished       = ($evStatusLower === 'finished' || $endAt < $now);
+            $isOngoing        = (! $isEventCancelled && ! $isFinished && $startAt <= $now && $endAt >= $now);
+            $isUpcoming       = (! $isEventCancelled && ! $isFinished && ! $isOngoing);
+            $isSelfPacedActive = (! $isEventBlocked && ! empty($selfPacedMap[(int) ($ev['event_id'] ?? 0)]));
 
-            $isPresensiActive = ($attOpenAt !== null && $attOpenAt <= $now && ($attCloseAt === null || $attCloseAt > $now));
-            $isPresensiClosed = ($attCloseAt !== null && $attCloseAt <= $now);
+            $hasAttCode       = trim((string) ($ev['attendance_code'] ?? '')) !== '';
+            $isPresensiActive = (! $isEventBlocked && $hasAttCode && $attOpenAt !== null && $attOpenAt <= $now && ($attCloseAt === null || $attCloseAt > $now));
+            $isPresensiClosed = ($isEventCancelled || ($closeAt = $attCloseAt) !== null && $closeAt <= $now);
 
             $coverUrl = null;
             if (! empty($ev['cover_path'])) {
@@ -1171,10 +1171,11 @@ class ParticipantController extends BaseController
             $ev['platform_noun']  = (string) ($pm['noun'] ?? 'Daring via Platform Online');
 
             $isCancelledOrRejected   = in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true);
-            $hasPendingSelfPaced     = ($isApproved && ! $isEventCancelled && ! $isCancelledOrRejected && $isSelfPacedActive && empty($ev['certificate_id']));
+            $hasPendingSelfPaced     = ($isApproved && ! $isEventCancelled && ! $isCancelledOrRejected && $isSelfPacedActive && ! empty($ev['certificate_enabled']) && empty($ev['certificate_id']));
             $hasOpenLateAttendance   = ($isApproved && ! $isEventCancelled && ! $isCancelledOrRejected && $isPresensiActive && ! $hasAttended);
 
             if ($isPendingApproval && ! $isEventCancelled && ! $isFinished) {
+                $pendingApprovalCount++;
                 $pendingEvents[] = $ev;
             }
             if (($isFinished && ! $hasPendingSelfPaced && ! $hasOpenLateAttendance) || $isEventCancelled || $isCancelledOrRejected) {
@@ -1259,7 +1260,7 @@ class ParticipantController extends BaseController
             ->get()->getRowArray();
 
         if (! $registration) {
-            return redirect()->to(site_url('event/' . esc($event['slug'] ?: $event['id'])))
+            return redirect()->to(site_url('event/' . ($event['slug'] ?: $event['id'])))
                 ->with('info', 'Anda belum terdaftar pada event ini. Silakan mendaftar terlebih dahulu.');
         }
 
@@ -1281,8 +1282,11 @@ class ParticipantController extends BaseController
         $openAt = ! empty($event['attendance_open_at']) ? strtotime((string) $event['attendance_open_at']) : null;
         $closeAt = ! empty($event['attendance_close_at']) ? strtotime((string) $event['attendance_close_at']) : null;
 
-        $isEventCancelled = (strtolower((string) ($event['status'] ?? '')) === 'cancelled');
-        $isPresensiActive = (! $isEventCancelled && $openAt !== null && $openAt <= $now && ($closeAt === null || $closeAt > $now));
+        $evStatusLower    = strtolower((string) ($event['status'] ?? ''));
+        $isEventCancelled = ($evStatusLower === 'cancelled');
+        $isEventBlocked   = in_array($evStatusLower, ['cancelled', 'draft', 'archived'], true);
+        $hasAttCode       = trim((string) ($event['attendance_code'] ?? '')) !== '';
+        $isPresensiActive = (! $isEventBlocked && $hasAttCode && $openAt !== null && $openAt <= $now && ($closeAt === null || $closeAt > $now));
         $isPresensiClosed = ($isEventCancelled || ($closeAt !== null && $closeAt <= $now));
         $isPresensiNotOpenYet = (! $isEventCancelled && ($openAt === null || $openAt > $now));
 
@@ -1290,7 +1294,7 @@ class ParticipantController extends BaseController
 
         // Event schedule state
         $startAt = ! empty($event['start_at']) ? strtotime($event['start_at']) : $now;
-        $endAt = ! empty($event['end_at']) ? strtotime($event['end_at']) : $now;
+        $endAt = ! empty($event['end_at']) ? strtotime($event['end_at']) : ($startAt + 3600);
 
         $eventState = 'upcoming'; // Belum Dimulai
         if ($isEventCancelled) {
@@ -1352,8 +1356,20 @@ class ParticipantController extends BaseController
             $query->where('slug', $idOrSlug);
         }
         $event = $query->get()->getRowArray();
+        $isAjaxRequest = $this->request->isAJAX() || $this->request->getHeaderLine('accept') === 'application/json';
         if (! $event) {
-            return $this->response->setJSON(['status' => 'error', 'message' => 'Event tidak ditemukan.'])->setStatusCode(404);
+            if ($isAjaxRequest) {
+                return $this->response->setJSON(['status' => 'error', 'message' => 'Event tidak ditemukan.'])->setStatusCode(404);
+            }
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
+        $evStatusLower = strtolower(trim((string) ($event['status'] ?? '')));
+        if (in_array($evStatusLower, ['cancelled', 'draft', 'archived'], true)) {
+            $blockedMsg = 'Kuis tidak dapat dikerjakan karena kegiatan ini tidak aktif atau telah dibatalkan.';
+            if ($isAjaxRequest) {
+                return $this->response->setJSON(['status' => 'error', 'message' => $blockedMsg])->setStatusCode(403);
+            }
+            return redirect()->back()->with('error', $blockedMsg);
         }
         $eventId = (int) $event['id'];
 
@@ -1362,7 +1378,10 @@ class ParticipantController extends BaseController
             ->get()->getRowArray();
 
         if (! $registration) {
-            return $this->response->setJSON(['status' => 'error', 'message' => 'Anda belum terdaftar pada event ini.'])->setStatusCode(403);
+            if ($isAjaxRequest) {
+                return $this->response->setJSON(['status' => 'error', 'message' => 'Anda belum terdaftar pada event ini.'])->setStatusCode(403);
+            }
+            return redirect()->back()->with('error', 'Anda belum terdaftar pada event ini.');
         }
 
         if (! in_array(strtolower((string) ($registration['status'] ?? '')), ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true)) {
@@ -1474,11 +1493,17 @@ class ParticipantController extends BaseController
         }
 
         if ($this->request->getGet('inline') === '1') {
-            $mime = (string) ($file['mime_type'] ?: (@mime_content_type($fullPath) ?: 'application/pdf'));
+            $detectedMime = @mime_content_type($fullPath) ?: '';
+            $mime = trim((string) ($file['mime_type'] ?? ''));
+            if ($mime === '' || $mime === 'application/octet-stream') {
+                $mime = $detectedMime !== '' ? $detectedMime : 'application/octet-stream';
+            }
+            $isPreviewableInline = ($mime === 'application/pdf' || str_starts_with($mime, 'image/'));
+            $disposition = $isPreviewableInline ? 'inline' : 'attachment';
             return $this->response
                 ->setStatusCode(200)
                 ->setHeader('Content-Type', $mime)
-                ->setHeader('Content-Disposition', 'inline; filename="' . $safeName . '"')
+                ->setHeader('Content-Disposition', $disposition . '; filename="' . $safeName . '"')
                 ->setBody((string) file_get_contents($fullPath));
         }
 
@@ -1508,6 +1533,16 @@ class ParticipantController extends BaseController
 
         if (! $registration) {
             return redirect()->back()->with('error', 'Anda belum terdaftar pada event ini.');
+        }
+
+        if (in_array(strtolower((string) ($event['status'] ?? '')), ['cancelled', 'draft', 'archived'], true)) {
+            return redirect()->back()->with('error', 'Klaim sertifikat tidak tersedia karena event telah dibatalkan atau tidak aktif.');
+        }
+        if (empty($event['certificate_enabled'])) {
+            return redirect()->back()->with('error', 'Sertifikat tidak diaktifkan pada event ini.');
+        }
+        if (! \App\Services\Communication\EventRegistrationStatus::hasAccess((string) ($registration['status'] ?? ''))) {
+            return redirect()->back()->with('error', 'Akses pendaftaran Anda belum disetujui atau telah dibatalkan.');
         }
 
         $assessmentSvc = new \App\Services\EventAssessmentService();
@@ -1547,6 +1582,18 @@ class ParticipantController extends BaseController
             return redirect()->back()->with('error', 'Pendaftaran Anda sudah berstatus nonaktif.');
         }
 
+        $evStatusCancel = strtolower((string) ($event['status'] ?? ''));
+        if ($evStatusCancel === 'cancelled') {
+            return redirect()->back()->with('error', 'Kegiatan ini telah dibatalkan oleh penyelenggara.');
+        }
+        $nowTsCancel  = time();
+        $evEndTs      = ! empty($event['end_at']) ? strtotime((string) $event['end_at']) : null;
+        $regCloseTs   = ! empty($event['registration_close_at']) ? strtotime((string) $event['registration_close_at']) : null;
+        $isPostOpen   = ($regCloseTs !== null && $regCloseTs >= $nowTsCancel);
+        if (($evStatusCancel === 'finished' || ($evEndTs !== null && $evEndTs < $nowTsCancel)) && ! $isPostOpen) {
+            return redirect()->back()->with('error', 'Pembatalan mandiri tidak tersedia setelah agenda berakhir.');
+        }
+
         $att = $db->table('attendances')->where('event_registration_id', (int) $registration['id'])->get()->getRowArray();
         if ($att && in_array(strtolower((string) ($att['status'] ?? '')), ['present', 'hadir'], true)) {
             return redirect()->back()->with('error', 'Kehadiran Anda sudah tercatat, sehingga pendaftaran tidak dapat dibatalkan.');
@@ -1568,7 +1615,7 @@ class ParticipantController extends BaseController
             return redirect()->to(route_to($evListRoute))->with('ws_status_modal', [
                 'type'    => 'info',
                 'title'   => 'Pendaftaran Event Dibatalkan',
-                'message' => 'Keikutsertaan Anda pada event <strong>' . esc($event['title']) . '</strong> telah dibatalkan. Kuota otomatis dibuka bagi pendaftar lain.',
+                'message' => 'Keikutsertaan Anda pada event "' . $event['title'] . '" telah dibatalkan. Kuota otomatis dibuka bagi pendaftar lain.',
                 'badge'   => 'Dibatalkan',
             ]);
         } catch (\Throwable $e) {
@@ -1598,6 +1645,8 @@ class ParticipantController extends BaseController
             ->where('er.user_id', $userId)
             ->where('e.deleted_at IS NULL')
             ->whereNotIn('e.status', ['cancelled', 'draft', 'archived'])
+            ->where('e.attendance_code IS NOT NULL', null, false)
+            ->where('e.attendance_code !=', '')
             ->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
             ->where('e.attendance_open_at IS NOT NULL', null, false)
             ->where('e.attendance_open_at <=', $nowSql)
@@ -1665,16 +1714,17 @@ class ParticipantController extends BaseController
         $commService = new \App\Services\Communication\CommunicationService();
         try {
             $result = $commService->validateAndCheckIn($code, $userId);
-            $eventTitle = (string) ($result['event']['title'] ?? 'Event PBJ');
-            $eventSlug  = (string) ($result['event']['slug'] ?? ($result['event']['id'] ?? ''));
+            $eventTitle  = (string) ($result['event']['title'] ?? 'Event PBJ');
+            $eventSlug   = (string) ($result['event']['slug'] ?? ($result['event']['id'] ?? ''));
+            $detailRoute = $this->isTrainerEventContext() ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
             return redirect()->back()
                 ->with('success', "Presensi berhasil dicatat! Kehadiran Anda pada \"{$eventTitle}\" tercatat Hadir.")
                 ->with('ws_status_modal', [
                     'type'       => 'success',
                     'title'      => 'Presensi Berhasil Tercatat!',
-                    'message'    => 'Kehadiran Anda pada agenda <strong>' . esc($eventTitle) . '</strong> tercatat resmi pada <strong>' . date('d M Y, H:i') . ' WIB</strong>.',
+                    'message'    => 'Kehadiran Anda pada agenda "' . $eventTitle . '" tercatat resmi pada ' . date('d M Y, H:i') . ' WIB.',
                     'badge'      => 'Hadir Terverifikasi',
-                    'actionUrl'  => $eventSlug !== '' ? route_to('workspace.participant.event.detail', $eventSlug) : null,
+                    'actionUrl'  => $eventSlug !== '' ? route_to($detailRoute, $eventSlug) : null,
                     'actionText' => 'Buka Ruang Event',
                 ]);
         } catch (\Throwable $e) {

@@ -119,10 +119,7 @@ class BungaRampaiController extends BaseController
             [$templates, $templateTotal] = $this->paginateArticles('template', $q, '', $reqTemplatePage, $templatePerPage, 'templates');
         }
 
-        $faqs           = $this->publishedArticlesByType('faq', 6);
-        $spotlightMode  = (string) setting('knowledge.spotlight_mode', 'all');
-        $spotlightLimit = (int) setting('knowledge.spotlight_limit', 6);
-        $carouselSlides = $this->getCarouselSlides($spotlightMode, $spotlightLimit);
+        $faqs = $this->publishedArticlesByType('faq', 6);
 
         return view('landing/pages/knowledge', [
             'title'              => 'Bunga Rampai PBJ Lampung | Pusat Pengetahuan & Praktik Baik',
@@ -132,9 +129,6 @@ class BungaRampaiController extends BaseController
             'description'        => 'Referensi pengetahuan Pengadaan Barang/Jasa terlengkap untuk aparatur pemerintah daerah, pokja pemilihan, penyedia, dan pemangku kepentingan.',
             'q'                  => $q,
             'stats'              => $stats,
-            'carouselSlides'     => $carouselSlides,
-            'spotlightMode'      => $spotlightMode,
-            'spotlightLimit'     => $spotlightLimit,
             'featured'           => $featured,
             'mediaItems'         => $mediaItems,
             'articles'           => $articles,
@@ -285,9 +279,9 @@ class BungaRampaiController extends BaseController
 
         $types = null;
         if (in_array($typeParam, ['image', 'infografik', 'infografis'], true)) {
-            $types = ['image'];
+            $types = ['image', 'infographic', 'poster', 'flyer'];
         } elseif (in_array($typeParam, ['video', 'videos', 'youtube'], true)) {
-            $types = ['video_file', 'youtube'];
+            $types = ['video_file', 'youtube', 'video'];
         } elseif (in_array($typeParam, ['gallery', 'galeri'], true)) {
             $types = ['gallery', 'image'];
         }
@@ -315,7 +309,7 @@ class BungaRampaiController extends BaseController
         $page    = $this->getQueryInt('page');
         $perPage = self::MEDIA_PER_PAGE;
 
-        [$items, $totalItems, $pager] = $this->paginateMedia(null, $q, $page, $perPage, 'media');
+        [$items, $totalItems, $pager] = $this->paginateMedia(['image', 'infographic', 'poster', 'flyer'], $q, $page, $perPage, 'media');
 
         return $this->renderCatalog(
             'Media & Infografik PBJ',
@@ -607,11 +601,11 @@ class BungaRampaiController extends BaseController
         }
 
         if (! empty($extraFilters['stage'])) {
-            $builder->where('ka.procurement_stage', $extraFilters['stage']);
+            $builder->like('ka.procurement_stage', $extraFilters['stage']);
         }
 
         if (! empty($extraFilters['category'])) {
-            $builder->where('ka.document_category', $extraFilters['category']);
+            $builder->like('ka.document_category', $extraFilters['category']);
         }
 
         $totalItems = $builder->countAllResults(false);
@@ -724,16 +718,23 @@ class BungaRampaiController extends BaseController
 
     private function publishedArticleBySlug(string $type, string $slug): ?array
     {
-        $row = $this->db->table('knowledge_articles ka')
-            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name, fa.size_bytes AS file_size_bytes, fa.extension AS file_extension')
+        $builder = $this->db->table('knowledge_articles ka')
+            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name, fa.size_bytes AS file_size_bytes, fa.extension AS file_extension, fatt.original_name AS attachment_original_name, fatt.size_bytes AS attachment_size_bytes, fatt.extension AS attachment_extension')
             ->join('users u', 'u.id = ka.author_id', 'left')
             ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
+            ->join('file_assets fatt', 'fatt.id = ka.attachment_file_id AND fatt.deleted_at IS NULL', 'left')
             ->where('ka.type', $type)
-            ->where('ka.slug', $slug)
             ->where('ka.workflow_status', 'published')
             ->where('ka.visibility', 'public')
-            ->where('ka.deleted_at IS NULL', null, false)
-            ->get()->getRowArray();
+            ->where('ka.deleted_at IS NULL', null, false);
+
+        if (ctype_digit($slug)) {
+            $builder->where('ka.id', (int) $slug);
+        } else {
+            $builder->where('ka.slug', $slug);
+        }
+
+        $row = $builder->get()->getRowArray();
 
         if (! $row) {
             return null;
@@ -923,239 +924,6 @@ class BungaRampaiController extends BaseController
         }
         unset($item);
     }
-
-    /**
-     * Fetch active slides for the hero spotlight carousel based on dashboard configuration.
-     *
-     * @param string $mode 'all', 'article', 'case_study', 'template', or 'multimedia'
-     * @param int $limit Maximum number of slides
-     * @return array<int, array<string, mixed>>
-     */
-    private function getCarouselSlides(string $mode = 'all', int $limit = 6): array
-    {
-        $limit = max(1, min(15, $limit));
-
-        $formatArticle = function (array $a): array {
-            $isCoverImg = false;
-            if (! empty($a['file_original_name'])) {
-                $ext = strtolower(pathinfo($a['file_original_name'], PATHINFO_EXTENSION));
-                $isCoverImg = in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'], true);
-            }
-
-            if (! empty($a['cover_url'])) {
-                $coverImg = $a['cover_url'];
-            } elseif (! empty($a['cover_file_id']) && $isCoverImg) {
-                $coverImg = site_url('file/' . (int) $a['cover_file_id']);
-            } else {
-                $coverImg = base_url('assets/main/images/blog/blog-2-' . (((int) $a['id'] % 4) + 1) . '.jpg');
-            }
-
-            $fRoute = match ($a['type']) {
-                'case_study' => 'public.knowledge.case-study.detail',
-                'template'   => 'public.knowledge.templates.detail',
-                default      => 'public.knowledge.article.detail',
-            };
-
-            return [
-                'id'             => (int) $a['id'],
-                'type'           => $a['type'],
-                'type_label'     => match ($a['type']) {
-                    'case_study' => 'Studi Kasus',
-                    'template'   => 'Template Dokumen',
-                    default      => 'Artikel PBJ',
-                },
-                'title'          => $a['title'],
-                'summary'        => $a['summary'] ?? '',
-                'url'            => route_to($fRoute, $a['slug']),
-                'cover_image'    => $coverImg,
-                'author_name'    => $a['author_name'] ?? 'Biro PBJ Lampung',
-                'reading_time'   => ! empty($a['reading_time']) ? (int) $a['reading_time'] : 5,
-                'stage'          => $a['procurement_stage'] ?? null,
-                'date'           => ! empty($a['published_at']) ? date('d M Y', strtotime($a['published_at'])) : 'Terbaru',
-                'is_media'       => false,
-                'carousel_order' => $a['carousel_order'] ?? null,
-            ];
-        };
-
-        $formatMedia = function (array $m): array {
-            $typeLabel = match ($m['type'] ?? '') {
-                'youtube', 'video_file', 'video' => 'Video Edukasi',
-                'gallery'                         => 'Galeri Foto',
-                'infographic'                     => 'Infografik PBJ',
-                default                           => 'Multimedia PBJ',
-            };
-
-            return [
-                'id'             => (int) $m['id'],
-                'type'           => $m['type'],
-                'type_label'     => $typeLabel,
-                'title'          => $m['title'],
-                'summary'        => $m['caption'] ?? '',
-                'url'            => site_url('bunga-rampai/multimedia'),
-                'cover_image'    => $m['preview_url'] ?? base_url('assets/main/images/event/event-1-1.jpg'),
-                'author_name'    => 'Biro Pengadaan Barang & Jasa',
-                'reading_time'   => null,
-                'stage'          => null,
-                'date'           => ! empty($m['published_at']) ? date('d M Y', strtotime($m['published_at'])) : 'Terbaru',
-                'is_media'       => true,
-                'carousel_order' => $m['sort_order'] ?? null,
-            ];
-        };
-
-        // 1. Fetch manual active slider items (carousel_enabled = 1)
-        // Articles/Case Studies/Templates (strictly excluding FAQ)
-        $manualArticlesQuery = $this->db->table('knowledge_articles ka')
-            ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name')
-            ->join('users u', 'u.id = ka.author_id', 'left')
-            ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
-            ->where('ka.workflow_status', 'published')
-            ->where('ka.visibility', 'public')
-            ->where('ka.deleted_at IS NULL', null, false)
-            ->where('ka.carousel_enabled', 1);
-
-        if ($mode === 'article' || $mode === 'case_study' || $mode === 'template') {
-            $manualArticlesQuery->where('ka.type', $mode);
-        } else {
-            $manualArticlesQuery->whereIn('ka.type', ['article', 'case_study', 'template']);
-        }
-
-        $manualArticlesRaw = $manualArticlesQuery
-            ->orderBy('CASE WHEN ka.carousel_order IS NULL THEN 9999 ELSE ka.carousel_order END', 'ASC', false)
-            ->orderBy('ka.id', 'DESC')
-            ->get()->getResultArray();
-
-        $manualArticleSlides = array_map($formatArticle, $manualArticlesRaw);
-
-        // Media
-        $manualMediaSlides = [];
-        if ($mode === 'all' || $mode === 'multimedia') {
-            $mItems = $this->db->table('knowledge_media km')
-                ->select('km.*, fa.original_name AS file_original_name, fa.mime_type AS file_mime_type, fa.path AS file_path, ft.original_name AS thumb_original_name, ft.path AS thumb_path')
-                ->join('file_assets fa', 'fa.id = km.file_id AND fa.deleted_at IS NULL', 'left')
-                ->join('file_assets ft', 'ft.id = km.thumbnail_file_id AND ft.deleted_at IS NULL', 'left')
-                ->where('km.workflow_status', 'published')
-                ->where('km.visibility', 'public')
-                ->where('km.carousel_enabled', 1)
-                ->orderBy('CASE WHEN km.sort_order IS NULL THEN 9999 ELSE km.sort_order END', 'ASC', false)
-                ->orderBy('km.id', 'DESC')
-                ->get()->getResultArray();
-            $this->enrichMediaItems($mItems);
-            $manualMediaSlides = array_map($formatMedia, $mItems);
-        }
-
-        // Combine manual slides
-        if ($mode === 'multimedia') {
-            $manualSlides = $manualMediaSlides;
-        } elseif ($mode === 'article' || $mode === 'case_study' || $mode === 'template') {
-            $manualSlides = $manualArticleSlides;
-        } else {
-            $tempManual = array_merge($manualArticleSlides, $manualMediaSlides);
-            usort($tempManual, function ($a, $b) {
-                $oa = $a['carousel_order'] !== null ? (int) $a['carousel_order'] : 9999;
-                $ob = $b['carousel_order'] !== null ? (int) $b['carousel_order'] : 9999;
-                if ($oa !== $ob) {
-                    return $oa <=> $ob;
-                }
-                return (int) $b['id'] <=> (int) $a['id'];
-            });
-            $manualSlides = $tempManual;
-        }
-
-        $finalSlides = array_slice($manualSlides, 0, $limit);
-
-        // 2. Filler: if quota not reached, fill remainder with newest items
-        if (count($finalSlides) < $limit) {
-            $remaining = $limit - count($finalSlides);
-            $usedArticleIds = array_column(array_filter($finalSlides, fn($s) => ! $s['is_media']), 'id');
-            $usedMediaIds   = array_column(array_filter($finalSlides, fn($s) => $s['is_media']), 'id');
-
-            if ($mode === 'multimedia') {
-                $mBuilder = $this->db->table('knowledge_media km')
-                    ->select('km.*, fa.original_name AS file_original_name, fa.mime_type AS file_mime_type, fa.path AS file_path, ft.original_name AS thumb_original_name, ft.path AS thumb_path')
-                    ->join('file_assets fa', 'fa.id = km.file_id AND fa.deleted_at IS NULL', 'left')
-                    ->join('file_assets ft', 'ft.id = km.thumbnail_file_id AND ft.deleted_at IS NULL', 'left')
-                    ->where('km.workflow_status', 'published')
-                    ->where('km.visibility', 'public');
-                if (! empty($usedMediaIds)) {
-                    $mBuilder->whereNotIn('km.id', $usedMediaIds);
-                }
-                $fillerMedia = $mBuilder->orderBy('km.published_at', 'DESC')->orderBy('km.id', 'DESC')->limit($remaining)->get()->getResultArray();
-                $this->enrichMediaItems($fillerMedia);
-                foreach ($fillerMedia as $fm) {
-                    $finalSlides[] = $formatMedia($fm);
-                }
-            } elseif ($mode === 'article' || $mode === 'case_study' || $mode === 'template') {
-                $aBuilder = $this->db->table('knowledge_articles ka')
-                    ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name')
-                    ->join('users u', 'u.id = ka.author_id', 'left')
-                    ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
-                    ->where('ka.workflow_status', 'published')
-                    ->where('ka.visibility', 'public')
-                    ->where('ka.deleted_at IS NULL', null, false)
-                    ->where('ka.type', $mode);
-                if (! empty($usedArticleIds)) {
-                    $aBuilder->whereNotIn('ka.id', $usedArticleIds);
-                }
-                $fillerArticles = $aBuilder->orderBy('ka.published_at', 'DESC')->orderBy('ka.id', 'DESC')->limit($remaining)->get()->getResultArray();
-                foreach ($fillerArticles as $fa) {
-                    $finalSlides[] = $formatArticle($fa);
-                }
-            } else {
-                // mode 'all': interleave newest article, media, case_study, template
-                $fetchFiller = function (string $type) use ($usedArticleIds, $remaining): array {
-                    $b = $this->db->table('knowledge_articles ka')
-                        ->select('ka.*, u.name AS author_name, fa.path AS cover_path, fa.original_name AS file_original_name')
-                        ->join('users u', 'u.id = ka.author_id', 'left')
-                        ->join('file_assets fa', 'fa.id = ka.cover_file_id', 'left')
-                        ->where('ka.workflow_status', 'published')
-                        ->where('ka.visibility', 'public')
-                        ->where('ka.deleted_at IS NULL', null, false)
-                        ->where('ka.type', $type);
-                    if (! empty($usedArticleIds)) {
-                        $b->whereNotIn('ka.id', $usedArticleIds);
-                    }
-                    return $b->orderBy('ka.published_at', 'DESC')->orderBy('ka.id', 'DESC')->limit($remaining)->get()->getResultArray();
-                };
-
-                $artFiller  = array_map($formatArticle, $fetchFiller('article'));
-                $caseFiller = array_map($formatArticle, $fetchFiller('case_study'));
-                $tmplFiller = array_map($formatArticle, $fetchFiller('template'));
-
-                $mBuilder = $this->db->table('knowledge_media km')
-                    ->select('km.*, fa.original_name AS file_original_name, fa.mime_type AS file_mime_type, fa.path AS file_path, ft.original_name AS thumb_original_name, ft.path AS thumb_path')
-                    ->join('file_assets fa', 'fa.id = km.file_id AND fa.deleted_at IS NULL', 'left')
-                    ->join('file_assets ft', 'ft.id = km.thumbnail_file_id AND ft.deleted_at IS NULL', 'left')
-                    ->where('km.workflow_status', 'published')
-                    ->where('km.visibility', 'public');
-                if (! empty($usedMediaIds)) {
-                    $mBuilder->whereNotIn('km.id', $usedMediaIds);
-                }
-                $mediaFillerRaw = $mBuilder->orderBy('km.published_at', 'DESC')->orderBy('km.id', 'DESC')->limit($remaining)->get()->getResultArray();
-                $this->enrichMediaItems($mediaFillerRaw);
-                $mediaFiller = array_map($formatMedia, $mediaFillerRaw);
-
-                $maxF = max(count($artFiller), count($mediaFiller), count($caseFiller), count($tmplFiller));
-                for ($i = 0; $i < $maxF && count($finalSlides) < $limit; $i++) {
-                    if (isset($artFiller[$i]) && count($finalSlides) < $limit) {
-                        $finalSlides[] = $artFiller[$i];
-                    }
-                    if (isset($mediaFiller[$i]) && count($finalSlides) < $limit) {
-                        $finalSlides[] = $mediaFiller[$i];
-                    }
-                    if (isset($caseFiller[$i]) && count($finalSlides) < $limit) {
-                        $finalSlides[] = $caseFiller[$i];
-                    }
-                    if (isset($tmplFiller[$i]) && count($finalSlides) < $limit) {
-                        $finalSlides[] = $tmplFiller[$i];
-                    }
-                }
-            }
-        }
-
-        return $finalSlides;
-    }
-
-    
 
     // ------------------------------------------------------------------
     // Render helpers

@@ -60,6 +60,15 @@ class CertificatePdfPlaceholderService
     ];
 
     /**
+     * Daftar key tag yang merepresentasikan blok Tanda Tangan / Segel Digital Elektronik (TTE).
+     */
+    private const SIGNATURE_TAGS = [
+        'tanda_tangan',
+        'stempel_tte',
+        'segel_digital',
+    ];
+
+    /**
      * Inspeksi file PDF dan kembalikan metadata halaman beserta daftar placeholder `{{...}}`
      * yang ditemukan di dalam PDF lengkap dengan koordinat X/Y (%) dan properti tipografinya.
      *
@@ -118,11 +127,21 @@ class CertificatePdfPlaceholderService
 
             $allRuns = [];
             foreach ($streams as $streamData) {
+                $streamFontMaps   = ! empty($streamData['font_maps']) && is_array($streamData['font_maps'])
+                    ? array_replace($fontMaps, $streamData['font_maps'])
+                    : $fontMaps;
+                $streamFontNames  = ! empty($streamData['font_names']) && is_array($streamData['font_names'])
+                    ? array_replace($fontNames, $streamData['font_names'])
+                    : $fontNames;
+                $streamFontWidths = ! empty($streamData['font_widths']) && is_array($streamData['font_widths'])
+                    ? array_replace($fontWidths, $streamData['font_widths'])
+                    : $fontWidths;
+
                 $runs = $this->extractTextRunsFromStream(
                     (string) ($streamData['content'] ?? ''),
-                    $fontMaps,
-                    $fontNames,
-                    $fontWidths,
+                    $streamFontMaps,
+                    $streamFontNames,
+                    $streamFontWidths,
                     $streamData['ctm'] ?? [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
                     $llx,
                     $lly
@@ -193,7 +212,10 @@ class CertificatePdfPlaceholderService
             $stream
         ) ?? $stream;
 
-        // Bersihkan juga literal ASCII {{...}} yang mungkin berada di luar BT...ET standar
+        // 2. Bersihkan placeholder yang terpecah lintas beberapa blok BT ... ET (mis. Canva memisah {{ + nama + }})
+        $stream = $this->cleanSplitPlaceholdersAcrossBtBlocks($stream, $fontMaps, $fontWidths);
+
+        // 3. Bersihkan juga literal ASCII {{...}} yang mungkin berada di luar BT...ET standar
         $stream = preg_replace_callback(
             '/\((?:\\\\.|[^\\\\()])*\)/s',
             function (array $m): string {
@@ -550,6 +572,119 @@ class CertificatePdfPlaceholderService
         }
 
         return $newBt;
+    }
+
+    /**
+     * Bersihkan placeholder {{...}} yang terpecah lintas blok BT ... ET yang terpisah
+     * di dalam content stream yang sama (misal: Canva memisah token `{{`, `sege`, `l_digital}}`).
+     *
+     * @param array<string, array<int, string>> $fontMaps
+     * @param array<string, array<int, float>>  $fontWidths
+     */
+    private function cleanSplitPlaceholdersAcrossBtBlocks(string $stream, array $fontMaps, array $fontWidths): string
+    {
+        if (! preg_match_all('/\bBT\b(.*?)\bET\b/s', $stream, $btMatches, PREG_OFFSET_CAPTURE)) {
+            return $stream;
+        }
+
+        $tokens   = [];
+        $fullText = '';
+        $tokRegex = '~/([A-Za-z0-9_.\-+#]+)\s+[+-]?(?:\d+\.?\d*|\.\d+)\s+Tf\b|(\((?:\\\\.|[^\\\\()])*\)|<[0-9a-fA-F\s]+>)~s';
+
+        foreach ($btMatches[1] as $btInner) {
+            $btContent   = $btInner[0];
+            $btAbsOffset = (int) $btInner[1];
+            $activeFont  = '';
+
+            if (! preg_match_all($tokRegex, $btContent, $items, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+
+            foreach ($items as $item) {
+                if (! empty($item[1][0])) {
+                    $activeFont = (string) $item[1][0];
+                    continue;
+                }
+                if (empty($item[2][0])) {
+                    continue;
+                }
+
+                $raw       = $item[2][0];
+                $relOffset = (int) $item[2][1];
+                $absOffset = $btAbsOffset + $relOffset;
+
+                $activeMap    = ($activeFont !== '' && isset($fontMaps[$activeFont])) ? $fontMaps[$activeFont] : [];
+                $activeWidths = ($activeFont !== '' && isset($fontWidths[$activeFont])) ? $fontWidths[$activeFont] : [];
+                $charData     = $this->decodeTokenToChars($raw, $activeMap, $fontMaps, $activeWidths);
+
+                $decoded = '';
+                foreach ($charData as $cd) {
+                    $decoded .= $cd['char'];
+                }
+
+                $startChar = strlen($fullText);
+                $fullText .= $decoded;
+                $endChar   = strlen($fullText);
+
+                $tokens[] = [
+                    'offset'    => $absOffset,
+                    'length'    => strlen($raw),
+                    'isHex'     => str_starts_with($raw, '<'),
+                    'chars'     => $charData,
+                    'startChar' => $startChar,
+                    'endChar'   => $endChar,
+                ];
+            }
+        }
+
+        if (! preg_match_all('/\{\{\s*[a-zA-Z0-9_.]+\s*\}\}|__QR_BLOCK__/', $fullText, $phMatches, PREG_OFFSET_CAPTURE)) {
+            return $stream;
+        }
+
+        $removeMask = array_fill(0, strlen($fullText), false);
+        foreach ($phMatches[0] as $pm) {
+            $pStart = (int) $pm[1];
+            $pLen   = strlen($pm[0]);
+            for ($i = $pStart; $i < $pStart + $pLen; $i++) {
+                $removeMask[$i] = true;
+            }
+        }
+
+        $newStream = $stream;
+        for ($t = count($tokens) - 1; $t >= 0; $t--) {
+            $tok        = $tokens[$t];
+            $charCount  = count($tok['chars']);
+            $hasRemoved = false;
+            for ($c = 0; $c < $charCount; $c++) {
+                if (! empty($removeMask[$tok['startChar'] + $c])) {
+                    $hasRemoved = true;
+                    break;
+                }
+            }
+            if (! $hasRemoved) {
+                continue;
+            }
+
+            if ($tok['isHex']) {
+                $newHex = '';
+                for ($c = 0; $c < $charCount; $c++) {
+                    if (empty($removeMask[$tok['startChar'] + $c])) {
+                        $newHex .= $tok['chars'][$c]['raw_hex'];
+                    }
+                }
+                $newStream = substr_replace($newStream, '<' . $newHex . '>', $tok['offset'], $tok['length']);
+            } else {
+                $newBytes = '';
+                for ($c = 0; $c < $charCount; $c++) {
+                    if (empty($removeMask[$tok['startChar'] + $c])) {
+                        $newBytes .= $tok['chars'][$c]['raw_bytes'];
+                    }
+                }
+                $newStream = substr_replace($newStream, '(' . $this->escapePdfLiteral($newBytes) . ')', $tok['offset'], $tok['length']);
+            }
+        }
+
+        return $newStream;
     }
 
     /**
@@ -1471,18 +1606,36 @@ class CertificatePdfPlaceholderService
             }
         }
 
-        // 2. beginbfrange ... endbfrange
+        // 2. beginbfrange ... endbfrange (mendukung format rentang <dstStart> maupun array [<dst1> <dst2> ...])
         if (preg_match_all('/beginbfrange(.*?)endbfrange/s', $cmapStream, $bfRangeBlocks)) {
             foreach ($bfRangeBlocks[1] as $block) {
+                if (preg_match_all('/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[(.*?)\]/s', $block, $arrayRanges, PREG_SET_ORDER)) {
+                    foreach ($arrayRanges as $ar) {
+                        $startCid = (int) hexdec($ar[1]);
+                        $endCid   = (int) hexdec($ar[2]);
+                        if (preg_match_all('/<([0-9a-fA-F]+)>/', $ar[3], $dstList)) {
+                            $limit = min($endCid, $startCid + count($dstList[1]) - 1, $startCid + 2048);
+                            for ($cid = $startCid; $cid <= $limit; $cid++) {
+                                $dstUnicode = self::hexToUtf8($dstList[1][$cid - $startCid]);
+                                if ($dstUnicode !== '') {
+                                    $map[$cid] = $dstUnicode;
+                                }
+                            }
+                        }
+                    }
+                }
                 if (preg_match_all('/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/', $block, $ranges, PREG_SET_ORDER)) {
                     foreach ($ranges as $r) {
                         $startCid = (int) hexdec($r[1]);
                         $endCid   = (int) hexdec($r[2]);
                         $dstStart = (int) hexdec($r[3]);
-                        $limit    = min($endCid, $startCid + 512);
+                        $limit    = min($endCid, $startCid + 2048);
                         for ($cid = $startCid; $cid <= $limit; $cid++) {
                             $codepoint = $dstStart + ($cid - $startCid);
-                            $map[$cid] = mb_chr($codepoint, 'UTF-8') ?: '';
+                            $ch        = mb_chr($codepoint, 'UTF-8');
+                            if (is_string($ch) && $ch !== '') {
+                                $map[$cid] = $ch;
+                            }
                         }
                     }
                 }
@@ -1500,13 +1653,15 @@ class CertificatePdfPlaceholderService
         }
         if (strlen($hex) <= 4) {
             $cp = (int) hexdec($hex);
-            return mb_chr($cp, 'UTF-8') ?: '';
+            $ch = mb_chr($cp, 'UTF-8');
+            return is_string($ch) ? $ch : '';
         }
         $bin = @hex2bin($hex);
         if ($bin === false) {
             return '';
         }
-        return @mb_convert_encoding($bin, 'UTF-8', 'UTF-16BE') ?: '';
+        $utf8 = @mb_convert_encoding($bin, 'UTF-8', 'UTF-16BE');
+        return is_string($utf8) ? $utf8 : '';
     }
 
     /**
