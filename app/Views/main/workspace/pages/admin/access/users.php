@@ -41,25 +41,12 @@
 
 <?php
 $anomalies = (int) (($stats['mismatch_verif'] ?? 0) + ($stats['no_role_active'] ?? 0) + ($stats['asn_unlinked'] ?? 0));
-if ($anomalies > 0):
+$accessAuditMetrics = [
+    ['label' => 'Mismatch Status Verifikasi', 'value' => (int) ($stats['mismatch_verif'] ?? 0), 'suffix' => 'akun', 'tone' => 'warning'],
+    ['label' => 'Akun Aktif Tanpa Role',      'value' => (int) ($stats['no_role_active'] ?? 0), 'suffix' => 'akun', 'tone' => 'warning'],
+    ['label' => 'ASN Belum Tertaut OPD Resmi','value' => (int) ($stats['asn_unlinked'] ?? 0),   'suffix' => 'profil','tone' => 'warning'],
+];
 ?>
-<div class="wsh-panel p-3 mb-3 border border-warning-subtle" style="background: #fffbeb;">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="small text-dark">
-            <strong class="text-warning-emphasis"><i class="fas fa-tools me-1"></i> Audit Integritas Data Akses:</strong>
-            Terdeteksi <?= (int) ($stats['mismatch_verif'] ?? 0) ?> mismatch status verifikasi, <?= (int) ($stats['no_role_active'] ?? 0) ?> akun aktif tanpa role, dan <?= (int) ($stats['asn_unlinked'] ?? 0) ?> ASN belum tertaut ID OPD resmi.
-        </div>
-        <form action="<?= route_to('workspace.admin.access.reconcile') ?>" method="post" class="m-0">
-            <?= csrf_field() ?>
-            <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold rounded-3"
-                    data-confirm="Jalankan rekonsiliasi otomatis untuk menyelaraskan antrean verifikasi tertinggal, fallback role akun aktif, dan tautan OPD ASN (aman tanpa migrasi DB)?"
-                    data-title="Rekonsiliasi Integritas Data" data-type="warning" data-btn-text="Ya, Selaraskan">
-                <i class="fas fa-magic me-1"></i> Selaraskan Sekarang
-            </button>
-        </form>
-    </div>
-</div>
-<?php endif; ?>
 
 <!-- Filter & Tabs -->
 <div class="wsh-panel p-3 mb-3">
@@ -69,16 +56,30 @@ if ($anomalies > 0):
             <a href="<?= route_to('workspace.admin.access.users') ?>?tab=pending" class="btn btn-sm <?= $tab === 'pending' ? 'btn-warning text-dark fw-semibold' : 'btn-outline-secondary' ?> rounded-3">Perlu Verifikasi (<?= (int) ($stats['pending'] ?? 0) ?>)</a>
             <a href="<?= route_to('workspace.admin.access.users') ?>?tab=suspended" class="btn btn-sm <?= $tab === 'suspended' ? 'btn-danger fw-semibold' : 'btn-outline-secondary' ?> rounded-3">Ditangguhkan / Ditolak</a>
         </div>
-        <form id="wsBulkUserForm" action="<?= route_to('workspace.admin.access.users.bulk-verif') ?>" method="post" class="d-flex flex-wrap gap-1">
-            <?= csrf_field() ?>
-            <input type="hidden" name="bulk_action" id="wsBulkUserAction" value="activate">
-            <button type="button" class="btn btn-sm btn-success rounded-3 px-2.5" onclick="wsSubmitBulkUsers('activate')">
-                <i class="fas fa-check-double me-1"></i> Aktifkan Terpilih
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-danger rounded-3 px-2.5" onclick="wsSubmitBulkUsers('reject')">
-                <i class="fas fa-ban me-1"></i> Tolak Terpilih
-            </button>
-        </form>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            <?= view('main/workspace/components/_audit_integritas_modal', [
+                'modalId'          => 'wsAuditAccessUsersModal',
+                'title'            => 'Audit Integritas Data Akses & Akun',
+                'subtitle'         => 'Keselarasan antrean verifikasi akun, role aktif, dan tautan OPD ASN.',
+                'buttonLabel'      => 'Audit Integritas',
+                'anomTotal'        => $anomalies,
+                'metrics'          => $accessAuditMetrics,
+                'reconcileAction'  => route_to('workspace.admin.access.reconcile'),
+                'reconcileLabel'   => 'Selaraskan Sekarang',
+                'reconcileVariant' => $anomalies > 0 ? 'warning' : 'primary',
+                'reconcileNote'    => 'Menyelaraskan antrean verifikasi yang tertinggal, fallback role akun aktif, dan tautan OPD ASN secara aman tanpa migrasi DB.',
+            ]) ?>
+            <form id="wsBulkUserForm" action="<?= route_to('workspace.admin.access.users.bulk-verif') ?>" method="post" class="d-flex flex-wrap gap-1">
+                <?= csrf_field() ?>
+                <input type="hidden" name="bulk_action" id="wsBulkUserAction" value="activate">
+                <button type="button" class="btn btn-sm btn-success rounded-3 px-2.5" onclick="wsSubmitBulkUsers('activate')">
+                    <i class="fas fa-check-double me-1"></i> Aktifkan Terpilih
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-3 px-2.5" onclick="wsSubmitBulkUsers('reject')">
+                    <i class="fas fa-ban me-1"></i> Tolak Terpilih
+                </button>
+            </form>
+        </div>
     </div>
 
     <form method="get" action="<?= route_to('workspace.admin.access.users') ?>" class="row g-2 align-items-end pt-2 border-top">

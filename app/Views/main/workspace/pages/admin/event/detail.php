@@ -135,12 +135,29 @@ $tabs = [
                         <li class="d-flex justify-content-between"><span>Buka Daftar</span><strong><?= ! empty($event['registration_open_at']) ? date('d M Y H:i', strtotime((string) $event['registration_open_at'])) : '-' ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Tutup Daftar</span><strong><?= ! empty($event['registration_close_at']) ? date('d M Y H:i', strtotime((string) $event['registration_close_at'])) : '-' ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Lokasi</span><strong><?= esc($event['location'] ?: '-') ?></strong></li>
+                        <li class="d-flex justify-content-between"><span>Platform Ruang</span><strong><?= esc($meetingPlatform['label'] ?? 'Platform Online') ?></strong></li>
+                        <?php
+                        $ovAttLbl = match ($attendanceState ?? 'not_open') {
+                            'open'   => '<span class="badge bg-success-subtle text-success">Presensi Buka</span>',
+                            'closed' => '<span class="badge bg-secondary-subtle text-secondary">Ditutup</span>',
+                            default  => '<span class="badge bg-light text-muted border">Belum Dibuka</span>',
+                        };
+                        $ovVbgCnt = count(array_filter($materials ?? [], static fn($m): bool => ($m['category'] ?? '') === 'virtual_background'));
+                        ?>
+                        <li class="d-flex justify-content-between align-items-center"><span>Sesi Presensi</span><?= $ovAttLbl ?></li>
+                        <li class="d-flex justify-content-between"><span>Virtual Background</span><strong><?= $ovVbgCnt ?> gambar</strong></li>
                         <li class="d-flex justify-content-between"><span>Kuota</span><strong><?= ! empty($event['capacity']) ? (int) $event['capacity'] . ' peserta' : 'Tanpa Batas' ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Peserta Disetujui</span><strong><?= (int) ($regStats['confirmed'] ?? 0) ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Waitlist</span><strong><?= (int) ($regStats['waitlist'] ?? 0) ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Hadir</span><strong><?= (int) ($regStats['attended'] ?? 0) ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Sertifikat Terbit</span><strong><?= (int) ($regStats['certified'] ?? 0) ?></strong></li>
                     </ul>
+                    <?php if (! empty($event['slug'])): ?>
+                        <button type="button" class="btn btn-xs btn-outline-secondary w-100 rounded-2 mt-2 py-1 fw-semibold"
+                                onclick="navigator.clipboard && navigator.clipboard.writeText(<?= json_encode(site_url('event/' . $event['slug']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>).then(() => { this.innerHTML = '<i class=\'fas fa-check text-success me-1\'></i>Tautan Publik Disalin!'; setTimeout(() => { this.innerHTML = '<i class=\'fas fa-link me-1\'></i>Salin Tautan Portal Publik'; }, 2000); });">
+                            <i class="fas fa-link me-1"></i>Salin Tautan Portal Publik
+                        </button>
+                    <?php endif; ?>
                     <?php
                     $pendingCertCnt = max(0, (int) ($regStats['attended'] ?? 0) - (int) ($regStats['certified'] ?? 0));
                     if (! empty($event['certificate_enabled']) && $pendingCertCnt > 0):
@@ -229,14 +246,32 @@ $tabs = [
             hid.value = JSON.stringify(arr);
         }
 
+        function updateRowDuration(row) {
+            var badge = row.querySelector('.rd-dur-badge');
+            if (!badge) return;
+            var s = (row.querySelector('.rd-s')?.value || '').trim();
+            var e = (row.querySelector('.rd-e')?.value || '').trim();
+            var ms = s.match(/^(\d{1,2}):(\d{2})$/);
+            var me = e.match(/^(\d{1,2}):(\d{2})$/);
+            if (ms && me) {
+                var mins = (parseInt(me[1], 10) * 60 + parseInt(me[2], 10)) - (parseInt(ms[1], 10) * 60 + parseInt(ms[2], 10));
+                if (mins > 0) {
+                    badge.textContent = mins + ' mnt';
+                    badge.classList.remove('d-none');
+                    return;
+                }
+            }
+            badge.classList.add('d-none');
+        }
+
         function addRow(it, insertAfterEl) {
             it = it || {};
             var row = document.createElement('div');
             row.className = 'row g-2 align-items-center ws-srd-row p-2 bg-light rounded-3 border';
             row.innerHTML =
                 '<div class="col-md-2"><input type="text" class="form-control form-control-sm rd-s font-monospace" maxlength="5" placeholder="09:45" value="' + (it.start_time || '').replace(/"/g, '&quot;') + '"></div>' +
-                '<div class="col-md-2"><input type="text" class="form-control form-control-sm rd-e font-monospace" maxlength="5" placeholder="10:00" value="' + (it.end_time || '').replace(/"/g, '&quot;') + '"></div>' +
-                '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-t" placeholder="Judul Sesi / Paparan" value="' + (it.title || '').replace(/"/g, '&quot;') + '" required></div>' +
+                '<div class="col-md-2"><div class="d-flex align-items-center gap-1"><input type="text" class="form-control form-control-sm rd-e font-monospace" maxlength="5" placeholder="10:00" value="' + (it.end_time || '').replace(/"/g, '&quot;') + '"><span class="badge bg-info-subtle text-info d-none rd-dur-badge text-nowrap" style="font-size:10px;"></span></div></div>' +
+                '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-t" placeholder="Judul Sesi / Paparan (kosong = diabaikan)" value="' + (it.title || '').replace(/"/g, '&quot;') + '"></div>' +
                 '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-sp" placeholder="Narasumber / Moderator" value="' + (it.speaker || '').replace(/"/g, '&quot;') + '"></div>' +
                 '<div class="col-md-2 text-end text-nowrap">' +
                 '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-srd-up" title="Geser Naik"><i class="fas fa-arrow-up"></i></button> ' +
@@ -255,7 +290,8 @@ $tabs = [
             row.querySelector('.ws-srd-ins')?.addEventListener('click', function () {
                 addRow({ start_time: row.querySelector('.rd-e')?.value || '' }, row);
             });
-            row.addEventListener('input', syncStudioRundownHidden);
+            row.addEventListener('input', function () { updateRowDuration(row); syncStudioRundownHidden(); });
+            updateRowDuration(row);
             if (insertAfterEl) insertAfterEl.after(row);
             else box.appendChild(row);
             syncStudioRundownHidden();
@@ -338,33 +374,55 @@ $tabs = [
             <div class="wsh-panel p-3 h-100">
                 <h2 class="h6 fw-bold text-navy mb-3">Daftar Materi Tersedia (<?= count($materials) ?>)</h2>
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0">
+                    <table class="table align-middle mb-0 ws-mob-card-table" data-ws-title="Daftar Materi <?= esc($event['title'] ?? '', 'attr') ?>">
                         <thead>
                             <tr>
                                 <th>Judul &amp; File</th>
+                                <th>Kategori</th>
                                 <th>Ukuran</th>
-                                <th class="text-end" width="120">Aksi</th>
+                                <th class="text-end" width="140">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($materials)): ?>
-                                <tr><td colspan="3" class="text-center text-muted py-4">Belum ada bahan materi diunggah.</td></tr>
-                            <?php else: foreach ($materials as $mt):
-                                $mtExt = strtolower((string) ($mt['extension'] ?? ''));
+                                <tr><td colspan="4" class="text-center text-muted py-4">Belum ada bahan materi diunggah.</td></tr>
+                            <?php else:
+                                $catMetaMap = [
+                                    'materi_tayang'      => ['label' => 'Materi Tayang', 'cls' => 'bg-primary-subtle text-primary'],
+                                    'modul_bimtek'       => ['label' => 'Modul / Handout', 'cls' => 'bg-success-subtle text-success'],
+                                    'regulasi_pendukung' => ['label' => 'Regulasi', 'cls' => 'bg-warning-subtle text-warning-emphasis'],
+                                    'virtual_background' => ['label' => 'Virtual Background', 'cls' => 'bg-info-subtle text-info-emphasis'],
+                                ];
+                                foreach ($materials as $mt):
+                                $mtExt    = strtolower((string) ($mt['extension'] ?? ''));
+                                $mtCat    = (string) ($mt['category'] ?? 'materi_tayang');
+                                $mtCatInf = $catMetaMap[$mtCat] ?? ['label' => ucfirst($mtCat), 'cls' => 'bg-light text-dark border'];
+                                $isImgMat = in_array($mtExt, ['png', 'jpg', 'jpeg', 'webp'], true);
                             ?>
                                 <tr>
-                                    <td>
-                                        <div class="fw-semibold text-navy"><i class="<?= esc($mt['icon'] ?? 'fas fa-file', 'attr') ?> me-1"></i> <?= esc($mt['title'] ?? $mt['original_name']) ?></div>
-                                        <div class="small text-muted">
-                                            <?= esc($mt['speaker'] ?: ($mt['original_name'] ?? '')) ?>
-                                            <?php if (! empty($mt['notes'])): ?>
-                                                &middot; <span class="fst-italic"><?= esc($mt['notes']) ?></span>
+                                    <td data-label="Judul &amp; File">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <?php if ($isImgMat && ! empty($mt['url'])): ?>
+                                                <a href="<?= esc($mt['url'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="rounded-2 overflow-hidden border flex-shrink-0" style="width:44px; height:32px; display:block;" title="Pratinjau Gambar">
+                                                    <img src="<?= esc($mt['url'], 'attr') ?>" alt="<?= esc($mt['title'] ?? '', 'attr') ?>" class="w-100 h-100 object-fit-cover">
+                                                </a>
                                             <?php endif; ?>
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-navy"><i class="<?= esc($mt['icon'] ?? 'fas fa-file', 'attr') ?> me-1"></i> <?= esc($mt['title'] ?? $mt['original_name']) ?></div>
+                                                <div class="small text-muted">
+                                                    <?= esc($mt['speaker'] ?: ($mt['original_name'] ?? '')) ?>
+                                                    <?php if (! empty($mt['notes'])): ?>
+                                                        &middot; <span class="fst-italic"><?= esc($mt['notes']) ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
                                         </div>
                                     </td>
-                                    <td class="small text-muted"><?= esc($mt['size_human'] ?? '-') ?></td>
-                                    <td class="text-end text-nowrap">
-                                        <?php $isImgMat = in_array($mtExt, ['png', 'jpg', 'jpeg', 'webp'], true); ?>
+                                    <td data-label="Kategori">
+                                        <span class="badge <?= esc($mtCatInf['cls'], 'attr') ?> rounded-pill px-2 py-1 small"><?= esc($mtCatInf['label']) ?></span>
+                                    </td>
+                                    <td data-label="Ukuran" class="small text-muted"><?= esc($mt['size_human'] ?? '-') ?></td>
+                                    <td data-label="Aksi" class="text-end text-nowrap">
                                         <?php if (($mtExt === 'pdf' || $isImgMat) && ! empty($mt['url'])): ?>
                                             <a href="<?= esc($mt['url'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-info rounded-2" title="<?= $isImgMat ? 'Lihat Gambar' : 'Preview PDF' ?>"><i class="fas fa-eye"></i></a>
                                         <?php endif; ?>
@@ -925,6 +983,7 @@ $tabs = [
         'presenterQrDataUri' => $presenterQrDataUri ?? '',
         'liveStatsUrl'       => $liveStatsUrl,
         'jpValue'            => (int) ($assessmentConfig['jp'] ?? 4),
+        'meetingPlatform'    => $meetingPlatform ?? null,
     ]);
     ?>
 
@@ -1200,8 +1259,46 @@ $tabs = [
                 syncBulkBar();
             });
         }
+        function syncSelectAllCheckboxState() {
+            if (!selAll) return;
+            var visChks = [];
+            rows.forEach(function (r) {
+                if (r.style.display === 'none') return;
+                var cb = r.querySelector('.ws-ev-reg-chk');
+                if (cb) visChks.push(cb);
+            });
+            selAll.checked = visChks.length > 0 && visChks.every(function (c) { return c.checked; });
+        }
+        var regTableEl = document.getElementById('wsEvRegTable');
+        var regPanelEl = regTableEl ? regTableEl.closest('.wsh-panel') : null;
+        if (regPanelEl) {
+            regPanelEl.addEventListener('click', function (e) {
+                if (e.target && e.target.closest && e.target.closest('.ws-dt-footer .ws-page-btn, .ws-sortable-th')) {
+                    setTimeout(syncSelectAllCheckboxState, 10);
+                }
+            });
+            regPanelEl.addEventListener('input', function (e) {
+                if (e.target && e.target.closest && e.target.closest('.ws-dt-toolbar')) {
+                    setTimeout(syncSelectAllCheckboxState, 10);
+                }
+            });
+            regPanelEl.addEventListener('change', function (e) {
+                if (e.target && e.target.closest && e.target.closest('.ws-dt-toolbar')) {
+                    setTimeout(syncSelectAllCheckboxState, 10);
+                }
+            });
+        }
+        if (regTableEl) {
+            regTableEl.addEventListener('ws:refresh', function () {
+                syncSelectAllCheckboxState();
+                syncBulkBar();
+            });
+        }
         document.addEventListener('change', function (e) {
-            if (e.target && e.target.classList && e.target.classList.contains('ws-ev-reg-chk')) syncBulkBar();
+            if (e.target && e.target.classList && e.target.classList.contains('ws-ev-reg-chk')) {
+                syncBulkBar();
+                syncSelectAllCheckboxState();
+            }
         });
     })();
     </script>

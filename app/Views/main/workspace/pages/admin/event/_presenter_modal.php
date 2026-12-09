@@ -23,6 +23,7 @@ $checkinDirectUrl   = (string) ($checkinDirectUrl ?? '');
 $presenterQrDataUri = (string) ($presenterQrDataUri ?? '');
 $liveStatsUrl       = (string) ($liveStatsUrl ?? '');
 $jpValue            = (int) ($jpValue ?? ($assessmentConfig['jp'] ?? 4));
+$meetingPlatform    = $meetingPlatform ?? \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assessmentConfig ?? [], $event['meeting_url'] ?? null);
 $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['slug'] ?? ('event-' . ($event['id'] ?? 'qr')))) ?: 'qr';
 ?>
 
@@ -169,7 +170,7 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         </span>
                         <span class="ws-presenter-chip" style="max-width: 240px;">
                             <i class="fas fa-map-marker-alt text-primary"></i>
-                            <?= esc($event['location'] ?: (! empty($event['meeting_url']) ? 'Daring / Online' : 'Portal BegawiPengadaan')) ?>
+                            <?= esc($event['location'] ?: (! empty($event['meeting_url']) ? ($meetingPlatform['label'] ?? 'Daring / Online') : 'Portal BegawiPengadaan')) ?>
                         </span>
                     </div>
 

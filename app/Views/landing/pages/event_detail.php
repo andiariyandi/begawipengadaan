@@ -270,7 +270,20 @@ if (! empty($rundownItems)) {
 
                         <!-- CENTER OF EYE: PRIMARY REGISTRATION & WORKSPACE CTA ZONE -->
                         <div class="evt-focus__cta" id="evt-registration-box">
-                            <?php if ($isRegistered): ?>
+                            <?php if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled'): ?>
+                                <div class="alert alert-danger border-danger-subtle rounded-3 py-2 px-3 small mb-2">
+                                    <strong><i class="fas fa-ban me-1"></i>Kegiatan Dibatalkan oleh Panitia</strong>
+                                    <?php if (! empty($event['cancellation_reason'])): ?>
+                                        <span class="d-block text-xs mt-1"><?= esc($event['cancellation_reason']) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                                <a href="<?= site_url('event?timeline=open') ?>" class="evt-cta-main evt-cta-main--outline">
+                                    <i class="far fa-calendar-check"></i>
+                                    <span>Jelajahi Agenda Pengadaan Lainnya</span>
+                                    <i class="fas fa-arrow-right ms-auto"></i>
+                                </a>
+
+                            <?php elseif ($isRegistered): ?>
                                 <div class="evt-focus__registered mb-2">
                                     <i class="fas fa-check-circle"></i>
                                     <span>
@@ -364,7 +377,9 @@ if (! empty($rundownItems)) {
                                             <i class="fas fa-arrow-right ms-auto"></i>
                                         </button>
                                         <div class="text-xs text-slate-600 mt-1 text-center">
-                                            <?= $isPast ? 'Pendaftaran susulan terbuka' : 'Konfirmasi instan &amp; akses materi di Workspace' ?>
+                                            <?= $isPast
+                                                ? ($isPresensiOpen ? 'Pendaftaran &amp; presensi susulan masih dibuka' : 'Pendaftaran susulan pasca-acara masih dibuka')
+                                                : 'Konfirmasi instan &amp; akses materi di Workspace' ?>
                                         </div>
                                     <?php elseif (! empty($event['waitlist_enabled'])): ?>
                                         <button type="submit" class="evt-cta-main evt-cta-main--amber">
@@ -491,7 +506,7 @@ if (! empty($rundownItems)) {
                                 <i class="fas fa-check-circle text-primary"></i>
                                 <div>
                                     <strong>Akses Ruang Acara &amp; Materi</strong>
-                                    <span>Tautan <?= $event['mode'] === 'online' ? esc($meetingPlatform['label'] ?? 'Ruang Pertemuan Daring') : 'lokasi kehadiran' ?>, unduhan bahan tayang<?= ! empty($virtualBgCount) ? ' &amp; Virtual Background' : '' ?>, dan kode presensi terpusat di menu <em>Event Saya</em> Workspace.</span>
+                                    <span>Tautan <?= $event['mode'] === 'online' ? esc($meetingPlatform['label'] ?? 'Ruang Pertemuan Daring') : 'lokasi kehadiran' ?>, unduhan bahan tayang<?= ! empty($virtualBgCount) ? ' &amp; Virtual Background (' . (int) $virtualBgCount . ' gambar)' : '' ?>, dan kode presensi terpusat di menu <?php if ($isRegistered): ?><a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="fw-semibold text-primary text-decoration-underline">Event Saya</a><?php else: ?><em>Event Saya</em><?php endif; ?> Workspace.</span>
                                 </div>
                             </div>
                             <div class="evt-d-checkitem">
@@ -678,7 +693,12 @@ if (! empty($rundownItems)) {
 
 <!-- Dynamic Slot-5 Action for Unified 6-Slot Mobile Bottom Bar -->
 <?php
-if ($isRegistered) {
+if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
+    $evtLoggedIn = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
+    $GLOBALS['bp_mob_slot5'] = $evtLoggedIn
+        ? ['label' => 'Event Saya', 'icon' => 'fas fa-folder-open', 'url' => site_url('workspace/peserta/event-saya')]
+        : ['label' => 'Katalog',    'icon' => 'fas fa-calendar-alt', 'url' => site_url('event')];
+} elseif ($isRegistered) {
     $GLOBALS['bp_mob_slot5'] = [
         'label'   => 'Masuk Ruang',
         'icon'    => 'fas fa-rocket',
@@ -715,43 +735,6 @@ if ($isRegistered) {
         : ['label' => 'Login',      'icon' => 'fas fa-sign-in-alt', 'url' => route_to('dashboard.auth.login'), 'variant' => 'cta'];
 }
 ?>
-
-<?php
-$schemaEventStatus = match ($event['status'] ?? 'open_registration') {
-    'cancelled' => 'https://schema.org/EventCancelled',
-    default     => 'https://schema.org/EventScheduled',
-};
-$schemaAttMode = match (strtolower((string) ($event['mode'] ?? 'online'))) {
-    'offline' => 'https://schema.org/OfflineEventAttendanceMode',
-    'hybrid'  => 'https://schema.org/MixedEventAttendanceMode',
-    default   => 'https://schema.org/OnlineEventAttendanceMode',
-};
-$schemaLocation = ($event['mode'] ?? 'online') === 'online'
-    ? ['@type' => 'VirtualLocation', 'url' => ! empty($event['meeting_url']) ? $event['meeting_url'] : ($shareUrl ?? site_url('event/' . $event['slug']))]
-    : ['@type' => 'Place', 'name' => $locationDisplay, 'address' => ['@type' => 'PostalAddress', 'addressLocality' => 'Bandar Lampung', 'addressRegion' => 'Lampung', 'addressCountry' => 'ID']];
-
-$eventSchemaJson = [
-    '@context'            => 'https://schema.org',
-    '@type'               => 'Event',
-    'name'                => (string) ($event['title'] ?? ''),
-    'description'         => trim(strip_tags((string) ($event['summary'] ?: $event['description'] ?: $event['title']))),
-    'startDate'           => date('c', $startTime),
-    'endDate'             => date('c', $endTime),
-    'eventStatus'         => $schemaEventStatus,
-    'eventAttendanceMode' => $schemaAttMode,
-    'location'            => $schemaLocation,
-    'url'                 => $shareUrl ?? site_url('event/' . $event['slug']),
-    'organizer'           => [
-        '@type' => 'Organization',
-        'name'  => 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung',
-        'url'   => site_url('/'),
-    ],
-];
-if (! empty($resolvedCover)) {
-    $eventSchemaJson['image'] = [$resolvedCover];
-}
-?>
-<script type="application/ld+json"><?= json_encode($eventSchemaJson, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
 
 <?= $this->endSection() ?>
 
@@ -838,41 +821,4 @@ if (! empty($resolvedCover)) {
         }
     });
 </script>
-<?php
-$schemaEventStatus = match ($event['status'] ?? 'open_registration') {
-    'cancelled' => 'https://schema.org/EventCancelled',
-    default     => 'https://schema.org/EventScheduled',
-};
-$schemaAttMode = match (strtolower((string) ($event['mode'] ?? 'online'))) {
-    'offline' => 'https://schema.org/OfflineEventAttendanceMode',
-    'hybrid'  => 'https://schema.org/MixedEventAttendanceMode',
-    default   => 'https://schema.org/OnlineEventAttendanceMode',
-};
-$schemaLocation = ($event['mode'] ?? 'online') === 'online'
-    ? ['@type' => 'VirtualLocation', 'url' => ! empty($event['meeting_url']) ? $event['meeting_url'] : ($shareUrl ?? site_url('event/' . $event['slug']))]
-    : ['@type' => 'Place', 'name' => $locationDisplay, 'address' => ['@type' => 'PostalAddress', 'addressLocality' => 'Bandar Lampung', 'addressRegion' => 'Lampung', 'addressCountry' => 'ID']];
-
-$eventSchemaJson = [
-    '@context'            => 'https://schema.org',
-    '@type'               => 'Event',
-    'name'                => (string) ($event['title'] ?? ''),
-    'description'         => trim(strip_tags((string) ($event['summary'] ?: $event['description'] ?: $event['title']))),
-    'startDate'           => date('c', $startTime),
-    'endDate'             => date('c', $endTime),
-    'eventStatus'         => $schemaEventStatus,
-    'eventAttendanceMode' => $schemaAttMode,
-    'location'            => $schemaLocation,
-    'url'                 => $shareUrl ?? site_url('event/' . $event['slug']),
-    'organizer'           => [
-        '@type' => 'Organization',
-        'name'  => 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung',
-        'url'   => site_url('/'),
-    ],
-];
-if (! empty($resolvedCover)) {
-    $eventSchemaJson['image'] = [$resolvedCover];
-}
-?>
-<script type="application/ld+json"><?= json_encode($eventSchemaJson, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
-
 <?= $this->endSection() ?>

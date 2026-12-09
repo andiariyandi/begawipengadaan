@@ -175,33 +175,16 @@ class EventPublicController extends BaseController
             ];
         }, $rawItems);
 
+        $openStatBuilder = $this->db->table('events e')
+            ->where('e.deleted_at', null)
+            ->where('e.visibility', 'public');
+        $this->applyOpenRegistrationFilter($openStatBuilder, 'e.', $now, $selfPacedAllIds);
+
         // Live KPI Metrics (strictly authentic database counts, zero dummy data)
         $stats = [
             'total_events'      => (int) $this->db->table('events')->where('deleted_at', null)->where('visibility', 'public')->whereIn('status', ['coming_soon', 'open_registration', 'full', 'finished'])->countAllResults(),
             'upcoming_events'   => (int) $this->db->table('events')->where('deleted_at', null)->where('visibility', 'public')->whereIn('status', ['coming_soon', 'open_registration', 'full'])->where('end_at >=', $now)->countAllResults(),
-            'open_registration' => (int) $this->db->table('events')
-                ->where('deleted_at', null)
-                ->where('visibility', 'public')
-                ->groupStart()
-                    ->where('status', 'open_registration')
-                    ->orGroupStart()
-                        ->whereIn('status', ['coming_soon', 'finished'])
-                        ->where('registration_close_at IS NOT NULL', null, false)
-                        ->where('registration_close_at >=', $now)
-                    ->groupEnd()
-                ->groupEnd()
-                ->groupStart()
-                    ->where('registration_open_at IS NULL', null, false)
-                    ->orWhere('registration_open_at <=', $now)
-                ->groupEnd()
-                ->groupStart()
-                    ->where('registration_close_at >=', $now)
-                    ->orGroupStart()
-                        ->where('registration_close_at IS NULL', null, false)
-                        ->where('end_at >=', $now)
-                    ->groupEnd()
-                ->groupEnd()
-                ->countAllResults(),
+            'open_registration' => (int) $openStatBuilder->countAllResults(),
             'self_paced_count'  => count($selfPacedAllIds),
             'total_attendees'   => (int) $this->db->table('event_registrations er')->join('events ev', 'ev.id = er.event_id')->where('ev.deleted_at', null)->where('ev.visibility', 'public')->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)->countAllResults(),
         ];
@@ -325,7 +308,7 @@ class EventPublicController extends BaseController
             ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left')
             ->where('e.slug', $slug)
             ->where('e.deleted_at', null)
-            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished', 'cancelled'])
             ->get()
             ->getRowArray();
 
@@ -334,12 +317,21 @@ class EventPublicController extends BaseController
         }
 
         $visibility = strtolower(trim((string) ($event['visibility'] ?? 'public')));
+        $authUserId = (int) session()->get('user_id');
         if ($visibility === 'internal' && ! $isLoggedIn) {
             session()->set('redirect_url', site_url('event/' . $slug));
             return redirect()->to(route_to('dashboard.auth.login'))
                 ->with('error', 'Kegiatan ini bersifat internal ASN/OPD. Silakan masuk terlebih dahulu untuk melihat detail dan mendaftar.');
         }
-        if (! in_array($visibility, ['public', 'internal'], true)) {
+        if ($visibility === 'restricted') {
+            $hasInvitedAccess = $isLoggedIn && $authUserId > 0 && $this->db->table('event_registrations')
+                ->where(['event_id' => (int) $event['id'], 'user_id' => $authUserId])
+                ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
+                ->countAllResults() > 0;
+            if (! $hasInvitedAccess) {
+                throw PageNotFoundException::forPageNotFound('Event atau agenda tidak ditemukan: ' . esc($slug));
+            }
+        } elseif (! in_array($visibility, ['public', 'internal'], true)) {
             throw PageNotFoundException::forPageNotFound('Event atau agenda tidak ditemukan: ' . esc($slug));
         }
 
@@ -404,9 +396,10 @@ class EventPublicController extends BaseController
         }
 
         // System gate strictly evaluates registration_open_at / registration_close_at & status (never blocks solely by end_at)
-        $regOpenAt  = ! empty($event['registration_open_at']) ? strtotime($event['registration_open_at']) : null;
-        $regCloseAt = ! empty($event['registration_close_at']) ? strtotime($event['registration_close_at']) : null;
-        [$isRegOpen] = $this->computeRegistrationWindowState($event, $isSelfPacedOpen);
+        $regOpenAt         = ! empty($event['registration_open_at']) ? strtotime($event['registration_open_at']) : null;
+        $regCloseAt        = ! empty($event['registration_close_at']) ? strtotime($event['registration_close_at']) : null;
+        $isEventCancelled  = strtolower((string) ($event['status'] ?? '')) === 'cancelled';
+        [$isRegOpen, $regClosedReason] = $this->computeRegistrationWindowState($event, $isSelfPacedOpen);
 
         // Attendance / Presensi session active check
         $attOpenAt      = ! empty($event['attendance_open_at']) ? strtotime($event['attendance_open_at']) : null;
@@ -478,6 +471,8 @@ class EventPublicController extends BaseController
             'endTime'          => $endTime,
             'isPast'           => $isPast,
             'isOngoing'        => $isOngoing,
+            'isEventCancelled' => $isEventCancelled,
+            'regClosedReason'  => $regClosedReason,
             'registeredCount'  => $regCount,
             'capacity'         => $capacity,
             'isUnlimited'      => $isUnlimited,
@@ -721,10 +716,10 @@ class EventPublicController extends BaseController
                 ->with('message', 'Silakan masuk ke akun Anda terlebih dahulu. Setelah masuk, sistem otomatis memeriksa pendaftaran dan mencatat kehadiran Anda.');
         }
 
-        // 2. Query Event (wajib publik/internal & bukan draft/cancelled)
+        // 2. Query Event (publik/internal/restricted & bukan draft/cancelled/archived; keanggotaan diverifikasi di langkah 3)
         $event = $this->db->table('events')
             ->where('slug', $slug)
-            ->whereIn('visibility', ['public', 'internal'])
+            ->whereIn('visibility', ['public', 'internal', 'restricted'])
             ->where('deleted_at IS NULL')
             ->get()
             ->getRowArray();
@@ -939,25 +934,7 @@ class EventPublicController extends BaseController
         } elseif ($timeline === 'self_paced') {
             $builder->whereIn('e.id', $selfPacedIds !== [] ? $selfPacedIds : [0]);
         } elseif ($timeline === 'open') {
-            $builder->groupStart()
-                ->where('e.status', 'open_registration')
-                ->orGroupStart()
-                    ->whereIn('e.status', ['coming_soon', 'finished'])
-                    ->where('e.registration_close_at IS NOT NULL', null, false)
-                    ->where('e.registration_close_at >=', $now)
-                ->groupEnd()
-            ->groupEnd()
-            ->groupStart()
-                ->where('e.registration_open_at IS NULL', null, false)
-                ->orWhere('e.registration_open_at <=', $now)
-            ->groupEnd()
-            ->groupStart()
-                ->where('e.registration_close_at >=', $now)
-                ->orGroupStart()
-                    ->where('e.registration_close_at IS NULL', null, false)
-                    ->where('e.end_at >=', $now)
-                ->groupEnd()
-            ->groupEnd();
+            $this->applyOpenRegistrationFilter($builder, 'e.', $now, $selfPacedIds);
         }
 
         if ($keyword !== '') {
@@ -968,6 +945,42 @@ class EventPublicController extends BaseController
                 ->orLike('e.location', $keyword)
                 ->groupEnd();
         }
+    }
+
+    /**
+     * Predicate SQL pendaftaran terbuka yang identik dengan computeRegistrationWindowState() + self-paced aktif.
+     */
+    private function applyOpenRegistrationFilter($builder, string $prefix, string $now, array $selfPacedIds = []): void
+    {
+        $builder->whereIn($prefix . 'status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->groupStart();
+
+        if ($selfPacedIds !== []) {
+            $builder->whereIn($prefix . 'id', $selfPacedIds)->orGroupStart();
+        }
+
+        $builder->groupStart()
+                ->where($prefix . 'status !=', 'coming_soon')
+                ->orWhere($prefix . 'registration_open_at IS NOT NULL', null, false)
+            ->groupEnd()
+            ->groupStart()
+                ->where($prefix . 'status !=', 'finished')
+                ->orWhere($prefix . 'registration_close_at IS NOT NULL', null, false)
+            ->groupEnd()
+            ->groupStart()
+                ->where($prefix . 'registration_open_at IS NULL', null, false)
+                ->orWhere($prefix . 'registration_open_at <=', $now)
+            ->groupEnd()
+            ->groupStart()
+                ->where($prefix . 'registration_close_at IS NULL', null, false)
+                ->orWhere($prefix . 'registration_close_at >=', $now)
+            ->groupEnd();
+
+        if ($selfPacedIds !== []) {
+            $builder->groupEnd();
+        }
+
+        $builder->groupEnd();
     }
 
     /**
@@ -1026,7 +1039,7 @@ class EventPublicController extends BaseController
         $event      = $this->db->table('events e')
             ->where('e.slug', $slug)
             ->where('e.deleted_at', null)
-            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished'])
+            ->whereIn('e.status', ['coming_soon', 'open_registration', 'full', 'finished', 'cancelled'])
             ->get()
             ->getRowArray();
 

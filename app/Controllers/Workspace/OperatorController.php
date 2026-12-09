@@ -1703,6 +1703,7 @@ class OperatorController extends BaseController
         $attendanceSnapshot = $this->buildOperatorAttendanceSnapshot($eid, $event, $participants);
         $assessmentSvc      = new \App\Services\EventAssessmentService();
         $assessmentConfig   = $assessmentSvc->getAssessmentConfig($eid);
+        $meetingPlatform    = \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assessmentConfig, $event['meeting_url'] ?? null);
         $submissionByUserId = [];
         foreach ($assessmentSvc->getParticipantSubmissionsSummary($eid) as $subRow) {
             $submissionByUserId[(int) ($subRow['user_id'] ?? 0)] = $subRow;
@@ -1729,6 +1730,7 @@ class OperatorController extends BaseController
             'attendanceState'    => $attendanceState,
             'attendanceSnapshot' => $attendanceSnapshot,
             'assessmentConfig'   => $assessmentConfig,
+            'meetingPlatform'    => $meetingPlatform,
             'submissionByUserId' => $submissionByUserId,
         ]);
     }

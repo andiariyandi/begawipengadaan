@@ -1107,23 +1107,27 @@ $bulanIndo = [
                         $cardTone   = 'evt-gal-card--info';
                         $statusWord = 'Mandiri Buka';
                     } elseif (! empty($evt['is_reg_open'])) {
-                        if ($cap > 0 && empty($evt['is_past']) && $rem !== null && $rem <= 0) {
+                        if ($cap > 0 && $rem !== null && $rem <= 0) {
                             $dotClass   = ! empty($evt['waitlist_enabled']) ? 'is-amber' : 'is-slate';
                             $cardTone   = ! empty($evt['waitlist_enabled']) ? 'evt-gal-card--amber' : 'evt-gal-card--closed';
                             $statusWord = ! empty($evt['waitlist_enabled']) ? 'Waitlist' : 'Penuh';
                         } else {
                             $dotClass   = 'is-green';
                             $cardTone   = 'evt-gal-card--open';
-                            $statusWord = 'Dibuka';
+                            $statusWord = ! empty($evt['is_past']) ? 'Susulan Buka' : 'Dibuka';
                         }
                     } elseif (($evt['status'] ?? '') === 'coming_soon' || ($regOpenTs !== null && $regOpenTs > time())) {
                         $dotClass   = 'is-amber';
                         $cardTone   = 'evt-gal-card--amber';
                         $statusWord = 'Segera';
+                    } elseif (empty($evt['is_past']) && ! empty($evt['registration_close_at']) && strtotime((string) $evt['registration_close_at']) < time()) {
+                        $dotClass   = 'is-slate';
+                        $cardTone   = 'evt-gal-card--closed';
+                        $statusWord = 'Daftar Tutup';
                     } else {
                         $dotClass   = 'is-slate';
                         $cardTone   = 'evt-gal-card--closed';
-                        $statusWord = 'Selesai';
+                        $statusWord = ! empty($evt['is_past']) ? 'Selesai' : 'Daftar Tutup';
                     }
 
                     if (! empty($evt['is_self_paced'])) {
@@ -1148,8 +1152,21 @@ $bulanIndo = [
                     $startMon  = (string) ($evt['start_month'] ?? date('M'));
                     $startDate = (string) ($evt['start_date'] ?? '');
                     $timeShort = substr((string) ($evt['time_range'] ?? '09:00'), 0, 5);
-                    $modeText  = ucfirst((string) ($evt['mode'] ?? 'online'));
-                    $locText   = (string) ($evt['location'] ?? 'Daring via Zoom / Platform Online');
+                    $modeRaw   = strtolower((string) ($evt['mode'] ?? 'online'));
+                    $modeText  = ucfirst($modeRaw);
+                    $locText   = (string) ($evt['location'] ?? 'Daring / Platform Online');
+                    $rawLocHm  = trim((string) ($evt['location_raw'] ?? ''));
+                    if ($modeRaw === 'online') {
+                        if ($rawLocHm !== '') {
+                            $factLocText = (stripos($rawLocHm, 'daring') === 0 || stripos($rawLocHm, 'online') === 0)
+                                ? $rawLocHm
+                                : 'Online · ' . $rawLocHm;
+                        } else {
+                            $factLocText = 'Online · ' . ($evt['platform_label'] ?? 'Platform Online');
+                        }
+                    } else {
+                        $factLocText = $modeText . ' · ' . $locText;
+                    }
                 ?>
                     <div class="hm-event-slide">
                         <article class="evt-gal-card evt-gal-card--compact <?= esc($cardTone) ?> hm-card-clickable" data-card-href="<?= esc($eventUrl, 'attr') ?>">
@@ -1211,7 +1228,7 @@ $bulanIndo = [
                                     </div>
                                     <div class="evt-gal-card__fact" title="<?= esc($locText) ?>">
                                         <i class="fas fa-map-marker-alt text-danger"></i>
-                                        <span class="text-truncate"><?= esc($modeText) ?> &middot; <?= esc($locText) ?></span>
+                                        <span class="text-truncate"><?= esc($factLocText) ?></span>
                                     </div>
                                 </div>
 

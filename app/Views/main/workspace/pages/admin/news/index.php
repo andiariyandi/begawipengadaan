@@ -38,39 +38,13 @@ $anomTotal = (int) ($anomalies['missing_cover'] ?? 0)
     + (int) ($anomalies['missing_category'] ?? 0)
     + (int) ($anomalies['pub_no_date'] ?? 0)
     + (int) ($anomalies['carousel_no_ord'] ?? 0);
+$newsAuditMetrics = [
+    ['label' => 'Belum Ada Cover Unggahan',    'value' => (int) ($anomalies['missing_cover'] ?? 0),    'tone' => 'info'],
+    ['label' => 'Tanpa Kategori',               'value' => (int) ($anomalies['missing_category'] ?? 0), 'tone' => 'warning'],
+    ['label' => 'Tayang Tanpa Tanggal Terbit',  'value' => (int) ($anomalies['pub_no_date'] ?? 0),      'tone' => 'warning'],
+    ['label' => 'Carousel Tanpa Nomor Urut',    'value' => (int) ($anomalies['carousel_no_ord'] ?? 0),  'tone' => 'warning'],
+];
 ?>
-<div class="wsh-panel p-3 mb-4 border-start border-4 <?= $anomTotal > 0 ? 'border-warning' : 'border-success' ?>">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div>
-            <h2 class="h6 fw-bold text-navy mb-1">
-                <i class="fas <?= $anomTotal > 0 ? 'fa-exclamation-triangle text-warning' : 'fa-check-circle text-success' ?> me-2"></i>
-                Audit Kelengkapan &amp; Metadata Berita
-            </h2>
-            <div class="d-flex flex-wrap gap-2 small">
-                <span class="badge <?= ($anomalies['missing_cover'] ?? 0) > 0 ? 'bg-info-subtle text-info' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Belum Ada Cover Unggahan: <?= (int) ($anomalies['missing_cover'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['missing_category'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Tanpa Kategori: <?= (int) ($anomalies['missing_category'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['pub_no_date'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Tayang Tanpa Tanggal Terbit: <?= (int) ($anomalies['pub_no_date'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['carousel_no_ord'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Carousel Tanpa Nomor Urut: <?= (int) ($anomalies['carousel_no_ord'] ?? 0) ?>
-                </span>
-            </div>
-        </div>
-        <form action="<?= route_to('workspace.admin.news.reconcile') ?>" method="post" class="m-0">
-            <?= csrf_field() ?>
-            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold"
-                    data-confirm="Sinkronkan tanggal terbit berita yang tayang, visibilitas kosong, dan nomor urut carousel secara otomatis?"
-                    data-title="Rekonsiliasi Berita" data-type="info" data-btn-text="Ya, Sinkronkan">
-                <i class="fas fa-sync-alt me-1"></i>Rekonsiliasi Metadata
-            </button>
-        </form>
-    </div>
-</div>
 
 <?php
 $kpis = [
@@ -103,7 +77,18 @@ $kpis = [
             <h2 class="h6 fw-bold text-navy mb-0">Daftar Artikel Berita (Urut: Unggulan #1 &rarr; Terbaru)</h2>
             <p class="small text-muted mb-0">Ubah konten, sampul, status tayang, maupun pin ke Hero Slider Berita secara langsung.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?= view('main/workspace/components/_audit_integritas_modal', [
+                'modalId'         => 'wsAuditNewsModal',
+                'title'           => 'Audit Kelengkapan & Metadata Berita',
+                'subtitle'        => 'Kelengkapan cover unggahan, kategori, tanggal terbit, dan nomor urut hero slider.',
+                'buttonLabel'     => 'Audit Integritas',
+                'anomTotal'       => $anomTotal,
+                'metrics'         => $newsAuditMetrics,
+                'reconcileAction' => route_to('workspace.admin.news.reconcile'),
+                'reconcileLabel'  => 'Rekonsiliasi Metadata',
+                'reconcileNote'   => 'Menyinkronkan tanggal terbit berita yang sudah tayang, visibilitas yang kosong, dan nomor urut carousel secara otomatis.',
+            ]) ?>
             <a href="<?= route_to('workspace.admin.news.categories') ?>" class="btn btn-sm btn-outline-secondary rounded-3">
                 <i class="fas fa-tags me-1"></i>Kelola Kategori
             </a>

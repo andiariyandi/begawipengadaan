@@ -434,7 +434,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                     </div>
                 <?php else: ?>
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 ws-mob-card-table" data-ws-title="Daftar Kehadiran Event">
                             <thead class="table-light">
                                 <tr>
                                     <th class="small text-uppercase text-muted">Judul Event</th>
@@ -447,21 +447,21 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                             <tbody>
                                 <?php foreach ($attendanceEvents as $att): ?>
                                     <tr>
-                                        <td>
+                                        <td data-label="Judul Event">
                                             <strong class="d-block" style="color: #082f5c;"><?= esc($att['title']) ?></strong>
                                             <small class="text-muted"><?= esc(strtoupper($att['type'] ?? 'EVENT')) ?></small>
                                         </td>
-                                        <td>
+                                        <td data-label="Pelaksanaan" data-order="<?= ! empty($att['start_at']) ? strtotime((string) $att['start_at']) : 0 ?>">
                                             <span class="d-block text-dark"><?= esc(date('d M Y', strtotime($att['start_at']))) ?></span>
                                             <small class="text-muted"><?= esc(date('H:i', strtotime($att['start_at']))) ?> WIB</small>
                                         </td>
-                                        <td>
-                                            <span class="small fw-bold text-success">Hadir (Terverifikasi)</span>
+                                        <td data-label="Status">
+                                            <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1 fw-semibold">Hadir (Terverifikasi)</span>
                                         </td>
-                                        <td class="text-muted small">
+                                        <td data-label="Waktu Check-in" class="text-muted small" data-order="<?= ! empty($att['attendance_recorded_at']) ? strtotime((string) $att['attendance_recorded_at']) : 0 ?>">
                                             <?= ! empty($att['attendance_recorded_at']) ? esc(date('d/m/Y H:i', strtotime($att['attendance_recorded_at']))) . ' WIB' : '-' ?>
                                         </td>
-                                        <td class="text-end">
+                                        <td data-label="Aksi" class="text-end">
                                             <a href="<?= route_to($evDetailRouteName, (string) ($att['slug'] ?: $att['event_id'])) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                                                 Detail
                                             </a>
@@ -547,9 +547,19 @@ document.addEventListener('DOMContentLoaded', function () {
     let currentSearch = '';
     let currentSort = 'latest-desc';
 
+    function syncFilterToolbarVisibility(activeTabId) {
+        const filterGroup = document.getElementById('wsEventFilterGroup');
+        if (!filterGroup) return;
+        const hideForTableTab = (activeTabId === 'tab-presensi-ev');
+        filterGroup.classList.toggle('d-none', hideForTableTab);
+    }
+
     function filterEvents() {
         const activePane = tabContent ? tabContent.querySelector('.tab-pane.active') : document;
         if (!activePane) return;
+
+        syncFilterToolbarVisibility(activePane.id || '');
+        if (activePane.id === 'tab-presensi-ev') return;
 
         const isFiltering = (currentSearch !== '' || currentMode !== 'all' || currentType !== 'all');
         if (resetBtn) {
@@ -557,24 +567,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const items = activePane.querySelectorAll('.ws-event-card-item');
-        const paginationCtrl = activePane.querySelector('.ws-pagination-controls');
         if (!items || items.length === 0) return;
-
-        if (!isFiltering && paginationCtrl) {
-            paginationCtrl.style.display = '';
-            const activePageBtn = paginationCtrl.querySelector('.ws-page-btn.active') || paginationCtrl.querySelector('.ws-page-nav span .ws-page-btn');
-            if (activePageBtn) {
-                items.forEach(item => item.classList.remove('d-none'));
-                activePageBtn.click();
-            }
-            const oldAlert = activePane.querySelector('.ws-filter-empty-alert');
-            if (oldAlert) oldAlert.remove();
-            return;
-        }
-
-        if (isFiltering && paginationCtrl) {
-            paginationCtrl.style.display = 'none';
-        }
 
         let visibleCount = 0;
         items.forEach(item => {
@@ -586,14 +579,21 @@ document.addEventListener('DOMContentLoaded', function () {
             const matchMode = currentMode === 'all' || mode === currentMode || (currentMode === 'offline' && mode === 'tatap_muka');
 
             if (matchSearch && matchType && matchMode) {
-                item.classList.remove('d-none');
-                item.style.display = '';
+                delete item.dataset.wsFilterHidden;
                 visibleCount++;
             } else {
-                item.classList.add('d-none');
-                item.style.display = 'none';
+                item.dataset.wsFilterHidden = '1';
             }
         });
+
+        const container = items[0].closest('.ws-paginated-container');
+        if (container) {
+            container.dispatchEvent(new CustomEvent('ws:refresh-order'));
+        } else {
+            items.forEach(item => {
+                item.style.display = item.dataset.wsFilterHidden === '1' ? 'none' : '';
+            });
+        }
 
         let emptyAlert = activePane.querySelector('.ws-filter-empty-alert');
         if (visibleCount === 0 && items.length > 0) {
