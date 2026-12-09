@@ -104,8 +104,10 @@ if (! empty($event['cover_path'])) {
         </div>
         <div class="col-md-2">
             <label class="form-label small fw-semibold">Kuota Peserta</label>
+            <?php $capVal = old('capacity', $isEdit ? ($event['capacity'] ?? '') : (string) ($defaultCapacity ?? 100)); ?>
             <input type="number" name="capacity" id="wsEvCapacityInp" min="0" class="form-control"
-                   value="<?= esc((string) $val('capacity', (string) ($defaultCapacity ?? 100)), 'attr') ?>" placeholder="Tanpa batas">
+                   value="<?= esc((string) $capVal, 'attr') ?>" placeholder="Tanpa batas">
+            <small class="text-muted d-block mt-1" style="font-size: 11px;">Kosongkan atau isi 0 untuk Tanpa Batas.</small>
             <?php if ($isEdit && ($activeRegistrantsCount ?? 0) > 0): ?>
                 <div class="form-text small text-muted">
                     Terisi <strong><?= (int) $activeRegistrantsCount ?></strong> peserta aktif.

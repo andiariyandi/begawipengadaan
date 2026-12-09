@@ -444,7 +444,8 @@ class CommunicationService
                 $this->notifyEventCancellation(
                     $id,
                     (string) ($payload['title'] ?? ($current['title'] ?? 'Event')),
-                    (string) ($payload['cancellation_reason'] ?? '')
+                    (string) ($payload['cancellation_reason'] ?? ''),
+                    (string) ($payload['slug'] ?? ($current['slug'] ?? ''))
                 );
             }
         }
@@ -454,7 +455,7 @@ class CommunicationService
     /**
      * Kirim notifikasi ke seluruh peserta terdaftar & waitlist saat event dibatalkan Admin.
      */
-    private function notifyEventCancellation(int $eventId, string $eventTitle, string $reason = ''): void
+    private function notifyEventCancellation(int $eventId, string $eventTitle, string $reason = '', string $eventSlug = ''): void
     {
         $db            = db_connect();
         $targetStatuses = array_values(array_unique(array_merge(
@@ -477,7 +478,7 @@ class CommunicationService
         $reasonText = trim($reason) !== '' ? ' Alasan: ' . trim($reason) : '';
         $subject    = 'Event Dibatalkan: ' . $eventTitle;
         $body       = "Kegiatan \"{$eventTitle}\" telah dibatalkan oleh panitia/administrator.{$reasonText}";
-        $url        = site_url('workspace/peserta/event-saya/' . $eventId);
+        $url        = site_url('workspace/peserta/event-saya/' . ($eventSlug !== '' ? $eventSlug : $eventId));
 
         try {
             $notif = new \App\Services\NotificationService($db);
@@ -536,7 +537,7 @@ class CommunicationService
 
         $db  = db_connect();
         $reg = $db->table('event_registrations er')
-            ->select('er.*, e.title AS event_title')
+            ->select('er.*, e.title AS event_title, e.slug AS event_slug')
             ->join('events e', 'e.id = er.event_id', 'left')
             ->where('er.id', $id)
             ->get()->getRowArray();
@@ -627,12 +628,13 @@ class CommunicationService
             default                            => ['event_registration_waitlisted', 'Masuk Antrian Waitlist', "Pendaftaran Anda pada \"{$title}\" berada dalam antrian (Waitlist) menunggu persetujuan panitia."],
         };
         try {
+            $targetRef = ! empty($reg['event_slug']) ? (string) $reg['event_slug'] : (string) ((int) $reg['event_id']);
             (new \App\Services\NotificationService(db_connect()))->send(
                 (int) $reg['user_id'],
                 $type,
                 $subject,
                 $body,
-                ['event_id' => (int) $reg['event_id'], 'url' => site_url('workspace/peserta/event-saya/' . (int) $reg['event_id'])]
+                ['event_id' => (int) $reg['event_id'], 'url' => site_url('workspace/peserta/event-saya/' . $targetRef)]
             );
         } catch (\Throwable) {
         }
@@ -1118,8 +1120,9 @@ class CommunicationService
             ->whereIn('status', EventRegistrationStatus::ACCESS_RAW)
             ->countAllResults();
 
-        $eventStatusLower = strtolower(trim((string) ($event['status'] ?? 'draft')));
-        if (in_array($eventStatusLower, ['cancelled', 'draft', 'archived', 'finished'], true)) {
+        $eventStatusLower     = strtolower(trim((string) ($event['status'] ?? 'draft')));
+        $isPostRegOpenOnFin   = ($eventStatusLower === 'finished' && ! empty($event['registration_close_at']) && strtotime((string) $event['registration_close_at']) >= time());
+        if (in_array($eventStatusLower, ['cancelled', 'draft', 'archived'], true) || ($eventStatusLower === 'finished' && ! $isPostRegOpenOnFin)) {
             $db->transComplete();
             return [
                 'promoted'                 => false,
@@ -1162,12 +1165,13 @@ class CommunicationService
 
                 try {
                     $notif ??= new \App\Services\NotificationService($db);
+                    $evTargetRef = ! empty($event['slug']) ? (string) $event['slug'] : (string) $eventId;
                     $notif->send(
                         (int) $waitlisted['user_id'],
                         'event_registration_approved',
                         'Pendaftaran Event Disetujui (Promosi Waitlist)',
                         'Selamat! Anda telah dipromosikan dari daftar tunggu (Waitlist) dan resmi terdaftar pada event "' . ($event['title'] ?? '') . '".',
-                        ['event_id' => $eventId, 'url' => site_url('workspace/peserta/event-saya/' . $eventId)]
+                        ['event_id' => $eventId, 'url' => site_url('workspace/peserta/event-saya/' . $evTargetRef)]
                     );
                 } catch (\Throwable $e) {
                     log_message('warning', 'Notification failed for waitlist promotion: ' . $e->getMessage());

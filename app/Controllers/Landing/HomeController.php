@@ -327,6 +327,7 @@ class HomeController extends BaseController
             PublicVisibilityGuard::applyPublicEvents($eventBuilder, 'e');
             $rawEvents = $eventBuilder
                 ->orderBy('e.is_featured', 'DESC')
+                ->orderBy('CASE WHEN e.end_at >= ' . $escapedNow . ' OR (e.registration_close_at IS NOT NULL AND e.registration_close_at >= ' . $escapedNow . ') THEN 0 ELSE 1 END', 'ASC', false)
                 ->orderBy('e.start_at', 'DESC')
                 ->orderBy('e.id', 'DESC')
                 ->limit(10)

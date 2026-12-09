@@ -416,6 +416,13 @@ if (! empty($rundownItems)) {
                                         'size'     => 'sm',
                                         'iconOnly' => true,
                                     ]) ?>
+                                    <button type="button"
+                                            class="evt-tool-link"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#evtShareCaptionModal"
+                                            title="Generate Auto Caption &amp; Copy">
+                                        <i class="fas fa-bullhorn text-primary"></i> Caption
+                                    </button>
                                     <a href="https://api.whatsapp.com/send?text=<?= urlencode($event['title'] . ' ' . $shareUrl) ?>" target="_blank" rel="noopener noreferrer" class="evt-tool-ico evt-d-sharebtn--wa" title="Bagikan WhatsApp" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>
                                     <a href="https://telegram.me/share/url?url=<?= urlencode($shareUrl) ?>&text=<?= urlencode($event['title']) ?>" target="_blank" rel="noopener noreferrer" class="evt-tool-ico evt-d-sharebtn--tg" title="Bagikan Telegram" aria-label="Telegram"><i class="fab fa-telegram-plane"></i></a>
                                     <button type="button" class="evt-tool-ico evt-d-sharebtn--copy" id="btnCopyLink" title="Salin Tautan" aria-label="Salin Tautan"><i class="fas fa-link"></i></button>
@@ -690,6 +697,13 @@ if (! empty($rundownItems)) {
 
     </div>
 </section>
+
+<?= view('landing/components/_event_share_caption_modal', [
+    'modalId'         => 'evtShareCaptionModal',
+    'event'           => $event,
+    'shareUrl'        => $shareUrl ?? site_url('event/' . ($event['slug'] ?? '')),
+    'meetingPlatform' => $meetingPlatform ?? null,
+]) ?>
 
 <!-- Dynamic Slot-5 Action for Unified 6-Slot Mobile Bottom Bar -->
 <?php
