@@ -1344,6 +1344,8 @@ class AdminEventController extends BaseController
                 'quota'           => (int) ($event['capacity'] ?? 0),
             ],
             'operatorName' => (string) (session()->get('name') ?: session()->get('username') ?: 'Administrator PBJ'),
+            'backUrl'      => route_to('workspace.admin.events.detail', $id) . '?tab=peserta',
+            'backLabel'    => 'Kembali ke Studio Peserta',
         ]);
     }
 

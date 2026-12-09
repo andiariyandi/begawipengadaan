@@ -14,8 +14,8 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daftar Hadir Resmi: <?= esc($e['title'] ?? 'Event PBJ') ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/bootstrap.min.css') ?>">
+    <link rel="stylesheet" href="<?= base_url('assets/main/css/font-awesome-all.css') ?>">
     <style>
         body {
             background-color: #f8fafc;
@@ -76,9 +76,16 @@ $operatorName = $operatorName ?? 'Operator PBJ Pemprov Lampung';
 
 <div class="container-fluid py-3">
     <!-- Top Action Bar (Screen Only) -->
+    <?php
+    $isAdminRoster = str_starts_with(ltrim(uri_string(), '/'), 'workspace/admin');
+    $resolvedBackUrl = $backUrl ?? ($isAdminRoster
+        ? route_to('workspace.admin.events.detail', (int) ($e['id'] ?? 0)) . '?tab=peserta'
+        : route_to('workspace.operator.events.participants', (string) ($e['id'] ?? 0)));
+    $resolvedBackLbl = $backLabel ?? ($isAdminRoster ? 'Kembali ke Studio Peserta' : 'Kembali ke Antrean');
+    ?>
     <div class="roster-sheet py-3 px-4 mb-3 d-flex justify-content-between align-items-center no-print">
-        <a href="<?= route_to('workspace.operator.events.participants', (string) ($e['id'] ?? 0)) ?>" class="btn btn-outline-secondary rounded-pill px-3">
-            <i class="fas fa-arrow-left me-1"></i> Kembali ke Antrean
+        <a href="<?= esc($resolvedBackUrl, 'attr') ?>" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fas fa-arrow-left me-1"></i> <?= esc($resolvedBackLbl) ?>
         </a>
         <div class="d-flex align-items-center gap-2">
             <button type="button" onclick="window.print()" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">

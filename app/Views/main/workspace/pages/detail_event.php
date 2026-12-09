@@ -583,13 +583,16 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     </p>
                 <?php endif; ?>
                 <?php if (! empty($event['slug'])): ?>
-                    <div class="d-flex gap-2 mt-3 pt-2 border-top">
+                    <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
                         <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode((string) $event['title']) ?>&dates=<?= date('Ymd\THis', $startTs) ?>/<?= date('Ymd\THis', $endTs) ?>&ctz=Asia/Jakarta&details=<?= urlencode((string) ($event['summary'] ?: $event['title'])) ?>&location=<?= urlencode($locationDisplay) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-xs rounded-pill flex-grow-1 py-1 small fw-semibold">
                             <i class="far fa-calendar-plus me-1"></i>Google Calendar
                         </a>
-                        <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-3 py-1 small fw-semibold" title="Unduh file .ICS">
+                        <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-2 py-1 small fw-semibold" title="Unduh file .ICS">
                             .ICS
                         </a>
+                        <button type="button" class="btn btn-outline-success btn-xs rounded-pill px-2.5 py-1 small fw-semibold" data-bs-toggle="modal" data-bs-target="#wsUserShareCaptionModal" title="Generate Auto Caption Share">
+                            <i class="fas fa-bullhorn me-1"></i>Bagikan
+                        </button>
                     </div>
                 <?php endif; ?>
             </div>
@@ -956,6 +959,15 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
         </div>
     </div>
 </div>
+<?php endif; ?>
+
+<?php if (! empty($event['slug'])): ?>
+    <?= view('landing/components/_event_share_caption_modal', [
+        'modalId'         => 'wsUserShareCaptionModal',
+        'event'           => $event,
+        'shareUrl'        => site_url('event/' . $event['slug']),
+        'meetingPlatform' => $meetingPlatform ?? null,
+    ]) ?>
 <?php endif; ?>
 
 <div class="modal fade" id="wsVbgPreviewModal" tabindex="-1" aria-hidden="true">

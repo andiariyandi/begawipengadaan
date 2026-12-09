@@ -1540,8 +1540,16 @@ class OperatorController extends BaseController
 
         $nowSql    = date('Y-m-d H:i:s');
         $published = (clone $eventBuilder)
-            ->whereIn('status', ['open_registration', 'coming_soon', 'published'])
-            ->where('end_at >=', $nowSql)
+            ->groupStart()
+                ->groupStart()
+                    ->whereIn('status', ['open_registration', 'coming_soon', 'published'])
+                    ->where('end_at >=', $nowSql)
+                ->groupEnd()
+                ->orGroupStart()
+                    ->whereIn('status', ['open_registration', 'coming_soon', 'finished'])
+                    ->where('registration_close_at >=', $nowSql)
+                ->groupEnd()
+            ->groupEnd()
             ->countAllResults();
         $draft     = (clone $eventBuilder)->where('status', 'draft')->countAllResults();
         $ongoing   = (clone $eventBuilder)
@@ -1551,7 +1559,7 @@ class OperatorController extends BaseController
             ->countAllResults();
 
         $list = (clone $eventBuilder)
-            ->select('id, title, type, mode, status, is_featured, start_at, end_at, capacity, attendance_code')
+            ->select('id, title, type, mode, status, is_featured, start_at, end_at, registration_open_at, registration_close_at, attendance_open_at, attendance_close_at, capacity, attendance_code')
             ->orderBy('is_featured', 'DESC')
             ->orderBy('COALESCE(start_at, created_at)', 'DESC', false)
             ->orderBy('id', 'DESC')
@@ -1559,9 +1567,18 @@ class OperatorController extends BaseController
             ->get()->getResultArray();
 
         $rows = [];
+        $nowTs = time();
         foreach ($list as $item) {
-            $isPastItem = ! empty($item['end_at']) && strtotime((string) $item['end_at']) < time();
-            $stRaw      = (string) ($item['status'] ?? 'draft');
+            $isPastItem  = ! empty($item['end_at']) && strtotime((string) $item['end_at']) < $nowTs;
+            $regOpTs     = ! empty($item['registration_open_at']) ? strtotime((string) $item['registration_open_at']) : null;
+            $regClTs     = ! empty($item['registration_close_at']) ? strtotime((string) $item['registration_close_at']) : null;
+            $attOpTs     = ! empty($item['attendance_open_at']) ? strtotime((string) $item['attendance_open_at']) : null;
+            $attClTs     = ! empty($item['attendance_close_at']) ? strtotime((string) $item['attendance_close_at']) : null;
+            $stRaw       = (string) ($item['status'] ?? 'draft');
+            $isRegLate   = $isPastItem && ! in_array($stRaw, ['draft', 'cancelled', 'archived'], true)
+                && ($regOpTs === null || $regOpTs <= $nowTs)
+                && ($regClTs !== null && $regClTs >= $nowTs);
+            $isAttOpen   = ! in_array($stRaw, ['draft', 'cancelled'], true) && $attOpTs !== null && $attOpTs <= $nowTs && ($attClTs === null || $attClTs > $nowTs);
             $badge = match ($stRaw) {
                 'open_registration', 'published' => '<span class="badge bg-success-subtle text-success">Registrasi Dibuka</span>',
                 'coming_soon'                    => '<span class="badge bg-info-subtle text-info">Segera Hadir</span>',
@@ -1571,8 +1588,13 @@ class OperatorController extends BaseController
                 'cancelled'                      => '<span class="badge bg-danger-subtle text-danger">Dibatalkan</span>',
                 default                          => '<span class="badge bg-light text-dark border">' . esc(ucfirst($stRaw)) . '</span>',
             };
-            if ($isPastItem && in_array($stRaw, ['open_registration', 'coming_soon', 'full'], true)) {
+            if ($isRegLate) {
+                $badge .= ' <span class="badge bg-success-subtle text-success">Susulan Buka</span>';
+            } elseif ($isPastItem && in_array($stRaw, ['open_registration', 'coming_soon', 'full'], true)) {
                 $badge .= ' <span class="badge bg-warning-subtle text-warning">Lewat</span>';
+            }
+            if ($isAttOpen) {
+                $badge .= ' <span class="badge bg-primary-subtle text-primary">Presensi Buka</span>';
             }
             $featBadge = ! empty($item['is_featured']) ? ' <span class="badge bg-warning text-dark"><i class="fas fa-star"></i> Unggulan</span>' : '';
 
@@ -2172,6 +2194,8 @@ class OperatorController extends BaseController
                 'quota'           => (int) ($event['capacity'] ?? $event['quota'] ?? 0),
             ],
             'operatorName'    => (string) (session()->get('name') ?: session()->get('username') ?: 'Operator PBJ'),
+            'backUrl'         => route_to('workspace.operator.events.participants', (string) $eid),
+            'backLabel'       => 'Kembali ke Antrean',
         ]);
     }
 

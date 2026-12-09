@@ -153,10 +153,16 @@ $tabs = [
                         <li class="d-flex justify-content-between"><span>Sertifikat Terbit</span><strong><?= (int) ($regStats['certified'] ?? 0) ?></strong></li>
                     </ul>
                     <?php if (! empty($event['slug'])): ?>
-                        <button type="button" class="btn btn-xs btn-outline-secondary w-100 rounded-2 mt-2 py-1 fw-semibold"
-                                onclick="navigator.clipboard && navigator.clipboard.writeText(<?= json_encode(site_url('event/' . $event['slug']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>).then(() => { this.innerHTML = '<i class=\'fas fa-check text-success me-1\'></i>Tautan Publik Disalin!'; setTimeout(() => { this.innerHTML = '<i class=\'fas fa-link me-1\'></i>Salin Tautan Portal Publik'; }, 2000); });">
-                            <i class="fas fa-link me-1"></i>Salin Tautan Portal Publik
-                        </button>
+                        <div class="d-flex gap-2 mt-2">
+                            <button type="button" class="btn btn-xs btn-outline-secondary flex-grow-1 rounded-2 py-1 fw-semibold"
+                                    onclick="navigator.clipboard && navigator.clipboard.writeText(<?= json_encode(site_url('event/' . $event['slug']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>).then(() => { this.innerHTML = '<i class=\'fas fa-check text-success me-1\'></i>Tautan Disalin!'; setTimeout(() => { this.innerHTML = '<i class=\'fas fa-link me-1\'></i>Salin Tautan'; }, 2000); });">
+                                <i class="fas fa-link me-1"></i>Salin Tautan
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-primary flex-grow-1 rounded-2 py-1 fw-semibold"
+                                    data-bs-toggle="modal" data-bs-target="#wsAdminShareCaptionModal">
+                                <i class="fas fa-bullhorn me-1"></i>Auto Caption
+                            </button>
+                        </div>
                     <?php endif; ?>
                     <?php
                     $pendingCertCnt = max(0, (int) ($regStats['attended'] ?? 0) - (int) ($regStats['certified'] ?? 0));
@@ -191,6 +197,14 @@ $tabs = [
             </div>
         </div>
     </div>
+    <?php if (! empty($event['slug'])): ?>
+        <?= view('landing/components/_event_share_caption_modal', [
+            'modalId'         => 'wsAdminShareCaptionModal',
+            'event'           => $event,
+            'shareUrl'        => site_url('event/' . $event['slug']),
+            'meetingPlatform' => $meetingPlatform ?? null,
+        ]) ?>
+    <?php endif; ?>
 
 <?php elseif ($activeTab === 'rundown'): ?>
     <form id="wsRundownTabForm" action="<?= route_to('workspace.admin.events.rundown', $eventId) ?>" method="post" class="wsh-panel p-4">
@@ -912,7 +926,7 @@ $tabs = [
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label small text-muted mb-1">Tutup Presensi</label>
-                        <input type="datetime-local" name="attendance_close_at" class="form-control form-control-sm"
+                        <input type="datetime-local" name="attendance_close_at" id="wsAttCloseAtInp" class="form-control form-control-sm"
                                value="<?= ! empty($event['attendance_close_at']) ? esc(date('Y-m-d\TH:i', strtotime((string) $event['attendance_close_at'])), 'attr') : '' ?>">
                     </div>
                     <div class="col-sm-4">
@@ -920,10 +934,17 @@ $tabs = [
                         <input type="text" name="custom_attendance_code" class="form-control form-control-sm text-uppercase font-monospace"
                                maxlength="32" pattern="[A-Za-z0-9\-]{4,32}" placeholder="<?= esc($attCode ?: 'Misal: PBJ-2026-01', 'attr') ?>">
                     </div>
-                    <div class="col-12 d-flex justify-content-end mt-2">
-                        <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">
-                            <i class="fas fa-save me-1"></i>Simpan Jadwal Presensi
-                        </button>
+                    <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                        <span class="small text-muted" style="font-size: 11px;">Kosongkan <em>Tutup Presensi</em> lalu simpan agar sesi tetap buka hingga ditutup manual.</span>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-2"
+                                    onclick="var el=document.getElementById('wsAttCloseAtInp'); if(el){ el.value=''; }" title="Kosongkan batas tutup presensi">
+                                <i class="fas fa-eraser me-1"></i>Kosongkan Tutup
+                            </button>
+                            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">
+                                <i class="fas fa-save me-1"></i>Simpan Jadwal Presensi
+                            </button>
+                        </div>
                     </div>
                 </form>
             </div>
