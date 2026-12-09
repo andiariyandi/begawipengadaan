@@ -6,9 +6,14 @@ on:
     branches:
       - main
 
+concurrency:
+  group: begawi-production-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Setup SSH
@@ -16,88 +21,155 @@ jobs:
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
-          set -e
+          set -euo pipefail
+
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/begawi_deploy
           chmod 600 ~/.ssh/begawi_deploy
-          ssh-keyscan -H -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy with SSH Retry
+          touch ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          echo "=== SSH Keyscan ==="
+
+          for attempt in $(seq 1 10); do
+            echo "Keyscan Attempt $attempt/10"
+
+            if ssh-keyscan -T 10 -p "$SERVER_PORT" "$SERVER_HOST" \
+              > /tmp/begawi_known_hosts 2>/dev/null \
+              && [ -s /tmp/begawi_known_hosts ]; then
+
+              cat /tmp/begawi_known_hosts >> ~/.ssh/known_hosts
+              sort -u ~/.ssh/known_hosts -o ~/.ssh/known_hosts
+
+              echo "SSH Keyscan successful!"
+              exit 0
+            fi
+
+            sleep 5
+          done
+
+          echo "ERROR: SSH Keyscan failed."
+          exit 1
+
+      - name: Deploy to Production
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
         run: |
-          set -e
+          set -euo pipefail
 
-          for attempt in $(seq 1 20); do
-            echo "=== SSH Attempt $attempt/20 ==="
+          echo "======================================"
+          echo "Starting Production Deployment"
+          echo "======================================"
 
-            if ssh -i ~/.ssh/begawi_deploy \
-              -p "$SERVER_PORT" \
-              -o BatchMode=yes \
-              -o ConnectTimeout=20 \
-              -o ServerAliveInterval=30 \
-              -o ServerAliveCountMax=3 \
-              "$SERVER_USER@$SERVER_HOST" "true"; then
-              echo "SSH connected!"
-              break
-            fi
-
-            if [ "$attempt" -eq 20 ]; then
-              echo "SSH failed after 20 attempts."
-              exit 1
-            fi
-
-            echo "SSH failed. Retrying immediately..."
-          done
-
-          echo "=== Starting Deployment ==="
-
-          ssh -i ~/.ssh/begawi_deploy \
+          ssh -vvv -T \
+            -i ~/.ssh/begawi_deploy \
             -p "$SERVER_PORT" \
             -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            "$SERVER_USER@$SERVER_HOST" 'bash -se' << 'EOF'
+            -o IdentitiesOnly=yes \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            -o StrictHostKeyChecking=yes \
+            "$SERVER_USER@$SERVER_HOST" 'bash -se' <<'REMOTE'
 
-          set -e
+          set -Eeuo pipefail
+
           cd /opt/docker/apps/begawi-pengadaan
 
-          echo "=== Git Pull (Retry 20x) ==="
+          echo "======================================"
+          echo "STEP 1: Environment Check"
+          echo "======================================"
 
-          for attempt in $(seq 1 20); do
-            echo "Git Pull Attempt $attempt/20"
+          echo "Hostname: $(hostname)"
+          echo "Branch: $(git branch --show-current)"
+          echo "Current Commit: $(git rev-parse --short HEAD)"
 
-            if timeout 30s git pull origin main; then
-              echo "Git Pull successful!"
-              break
-            fi
+          if [ "$(git branch --show-current)" != "main" ]; then
+            echo "ERROR: Production branch is not main."
+            exit 1
+          fi
 
-            if [ "$attempt" -eq 20 ]; then
-              echo "Git Pull failed after 20 attempts."
-              exit 1
-            fi
+          retry() {
+            local max_attempts="$1"
+            local delay="$2"
+            shift 2
 
-            echo "Git Pull failed. Retrying immediately..."
-          done
+            local attempt
 
-          echo "=== Composer Install ==="
-          docker compose run --rm app \
+            for attempt in $(seq 1 "$max_attempts"); do
+              echo "Attempt $attempt/$max_attempts: $*"
+
+              if "$@"; then
+                return 0
+              fi
+
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "ERROR: Command failed after $max_attempts attempts."
+                return 1
+              fi
+
+              echo "Retrying in ${delay}s..."
+              sleep "$delay"
+            done
+          }
+
+          echo "======================================"
+          echo "STEP 2: Git Pull"
+          echo "======================================"
+
+          retry 5 10 git pull --ff-only origin main
+
+          echo "Updated Commit: $(git rev-parse --short HEAD)"
+
+          echo "======================================"
+          echo "STEP 3: Build Application Image"
+          echo "======================================"
+
+          docker compose build app
+
+          echo "======================================"
+          echo "STEP 4: Composer Install"
+          echo "======================================"
+
+          retry 3 10 docker compose run --rm app \
             composer install \
             --no-dev \
             --optimize-autoloader \
             --no-interaction
 
-          echo "=== Fix Permissions ==="
+          echo "======================================"
+          echo "STEP 5: Fix Permissions"
+          echo "======================================"
+
           chown -R www-data:www-data writable
-          chmod -R 775 writable
 
-          echo "=== Docker Build & Deploy ==="
-          docker compose up -d --build
+          find writable -type d -exec chmod 775 {} \;
+          find writable -type f -exec chmod 664 {} \;
 
-          echo "=== Container Status ==="
+          echo "======================================"
+          echo "STEP 6: Start Application"
+          echo "======================================"
+
+          docker compose up -d --no-build
+
+          echo "======================================"
+          echo "STEP 7: Container Status"
+          echo "======================================"
+
           docker compose ps
 
-          EOF
+          echo "======================================"
+          echo "DEPLOYMENT COMPLETED"
+          echo "======================================"
+
+          REMOTE
+
+          echo "======================================"
+          echo "Production Deployment Successful!"
+          echo "======================================"
