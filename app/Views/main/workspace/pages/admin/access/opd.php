@@ -3,23 +3,11 @@
 
 <?= view('main/workspace/pages/admin/access/_nav', ['activeAccessTab' => 'opd', 'isSuperAdmin' => $isSuperAdmin ?? false]) ?>
 
-<?php if ($unlinkedMatchable > 0): ?>
-<div class="wsh-panel p-3 mb-3 border border-info-subtle" style="background:#eff6ff;">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="small text-dark">
-            <strong class="text-primary"><i class="fas fa-link me-1"></i> Rekonsiliasi ASN ↔ OPD:</strong>
-            Terdapat <strong><?= (int) $unlinkedMatchable ?></strong> profil ASN yang nama unitnya cocok persis dengan master OPD tetapi belum memiliki `organization_unit_id`.
-        </div>
-        <form action="<?= route_to('workspace.admin.access.opd.reconcile') ?>" method="post" class="m-0">
-            <?= csrf_field() ?>
-            <button type="submit" class="btn btn-sm btn-primary rounded-3 fw-semibold"
-                    data-confirm="Tautkan otomatis seluruh profil ASN yang cocok nama OPD-nya ke master ID unit organisasi?" data-title="Tautkan ASN ke OPD" data-type="info" data-btn-text="Tautkan Sekarang">
-                <i class="fas fa-magic me-1"></i> Tautkan Otomatis
-            </button>
-        </form>
-    </div>
-</div>
-<?php endif; ?>
+<?php
+$opdAuditMetrics = [
+    ['label' => 'ASN Cocok Nama OPD Belum Tertaut ID', 'value' => (int) ($unlinkedMatchable ?? 0), 'suffix' => 'profil', 'tone' => 'info'],
+];
+?>
 
 <div class="wsh-panel">
     <div class="wsh-panel__head">
@@ -27,7 +15,20 @@
             <h2 class="wsh-panel__title"><iconify-icon icon="solar:buildings-2-bold-duotone" style="color:#0c5aa6;"></iconify-icon><span>Master Unit Organisasi / OPD (<?= count($units) ?>)</span></h2>
             <span class="wsh-panel__sub">Daftar resmi perangkat daerah Provinsi Lampung beserta jumlah SDM ASN tertaut.</span>
         </div>
-        <button type="button" class="btn btn-primary btn-sm rounded-3 px-3 fw-semibold" onclick="wsOpenOpdModal(null)"><i class="fas fa-plus me-1"></i> Tambah OPD</button>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?= view('main/workspace/components/_audit_integritas_modal', [
+                'modalId'         => 'wsAuditOpdModal',
+                'title'           => 'Audit & Rekonsiliasi ASN ↔ OPD',
+                'subtitle'        => 'Deteksi profil ASN yang nama unitnya cocok persis dengan master OPD namun belum bertaut organization_unit_id.',
+                'buttonLabel'     => 'Audit Integritas',
+                'anomTotal'       => (int) ($unlinkedMatchable ?? 0),
+                'metrics'         => $opdAuditMetrics,
+                'reconcileAction' => route_to('workspace.admin.access.opd.reconcile'),
+                'reconcileLabel'  => 'Tautkan Otomatis',
+                'reconcileNote'   => 'Menautkan seluruh profil ASN yang cocok nama OPD-nya ke ID master unit organisasi secara otomatis.',
+            ]) ?>
+            <button type="button" class="btn btn-primary btn-sm rounded-3 px-3 fw-semibold" onclick="wsOpenOpdModal(null)"><i class="fas fa-plus me-1"></i> Tambah OPD</button>
+        </div>
     </div>
 
     <div class="table-responsive">

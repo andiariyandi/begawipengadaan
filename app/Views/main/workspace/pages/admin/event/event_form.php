@@ -135,18 +135,25 @@ if (! empty($event['cover_path'])) {
         </div>
         <div class="col-md-3">
             <label class="form-label small fw-semibold">Waktu Selesai Event <span class="text-danger">*</span></label>
-            <input type="datetime-local" name="end_at" class="form-control" required
+            <input type="datetime-local" name="end_at" id="wsEvEndAtInp" class="form-control" required
                    value="<?= esc(old('end_at', $fmtDt($event['end_at'] ?? null)), 'attr') ?>">
+            <div id="wsEvTimeWarn" class="text-danger small fw-semibold d-none mt-1">
+                <i class="fas fa-exclamation-circle me-1"></i>Waktu selesai harus setelah waktu mulai!
+            </div>
         </div>
         <div class="col-md-3">
             <label class="form-label small fw-semibold">Buka Pendaftaran</label>
-            <input type="datetime-local" name="registration_open_at" class="form-control"
+            <input type="datetime-local" name="registration_open_at" id="wsEvRegOpenInp" class="form-control"
                    value="<?= esc(old('registration_open_at', $fmtDt($event['registration_open_at'] ?? null)), 'attr') ?>">
         </div>
         <div class="col-md-3">
-            <label class="form-label small fw-semibold">Tutup Pendaftaran (&le; Selesai Acara)</label>
-            <input type="datetime-local" name="registration_close_at" class="form-control"
+            <label class="form-label small fw-semibold">Tutup Pendaftaran</label>
+            <input type="datetime-local" name="registration_close_at" id="wsEvRegCloseInp" class="form-control"
                    value="<?= esc(old('registration_close_at', $fmtDt($event['registration_close_at'] ?? null)), 'attr') ?>">
+            <small class="text-muted d-block mt-1" style="font-size: 11px;">Boleh melewati selesai acara untuk daftar &amp; presensi susulan.</small>
+            <div id="wsEvRegTimeWarn" class="text-danger small fw-semibold d-none mt-1">
+                <i class="fas fa-exclamation-circle me-1"></i>Tutup pendaftaran tidak boleh lebih awal dari buka pendaftaran!
+            </div>
         </div>
 
         <div class="col-md-4">
@@ -324,6 +331,46 @@ if (! empty($event['cover_path'])) {
         }
         capInp.addEventListener('input', checkCap);
         checkCap();
+    }
+
+    var startAtInp = document.querySelector('input[name="start_at"]');
+    var endAtInp = document.getElementById('wsEvEndAtInp');
+    var timeWarn = document.getElementById('wsEvTimeWarn');
+    function checkTimeRange() {
+        if (!startAtInp || !endAtInp || !timeWarn) return true;
+        var sD = startAtInp.value ? new Date(startAtInp.value) : null;
+        var eD = endAtInp.value ? new Date(endAtInp.value) : null;
+        var invalid = !!(sD && eD && !isNaN(sD.getTime()) && !isNaN(eD.getTime()) && eD.getTime() < sD.getTime());
+        timeWarn.classList.toggle('d-none', !invalid);
+        if (endAtInp.setCustomValidity) {
+            endAtInp.setCustomValidity(invalid ? 'Waktu selesai acara tidak boleh lebih awal dari waktu mulai.' : '');
+        }
+        return !invalid;
+    }
+    if (startAtInp && endAtInp) {
+        startAtInp.addEventListener('change', checkTimeRange);
+        endAtInp.addEventListener('change', checkTimeRange);
+        checkTimeRange();
+    }
+
+    var regOpenInp = document.getElementById('wsEvRegOpenInp');
+    var regCloseInp = document.getElementById('wsEvRegCloseInp');
+    var regTimeWarn = document.getElementById('wsEvRegTimeWarn');
+    function checkRegWindowRange() {
+        if (!regOpenInp || !regCloseInp || !regTimeWarn) return true;
+        var oD = regOpenInp.value ? new Date(regOpenInp.value) : null;
+        var cD = regCloseInp.value ? new Date(regCloseInp.value) : null;
+        var invalid = !!(oD && cD && !isNaN(oD.getTime()) && !isNaN(cD.getTime()) && cD.getTime() < oD.getTime());
+        regTimeWarn.classList.toggle('d-none', !invalid);
+        if (regCloseInp.setCustomValidity) {
+            regCloseInp.setCustomValidity(invalid ? 'Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.' : '');
+        }
+        return !invalid;
+    }
+    if (regOpenInp && regCloseInp) {
+        regOpenInp.addEventListener('change', checkRegWindowRange);
+        regCloseInp.addEventListener('change', checkRegWindowRange);
+        checkRegWindowRange();
     }
 
     var rundownBox = document.getElementById('wsFormRundownList');

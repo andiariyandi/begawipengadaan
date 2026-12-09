@@ -124,7 +124,6 @@ class AdminEventController extends BaseController
         $anomalies = [
             'missing_reg_open'        => 0,
             'missing_reg_close'       => 0,
-            'reg_close_after_end'     => 0,
             'cert_without_attendance' => 0,
             'stale_active_status'     => 0,
             'unclosed_attendance'     => 0,
@@ -140,7 +139,8 @@ class AdminEventController extends BaseController
             $regOpTs = ! empty($ev['registration_open_at']) ? strtotime((string) $ev['registration_open_at']) : null;
             $regClTs = ! empty($ev['registration_close_at']) ? strtotime((string) $ev['registration_close_at']) : null;
             $isPast  = ($endTs > 0 && $endTs < $nowTs);
-            $ev['is_stale_active'] = ($isPast && in_array($st, ['open_registration', 'coming_soon', 'full'], true));
+            $regStillOpen = ($regClTs !== null && $regClTs >= $nowTs);
+            $ev['is_stale_active'] = ($isPast && ! $regStillOpen && in_array($st, ['open_registration', 'coming_soon', 'full'], true));
             $ev['is_self_paced_active'] = ! empty($selfPacedMap[(int) $ev['id']]);
 
             if ($st === 'open_registration') {
@@ -157,8 +157,8 @@ class AdminEventController extends BaseController
                 && ($regOpTs === null || $regOpTs <= $nowTs)
                 && ($regClTs === null || $regClTs >= $nowTs)
                 && ! ($st === 'coming_soon' && $regOpTs === null)
-                && ! ($st === 'finished' && $regClTs === null)
-                && ! ($isPast && $regClTs === null);
+                && ! ($st === 'finished' && $regClTs === null);
+            $ev['is_reg_open_late'] = ($isPast && $isWindowOpenNow);
             if ($isWindowOpenNow && $st !== 'full') {
                 $summary['open_live']++;
             }
@@ -172,16 +172,13 @@ class AdminEventController extends BaseController
             if (empty($ev['registration_close_at'])) {
                 $anomalies['missing_reg_close']++;
             }
-            if ($regClTs !== null && $endTs > 0 && $regClTs > $endTs) {
-                $anomalies['reg_close_after_end']++;
-            }
             if (! empty($ev['certificate_enabled']) && empty($ev['attendance_code'])) {
                 $anomalies['cert_without_attendance']++;
             }
             if ($ev['is_stale_active']) {
                 $anomalies['stale_active_status']++;
             }
-            if ($isPast && ! empty($ev['attendance_open_at']) && empty($ev['attendance_close_at'])) {
+            if ($isPast && ! $regStillOpen && ! empty($ev['attendance_open_at']) && empty($ev['attendance_close_at'])) {
                 $anomalies['unclosed_attendance']++;
             }
         }
@@ -225,9 +222,6 @@ class AdminEventController extends BaseController
             if ($regClose === null) {
                 $regClose = $endAt;
                 $upd['registration_close_at'] = $regClose;
-            } elseif (strtotime($regClose) > strtotime($endAt)) {
-                $regClose = $endAt;
-                $upd['registration_close_at'] = $regClose;
             }
 
             if ($regOpen === null) {
@@ -246,15 +240,15 @@ class AdminEventController extends BaseController
                 $upd['attendance_code_hash'] = hash('sha256', $code);
             }
 
-            // Tutup sesi presensi otomatis untuk event yang jadwal selesainya sudah berlalu
-            $isPastEvent = strtotime($endAt) < strtotime($now);
-            if ($isPastEvent && ! empty($ev['attendance_open_at']) && empty($ev['attendance_close_at'])) {
+            // Tutup sesi presensi otomatis untuk event lampau yang masa pendaftaran susulannya juga telah berakhir
+            $isPastEvent  = strtotime($endAt) < strtotime($now);
+            $regClosePast = ($regClose === null || strtotime($regClose) <= strtotime($now));
+            if ($isPastEvent && $regClosePast && ! empty($ev['attendance_open_at']) && empty($ev['attendance_close_at'])) {
                 $upd['attendance_close_at'] = $endAt;
             }
 
-            // Sinkronisasi status operasional event lampau yang masih terbuka/coming_soon/full menjadi finished
+            // Sinkronisasi status operasional event lampau yang masa pendaftarannya sudah berakhir menjadi finished
             $curStatus = (string) ($ev['status'] ?? 'draft');
-            $regClosePast = ($regClose === null || strtotime($regClose) <= strtotime($now));
             if ($isPastEvent && $regClosePast && in_array($curStatus, ['open_registration', 'coming_soon', 'full'], true)) {
                 $upd['status'] = 'finished';
             }
@@ -445,9 +439,14 @@ class AdminEventController extends BaseController
                     $currentCfg['jp'] = max(1, min(120, (int) $this->request->getPost('jp')));
                 }
                 if ($this->request->getPost('meeting_platform') !== null) {
-                    $currentCfg['meeting_platform'] = (string) $this->request->getPost('meeting_platform');
-                }
-                if ($this->request->getPost('meeting_platform_label') !== null) {
+                    $mpVal = trim((string) $this->request->getPost('meeting_platform'));
+                    $currentCfg['meeting_platform'] = $mpVal;
+                    if ($mpVal !== 'other') {
+                        $currentCfg['meeting_platform_label'] = '';
+                    } elseif ($this->request->getPost('meeting_platform_label') !== null) {
+                        $currentCfg['meeting_platform_label'] = (string) $this->request->getPost('meeting_platform_label');
+                    }
+                } elseif ($this->request->getPost('meeting_platform_label') !== null) {
                     $currentCfg['meeting_platform_label'] = (string) $this->request->getPost('meeting_platform_label');
                 }
                 $this->assessment->saveAssessmentConfig($savedId, $currentCfg, $actorId);
@@ -604,6 +603,7 @@ class AdminEventController extends BaseController
             ->countAllResults() > 0;
         $materials             = $this->assessment->getMaterials($id);
         $assessmentConfig      = $this->assessment->getAssessmentConfig($id);
+        $meetingPlatform       = \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assessmentConfig, $event['meeting_url'] ?? null);
         $assessmentStats       = $this->assessment->getAssessmentStats($id);
         $assessmentSubmissions = $this->assessment->getParticipantSubmissionsSummary($id);
         $submissionByUserId    = [];
@@ -701,6 +701,7 @@ class AdminEventController extends BaseController
                 'hasCustomRundown',
                 'materials',
                 'assessmentConfig',
+                'meetingPlatform',
                 'assessmentStats',
                 'assessmentSubmissions',
                 'submissionByUserId',
@@ -803,6 +804,11 @@ class AdminEventController extends BaseController
     public function saveRundown(int $id)
     {
         $actorId = $this->assertAdminOnly();
+        $event   = $this->events->detail($id);
+        if (! $event || ! empty($event['deleted_at'])) {
+            return redirect()->back()->with('error', 'Event tidak ditemukan.');
+        }
+
         $rawData = $this->request->getPost('rundown_data');
         $items   = [];
         if (is_string($rawData) && trim($rawData) !== '') {
@@ -817,7 +823,10 @@ class AdminEventController extends BaseController
         $this->rundown->saveRundown($id, $items, $actorId);
         $this->audit->log($actorId, 'event.rundown.save', 'events', 'event', $id, ['count' => count($items)]);
 
-        return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=rundown')->with('success', 'Susunan acara / rundown event berhasil disimpan.');
+        $msg = count($items) > 0
+            ? 'Susunan acara / rundown event berhasil disimpan (' . count($items) . ' sesi).'
+            : 'Susunan acara / rundown event dikosongkan.';
+        return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=rundown')->with('success', $msg);
     }
 
     public function uploadMaterial(int $id)

@@ -87,7 +87,8 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 bg-white rounded-3 border">
                         <div class="min-w-0">
                             <strong class="small d-block text-navy text-truncate"><?= esc($oe['title']) ?></strong>
-                            <small class="text-muted"><?= ! empty($oe['start_at']) ? date('d M Y, H:i', strtotime($oe['start_at'])) . ' WIB' : '' ?> &middot; <?= esc(ucfirst((string) ($oe['mode'] ?? 'online'))) ?></small>
+                            <?php $oeMode = strtolower((string) ($oe['mode'] ?? 'online')); ?>
+                            <small class="text-muted"><?= ! empty($oe['start_at']) ? date('d M Y, H:i', strtotime($oe['start_at'])) . ' WIB' : '' ?> &middot; <?= esc($oeMode === 'online' ? ($oe['platform_label'] ?? 'Online') : ucfirst($oeMode)) ?><?= ! empty($oe['location']) ? ' · ' . esc($oe['location']) : '' ?></small>
                         </div>
                         <a href="<?= route_to($evDetailRoute, (string) ($oe['slug'] ?: $oe['event_id'])) ?>#presensi" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
                             Buka Ruang &amp; Check-In
@@ -122,7 +123,7 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
             </div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" data-ws-title="Riwayat Presensi Saya">
+                <table class="table table-hover align-middle mb-0 ws-mob-card-table" data-ws-title="Riwayat Presensi Saya">
                     <thead class="table-light">
                         <tr>
                             <th class="small text-uppercase text-muted">Event / Kegiatan</th>
@@ -160,7 +161,7 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                             };
                             ?>
                             <tr>
-                                <td>
+                                <td data-label="Event / Kegiatan">
                                     <?php if (! empty($att['event_id'])): ?>
                                         <a href="<?= route_to($evDetailRoute, (string) ($att['event_slug'] ?: $att['event_id'])) ?>" class="fw-bold text-decoration-none d-block" style="color: #082f5c;">
                                             <?= esc($att['event_title']) ?>
@@ -170,23 +171,24 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                                     <?php endif; ?>
                                     <small class="text-muted"><?= ! empty($att['start_at']) ? esc(date('d M Y', strtotime($att['start_at']))) : '-' ?></small>
                                 </td>
-                                <td>
+                                <td data-label="Mode">
+                                    <?php $attModeRaw = strtolower((string) ($att['event_mode'] ?? 'online')); ?>
                                     <span class="badge bg-light text-dark border rounded-pill px-2 py-1 small">
-                                        <?= esc(ucfirst($att['event_mode'] ?? 'online')) ?>
+                                        <?= esc($attModeRaw === 'online' ? ($att['platform_label'] ?? 'Online') : ucfirst($attModeRaw)) ?>
                                     </span>
                                 </td>
-                                <td>
+                                <td data-label="Status">
                                     <span class="badge <?= $badge ?> rounded-pill px-3 py-1 fw-semibold">
                                         <i class="<?= $statusIcon ?> me-1"></i> <?= esc($statusLabel) ?>
                                     </span>
                                 </td>
-                                <td class="text-muted small">
+                                <td data-label="Waktu Presensi" class="text-muted small" data-order="<?= ! empty($att['recorded_at']) ? strtotime((string) $att['recorded_at']) : 0 ?>">
                                     <?= ! empty($att['recorded_at']) ? esc(date('d/m/Y H:i', strtotime($att['recorded_at']))) . ' WIB' : '-' ?>
                                 </td>
-                                <td class="small text-muted">
+                                <td data-label="Catatan" class="small text-muted">
                                     <?= esc($att['notes'] ?: '-') ?>
                                 </td>
-                                <td class="text-end">
+                                <td data-label="Aksi" class="text-end">
                                     <?php if (! empty($att['event_id'])): ?>
                                         <a href="<?= route_to($evDetailRoute, (string) ($att['event_slug'] ?: $att['event_id'])) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                                             Ruang Event

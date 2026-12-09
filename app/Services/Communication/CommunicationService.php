@@ -258,9 +258,6 @@ class CommunicationService
         if ($regOpenAt !== null && $regCloseAt !== null && strtotime($regCloseAt) < strtotime($regOpenAt)) {
             throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.');
         }
-        if ($regCloseAt !== null && strtotime($regCloseAt) > strtotime($endAt)) {
-            throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh melewati waktu berakhirnya acara.');
-        }
 
         $certEnabled = array_key_exists('certificate_enabled', $data)
             ? (! empty($data['certificate_enabled']) ? 1 : 0)
@@ -340,14 +337,23 @@ class CommunicationService
 
     private function resolveExistingCoverAsset(string $rawPath, string $resourceType, ?int $actorId): ?int
     {
-        $clean = ltrim(trim($rawPath), '/');
-        if ($clean === '' || str_contains($clean, '..')) {
+        $clean = ltrim(str_replace('\\', '/', trim($rawPath)), '/');
+        if ($clean === '' || str_contains($clean, '..') || str_contains($clean, "\0")) {
             return null;
         }
         if (preg_match('#^(?:index\.php/)?file/(\d+)$#', $clean, $m)) {
             $fid = (int) $m[1];
             $exists = db_connect()->table('file_assets')->select('id')->where('id', $fid)->where('deleted_at IS NULL')->get()->getRowArray();
             return $exists ? $fid : null;
+        }
+
+        // Batasi hanya pada direktori & ekstensi gambar poster event yang sah (cegah copy file internal ke public/)
+        if (! str_starts_with($clean, 'uploads/event_cover/')) {
+            return null;
+        }
+        $ext = strtolower(pathinfo($clean, PATHINFO_EXTENSION));
+        if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+            return null;
         }
 
         $db    = db_connect();

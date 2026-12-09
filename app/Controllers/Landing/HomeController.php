@@ -1270,6 +1270,8 @@ class HomeController extends BaseController
                 'start_year'            => date('Y', $startTs),
                 'time_range'            => date('H:i', $startTs) . ' - ' . date('H:i', $endTs) . ' WIB',
                 'location'              => ! empty($row['location']) ? (string) $row['location'] : ($mode === 'online' ? ($platformMap[(int) ($row['id'] ?? 0)]['noun'] ?? 'Daring / Online') : 'Bandar Lampung'),
+                'location_raw'          => (string) ($row['location'] ?? ''),
+                'platform_label'        => (string) ($platformMap[(int) ($row['id'] ?? 0)]['label'] ?? 'Platform Online'),
                 'capacity'              => $capacity,
                 'is_unlimited'          => $isUnlimited,
                 'registered'            => $regCount,

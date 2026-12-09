@@ -41,36 +41,12 @@
 $anomalyTotal = (int) ($anomalies['missing_reg_window'] ?? 0)
     + (int) ($anomalies['classes_no_trainer'] ?? 0)
     + (int) ($anomalies['quizzes_no_q'] ?? 0);
+$learningAuditMetrics = [
+    ['label' => 'Jendela Daftar Belum Lengkap', 'value' => (int) ($anomalies['missing_reg_window'] ?? 0), 'suffix' => 'kelas', 'tone' => 'warning'],
+    ['label' => 'Kelas Tanpa Trainer Aktif',    'value' => (int) ($anomalies['classes_no_trainer'] ?? 0), 'suffix' => 'kelas', 'tone' => 'warning'],
+    ['label' => 'Quiz Belum Memiliki Soal',     'value' => (int) ($anomalies['quizzes_no_q'] ?? 0),       'suffix' => 'kuis',  'tone' => 'info'],
+];
 ?>
-<div class="wsh-panel p-3 mb-4 border-start border-4 <?= $anomalyTotal > 0 ? 'border-warning' : 'border-success' ?>">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div>
-            <h2 class="h6 fw-bold text-navy mb-1">
-                <i class="fas <?= $anomalyTotal > 0 ? 'fa-exclamation-triangle text-warning' : 'fa-check-circle text-success' ?> me-2"></i>
-                Audit Kesehatan Data Arena Belajar
-            </h2>
-            <div class="d-flex flex-wrap gap-2 small">
-                <span class="badge <?= ($anomalies['missing_reg_window'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Jendela Daftar Belum Lengkap: <?= (int) ($anomalies['missing_reg_window'] ?? 0) ?> kelas
-                </span>
-                <span class="badge <?= ($anomalies['classes_no_trainer'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Kelas Tanpa Trainer Aktif: <?= (int) ($anomalies['classes_no_trainer'] ?? 0) ?> kelas
-                </span>
-                <span class="badge <?= ($anomalies['quizzes_no_q'] ?? 0) > 0 ? 'bg-info-subtle text-info' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Quiz Belum Memiliki Soal: <?= (int) ($anomalies['quizzes_no_q'] ?? 0) ?> kuis
-                </span>
-            </div>
-        </div>
-        <form action="<?= route_to('workspace.admin.learning.reconcile') ?>" method="post" class="m-0">
-            <?= csrf_field() ?>
-            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold"
-                    data-confirm="Jalankan rekonsiliasi aman untuk melengkapi tanggal buka/tutup pendaftaran kelas dan URL sampul yang kosong dari file_assets?"
-                    data-title="Rekonsiliasi Arena Belajar" data-type="info" data-btn-text="Ya, Sinkronkan">
-                <i class="fas fa-sync-alt me-1"></i>Rekonsiliasi Jendela &amp; Cover
-            </button>
-        </form>
-    </div>
-</div>
 
 <?php
 $kpis = [
@@ -103,7 +79,18 @@ $kpis = [
             <h2 class="h6 fw-bold text-navy mb-0">Kelas &amp; Batch Terbaru</h2>
             <p class="small text-muted mb-0">Buka Studio Kelas untuk mengelola Modul, Materi PDF/Video, Pre-Test/Quiz/Post-Test, Tugas, Trainer &amp; Peserta.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?= view('main/workspace/components/_audit_integritas_modal', [
+                'modalId'         => 'wsAuditLearningModal',
+                'title'           => 'Audit Kesehatan Data Arena Belajar',
+                'subtitle'        => 'Kelengkapan jendela daftar kelas, penugasan trainer aktif, dan kuis.',
+                'buttonLabel'     => 'Audit Integritas',
+                'anomTotal'       => $anomalyTotal,
+                'metrics'         => $learningAuditMetrics,
+                'reconcileAction' => route_to('workspace.admin.learning.reconcile'),
+                'reconcileLabel'  => 'Rekonsiliasi Jendela & Cover',
+                'reconcileNote'   => 'Melengkapi tanggal buka/tutup pendaftaran kelas dan URL sampul yang kosong dari file_assets secara aman tanpa migrasi DB.',
+            ]) ?>
             <a href="<?= route_to('workspace.admin.learning.classes') ?>" class="btn btn-sm btn-outline-primary rounded-3">Semua Kelas</a>
             <a href="<?= route_to('workspace.admin.learning.classes.create') ?>" class="btn btn-sm btn-primary rounded-3"><i class="fas fa-plus me-1"></i>Tambah Kelas</a>
         </div>

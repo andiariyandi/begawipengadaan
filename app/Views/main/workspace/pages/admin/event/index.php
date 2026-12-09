@@ -36,54 +36,24 @@
 <?php
 $anomTotal = (int) ($anomalies['missing_reg_open'] ?? 0)
     + (int) ($anomalies['missing_reg_close'] ?? 0)
-    + (int) ($anomalies['reg_close_after_end'] ?? 0)
     + (int) ($anomalies['cert_without_attendance'] ?? 0)
     + (int) ($anomalies['stale_active_status'] ?? 0)
     + (int) ($anomalies['unclosed_attendance'] ?? 0);
+$eventAuditMetrics = [
+    ['label' => 'Event Lampau Belum Finished',      'value' => (int) ($anomalies['stale_active_status'] ?? 0),     'tone' => 'warning'],
+    ['label' => 'Presensi Lampau Belum Ditutup',    'value' => (int) ($anomalies['unclosed_attendance'] ?? 0),     'tone' => 'warning'],
+    ['label' => 'Buka Daftar Kosong',               'value' => (int) ($anomalies['missing_reg_open'] ?? 0),        'tone' => 'warning'],
+    ['label' => 'Tutup Daftar Kosong',              'value' => (int) ($anomalies['missing_reg_close'] ?? 0),       'tone' => 'warning'],
+    ['label' => 'Sertifikat Tanpa Kode Presensi',   'value' => (int) ($anomalies['cert_without_attendance'] ?? 0), 'tone' => 'warning'],
+];
+$eventExtraLink = ((int) ($anomalies['attended_uncertified'] ?? 0) > 0)
+    ? [
+        'url'   => route_to('workspace.admin.certificates.batch') . '?tab=event',
+        'label' => (int) $anomalies['attended_uncertified'] . ' Peserta Hadir Siap Terbit Sertifikat',
+        'icon'  => 'fas fa-award',
+    ]
+    : null;
 ?>
-<div class="wsh-panel p-3 mb-4 border-start border-4 <?= $anomTotal > 0 ? 'border-warning' : 'border-success' ?>">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div>
-            <h2 class="h6 fw-bold text-navy mb-1">
-                <i class="fas <?= $anomTotal > 0 ? 'fa-exclamation-triangle text-warning' : 'fa-check-circle text-success' ?> me-2"></i>
-                Audit Integritas &amp; Jadwal Database Event
-            </h2>
-            <div class="d-flex flex-wrap gap-2 small">
-                <span class="badge <?= ($anomalies['stale_active_status'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Event Lampau Belum Finished: <?= (int) ($anomalies['stale_active_status'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['unclosed_attendance'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Presensi Lampau Belum Ditutup: <?= (int) ($anomalies['unclosed_attendance'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['missing_reg_open'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Buka Daftar Kosong: <?= (int) ($anomalies['missing_reg_open'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['missing_reg_close'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Tutup Daftar Kosong: <?= (int) ($anomalies['missing_reg_close'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['reg_close_after_end'] ?? 0) > 0 ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Tutup Daftar Melewati Selesai Acara: <?= (int) ($anomalies['reg_close_after_end'] ?? 0) ?>
-                </span>
-                <span class="badge <?= ($anomalies['cert_without_attendance'] ?? 0) > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' ?> rounded-pill px-2.5 py-1">
-                    Sertifikat Tanpa Kode Presensi: <?= (int) ($anomalies['cert_without_attendance'] ?? 0) ?>
-                </span>
-                <?php if ((int) ($anomalies['attended_uncertified'] ?? 0) > 0): ?>
-                    <a href="<?= route_to('workspace.admin.certificates.batch') ?>?tab=event" class="badge bg-primary-subtle text-primary text-decoration-none rounded-pill px-2.5 py-1">
-                        <i class="fas fa-award me-1"></i><?= (int) $anomalies['attended_uncertified'] ?> Peserta Hadir Siap Terbit Sertifikat &rarr;
-                    </a>
-                <?php endif; ?>
-            </div>
-        </div>
-        <form action="<?= route_to('workspace.admin.events.reconcile') ?>" method="post" class="m-0">
-            <?= csrf_field() ?>
-            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold"
-                    data-confirm="Normalisasi seluruh status event lampau menjadi Finished, tutup sesi presensi yang sudah lewat jadwal, rapikan jendela pendaftaran, dan generate kode presensi otomatis?"
-                    data-title="Rekonsiliasi Data Event" data-type="info" data-btn-text="Ya, Rekonsiliasi">
-                <i class="fas fa-magic me-1"></i>Rekonsiliasi Status, Jendela &amp; Presensi
-            </button>
-        </form>
-    </div>
-</div>
 
 <?php
 $kpis = [
@@ -116,9 +86,23 @@ $kpis = [
             <h2 class="h6 fw-bold text-navy mb-0">Daftar Seluruh Event PBJ (<?= count($events ?? []) ?> Agenda)</h2>
             <p class="small text-muted mb-0">Urutan: Event Unggulan &rarr; Tanggal Terbaru. Klik <strong>Studio</strong> untuk Rundown, Materi, Evaluasi, Presensi &amp; Peserta.</p>
         </div>
-        <a href="<?= route_to('workspace.admin.events.create') ?>" class="btn btn-sm btn-primary rounded-3">
-            <i class="fas fa-plus me-1"></i>Buat Event Baru
-        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?= view('main/workspace/components/_audit_integritas_modal', [
+                'modalId'         => 'wsAuditEventModal',
+                'title'           => 'Audit Integritas & Jadwal Database Event',
+                'subtitle'        => 'Pemeriksaan status event, jendela pendaftaran, sesi presensi, dan kode sertifikat.',
+                'buttonLabel'     => 'Audit Integritas',
+                'anomTotal'       => $anomTotal,
+                'metrics'         => $eventAuditMetrics,
+                'extraLink'       => $eventExtraLink,
+                'reconcileAction' => route_to('workspace.admin.events.reconcile'),
+                'reconcileLabel'  => 'Rekonsiliasi Status, Jendela & Presensi',
+                'reconcileNote'   => 'Normalisasi status event lampau yang jendela daftarnya berakhir menjadi Finished, tutup sesi presensi lewat jadwal, isi jendela kosong, dan generate kode presensi otomatis tanpa memangkas jendela pendaftaran susulan.',
+            ]) ?>
+            <a href="<?= route_to('workspace.admin.events.create') ?>" class="btn btn-sm btn-primary rounded-3">
+                <i class="fas fa-plus me-1"></i>Buat Event Baru
+            </a>
+        </div>
     </div>
 
     <div class="table-responsive">
@@ -227,9 +211,12 @@ $kpis = [
                             };
                             ?>
                             <span class="badge <?= $badgeCls ?>"><?= esc($stLabelId) ?></span>
-                            <?php if (! empty($ev['is_stale_active'])): ?>
+                            <?php if (! empty($ev['is_reg_open_late'])): ?>
+                                <div class="mt-1"><span class="badge bg-success-subtle text-success"><i class="fas fa-user-plus me-1"></i>Susulan Buka</span></div>
+                            <?php elseif (! empty($ev['is_stale_active'])): ?>
                                 <div class="mt-1"><span class="badge bg-warning-subtle text-warning"><i class="fas fa-clock me-1"></i>Jadwal Lewat</span></div>
-                            <?php elseif (! empty($ev['is_self_paced_active'])): ?>
+                            <?php endif; ?>
+                            <?php if (! empty($ev['is_self_paced_active'])): ?>
                                 <div class="mt-1"><span class="badge bg-info-subtle text-info"><i class="fas fa-play-circle me-1"></i>Mandiri</span></div>
                             <?php endif; ?>
                         </td>

@@ -54,6 +54,20 @@ $isCertEnabled = (bool) ($event['certificate_enabled'] ?? false);
 $isSelfPaced   = ! empty($selfPacedProgress['is_self_paced_enabled']);
 $hasRecording  = ! empty($selfPacedProgress['recording_embed_url']) || ! empty($selfPacedProgress['recording_url']);
 
+$evStatusLower  = strtolower((string) ($event['status'] ?? ''));
+$regOpenTs      = ! empty($event['registration_open_at']) ? strtotime((string) $event['registration_open_at']) : null;
+$regCloseTs     = ! empty($event['registration_close_at']) ? strtotime((string) $event['registration_close_at']) : null;
+$isRegWinOpen   = ! in_array($evStatusLower, ['cancelled', 'draft', 'archived'], true)
+    && (
+        $isSelfPaced
+        || (
+            ($regOpenTs === null || $now >= $regOpenTs)
+            && ($regCloseTs === null || $now <= $regCloseTs)
+            && ! ($evStatusLower === 'coming_soon' && $regOpenTs === null)
+            && ! ($evStatusLower === 'finished' && $regCloseTs === null)
+        )
+    );
+
 // Choose smartest initial tab so participant immediately sees actionable content
 $defaultTab = 'info';
 if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (! empty($hasAttended) || ($isSelfPaced && ! $hasMaterials && ! $hasRecording))) {
@@ -153,12 +167,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
             </div>
         </div>
     <?php elseif (! $isRegistrationApproved): ?>
-        <?php
-        $canReRegister = ($regStatusRaw === 'cancelled')
-            && ! in_array(strtolower((string) ($event['status'] ?? '')), ['cancelled', 'draft', 'archived'], true)
-            && ! empty($event['slug'])
-            && ($endTs >= $now || $isSelfPaced);
-        ?>
+        <?php $canReRegister = ($regStatusRaw === 'cancelled') && ! empty($event['slug']) && $isRegWinOpen; ?>
         <div class="wsp-state-banner wsp-state-banner--warning">
             <div class="wsp-state-banner__lead">
                 <div class="wsp-state-banner__icon wsp-kpi-card__icon--amber">
@@ -556,10 +565,17 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                 <?php if (! $isRegistrationApproved): ?>
                     <p class="small text-muted mb-0">Tautan ruang sesi dan lokasi tampil setelah pendaftaran disetujui.</p>
                 <?php elseif (! empty($event['meeting_url'])): ?>
-                    <p class="small text-muted mb-2">Masuk ruang pertemuan daring (<?= esc($meetingPlatform['label'] ?? 'Online') ?>):</p>
-                    <a href="<?= esc($event['meeting_url']) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm w-100 rounded-pill py-2 fw-semibold">
-                        <iconify-icon icon="solar:square-top-down-bold-duotone" class="me-1"></iconify-icon><?= esc($meetingPlatform['button'] ?? 'Buka Ruang Sesi') ?>
-                    </a>
+                    <?php if (($eventState ?? 'upcoming') === 'finished'): ?>
+                        <p class="small text-muted mb-2">Acara tatap muka daring (<?= esc($meetingPlatform['label'] ?? 'Online') ?>) telah selesai:</p>
+                        <a href="<?= esc($event['meeting_url']) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm w-100 rounded-pill py-1.5 fw-semibold">
+                            <iconify-icon icon="solar:square-top-down-bold-duotone" class="me-1"></iconify-icon>Tautan Ruang Sesi (Selesai)
+                        </a>
+                    <?php else: ?>
+                        <p class="small text-muted mb-2">Masuk ruang pertemuan daring (<?= esc($meetingPlatform['label'] ?? 'Online') ?>):</p>
+                        <a href="<?= esc($event['meeting_url']) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm w-100 rounded-pill py-2 fw-semibold">
+                            <iconify-icon icon="solar:square-top-down-bold-duotone" class="me-1"></iconify-icon><?= esc($meetingPlatform['button'] ?? 'Buka Ruang Sesi') ?>
+                        </a>
+                    <?php endif; ?>
                 <?php else: ?>
                     <p class="small text-muted mb-1">Mode: <strong class="text-dark"><?= esc($modeLabel) ?></strong></p>
                     <p class="small text-muted mb-0">
@@ -656,7 +672,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                 <?php endif; ?>
             </div>
 
-            <?php if (! $hasAttended && ! $hasCert && ! in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true) && in_array($eventState ?? 'upcoming', ['upcoming', 'ongoing'], true)): ?>
+            <?php if (! $hasAttended && ! $hasCert && ! in_array($regStatusRaw, ['cancelled', 'rejected', 'no_show'], true) && (in_array($eventState ?? 'upcoming', ['upcoming', 'ongoing'], true) || $isRegWinOpen)): ?>
                 <div class="wsp-panel p-3 border border-danger-subtle">
                     <h2 class="wsp-panel__title mb-1 text-danger" style="font-size: 0.9rem;">
                         <iconify-icon icon="solar:logout-3-bold-duotone" class="text-danger fs-5"></iconify-icon>
@@ -728,15 +744,17 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php endforeach; ?>
                     </div>
                 </div>
-                <div class="modal-footer bg-white py-3 px-4 d-flex justify-content-between">
+                <div class="modal-footer bg-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary px-4 rounded-pill fw-semibold"
-                            data-confirm="Apakah Anda yakin ingin menyelesaikan dan mengirimkan seluruh jawaban Pre-Test ini?"
-                            data-title="Kirim Jawaban Pre-Test"
-                            data-type="primary"
-                            data-btn-text="Ya, Kirim Pre-Test">
-                        <i class="fas fa-paper-plane me-1"></i> Kirim Jawaban Pre-Test
-                    </button>
+                    <div class="d-flex align-items-center gap-2 ws-qz-submit-wrap">
+                        <span class="small text-warning-emphasis fw-semibold d-none ws-qz-confirm-hint">Kirim semua jawaban sekarang?</span>
+                        <button type="button" class="btn btn-primary px-4 rounded-pill fw-semibold ws-qz-ask-btn">
+                            <i class="fas fa-paper-plane me-1"></i> Kirim Jawaban Pre-Test
+                        </button>
+                        <button type="submit" class="btn btn-success px-4 rounded-pill fw-semibold d-none ws-qz-real-submit">
+                            <i class="fas fa-check me-1"></i> Ya, Kirim Sekarang
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -857,15 +875,17 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php endforeach; ?>
                     </div>
                 </div>
-                <div class="modal-footer bg-white py-3 px-4 d-flex justify-content-between">
+                <div class="modal-footer bg-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary px-4 rounded-pill fw-semibold"
-                            data-confirm="Apakah Anda yakin ingin menyelesaikan dan mengirimkan seluruh jawaban Post-Test ini?"
-                            data-title="Kirim Jawaban Post-Test"
-                            data-type="success"
-                            data-btn-text="Ya, Kirim Post-Test">
-                        <i class="fas fa-paper-plane me-1"></i> Kirim Jawaban Post-Test
-                    </button>
+                    <div class="d-flex align-items-center gap-2 ws-qz-submit-wrap">
+                        <span class="small text-warning-emphasis fw-semibold d-none ws-qz-confirm-hint">Kirim semua jawaban Post-Test?</span>
+                        <button type="button" class="btn btn-primary px-4 rounded-pill fw-semibold ws-qz-ask-btn">
+                            <i class="fas fa-paper-plane me-1"></i> Kirim Jawaban Post-Test
+                        </button>
+                        <button type="submit" class="btn btn-success px-4 rounded-pill fw-semibold d-none ws-qz-real-submit">
+                            <i class="fas fa-check me-1"></i> Ya, Kirim Sekarang
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -978,11 +998,33 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('#modalTakePreTest, #modalTakePostTest').forEach(function (modalEl) {
         var progressBadge = modalEl.querySelector('.ws-qz-progress');
         var timerBadge = modalEl.querySelector('.ws-qz-timer');
+        var qzForm = modalEl.querySelector('form');
+        var askBtn = modalEl.querySelector('.ws-qz-ask-btn');
+        var realSubBtn = modalEl.querySelector('.ws-qz-real-submit');
+        var confirmHint = modalEl.querySelector('.ws-qz-confirm-hint');
         var total = parseInt(progressBadge?.dataset.total || '0', 10);
         var durationMin = parseInt(timerBadge?.dataset.minutes || '15', 10);
+        var left = Math.max(60, durationMin * 60);
         var timerId = null;
 
+        function resetInlineConfirm() {
+            if (askBtn) askBtn.classList.remove('d-none');
+            if (realSubBtn) realSubBtn.classList.add('d-none');
+            if (confirmHint) confirmHint.classList.add('d-none');
+        }
+        if (askBtn && realSubBtn && qzForm) {
+            askBtn.addEventListener('click', function () {
+                if (typeof qzForm.reportValidity === 'function' && !qzForm.reportValidity()) {
+                    return;
+                }
+                askBtn.classList.add('d-none');
+                realSubBtn.classList.remove('d-none');
+                if (confirmHint) confirmHint.classList.remove('d-none');
+            });
+        }
+
         function updateProgress() {
+            resetInlineConfirm();
             var groups = new Set();
             modalEl.querySelectorAll('input[type="radio"]:checked').forEach(function (inp) {
                 groups.add(inp.name);
@@ -1000,10 +1042,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         modalEl.addEventListener('change', updateProgress);
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+            resetInlineConfirm();
+        });
         modalEl.addEventListener('shown.bs.modal', function () {
             updateProgress();
             if (!timerBadge || timerId) return;
-            var left = Math.max(60, durationMin * 60);
             function tick() {
                 var m = Math.floor(left / 60);
                 var s = left % 60;

@@ -1170,11 +1170,14 @@ class ParticipantController extends BaseController
             $ev['platform_label'] = (string) ($pm['label'] ?? 'Platform Online');
             $ev['platform_noun']  = (string) ($pm['noun'] ?? 'Daring via Platform Online');
 
-            $isCancelledOrRejected = in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true);
+            $isCancelledOrRejected   = in_array($regStatus, ['cancelled', 'rejected', 'no_show'], true);
+            $hasPendingSelfPaced     = ($isApproved && ! $isEventCancelled && ! $isCancelledOrRejected && $isSelfPacedActive && empty($ev['certificate_id']));
+            $hasOpenLateAttendance   = ($isApproved && ! $isEventCancelled && ! $isCancelledOrRejected && $isPresensiActive && ! $hasAttended);
+
             if ($isPendingApproval && ! $isEventCancelled && ! $isFinished) {
                 $pendingEvents[] = $ev;
             }
-            if ($isFinished || $isEventCancelled || $isCancelledOrRejected) {
+            if (($isFinished && ! $hasPendingSelfPaced && ! $hasOpenLateAttendance) || $isEventCancelled || $isCancelledOrRejected) {
                 $historyEvents[] = $ev;
             } else {
                 $activeEvents[] = $ev;
@@ -1579,7 +1582,7 @@ class ParticipantController extends BaseController
         $db = db_connect();
 
         $attendances = $db->table('attendances a')
-            ->select('a.*, er.status AS registration_status, er.registered_at, e.id AS event_id, e.title AS event_title, e.slug AS event_slug, e.mode AS event_mode, e.type AS event_type, e.start_at, e.end_at, e.location')
+            ->select('a.*, er.status AS registration_status, er.registered_at, e.id AS event_id, e.title AS event_title, e.slug AS event_slug, e.mode AS event_mode, e.type AS event_type, e.start_at, e.end_at, e.location, e.meeting_url')
             ->join('event_registrations er', 'er.id = a.event_registration_id')
             ->join('events e', 'e.id = er.event_id')
             ->where('er.user_id', $userId)
@@ -1589,7 +1592,7 @@ class ParticipantController extends BaseController
 
         $nowSql = date('Y-m-d H:i:s');
         $openAttendanceEvents = $db->table('event_registrations er')
-            ->select('e.id AS event_id, e.title, e.slug, e.type, e.mode, e.start_at, e.location, a.status AS attendance_status')
+            ->select('e.id AS event_id, e.title, e.slug, e.type, e.mode, e.start_at, e.location, e.meeting_url, a.status AS attendance_status')
             ->join('events e', 'e.id = er.event_id')
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
             ->where('er.user_id', $userId)
@@ -1609,12 +1612,25 @@ class ParticipantController extends BaseController
             ->orderBy('e.start_at', 'DESC')
             ->get()->getResultArray();
 
+        $assessAttSvc   = new \App\Services\EventAssessmentService();
+        $attPlatMap     = $assessAttSvc->resolveMeetingPlatformMap($attendances);
+        $openAttPlatMap = $assessAttSvc->resolveMeetingPlatformMap($openAttendanceEvents);
+
         $presentCount = 0;
-        foreach ($attendances as $att) {
+        foreach ($attendances as &$att) {
+            $pm = $attPlatMap[(int) ($att['event_id'] ?? 0)] ?? null;
+            $att['platform_label'] = (string) ($pm['label'] ?? 'Platform Online');
             if (in_array(strtolower($att['status']), ['present', 'hadir'], true)) {
                 $presentCount++;
             }
         }
+        unset($att);
+
+        foreach ($openAttendanceEvents as &$oe) {
+            $pm = $openAttPlatMap[(int) ($oe['event_id'] ?? 0)] ?? null;
+            $oe['platform_label'] = (string) ($pm['label'] ?? 'Platform Online');
+        }
+        unset($oe);
 
         return view('main/workspace/pages/presensi_saya', [
             'pageTitle'            => 'Presensi Saya',

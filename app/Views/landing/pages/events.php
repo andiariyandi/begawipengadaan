@@ -392,23 +392,27 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                             $cardTone   = 'evt-gal-card--info';
                             $statusWord = 'Mandiri Buka';
                         } elseif (! empty($item['is_reg_open'])) {
-                            if ($cap > 0 && empty($item['is_past']) && $item['remaining'] <= 0) {
+                            if ($cap > 0 && $item['remaining'] <= 0) {
                                 $dotClass   = ! empty($item['waitlist_enabled']) ? 'is-amber' : 'is-slate';
                                 $cardTone   = ! empty($item['waitlist_enabled']) ? 'evt-gal-card--amber' : 'evt-gal-card--closed';
                                 $statusWord = ! empty($item['waitlist_enabled']) ? 'Waitlist' : 'Penuh';
                             } else {
                                 $dotClass   = 'is-green';
                                 $cardTone   = 'evt-gal-card--open';
-                                $statusWord = 'Dibuka';
+                                $statusWord = ! empty($item['is_past']) ? 'Susulan Buka' : 'Dibuka';
                             }
                         } elseif (($item['status'] ?? '') === 'coming_soon' || (! empty($item['registration_open_at']) && strtotime($item['registration_open_at']) > time())) {
                             $dotClass   = 'is-amber';
                             $cardTone   = 'evt-gal-card--amber';
                             $statusWord = 'Segera';
+                        } elseif (empty($item['is_past']) && ! empty($item['registration_close_at']) && strtotime((string) $item['registration_close_at']) < time()) {
+                            $dotClass   = 'is-slate';
+                            $cardTone   = 'evt-gal-card--closed';
+                            $statusWord = 'Daftar Tutup';
                         } else {
                             $dotClass   = 'is-slate';
                             $cardTone   = 'evt-gal-card--closed';
-                            $statusWord = 'Selesai';
+                            $statusWord = ! empty($item['is_past']) ? 'Selesai' : 'Daftar Tutup';
                         }
 
                         if (! empty($item['is_self_paced'])) {
