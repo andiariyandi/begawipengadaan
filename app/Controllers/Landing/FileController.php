@@ -32,7 +32,30 @@ class FileController extends Controller
 
         $row = null;
         if ($publicRow) {
-            $row = $publicRow;
+            $resType = (string) ($publicRow['resource_type'] ?? '');
+            $isUnpublishedRegAsset = false;
+            if (in_array($resType, ['regulations', 'regulations/consolidated'], true)) {
+                $regId = (int) ($publicRow['resource_id'] ?? 0);
+                if ($regId > 0) {
+                    $regPub = $db->table('regulations')
+                        ->select('workflow_status, visibility, deleted_at')
+                        ->where('id', $regId)
+                        ->get()->getRowArray();
+                    if (! $regPub || ($regPub['workflow_status'] ?? '') !== 'published' || ($regPub['visibility'] ?? '') !== 'public' || ! empty($regPub['deleted_at'])) {
+                        $isUnpublishedRegAsset = true;
+                    }
+                }
+            }
+            if (! $isUnpublishedRegAsset) {
+                $row = $publicRow;
+            } elseif ($isLoggedIn && $this->isAuthorizedForFile($publicRow, $userId, $roles)) {
+                $row = $publicRow;
+            } else {
+                return $this->response
+                    ->setStatusCode(404)
+                    ->setHeader('Content-Type', 'text/plain')
+                    ->setBody('Aset berkas tidak ditemukan atau belum dipublikasikan.');
+            }
         } else {
             // Cari apakah berkas terdaftar di database
             $asset = $id > 0 ? $db->table('file_assets')
@@ -56,6 +79,8 @@ class FileController extends Controller
         $mime = $row['mime_type'] ?? null;
         $originalName = str_replace(['"', "'", "\r", "\n", "\t", '/', '\\'], '_', (string) ($row['original_name'] ?? ('file_' . $id)));
         $isDownload = (bool) ($this->request->getGet('download'));
+        $isStrict   = (bool) ($this->request->getGet('strict'));
+        $resType    = (string) ($row['resource_type'] ?? '');
 
         // If physical file exists and is strictly contained, stream it
         if ($fullPath !== null && is_file($fullPath)) {
@@ -64,21 +89,37 @@ class FileController extends Controller
             }
             $disposition = ($isDownload ? 'attachment' : 'inline') . '; filename="' . $originalName . '"';
 
-            return $this->response
+            $resp = $this->response
                 ->setStatusCode(200)
                 ->setHeader('Content-Type', $mime)
                 ->setHeader('Content-Disposition', $disposition)
-                ->setBody(file_get_contents($fullPath));
+                ->setHeader('X-Content-Type-Options', 'nosniff');
+
+            if (! $isDownload && $resType === 'regulation_category_icon') {
+                $mtime = (int) (@filemtime($fullPath) ?: 0);
+                $fsize = (int) (@filesize($fullPath) ?: 0);
+                $etag  = '"catcov-' . $id . '-' . $mtime . '-' . $fsize . '"';
+                if (trim((string) $this->request->getHeaderLine('If-None-Match')) === $etag) {
+                    return $this->response
+                        ->setStatusCode(304)
+                        ->setHeader('ETag', $etag)
+                        ->setHeader('Cache-Control', 'public, max-age=86400');
+                }
+                $resp->setHeader('ETag', $etag)
+                    ->setHeader('Cache-Control', 'public, max-age=86400');
+            }
+
+            return $resp->setBody((string) file_get_contents($fullPath));
         }
 
-        // --- FALLBACK LOGIC (Zero 404/500 untuk aset valid/dummy yang berkas fisiknya belum tersedia) ---
-        $isPdf = ($mime === 'application/pdf') || (isset($row['extension']) && strtolower($row['extension']) === 'pdf');
+        // --- FALLBACK LOGIC ---
+        $isPdf = ($mime === 'application/pdf') || (isset($row['extension']) && strtolower((string) $row['extension']) === 'pdf');
 
-        if ($isPdf && $isDownload) {
+        if ($isStrict || $isPdf || in_array($resType, ['regulations', 'regulations/consolidated', 'regulation_category_icon'], true)) {
             return $this->response
                 ->setStatusCode(404)
                 ->setHeader('Content-Type', 'text/plain')
-                ->setBody('Berkas dokumen tidak tersedia di penyimpanan.');
+                ->setBody('Berkas dokumen atau gambar tidak tersedia di penyimpanan.');
         }
 
         // Image fallback: prefer real JPEG asset if available
@@ -115,7 +156,7 @@ class FileController extends Controller
         }
 
         // 1. Peran administratif selalu berhak mengakses seluruh berkas sistem
-        if (array_intersect($roles, ['super_administrator', 'administrator', 'operator'])) {
+        if (array_intersect($roles, ['super_administrator', 'administrator', 'admin', 'operator'])) {
             return true;
         }
 

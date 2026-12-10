@@ -87,10 +87,10 @@ class AdminKnowledgeController extends BaseController
             );
         }
         $userId = (int) session()->get('user_id');
-        $roles  = (array) session()->get('roles');
-        if ($userId < 1 || empty(array_intersect(['administrator', 'super_administrator'], $roles))) {
+        $auth   = new \App\Services\Identity\AuthorizationService();
+        if ($userId < 1 || ! $auth->canAccessWorkspaceModule('knowledge')) {
             throw new RedirectException(
-                redirect()->to(site_url('workspace'))->with('error', 'Akses ditolak: Modul Kelola Bunga Rampai hanya untuk Administrator.')
+                redirect()->to(site_url('workspace'))->with('error', 'Akses ditolak: Modul Kelola Bunga Rampai hanya untuk Administrator atau Admin Bunga Rampai.')
             );
         }
         return $userId;
@@ -98,11 +98,14 @@ class AdminKnowledgeController extends BaseController
 
     private function baseViewData(string $title, array $breadcrumbTail = []): array
     {
+        $auth      = new \App\Services\Identity\AuthorizationService();
+        $rootLabel = $auth->isFullAdmin() ? 'Admin' : 'Workspace';
+        $rootUrl   = $auth->isFullAdmin() ? route_to('workspace.admin.home') : route_to('workspace.home');
         return [
             'pageTitle'       => $title . ' | Workspace Admin',
             'breadcrumbTitle' => $title,
-            'breadcrumbTail'  => array_merge([['label' => 'Admin', 'url' => route_to('workspace.admin.home')]], $breadcrumbTail),
-            'userName'        => (string) (session()->get('name') ?: session()->get('user_name') ?: 'Administrator'),
+            'breadcrumbTail'  => array_merge([['label' => $rootLabel, 'url' => $rootUrl]], $breadcrumbTail),
+            'userName'        => (string) (session()->get('name') ?: session()->get('user_name') ?: $auth->resolveWorkspaceRoleLabel()),
         ];
     }
 
@@ -593,6 +596,7 @@ class AdminKnowledgeController extends BaseController
                 'items'          => $items,
                 'scope'          => $scope,
                 'mediaTypes'     => self::MEDIA_TYPES,
+                'aspectRatios'   => ContentMediaService::KNOWLEDGE_MEDIA_RATIOS,
                 'workflowLabels' => self::WORKFLOW_STATUSES,
             ]
         ));
@@ -613,19 +617,22 @@ class AdminKnowledgeController extends BaseController
             return redirect()->back()->with('error', 'Tipe format media tidak valid.');
         }
 
+        $aspectRatio = ContentMediaService::normalizeKnowledgeMediaRatio((string) $this->request->getPost('aspect_ratio'));
+
         $status = trim((string) ($this->request->getPost('workflow_status') ?: 'published'));
         if (! array_key_exists($status, self::WORKFLOW_STATUSES)) {
             $status = 'published';
         }
 
-        $now     = date('Y-m-d H:i:s');
+        $now      = date('Y-m-d H:i:s');
         $featured = $this->request->getPost('featured') ? 1 : 0;
-        $payload = [
+        $payload  = [
             'type'             => $type,
+            'aspect_ratio'     => $aspectRatio,
             'title'            => trim((string) $this->request->getPost('title')) ?: 'Media PBJ',
             'caption'          => trim((string) $this->request->getPost('caption')),
             'alt_text'         => trim((string) $this->request->getPost('alt_text')),
-            'hashtags'         => trim((string) $this->request->getPost('hashtags')) ?: null,
+            'hashtags'         => trim((string) ($this->request->getPost('hashtags')) ?: '#PBJLampung') ?: null,
             'external_url'     => trim((string) $this->request->getPost('external_url')) ?: null,
             'location'         => trim((string) $this->request->getPost('location')) ?: null,
             'event_date'       => ($ed = trim((string) $this->request->getPost('event_date'))) !== '' ? $ed : null,
@@ -643,12 +650,16 @@ class AdminKnowledgeController extends BaseController
             $payload['published_by'] = $actorId;
         }
 
+        $isVideoType    = in_array($type, ['youtube', 'video_file', 'video'], true);
+        $uploadedMainId = null;
+
         $file = $this->request->getFile('file');
         if ($file && $file->getError() !== UPLOAD_ERR_NO_FILE && $file->isValid()) {
             $fExt = strtolower((string) $file->getClientExtension());
             if (in_array($fExt, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'webm'], true)) {
                 $fid = $this->storeKnowledgeFile($file, 'media_' . $type, $actorId);
                 if ($fid) {
+                    $uploadedMainId       = $fid;
                     $payload['file_id']   = $fid;
                     $payload['cover_url'] = site_url('file/' . $fid);
                 }
@@ -666,13 +677,28 @@ class AdminKnowledgeController extends BaseController
             }
         }
 
-        // Kelola multi-slides galeri (preservasi + tambah baru)
-        $preservedSlides = [];
+        // Kelola multi-slides galeri (preservasi urutan + tambah baru)
+        $preservedSlides    = [];
         $existingSlidesPost = $this->request->getPost('existing_slides');
         if (is_string($existingSlidesPost) && trim($existingSlidesPost) !== '') {
             $dec = json_decode($existingSlidesPost, true);
             if (is_array($dec)) {
-                $preservedSlides = $dec;
+                foreach ($dec as $slRow) {
+                    if (! is_array($slRow)) {
+                        continue;
+                    }
+                    $slUrl = trim((string) ($slRow['url'] ?? ''));
+                    $slFid = ! empty($slRow['file_id']) ? (int) $slRow['file_id'] : null;
+                    if ($slUrl === '' && ! $slFid) {
+                        continue;
+                    }
+                    $preservedSlides[] = [
+                        'file_id'  => $slFid,
+                        'url'      => $slFid ? site_url('file/' . $slFid) : $slUrl,
+                        'title'    => trim((string) ($slRow['title'] ?? $payload['title'])),
+                        'is_video' => ! empty($slRow['is_video']),
+                    ];
+                }
             }
         } elseif ($isEdit && ! empty($existing['slides_data']) && $existingSlidesPost === null) {
             $dec = json_decode((string) $existing['slides_data'], true);
@@ -682,7 +708,7 @@ class AdminKnowledgeController extends BaseController
         }
 
         $uploadedSlides = [];
-        $slideFiles = (array) $this->request->getFileMultiple('slide_files');
+        $slideFiles     = (array) $this->request->getFileMultiple('slide_files');
         foreach ($slideFiles as $sf) {
             if ($sf instanceof UploadedFile && $sf->isValid() && ! $sf->hasMoved()) {
                 $sExt = strtolower((string) $sf->getClientExtension());
@@ -702,18 +728,34 @@ class AdminKnowledgeController extends BaseController
         }
 
         $finalSlides = array_merge($preservedSlides, $uploadedSlides);
-        if (! empty($payload['file_id']) && empty($finalSlides)) {
-            $finalSlides[] = [
-                'file_id'  => $payload['file_id'],
-                'url'      => site_url('file/' . $payload['file_id']),
+        if ($uploadedMainId !== null) {
+            $mainSlideEntry = [
+                'file_id'  => $uploadedMainId,
+                'url'      => site_url('file/' . $uploadedMainId),
                 'title'    => $payload['title'],
-                'is_video' => in_array($type, ['youtube', 'video_file', 'video'], true),
+                'is_video' => $isVideoType,
             ];
+            array_unshift($finalSlides, $mainSlideEntry);
         }
+
         if ($finalSlides !== [] || $isEdit) {
             $payload['slides_data'] = ! empty($finalSlides) ? json_encode($finalSlides, JSON_UNESCAPED_SLASHES) : null;
         }
-        if (empty($payload['file_id']) && empty($existing['file_id']) && ! empty($finalSlides[0]['file_id'])) {
+
+        // Sinkronkan file_id & cover_url utama dengan Slide 1 untuk media bergambar agar tampilan galeri konsisten
+        if (! $isVideoType) {
+            if (! empty($finalSlides[0])) {
+                if (! empty($finalSlides[0]['file_id'])) {
+                    $payload['file_id'] = (int) $finalSlides[0]['file_id'];
+                }
+                if (! empty($finalSlides[0]['url'])) {
+                    $payload['cover_url'] = (string) $finalSlides[0]['url'];
+                }
+            } elseif ($isEdit && empty($uploadedMainId)) {
+                $payload['file_id']   = null;
+                $payload['cover_url'] = null;
+            }
+        } elseif (empty($payload['file_id']) && empty($existing['file_id']) && ! empty($finalSlides[0]['file_id'])) {
             $payload['file_id']   = (int) $finalSlides[0]['file_id'];
             $payload['cover_url'] = $finalSlides[0]['url'] ?? site_url('file/' . (int) $finalSlides[0]['file_id']);
         }

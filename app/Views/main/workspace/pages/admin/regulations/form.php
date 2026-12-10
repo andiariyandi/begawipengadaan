@@ -2,18 +2,29 @@
 <?= $this->section('content') ?>
 
 <?php
-$isEdit         = ! empty($item['id']);
-$categories     = $categories ?? [];
-$stages         = $stages ?? [];
-$competencies   = $competencies ?? [];
-$attachedStages = $attachedStages ?? [];
-$attachedComps  = $attachedComps ?? [];
-$legalStatuses  = $legalStatuses ?? [];
-$workflowLabels = $workflowLabels ?? [];
+$isEdit               = ! empty($item['id']);
+$categories           = $categories ?? [];
+$stages               = $stages ?? [];
+$competencies         = $competencies ?? [];
+$attachedStages       = $attachedStages ?? [];
+$attachedComps        = $attachedComps ?? [];
+$documentTypes        = $documentTypes ?? [];
+$documentNatures      = $documentNatures ?? [];
+$ownerUnits           = $ownerUnits ?? [];
+$applicationScopes    = $applicationScopes ?? [];
+$legalStatuses        = $legalStatuses ?? [];
+$verificationStatuses = $verificationStatuses ?? [];
+$workflowLabels       = $workflowLabels ?? [];
 
 $selCatId   = (int) old('category_id', $item['category_id'] ?? ($categories[0]['id'] ?? 0));
+$curDocCode = (string) old('document_code', $item['document_code'] ?? '');
+$curDocType = (string) old('document_type', $item['document_type'] ?? 'peraturan');
+$curNature  = (string) old('document_nature', $item['document_nature'] ?? 'statutory');
+$curOwner   = (string) old('owner_unit', $item['owner_unit'] ?? 'pengelolaan_pbj');
+$curScope   = (string) old('application_scope', $item['application_scope'] ?? 'pemprov_lampung');
+$curVerif   = (string) old('verification_status', $item['verification_status'] ?? 'unverified');
 $curLeg     = (string) old('legal_status', $item['legal_status'] ?? 'active');
-$curWf      = (string) old('workflow_status', $item['workflow_status'] ?? ($isEdit ? 'published' : 'published'));
+$curWf      = (string) old('workflow_status', $item['workflow_status'] ?? 'published');
 $curVis     = (string) old('visibility', $item['visibility'] ?? 'public');
 $curFeat    = old('is_featured', $item['is_featured'] ?? 0);
 $curPrio    = old('priority_order', $item['carousel_order'] ?? '');
@@ -23,8 +34,10 @@ $selStages  = is_array($postStages) ? array_map('intval', $postStages) : $attach
 $postComps  = old('competencies');
 $selComps   = is_array($postComps) ? array_map('intval', $postComps) : $attachedComps;
 
-$officialVal  = old('official_date', ! empty($item['official_date']) ? date('Y-m-d', strtotime((string) $item['official_date'])) : '');
-$effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y-m-d', strtotime((string) $item['effective_date'])) : '');
+$officialVal     = old('official_date', ! empty($item['official_date']) ? date('Y-m-d', strtotime((string) $item['official_date'])) : '');
+$promulgationVal = old('promulgation_date', ! empty($item['promulgation_date']) ? date('Y-m-d', strtotime((string) $item['promulgation_date'])) : '');
+$effectiveVal    = old('effective_date', ! empty($item['effective_date']) ? date('Y-m-d', strtotime((string) $item['effective_date'])) : '');
+$expiredVal      = old('expired_at', ! empty($item['expired_at']) ? date('Y-m-d', strtotime((string) $item['expired_at'])) : '');
 ?>
 
 <?= view('main/workspace/pages/admin/regulations/_nav', ['activeRegTab' => $isEdit ? 'edit' : 'create', 'item' => $item]) ?>
@@ -51,7 +64,7 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
 
                 <div class="row g-3">
                     <div class="col-12 col-md-6">
-                        <label class="form-label small fw-bold text-navy">Kategori Regulasi <span class="text-danger">*</span></label>
+                        <label class="form-label small fw-bold text-navy">Kategori Regulasi (01–09) <span class="text-danger">*</span></label>
                         <select name="category_id" id="regCategoryId" class="form-select ws-ev-touch-input" required>
                             <option value="">— Pilih Kategori —</option>
                             <?php foreach ($categories as $c):
@@ -62,7 +75,7 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
                                         data-cat-name="<?= esc($c['name'], 'attr') ?>"
                                         data-icon="<?= esc($c['icon_class'] ?? 'solar:document-outline', 'attr') ?>"
                                         <?= $selCatId === (int) $c['id'] ? 'selected' : '' ?>>
-                                    <?= esc($c['name']) ?>
+                                    <?= ! empty($c['code']) ? '[' . esc($c['code']) . '] ' : '' ?><?= esc($c['name']) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -75,11 +88,35 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
                                placeholder="Contoh: Kepala LKPP RI / Gubernur Lampung">
                     </div>
 
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold text-navy">Kode Sistem (REG-PBJ)</label>
+                        <input type="text" name="document_code" class="form-control ws-ev-touch-input" maxlength="32"
+                               value="<?= esc($curDocCode) ?>" placeholder="Otomatis: REG-PBJ-XXXXXX">
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold text-navy">Jenis Dokumen</label>
+                        <select name="document_type" id="regDocType" class="form-select ws-ev-touch-input">
+                            <?php foreach ($documentTypes as $dtk => $dtl): ?>
+                                <option value="<?= esc($dtk, 'attr') ?>" <?= $curDocType === $dtk ? 'selected' : '' ?>><?= esc($dtl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold text-navy">Sifat Dokumen</label>
+                        <select name="document_nature" id="regDocNature" class="form-select ws-ev-touch-input">
+                            <?php foreach ($documentNatures as $dnk => $dnl): ?>
+                                <option value="<?= esc($dnk, 'attr') ?>" <?= $curNature === $dnk ? 'selected' : '' ?>><?= esc($dnl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
                     <div class="col-12 col-md-8">
                         <label class="form-label small fw-bold text-navy">Nomor Dokumen Regulasi <span class="text-danger">*</span></label>
                         <input type="text" name="document_number" class="form-control ws-ev-touch-input" required maxlength="255"
                                value="<?= esc((string) old('document_number', $item['document_number'] ?? '')) ?>"
-                               placeholder="Contoh: Peraturan Presiden Nomor 12 Tahun 2021">
+                               placeholder="Contoh: Peraturan Presiden Nomor 46 Tahun 2025">
                     </div>
 
                     <div class="col-12 col-md-4">
@@ -92,23 +129,66 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
                         <label class="form-label small fw-bold text-navy">Judul Lengkap / Tentang <span class="text-danger">*</span></label>
                         <input type="text" name="title" class="form-control ws-ev-touch-input" required maxlength="255"
                                value="<?= esc((string) old('title', $item['title'] ?? '')) ?>"
-                               placeholder="Contoh: Perubahan atas Peraturan Presiden No. 16 Tahun 2018 tentang Pengadaan Barang/Jasa Pemerintah">
+                               placeholder="Contoh: Perubahan Kedua atas Peraturan Presiden No. 16 Tahun 2018 tentang PBJ Pemerintah">
                     </div>
 
-                    <div class="col-12 col-md-6">
-                        <label class="form-label small fw-bold text-navy">Tanggal Ditetapkan</label>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold text-navy">Subkategori / Topik Khusus</label>
+                        <input type="text" name="subcategory" class="form-control ws-ev-touch-input" maxlength="150"
+                               value="<?= esc((string) old('subcategory', $item['subcategory'] ?? '')) ?>"
+                               placeholder="Contoh: Konstruksi / Swakelola / TKDN">
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold text-navy">Unit Pengelola / Pemrakarsa</label>
+                        <select name="owner_unit" class="form-select ws-ev-touch-input">
+                            <option value="">— Pilih Unit —</option>
+                            <?php foreach ($ownerUnits as $ok => $ol): ?>
+                                <option value="<?= esc($ok, 'attr') ?>" <?= $curOwner === $ok ? 'selected' : '' ?>><?= esc($ol) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-bold text-navy">Cakupan Keberlakuan</label>
+                        <select name="application_scope" class="form-select ws-ev-touch-input">
+                            <option value="">— Pilih Cakupan —</option>
+                            <?php foreach ($applicationScopes as $ak => $al): ?>
+                                <option value="<?= esc($ak, 'attr') ?>" <?= $curScope === $ak ? 'selected' : '' ?>><?= esc($al) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-bold text-navy">Tgl Ditetapkan</label>
                         <input type="date" name="official_date" class="form-control ws-ev-touch-input" value="<?= esc((string) $officialVal) ?>">
                     </div>
 
-                    <div class="col-12 col-md-6">
-                        <label class="form-label small fw-bold text-navy">Tanggal Mulai Berlaku</label>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-bold text-navy">Tgl Diundangkan</label>
+                        <input type="date" name="promulgation_date" class="form-control ws-ev-touch-input" value="<?= esc((string) $promulgationVal) ?>">
+                    </div>
+
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-bold text-navy">Mulai Berlaku</label>
                         <input type="date" name="effective_date" class="form-control ws-ev-touch-input" value="<?= esc((string) $effectiveVal) ?>">
+                    </div>
+
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label class="form-label small fw-bold text-navy">Tgl Berakhir</label>
+                        <input type="date" name="expired_at" class="form-control ws-ev-touch-input" value="<?= esc((string) $expiredVal) ?>">
                     </div>
 
                     <div class="col-12">
                         <label class="form-label small fw-bold text-navy">Ringkasan Pokok Muatan Regulasi</label>
-                        <textarea name="summary" rows="4" class="form-control"
+                        <textarea name="summary" rows="3" class="form-control"
                                   placeholder="Jelaskan ruang lingkup, substansi utama, dan perubahan kunci dalam regulasi ini..."><?= esc((string) old('summary', $item['summary'] ?? '')) ?></textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-navy">Pasal / Ketentuan / Lampiran Penting</label>
+                        <textarea name="key_provisions" rows="3" class="form-control"
+                                  placeholder="Catat pasal krusial (mis. Pasal 38 metode pemilihan, TKDN minimal 40%, Lampiran II template kontrak)..."><?= esc((string) old('key_provisions', $item['key_provisions'] ?? '')) ?></textarea>
                     </div>
 
                     <div class="col-12 col-md-6">
@@ -120,10 +200,15 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
                     </div>
 
                     <div class="col-12 col-md-6">
-                        <label class="form-label small fw-bold text-navy">Tautan JDIH / Sumber Resmi</label>
-                        <input type="url" name="official_source_url" class="form-control ws-ev-touch-input" maxlength="2048"
-                               value="<?= esc((string) old('official_source_url', $item['official_source_url'] ?? '')) ?>"
-                               placeholder="https://jdih.lkpp.go.id/...">
+                        <label for="wsRegSourceUrl" class="form-label small fw-bold text-navy">Tautan Sumber Resmi</label>
+                        <div class="input-group">
+                            <input id="wsRegSourceUrl" type="url" name="official_source_url" class="form-control ws-ev-touch-input" maxlength="2048"
+                                   value="<?= esc((string) old('official_source_url', $item['official_source_url'] ?? '')) ?>"
+                                   placeholder="https://jdih.lkpp.go.id/...">
+                            <button type="button" id="wsBtnPreviewSourceUrl" class="btn btn-outline-secondary" title="Pratinjau Tautan di Tab Baru">
+                                <i class="fas fa-external-link-alt me-1"></i>Cek URL
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -213,23 +298,70 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
                 <?php endif; ?>
             </div>
 
-            <!-- Status Hukum, Publikasi & Unggulan Galeri -->
+            <!-- Upload Salinan Kerja Konsolidasi (Opsional) -->
             <div class="wsh-panel p-3 mb-3">
-                <h2 class="h6 fw-bold text-navy mb-3"><i class="fas fa-sliders-h text-primary me-1"></i>Status &amp; Tampilan Galeri</h2>
+                <h2 class="h6 fw-bold text-navy mb-2">
+                    <i class="fas fa-layer-group text-info me-1"></i>Naskah Konsolidasi / Salinan Kerja
+                </h2>
+                <?php if ($isEdit && ! empty($item['consolidated_file_id'])): ?>
+                    <div class="p-2 rounded-3 bg-info-subtle small mb-2">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span class="text-info-emphasis fw-semibold"><i class="fas fa-file-alt me-1"></i>Salinan Kerja Tersedia</span>
+                            <a href="<?= site_url('file/' . (int) $item['consolidated_file_id']) ?>" target="_blank" class="btn btn-sm btn-info text-white py-0 px-2 rounded-2">Unduh</a>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="remove_consolidated" id="regRemoveCons" value="1">
+                            <label class="form-check-label small text-danger" for="regRemoveCons">Hapus salinan kerja konsolidasi saat simpan</label>
+                        </div>
+                    </div>
+                <?php endif; ?>
+                <input type="file" name="consolidated_file" id="wsRegConsFile" class="form-control form-control-sm ws-ev-touch-input mb-1" accept=".pdf,.doc,.docx">
+                <div id="wsRegConsFeedback" class="small text-muted mb-2">Opsional: berkas PDF/DOC/DOCX (maksimal 20 MB).</div>
+                <input type="text" name="consolidated_note" class="form-control form-control-sm ws-ev-touch-input"
+                       value="<?= esc((string) old('consolidated_note', $item['consolidated_note'] ?? '')) ?>"
+                       placeholder="Catatan konsolidasi (mis. Gabungan Perpres 16/2018 + 46/2025)">
+            </div>
+
+            <!-- Verifikasi Sumber Resmi, Status Hukum, Publikasi & Unggulan Galeri -->
+            <div class="wsh-panel p-3 mb-3">
+                <h2 class="h6 fw-bold text-navy mb-3"><i class="fas fa-sliders-h text-primary me-1"></i>Status, Verifikasi &amp; Akses</h2>
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-navy mb-1">Status Legalitas</label>
-                    <select name="legal_status" class="form-select ws-ev-touch-input">
+                    <select name="legal_status" id="regLegalStatus" class="form-select ws-ev-touch-input">
                         <?php foreach ($legalStatuses as $lk => $ll): ?>
                             <option value="<?= esc($lk, 'attr') ?>" <?= $curLeg === $lk ? 'selected' : '' ?>><?= esc($ll) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
 
+                <div class="form-check p-2 px-3 rounded-3 border bg-warning-subtle mb-3 <?= in_array($curLeg, ['revoked', 'replaced', 'historical'], true) ? '' : 'd-none' ?>" id="regMoveArchiveWrap">
+                    <input class="form-check-input ms-0 me-2" type="checkbox" name="move_to_archive" id="regMoveArchive" value="1">
+                    <label class="form-check-label small fw-semibold text-dark" for="regMoveArchive">
+                        Pindahkan otomatis ke Kategori 09 (Arsip Historis)
+                    </label>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-navy mb-1">Status Verifikasi Sumber Resmi</label>
+                    <select name="verification_status" class="form-select ws-ev-touch-input">
+                        <?php foreach ($verificationStatuses as $vk => $vl): ?>
+                            <option value="<?= esc($vk, 'attr') ?>" <?= $curVerif === $vk ? 'selected' : '' ?>><?= esc($vl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-navy mb-1">Catatan Verifikasi Sumber</label>
+                    <input type="text" name="verification_notes" class="form-control form-control-sm ws-ev-touch-input"
+                           value="<?= esc((string) old('verification_notes', $item['verification_notes'] ?? '')) ?>"
+                           placeholder="Mis. Terverifikasi pada portal sumber resmi tanggal ...">
+                </div>
+
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-navy mb-1">Status Publikasi (Workflow)</label>
                     <select name="workflow_status" class="form-select ws-ev-touch-input">
-                        <?php foreach (['published' => 'Dipublikasikan', 'draft' => 'Draft', 'submitted' => 'Diajukan Review', 'in_review' => 'Sedang Ditinjau', 'approved' => 'Disetujui', 'archived' => 'Diarsipkan'] as $wk => $wl): ?>
+                        <?php foreach ($workflowLabels as $wk => $wl): ?>
                             <option value="<?= esc($wk, 'attr') ?>" <?= $curWf === $wk ? 'selected' : '' ?>><?= esc($wl) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -269,9 +401,9 @@ $effectiveVal = old('effective_date', ! empty($item['effective_date']) ? date('Y
     </div>
 
     <!-- Sticky Mobile Submit Bar -->
-    <div class="ws-mob-sticky-bar d-lg-none">
-        <a href="<?= route_to('workspace.admin.regulations') ?>" class="btn btn-light border rounded-3 px-3">Batal</a>
-        <button type="submit" class="btn btn-primary rounded-3 fw-semibold flex-grow-1">
+    <div class="ws-mob-sticky-bar d-flex align-items-center gap-2 d-lg-none">
+        <a href="<?= route_to('workspace.admin.regulations') ?>" class="btn btn-light border rounded-3 px-3 ws-ev-touch-input d-inline-flex align-items-center">Batal</a>
+        <button type="submit" class="btn btn-primary rounded-3 fw-semibold flex-grow-1 ws-ev-touch-input">
             <i class="fas fa-save me-1"></i><?= $isEdit ? 'Simpan Perubahan' : 'Simpan Regulasi' ?>
         </button>
     </div>
@@ -310,18 +442,64 @@ document.addEventListener('DOMContentLoaded', function () {
         prioWrap && prioWrap.classList.toggle('d-none', !featChk.checked);
     });
 
-    var docInp = document.getElementById('wsRegDocFile');
-    var fbTxt  = document.getElementById('wsRegFileFeedback');
-    docInp && docInp.addEventListener('change', function () {
-        var f = docInp.files && docInp.files[0];
-        if (!f) return;
-        var mb = (f.size / (1024 * 1024)).toFixed(2);
-        if (f.size > 20 * 1024 * 1024) {
-            fbTxt.innerHTML = '<span class="text-danger fw-bold">Ukuran ' + mb + ' MB melebihi batas maksimal 20 MB!</span>';
-            docInp.value = '';
+    var legSel  = document.getElementById('regLegalStatus');
+    var archWrp = document.getElementById('regMoveArchiveWrap');
+    legSel && legSel.addEventListener('change', function () {
+        var archiveable = ['revoked', 'replaced', 'historical'].indexOf(legSel.value) !== -1;
+        archWrp && archWrp.classList.toggle('d-none', !archiveable);
+    });
+
+    var docTypeSel       = document.getElementById('regDocType');
+    var docNatureSel     = document.getElementById('regDocNature');
+    var docNatureTouched = <?= $isEdit ? 'true' : 'false' ?>;
+    docNatureSel && docNatureSel.addEventListener('change', function () {
+        docNatureTouched = true;
+    });
+    docTypeSel && docNatureSel && docTypeSel.addEventListener('change', function () {
+        if (docNatureTouched) return;
+        var t = docTypeSel.value;
+        if (t === 'sop') {
+            docNatureSel.value = 'operational';
+        } else if (['pedoman', 'template'].indexOf(t) !== -1) {
+            docNatureSel.value = 'technical';
+        } else if (['putusan', 'hasil_audit', 'kajian_hukum'].indexOf(t) !== -1) {
+            docNatureSel.value = 'compliance';
         } else {
-            fbTxt.innerHTML = '<span class="text-success fw-semibold">Berkas siap diunggah (' + mb + ' MB).</span>';
+            docNatureSel.value = 'statutory';
         }
+    });
+
+    var bindFileGuard = function (inpId, fbId, defaultTxt) {
+        var inp = document.getElementById(inpId);
+        var fb  = document.getElementById(fbId);
+        if (!inp || !fb) return;
+        inp.addEventListener('change', function () {
+            var f = inp.files && inp.files[0];
+            if (!f) { fb.textContent = defaultTxt; return; }
+            var mb = (f.size / (1024 * 1024)).toFixed(2);
+            if (f.size > 20 * 1024 * 1024) {
+                fb.innerHTML = '<span class="text-danger fw-bold">Ukuran ' + mb + ' MB melebihi batas maksimal 20 MB!</span>';
+                inp.value = '';
+            } else {
+                fb.innerHTML = '<span class="text-success fw-semibold">Berkas siap diunggah (' + mb + ' MB).</span>';
+            }
+        });
+    };
+    bindFileGuard('wsRegDocFile', 'wsRegFileFeedback', 'Format PDF, DOC, atau DOCX (maksimal 20 MB).');
+    bindFileGuard('wsRegConsFile', 'wsRegConsFeedback', 'Opsional: berkas PDF/DOC/DOCX (maksimal 20 MB).');
+
+    var srcUrlInp = document.getElementById('wsRegSourceUrl');
+    var srcUrlBtn = document.getElementById('wsBtnPreviewSourceUrl');
+    srcUrlBtn && srcUrlInp && srcUrlBtn.addEventListener('click', function () {
+        var val = (srcUrlInp.value || '').trim();
+        if (!/^https?:\/\/\S+/i.test(val)) {
+            srcUrlInp.focus();
+            if (typeof BegawiModal !== 'undefined' && typeof BegawiModal.warning === 'function') {
+                BegawiModal.warning('Masukkan URL tautan resmi berawalan http:// atau https:// terlebih dahulu.', 'URL Tidak Valid');
+            }
+            return;
+        }
+        window.open(val, '_blank', 'noopener,noreferrer');
     });
 });
 </script>

@@ -81,6 +81,10 @@ class BookmarkController extends BaseController
         if ($id > 0 && array_key_exists($type, BookmarkModel::SUPPORTED_TYPES)) {
             (new BookmarkModel())->remove($userId, $type, $id);
         }
+        $ref = $this->request->getHeaderLine('Referer');
+        if ($ref !== '' && str_starts_with($ref, site_url('workspace/bookmark'))) {
+            return redirect()->to($ref)->with('success', 'Bookmark dihapus.');
+        }
         return redirect()->to(route_to('workspace.bookmarks.index'))->with('success', 'Bookmark dihapus.');
     }
 }

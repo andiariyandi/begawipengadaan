@@ -212,8 +212,7 @@ class ConsultationController extends BaseController
         $roles = (array) session()->get('roles');
         $isAdmin = (bool) session()->get('dashboard_access')
             || in_array('administrator', $roles, true)
-            || in_array('super_administrator', $roles, true)
-            || in_array('operator', $roles, true);
+            || in_array('super_administrator', $roles, true);
 
         if (! $isOwner && ! $isAdmin) {
             return redirect()->to(route_to('workspace.consultation.index'))
@@ -273,8 +272,7 @@ class ConsultationController extends BaseController
         $roles = (array) session()->get('roles');
         $isAdminRole = (bool) session()->get('dashboard_access')
             || in_array('administrator', $roles, true)
-            || in_array('super_administrator', $roles, true)
-            || in_array('operator', $roles, true);
+            || in_array('super_administrator', $roles, true);
 
         if (! $isOwner && ! $isAdminRole) {
             return redirect()->to(route_to('workspace.consultation.index'))->with('error', 'Akses ditolak.');
@@ -493,8 +491,7 @@ class ConsultationController extends BaseController
         $roles = (array) session()->get('roles');
         $isAdminRole = (bool) session()->get('dashboard_access')
             || in_array('administrator', $roles, true)
-            || in_array('super_administrator', $roles, true)
-            || in_array('operator', $roles, true);
+            || in_array('super_administrator', $roles, true);
 
         if (! $isOwner && ! $isAdminRole) {
             return redirect()->to(route_to('workspace.consultation.index'))->with('error', 'Akses ditolak.');

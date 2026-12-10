@@ -333,6 +333,81 @@ class KnowledgeLandingTest extends BaseCommand
         }
         unset($_GET['q']);
 
+        // -------------------------------------------------------------
+        // TEST 7: Multimedia Galeri PBJ (3:4 & 9:16, Multi-Slide & Full View)
+        // -------------------------------------------------------------
+        CLI::write('>>> TEST 7: Multimedia Galeri PBJ Ratios (3:4, 9:16), Multi-Slide & Admin UI', 'cyan');
+
+        $sampleSingle = [[
+            'id'           => 9001,
+            'type'         => 'image',
+            'aspect_ratio' => '9:16',
+            'title'        => 'Single Story Test',
+            'file_id'      => 1355,
+            'slides_data'  => null,
+        ]];
+        \App\Services\ContentMediaService::enrichKnowledgeMediaItems($sampleSingle);
+        if ($sampleSingle[0]['aspect_ratio'] === '9:16' && $sampleSingle[0]['slides_count'] === 1) {
+            CLI::write('  [OK] ContentMediaService: Single 9:16 uploaded image keeps 1 slide (no synthetic slider)', 'green');
+            $passed++;
+        } else {
+            CLI::write('  [FAIL] ContentMediaService: Expected aspect 9:16 with slides_count=1', 'red');
+            $failed++;
+        }
+
+        $sampleMulti = [[
+            'id'           => 9002,
+            'type'         => 'gallery',
+            'aspect_ratio' => 'invalid-ratio',
+            'title'        => 'Multi Slide Test',
+            'file_id'      => 1355,
+            'slides_data'  => json_encode([
+                ['file_id' => 1355, 'url' => site_url('file/1355'), 'title' => 'Slide 1'],
+                ['file_id' => 1356, 'url' => site_url('file/1356'), 'title' => 'Slide 2'],
+            ]),
+        ]];
+        \App\Services\ContentMediaService::enrichKnowledgeMediaItems($sampleMulti);
+        if ($sampleMulti[0]['aspect_ratio'] === '3:4' && $sampleMulti[0]['slides_count'] === 2) {
+            CLI::write('  [OK] ContentMediaService: Multi-slide parsed accurately & invalid ratio normalized to 3:4', 'green');
+            $passed++;
+        } else {
+            CLI::write('  [FAIL] ContentMediaService: Multi-slide or default ratio failed', 'red');
+            $failed++;
+        }
+
+        $htmlMultimedia = $controller->multimedia();
+        if (str_contains($htmlMultimedia, 'kr-media-stage--3x4')
+            && str_contains($htmlMultimedia, 'modalRatioBadge')
+            && str_contains($htmlMultimedia, 'modalThumbStrip')
+            && str_contains($htmlMultimedia, 'krStepCardSlide')) {
+            CLI::write('  [OK] Landing Multimedia Gallery: Ratio stages, inline card slider & adaptive Full View modal rendered', 'green');
+            $passed++;
+        } else {
+            CLI::write('  [FAIL] Landing Multimedia Gallery: Ratio stage or Full View slider markup missing', 'red');
+            $failed++;
+        }
+
+        $session->set([
+            'isLoggedIn' => true,
+            'user_id'    => 14,
+            'roles'      => ['super_administrator'],
+        ]);
+        $adminCtrl = new \App\Controllers\Workspace\AdminKnowledgeController();
+        $adminReq  = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/bunga-rampai/media'), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+        \Config\Services::injectMock('request', $adminReq);
+        $adminCtrl->initController($adminReq, \Config\Services::response(), \Config\Services::logger());
+        $adminMediaHtml = $adminCtrl->media();
+        if (str_contains($adminMediaHtml, 'kmRatio3x4')
+            && str_contains($adminMediaHtml, 'kmRatio9x16')
+            && str_contains($adminMediaHtml, 'kmSlideFiles')
+            && str_contains($adminMediaHtml, 'kmPreviewStage')) {
+            CLI::write('  [OK] Admin Media Studio: 3:4 & 9:16 selector, multi-image uploader & live preview slider rendered', 'green');
+            $passed++;
+        } else {
+            CLI::write('  [FAIL] Admin Media Studio: Missing ratio selector or preview slider markup', 'red');
+            $failed++;
+        }
+
         CLI::newLine();
         CLI::write('==================================================================', 'yellow');
         CLI::write("TEST RESULTS: {$passed} Passed, {$failed} Failed", $failed === 0 ? 'green' : 'red');

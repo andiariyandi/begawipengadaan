@@ -264,14 +264,15 @@ class NotificationService
         $isAdminFull = in_array('super_administrator', $roles, true)
             || in_array('administrator', $roles, true);
 
-        $isAdminPembelajaran = in_array('admin_arenabelajar', $roles, true)
-            || in_array('admin_pembelajaran', $roles, true);
+        $isAdminArenaBelajar = in_array('admin_arenabelajar', $roles, true);
         $isAdminEvent        = in_array('admin_event', $roles, true);
+        $isAdminRegulasi     = in_array('admin_regulasi', $roles, true);
+        $isAdminBerita       = in_array('admin_berita', $roles, true);
+        $isAdminBungaRampai  = in_array('admin_bungarampai', $roles, true) || in_array('admin_knowledge', $roles, true);
         $isAdminHelpdesk     = in_array('admin_komunikasi', $roles, true)
             || in_array('admin_helpdesk', $roles, true);
 
-        $isOperator = in_array('operator', $roles, true);
-        $isTrainer  = in_array('trainer', $roles, true);
+        $isTrainer  = in_array('trainer', $roles, true) || in_array('instructor', $roles, true);
 
         $channels = [];
 
@@ -279,49 +280,26 @@ class NotificationService
             // Super Admin & Admin memiliki wewenang memantau seluruh kanal berbagi pakai
             $channels[] = 'shared:%';
         } else {
-            if ($isAdminPembelajaran) {
-                // Admin Pembelajaran berwenang memantau seluruh kanal kelas pembelajaran
+            if ($isAdminArenaBelajar) {
+                // Admin Arena Belajar berwenang memantau seluruh kanal kelas pembelajaran
                 $channels[] = 'shared:class:%';
             }
             if ($isAdminEvent) {
                 // Admin Event berwenang memantau seluruh kanal agenda & event
                 $channels[] = 'shared:event:%';
             }
+            if ($isAdminRegulasi) {
+                $channels[] = 'shared:regulation:%';
+            }
+            if ($isAdminBerita) {
+                $channels[] = 'shared:news:%';
+            }
+            if ($isAdminBungaRampai) {
+                $channels[] = 'shared:knowledge:%';
+            }
             if ($isAdminHelpdesk) {
                 // Admin Komunikasi/Helpdesk berwenang memantau kanal konsultasi publik & helpdesk
                 $channels[] = 'shared:helpdesk';
-            }
-
-            // Cakupan Penugasan untuk Operator (Assigned Classes & Assigned Events Only)
-            if ($isOperator) {
-                try {
-                    $assignedClasses = $this->db->table('class_trainers')
-                        ->select('class_id')
-                        ->where(['user_id' => $userId, 'status' => 'active'])
-                        ->get()->getResultArray();
-                    foreach ($assignedClasses as $ac) {
-                        $channels[] = 'shared:class:' . (int) $ac['class_id'];
-                    }
-
-                    $assignedEvents = $this->db->table('event_registrations')
-                        ->select('event_id')
-                        ->where('user_id', $userId)
-                        ->whereIn('status', ['operator', 'trainer', 'speaker'])
-                        ->get()->getResultArray();
-                    foreach ($assignedEvents as $ae) {
-                        $channels[] = 'shared:event:' . (int) $ae['event_id'];
-                    }
-
-                    $createdEvents = $this->db->table('events')
-                        ->select('id')
-                        ->where('created_by', $userId)
-                        ->where('deleted_at IS NULL')
-                        ->get()->getResultArray();
-                    foreach ($createdEvents as $ce) {
-                        $channels[] = 'shared:event:' . (int) $ce['id'];
-                    }
-                } catch (\Throwable) {
-                }
             }
 
             // Cakupan Penugasan untuk Trainer (Assigned Classes & Assigned Events Only)

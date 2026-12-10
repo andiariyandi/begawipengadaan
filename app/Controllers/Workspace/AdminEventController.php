@@ -43,10 +43,10 @@ class AdminEventController extends BaseController
             );
         }
         $userId = (int) session()->get('user_id');
-        $roles  = (array) session()->get('roles');
-        if ($userId < 1 || empty(array_intersect(['administrator', 'super_administrator'], $roles))) {
+        $auth   = new \App\Services\Identity\AuthorizationService();
+        if ($userId < 1 || ! $auth->canAccessWorkspaceModule('events')) {
             throw new \CodeIgniter\HTTP\Exceptions\RedirectException(
-                redirect()->to(site_url('workspace'))->with('error', 'Akses ditolak: Modul Kelola Event PBJ hanya untuk Administrator dan Super Administrator.')
+                redirect()->to(site_url('workspace'))->with('error', 'Akses ditolak: Modul Kelola Event PBJ hanya untuk Administrator atau Admin Event.')
             );
         }
         return $userId;
@@ -54,12 +54,15 @@ class AdminEventController extends BaseController
 
     private function baseViewData(string $title, array $breadcrumbTail = []): array
     {
+        $auth      = new \App\Services\Identity\AuthorizationService();
+        $rootLabel = $auth->isFullAdmin() ? 'Admin' : 'Workspace';
+        $rootUrl   = $auth->isFullAdmin() ? route_to('workspace.admin.home') : route_to('workspace.home');
         return [
             'pageTitle'       => $title . ' | Workspace Admin',
             'breadcrumbTitle' => $title,
             'breadcrumbTail'  => array_merge(
                 [
-                    ['label' => 'Admin', 'url' => route_to('workspace.admin.home')],
+                    ['label' => $rootLabel, 'url' => $rootUrl],
                     ['label' => 'Event PBJ', 'url' => route_to('workspace.admin.events')],
                 ],
                 $breadcrumbTail
@@ -1405,7 +1408,7 @@ class AdminEventController extends BaseController
         $presentCount    = count(array_filter($participants, static fn($p): bool => ($p['attendance_status'] ?? '') === 'present'));
         $totalRegistered = count($participants);
 
-        return view('main/workspace/pages/operator/roster_daftar_hadir', [
+        return view('main/workspace/pages/admin/event/roster_daftar_hadir', [
             'event'        => $event,
             'participants' => $participants,
             'stats'        => [

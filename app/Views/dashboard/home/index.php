@@ -141,19 +141,19 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
                 <iconify-icon icon="solar:user-plus-bold" class="text-sm"></iconify-icon>
                 <span>+ Pengguna</span>
             </a>
-            <a href="<?= site_url('dashboard/pembelajaran/kelas/tambah') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
+            <a href="<?= route_to('workspace.admin.learning.classes.create') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
                 <iconify-icon icon="solar:book-2-bold" class="text-sm"></iconify-icon>
                 <span>+ Kelas PBJ</span>
             </a>
-            <a href="<?= site_url('dashboard/komunikasi/event-agenda/tambah') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
+            <a href="<?= route_to('workspace.admin.events.create') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
                 <iconify-icon icon="solar:calendar-add-bold" class="text-sm"></iconify-icon>
                 <span>+ Event</span>
             </a>
-            <a href="<?= site_url('dashboard/regulasi/dokumen/tambah') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
+            <a href="<?= route_to('workspace.admin.regulations.create') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
                 <iconify-icon icon="solar:document-add-bold" class="text-sm"></iconify-icon>
                 <span>+ Regulasi</span>
             </a>
-            <a href="<?= site_url('dashboard/komunikasi/berita/tambah') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
+            <a href="<?= route_to('workspace.admin.news.create') ?>" class="btn btn-sm btn-outline-primary-600 radius-8 px-12 py-6 d-inline-flex align-items-center gap-1 text-xs fw-semibold">
                 <iconify-icon icon="solar:pen-new-square-bold" class="text-sm"></iconify-icon>
                 <span>+ Berita</span>
             </a>
@@ -501,7 +501,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
             <span class="badge bg-purple-50 text-purple-600 radius-6 px-10 py-4 text-xs fw-semibold">
                 <?= $fmt($activeClasses) ?> Kelas Berjalan
             </span>
-            <a href="<?= site_url('dashboard/pembelajaran/kelas') ?>" class="btn btn-sm btn-outline-primary py-4 px-10 radius-6 text-xs fw-semibold d-inline-flex align-items-center gap-1">
+            <a href="<?= route_to('workspace.admin.learning.classes') ?>" class="btn btn-sm btn-outline-primary py-4 px-10 radius-6 text-xs fw-semibold d-inline-flex align-items-center gap-1">
                 <span>Kelola Kelas</span>
                 <iconify-icon icon="solar:arrow-right-linear" class="text-xs"></iconify-icon>
             </a>
@@ -593,7 +593,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
                                     <?= view('dashboard/components/status_badge', ['status' => $cls['status']]) ?>
                                 </td>
                                 <td class="text-end">
-                                    <a href="<?= site_url('dashboard/pembelajaran/kelas/' . (int) $cls['id'] . '/ubah') ?>" class="btn btn-xs btn-outline-primary py-2 px-8 radius-4 text-2xs">
+                                    <a href="<?= route_to('workspace.admin.learning.classes.edit', (int) $cls['id']) ?>" class="btn btn-xs btn-outline-primary py-2 px-8 radius-4 text-2xs">
                                         Detail
                                     </a>
                                 </td>
@@ -624,7 +624,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
             <span class="badge bg-warning-50 text-warning-600 radius-6 px-10 py-4 text-xs fw-semibold">
                 <?= $fmt($totalEvents) ?> Total Event Terdaftar
             </span>
-            <a href="<?= site_url('dashboard/komunikasi/event-agenda') ?>" class="btn btn-sm btn-outline-primary py-4 px-10 radius-6 text-xs fw-semibold d-inline-flex align-items-center gap-1">
+            <a href="<?= route_to('workspace.admin.events') ?>" class="btn btn-sm btn-outline-primary py-4 px-10 radius-6 text-xs fw-semibold d-inline-flex align-items-center gap-1">
                 <span>Kelola Event</span>
                 <iconify-icon icon="solar:arrow-right-linear" class="text-xs"></iconify-icon>
             </a>
@@ -680,7 +680,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
                                     <?= view('dashboard/components/status_badge', ['status' => $evt['status']]) ?>
                                 </td>
                                 <td class="text-end">
-                                    <a href="<?= site_url('dashboard/komunikasi/event-agenda/' . (int) $evt['id'] . '/peserta') ?>" class="btn btn-xs btn-outline-primary py-2 px-8 radius-4 text-2xs">
+                                    <a href="<?= route_to('workspace.admin.events.detail', (int) $evt['id']) ?>" class="btn btn-xs btn-outline-primary py-2 px-8 radius-4 text-2xs">
                                         Peserta
                                     </a>
                                 </td>
@@ -711,7 +711,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <a href="<?= site_url('dashboard/bunga-rampai/artikel') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold">
+                    <a href="<?= route_to('workspace.admin.knowledge') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold">
                         Kelola <i class="ri-arrow-right-s-line"></i>
                     </a>
                 </div>
@@ -787,7 +787,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <a href="<?= site_url('dashboard/regulasi/dokumen') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold">
+                    <a href="<?= route_to('workspace.admin.regulations') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold">
                         Kelola <i class="ri-arrow-right-s-line"></i>
                     </a>
                 </div>
@@ -870,7 +870,7 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <a href="<?= site_url('dashboard/komunikasi/berita') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold">
+                    <a href="<?= route_to('workspace.admin.news') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold">
                         Kelola <i class="ri-arrow-right-s-line"></i>
                     </a>
                 </div>
@@ -1011,11 +1011,11 @@ $roleBadge = $isSuperAdmin ? 'Super Administrator' : 'Administrator Back-Office'
             <div class="card-body p-24">
                 <div class="d-flex flex-wrap align-items-center gap-2 justify-content-between mb-16">
                     <div>
-                        <h6 class="mb-1 text-base fw-bold text-primary-light">Antrean Persetujuan &amp; Approval</h6>
-                        <p class="text-secondary-light text-xs mb-0">Permohonan berkas, sertifikat, dan akun yang memerlukan tindakan persetujuan.</p>
+                        <h6 class="mb-1 text-base fw-bold text-primary-light">Antrean Verifikasi &amp; Permohonan</h6>
+                        <p class="text-secondary-light text-xs mb-0">Permohonan berkas, verifikasi akun, dan sertifikat melalui modul pengelola masing-masing.</p>
                     </div>
-                    <a href="<?= site_url('dashboard/sistem/approval') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold d-flex align-items-center gap-1">
-                        Pusat Approval <iconify-icon icon="solar:alt-arrow-right-linear" class="icon"></iconify-icon>
+                    <a href="<?= site_url('dashboard/akses/pengguna') ?>" class="text-primary-600 hover-text-primary text-xs fw-semibold d-flex align-items-center gap-1">
+                        Kelola Akses <iconify-icon icon="solar:alt-arrow-right-linear" class="icon"></iconify-icon>
                     </a>
                 </div>
                 <div class="table-responsive scroll-sm">

@@ -44,10 +44,12 @@ class AdminWorkspaceController extends BaseController
         $isSuperAdmin = in_array('super_administrator', $roles, true);
 
         // 1. Metrik Pengguna & Verifikasi
-        $totalUsers    = $db->table('users')->where('deleted_at IS NULL')->countAllResults();
-        $activeUsers   = $db->table('users')->where('deleted_at IS NULL')->where('account_status', 'active')->countAllResults();
-        $pendingVerif  = $db->table('profile_verifications')->where('status', 'pending')->countAllResults();
-        $pendingApprov = $db->table('approvals')->where('status', 'pending')->countAllResults();
+        $totalUsers           = $db->table('users')->where('deleted_at IS NULL')->countAllResults();
+        $activeUsers          = $db->table('users')->where('deleted_at IS NULL')->where('account_status', 'active')->countAllResults();
+        $pendingVerif         = $db->table('profile_verifications')->whereIn('status', ['pending', 'in_review'])->countAllResults();
+        $pendingProfileChange = $db->table('profile_change_requests')->whereIn('status', ['submitted', 'in_review'])->countAllResults();
+        $pendingRoleRequests  = $db->table('role_requests')->whereIn('status', ['submitted', 'in_review'])->countAllResults();
+        $pendingApprov        = $pendingProfileChange + $pendingRoleRequests;
 
         // 2. Metrik Pembelajaran
         $totalClasses   = $db->table('learning_classes')->where('deleted_at IS NULL')->countAllResults();
@@ -235,6 +237,38 @@ class AdminWorkspaceController extends BaseController
             ],
             'topClasses'      => $topClasses,
             'recentAuditLogs' => $recentAuditLogs,
+        ]);
+    }
+
+    /**
+     * Audit Aktivitas Sistem (pengganti terpadu jalur operator/monitoring-aktivitas).
+     */
+    public function activityMonitoring()
+    {
+        $this->assertAdminAccess();
+        $db = db_connect();
+
+        $logs = $db->table('audit_logs a')
+            ->select('a.*, u.name AS actor_name, u.email AS actor_email')
+            ->join('users u', 'u.id = a.actor_id', 'left')
+            ->orderBy('a.created_at', 'DESC')
+            ->limit(100)
+            ->get()->getResultArray();
+
+        $roles        = (array) session()->get('roles');
+        $isSuperAdmin = in_array('super_administrator', $roles, true);
+
+        return view('main/workspace/pages/admin/activity_monitoring', [
+            'pageTitle'       => 'Audit Aktivitas Sistem | Workspace Admin',
+            'breadcrumbTitle' => 'Audit Aktivitas Sistem',
+            'breadcrumbTail'  => [
+                ['label' => 'Admin', 'url' => route_to('workspace.admin.home')],
+                ['label' => 'Audit Aktivitas Sistem', 'url' => ''],
+            ],
+            'userName'     => (string) (session()->get('name') ?: session()->get('username') ?: 'Administrator'),
+            'isSuperAdmin' => $isSuperAdmin,
+            'roleLabel'    => $isSuperAdmin ? 'Super Administrator' : 'Administrator',
+            'logs'         => $logs,
         ]);
     }
 }

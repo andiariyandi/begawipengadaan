@@ -11,7 +11,8 @@ $rawUriPath  = trim((string) service('uri')->getPath(), '/');
 $currentPath = ltrim(preg_replace('#^index\.php/?#', '', $rawUriPath) ?? $rawUriPath, '/');
 
 $roles     = (array) session()->get('roles');
-$rolesNorm = array_values(array_unique(array_map(static fn($r): string => strtolower(trim((string) $r)), $roles)));
+$authSvc   = new \App\Services\Identity\AuthorizationService();
+$rolesNorm = $authSvc->normalizeRoles($roles);
 $hasRole   = static fn(string $role): bool => in_array(strtolower($role), $rolesNorm, true);
 
 $prefixAdminRoles = [];
@@ -21,42 +22,24 @@ foreach ($rolesNorm as $rClean) {
     }
 }
 
-$isSuperAdmin        = $hasRole('super_administrator');
-$isAdmin             = $isSuperAdmin || $hasRole('administrator') || $hasRole('admin');
-$isAdminPembelajaran = in_array('admin_arenabelajar', $prefixAdminRoles, true) || in_array('admin_pembelajaran', $prefixAdminRoles, true);
-$isAdminEvent        = in_array('admin_event', $prefixAdminRoles, true);
-$isOperator          = $hasRole('operator');
+$isSuperAdmin        = $authSvc->isSuperAdmin();
+$isAdmin             = $authSvc->isFullAdmin($rolesNorm);
+$canAdminLearning    = $authSvc->canAccessWorkspaceModule('learning', $rolesNorm);
+$canAdminEvent       = $authSvc->canAccessWorkspaceModule('events', $rolesNorm);
+$canAdminRegulations = $authSvc->canAccessWorkspaceModule('regulations', $rolesNorm);
+$canAdminKnowledge   = $authSvc->canAccessWorkspaceModule('knowledge', $rolesNorm);
+$canAdminNews        = $authSvc->canAccessWorkspaceModule('news', $rolesNorm);
 $isTrainer           = $hasRole('trainer') || $hasRole('instructor');
 $hasPrefixAdmin      = ! empty($prefixAdminRoles);
 
-$roleLabel = 'Peserta (Participant)';
-if ($isSuperAdmin) {
-    $roleLabel = 'Super Administrator';
-} elseif ($isAdmin) {
-    $roleLabel = 'Administrator';
-} elseif ($isAdminPembelajaran && $isAdminEvent) {
-    $roleLabel = 'Admin Pembelajaran & Event';
-} elseif ($isAdminPembelajaran) {
-    $roleLabel = 'Admin Pembelajaran';
-} elseif ($isAdminEvent) {
-    $roleLabel = 'Admin Event';
-} elseif ($isOperator && $isTrainer) {
-    $roleLabel = 'Operator & Pengajar';
-} elseif ($isOperator) {
-    $roleLabel = 'Operator Kelas & Event';
-} elseif ($isTrainer) {
-    $roleLabel = 'Pengajar (Trainer)';
-} elseif ($hasPrefixAdmin) {
-    $roleLabel = ucwords(str_replace(['_', '-'], ' ', $prefixAdminRoles[0]));
-}
+$roleLabel = $authSvc->resolveWorkspaceRoleLabel($rolesNorm);
 
 $roleTone = match (true) {
-    $isSuperAdmin        => 'is-gold',
-    $isAdmin             => 'is-navy',
-    $isAdminPembelajaran || $isAdminEvent || $hasPrefixAdmin => 'is-indigo',
-    $isOperator          => 'is-sky',
-    $isTrainer           => 'is-emerald',
-    default              => 'is-default',
+    $isSuperAdmin => 'is-gold',
+    $isAdmin      => 'is-navy',
+    $canAdminLearning || $canAdminEvent || $canAdminRegulations || $canAdminKnowledge || $canAdminNews || $hasPrefixAdmin => 'is-indigo',
+    $isTrainer    => 'is-emerald',
+    default       => 'is-default',
 };
 
 $displayName = (string) (session()->get('name') ?: session()->get('username') ?: 'Pengguna');
@@ -89,40 +72,25 @@ if ($wsUserId > 0) {
 
     try {
         if ($isAdmin) {
-            $badgeMap['approvals']           = (int) $db->table('approvals')->where('status', 'pending')->countAllResults();
             $badgeMap['verifications']       = (int) $db->table('profile_verifications')->whereIn('status', ['pending', 'in_review'])->countAllResults();
             $badgeMap['profile_changes']     = (int) $db->table('profile_change_requests')->whereIn('status', ['submitted', 'in_review'])->countAllResults();
             $badgeMap['role_requests']       = (int) $db->table('role_requests')->whereIn('status', ['submitted', 'in_review'])->countAllResults();
             $badgeMap['procurement_pending'] = (int) $db->table('user_procurement_roles')->where('verification_status', 'pending')->countAllResults();
         }
-        if ($isOperator || $isAdminPembelajaran) {
-            $badgeMap['assigned_classes'] = (int) $db->table('class_trainers')
+        if ($isTrainer) {
+            $tClassRows = $db->table('class_trainers')
+                ->select('class_id')
                 ->where(['user_id' => $wsUserId, 'status' => 'active'])
-                ->countAllResults();
-        }
-        if ($isTrainer || $isAdmin) {
-            if ($isAdmin) {
-                $badgeMap['trainer_classes'] = (int) $db->table('learning_classes')
-                    ->where('deleted_at IS NULL')
-                    ->countAllResults();
-                $badgeMap['trainer_pending_reviews'] = (int) $db->table('assignment_submissions')
-                    ->whereIn('status', ['submitted', 'in_review'])
-                    ->countAllResults();
-            } else {
-                $tClassRows = $db->table('class_trainers')
-                    ->select('class_id')
-                    ->where(['user_id' => $wsUserId, 'status' => 'active'])
-                    ->get()->getResultArray();
-                $tClassIds = array_values(array_unique(array_map(static fn($r): int => (int) ($r['class_id'] ?? 0), $tClassRows)));
-                $badgeMap['trainer_classes'] = count($tClassIds);
-                $badgeMap['trainer_pending_reviews'] = $tClassIds !== []
-                    ? (int) $db->table('assignment_submissions s')
-                        ->join('assignments a', 'a.id = s.assignment_id')
-                        ->whereIn('a.class_id', $tClassIds)
-                        ->whereIn('s.status', ['submitted', 'in_review'])
-                        ->countAllResults()
-                    : 0;
-            }
+                ->get()->getResultArray();
+            $tClassIds = array_values(array_unique(array_map(static fn($r): int => (int) ($r['class_id'] ?? 0), $tClassRows)));
+            $badgeMap['trainer_classes'] = count($tClassIds);
+            $badgeMap['trainer_pending_reviews'] = $tClassIds !== []
+                ? (int) $db->table('assignment_submissions s')
+                    ->join('assignments a', 'a.id = s.assignment_id')
+                    ->whereIn('a.class_id', $tClassIds)
+                    ->whereIn('s.status', ['submitted', 'in_review'])
+                    ->countAllResults()
+                : 0;
 
             $badgeMap['trainer_events'] = (int) $db->table('event_registrations er')
                 ->join('events e', 'e.id = er.event_id')
@@ -164,7 +132,7 @@ $isCurrent = static function (?string $url) use ($currentPath, $normalizeUrlPath
     }
 
     // Exact match roots so sibling sub-pages don't highlight parent roots
-    if (in_array($path, ['workspace', 'workspace/admin', 'workspace/operator', 'workspace/trainer', 'dashboard'], true)) {
+    if (in_array($path, ['workspace', 'workspace/admin', 'workspace/trainer', 'dashboard'], true)) {
         return $currentPath === $path;
     }
 
@@ -257,6 +225,7 @@ $participantItems = [
     ['Event & Agenda Saya', route_to('workspace.participant.events'), 'fas fa-calendar-alt', $badgeMap['participant_events'] ?? 0, 'bg-info'],
     ['Presensi Kehadiran', route_to('workspace.participant.attendance'), 'fas fa-user-check', null, 'bg-success'],
     ['Sertifikat Saya', route_to('workspace.participant.certificates'), 'fas fa-award', $badgeMap['participant_certs'] ?? 0, 'bg-success'],
+    ['Portal Regulasi Internal', route_to('workspace.regulations'), 'fas fa-balance-scale', null, 'bg-info'],
 ];
 
 // Reusable Trainer Studio items block
@@ -274,12 +243,43 @@ if (! $isAdmin) {
     $trainerItems[] = ['Presensi Narasumber', route_to('workspace.trainer.attendance'), 'fas fa-user-check', null, 'bg-success'];
 }
 
+// Reusable Studio Admin Modules (shared cleanly by Full Admin & modular admin_* particles)
+$studioLearningItems = [
+    ['Hub Arena Belajar', route_to('workspace.admin.learning'), 'fas fa-tachometer-alt', null, 'bg-primary'],
+    ['Kelola Program', route_to('workspace.admin.learning.programs'), 'fas fa-layer-group', null, 'bg-primary'],
+    ['Kelola Course', route_to('workspace.admin.learning.courses'), 'fas fa-book-open', null, 'bg-info'],
+    ['Kelola Kelas & Kurikulum', route_to('workspace.admin.learning.classes'), 'fas fa-chalkboard', null, 'bg-success'],
+];
+$studioEventItems = [
+    ['Direktori Event PBJ', route_to('workspace.admin.events'), 'fas fa-calendar-alt', null, 'bg-primary'],
+    ['Buat Event Baru', route_to('workspace.admin.events.create'), 'fas fa-plus-circle', null, 'bg-success'],
+];
+$studioRegulationItems = [
+    ['Daftar Regulasi', route_to('workspace.admin.regulations'), 'fas fa-gavel', null, 'bg-primary'],
+    ['Kategori & Cover Regulasi', route_to('workspace.admin.regulations.categories'), 'fas fa-folder-open', null, 'bg-info'],
+    ['Relasi Silsilah Hukum', route_to('workspace.admin.regulations.relations'), 'fas fa-project-diagram', null, 'bg-secondary'],
+    ['Tahapan Pengadaan (12 Siklus)', route_to('workspace.admin.regulations.stages'), 'fas fa-list-ol', null, 'bg-success'],
+    ['Pemantauan & Ekspor Laporan', route_to('workspace.admin.regulations.monitoring'), 'fas fa-clipboard-check', null, 'bg-warning text-dark'],
+    ['Kompetensi PBJ', route_to('workspace.admin.regulations.competencies'), 'fas fa-user-graduate', null, 'bg-primary'],
+    ['Log Unduhan Regulasi', route_to('workspace.admin.regulations.download-logs'), 'fas fa-download', null, 'bg-secondary'],
+];
+$studioKnowledgeItems = [
+    ['Studio Bunga Rampai', route_to('workspace.admin.knowledge'), 'fas fa-book-reader', null, 'bg-primary'],
+    ['Media & Galeri Visual', route_to('workspace.admin.knowledge.media'), 'fas fa-photo-video', null, 'bg-info'],
+    ['Kategori Pengetahuan', route_to('workspace.admin.knowledge.categories'), 'fas fa-folder', null, 'bg-secondary'],
+    ['Tagar & Topik PBJ', route_to('workspace.admin.knowledge.tags'), 'fas fa-tags', null, 'bg-success'],
+];
+$studioNewsItems = [
+    ['Hub & Artikel Berita', route_to('workspace.admin.news'), 'fas fa-newspaper', null, 'bg-primary'],
+    ['Tulis Artikel Baru', route_to('workspace.admin.news.create'), 'fas fa-pen-fancy', null, 'bg-success'],
+    ['Kategori Berita', route_to('workspace.admin.news.categories'), 'fas fa-tags', null, 'bg-info'],
+];
+
 if ($isAdmin) {
-    // 1. Admin Executive & Approval Command
-    $addGroup('admin-exec', 'Komando Eksekutif & Approval', 'fas fa-crown', [
+    // 1. Admin Executive Command (tanpa duplikat menu Approval)
+    $addGroup('admin-exec', 'Komando Eksekutif', 'fas fa-crown', [
         ['Pusat Eksekutif', route_to('workspace.admin.home'), 'fas fa-crown', null, 'bg-primary'],
-        ['Antrean Approval', route_to('workspace.operator.approvals'), 'fas fa-stamp', $badgeMap['approvals'] ?? 0, 'bg-danger'],
-        ['Audit Aktivitas Sistem', route_to('workspace.operator.activity-monitoring'), 'fas fa-history', null, 'bg-secondary'],
+        ['Audit Aktivitas Sistem', route_to('workspace.admin.activity'), 'fas fa-history', null, 'bg-secondary'],
     ], true);
 
     // 2. Manajemen Akses & Kelola User (Admin & Super Admin Only)
@@ -311,128 +311,62 @@ if ($isAdmin) {
         ['Berita Unggulan & Hero Carousel', route_to('workspace.admin.landing.spotlight'), 'fas fa-star', null, 'bg-warning text-dark'],
     ], false);
 
-    // 4. Kelola Arena Belajar (Admin & Super Admin Only)
-    $addGroup('admin-learning', 'Kelola Arena Belajar', 'fas fa-graduation-cap', [
-        ['Hub Arena Belajar', route_to('workspace.admin.learning'), 'fas fa-tachometer-alt', null, 'bg-primary'],
-        ['Kelola Program', route_to('workspace.admin.learning.programs'), 'fas fa-layer-group', null, 'bg-primary'],
-        ['Kelola Course', route_to('workspace.admin.learning.courses'), 'fas fa-book-open', null, 'bg-info'],
-        ['Kelola Kelas & Kurikulum', route_to('workspace.admin.learning.classes'), 'fas fa-chalkboard', null, 'bg-success'],
-    ], false);
+    // 4-8. Studio Konten & Operasional (Single-Source definitions)
+    $addGroup('admin-learning', 'Kelola Arena Belajar', 'fas fa-graduation-cap', $studioLearningItems, false);
+    $addGroup('admin-event', 'Kelola Event PBJ', 'fas fa-calendar-alt', $studioEventItems, false);
+    $addGroup('admin-regulations', 'Kelola Regulasi PBJ', 'fas fa-gavel', $studioRegulationItems, false);
+    $addGroup('admin-knowledge', 'Kelola Bunga Rampai', 'fas fa-book-reader', $studioKnowledgeItems, false);
+    $addGroup('admin-news', 'Kelola Berita PBJ', 'fas fa-newspaper', $studioNewsItems, false);
 
-    // 5. Kelola Event & Agenda PBJ (Admin & Super Admin Only)
-    $addGroup('admin-event', 'Kelola Event PBJ', 'fas fa-calendar-alt', [
-        ['Direktori Event PBJ', route_to('workspace.admin.events'), 'fas fa-calendar-alt', null, 'bg-primary'],
-        ['Buat Event Baru', route_to('workspace.admin.events.create'), 'fas fa-plus-circle', null, 'bg-success'],
-    ], false);
-
-    // 6. Kelola Regulasi PBJ (Admin & Super Admin Only)
-    $addGroup('admin-regulations', 'Kelola Regulasi PBJ', 'fas fa-gavel', [
-        ['Daftar Regulasi', route_to('workspace.admin.regulations'), 'fas fa-gavel', null, 'bg-primary'],
-        ['Kategori & Cover Regulasi', route_to('workspace.admin.regulations.categories'), 'fas fa-folder-open', null, 'bg-info'],
-        ['Relasi Silsilah Hukum', route_to('workspace.admin.regulations.relations'), 'fas fa-project-diagram', null, 'bg-secondary'],
-        ['Tahapan Pengadaan', route_to('workspace.admin.regulations.stages'), 'fas fa-list-ol', null, 'bg-success'],
-        ['Kompetensi & Log Unduhan', route_to('workspace.admin.regulations.competencies'), 'fas fa-user-graduate', null, 'bg-primary'],
-    ], false);
-
-    // 7. Kelola Bunga Rampai (Admin & Super Admin Only)
-    $addGroup('admin-knowledge', 'Kelola Bunga Rampai', 'fas fa-book-reader', [
-        ['Studio Bunga Rampai', route_to('workspace.admin.knowledge'), 'fas fa-book-reader', null, 'bg-primary'],
-        ['Media & Galeri Visual', route_to('workspace.admin.knowledge.media'), 'fas fa-photo-video', null, 'bg-info'],
-        ['Kategori Pengetahuan', route_to('workspace.admin.knowledge.categories'), 'fas fa-folder', null, 'bg-secondary'],
-        ['Tagar & Topik PBJ', route_to('workspace.admin.knowledge.tags'), 'fas fa-tags', null, 'bg-success'],
-    ], false);
-
-    // 8. Kelola Berita & Informasi (Admin & Super Admin Only)
-    $addGroup('admin-news', 'Kelola Berita PBJ', 'fas fa-newspaper', [
-        ['Hub & Artikel Berita', route_to('workspace.admin.news'), 'fas fa-newspaper', null, 'bg-primary'],
-        ['Tulis Artikel Baru', route_to('workspace.admin.news.create'), 'fas fa-pen-fancy', null, 'bg-success'],
-        ['Kategori Berita', route_to('workspace.admin.news.categories'), 'fas fa-tags', null, 'bg-info'],
-    ], false);
-
-    // 7. Kelola Sertifikat Terpadu (Admin & Super Admin Only)
+    // 9. Kelola Sertifikat Terpadu (Admin & Super Admin Only)
     $addGroup('admin-certificates', 'Kelola Sertifikat', 'fas fa-award', [
         ['Hub & Arsip Sertifikat', route_to('workspace.admin.certificates'), 'fas fa-award', null, 'bg-success'],
         ['Penerbitan Batch (Progress)', route_to('workspace.admin.certificates.batch'), 'fas fa-layer-group', null, 'bg-primary'],
         ['Desain Template & PDF', route_to('workspace.admin.certificates.templates'), 'fas fa-palette', null, 'bg-info'],
     ], false);
 
-    // 8. Full Operations (Penugasan, Enrollment & Presensi)
-    $addGroup('admin-ops', 'Operasional & Approval', 'fas fa-cogs', [
-        ['Beranda Operasional', route_to('workspace.operator.home'), 'fas fa-sliders-h', null, 'bg-primary'],
-        ['Penugasan Kelas (RBAC)', route_to('workspace.operator.class-trainers'), 'fas fa-sitemap', null, 'bg-primary'],
-        ['Manajemen Enrollment', route_to('workspace.operator.enrollments'), 'fas fa-user-plus', null, 'bg-primary'],
-        ['Monitoring Pembelajaran', route_to('workspace.operator.learning-monitoring'), 'fas fa-chart-line', null, 'bg-primary'],
-        ['Evaluasi & Override Nilai', route_to('workspace.operator.evaluations'), 'fas fa-clipboard-check', null, 'bg-primary'],
-        ['Operasional Event', route_to('workspace.operator.events'), 'fas fa-calendar-check', null, 'bg-primary'],
-        ['Presensi & Kehadiran', route_to('workspace.operator.attendance'), 'fas fa-user-check', null, 'bg-success'],
-    ], false);
-
-    // 5. Trainer Studio (Admin can access all classes & curricula)
-    $addGroup('admin-trainer', 'Studio Pengajar & Kurikulum', 'fas fa-chalkboard-teacher', $trainerItems, false);
-
-    // 4. RUP Audit
+    // 10. RUP Audit
     if ($canAccessRupAudit) {
         $addGroup('rup-audit', 'Pengawasan & Audit RUP', 'fas fa-microscope', [
             ['Audit RUP Otomatis', route_to('workspace.rup-audit.index'), 'fas fa-microscope', null, 'bg-primary'],
         ], false);
     }
 
-    // 5. Participant Mode (Admin can also take classes/events/certs)
+    // 11. Participant Mode (Admin can also take classes/events/certs)
     $addGroup('admin-participant', 'Ruang Peserta & Pembelajaran', 'fas fa-graduation-cap', $participantItems, false);
 } else {
-    // Non-Admin: render strictly according to assigned roles
-    if ($isAdminPembelajaran) {
-        $addGroup('admin-pembelajaran', 'Kelola Arena Belajar', 'fas fa-sitemap', [
-            ['Beranda Operasional', route_to('workspace.operator.home'), 'fas fa-home', null, 'bg-primary'],
-            ['Semua Kelas & Penugasan', route_to('workspace.operator.class-trainers'), 'fas fa-sitemap', null, 'bg-primary'],
-            ['Manajemen Enrollment', route_to('workspace.operator.enrollments'), 'fas fa-user-plus', null, 'bg-primary'],
-            ['Monitoring Pembelajaran', route_to('workspace.operator.learning-monitoring'), 'fas fa-chart-line', null, 'bg-primary'],
-            ['Evaluasi & Override Nilai', route_to('workspace.operator.evaluations'), 'fas fa-clipboard-check', null, 'bg-primary'],
-            ['Dashboard Arena Belajar', site_url('dashboard/pembelajaran'), 'fas fa-external-link-alt', null, 'bg-secondary'],
-        ], true);
+    // Non-Admin: render strictly according to assigned roles (supports admin_* particle roles + double-role stacking)
+    $hasAnyParticleModule = $canAdminLearning || $canAdminEvent || $canAdminRegulations || $canAdminKnowledge || $canAdminNews;
+
+    if ($canAdminLearning) {
+        $addGroup('admin-learning', 'Kelola Arena Belajar', 'fas fa-graduation-cap', $studioLearningItems, true);
     }
 
-    if ($isAdminEvent) {
-        $addGroup('admin-event', 'Kelola Event PBJ', 'fas fa-calendar-check', [
-            ['Semua Agenda Event', route_to('workspace.operator.events'), 'fas fa-calendar-check', null, 'bg-primary'],
-            ['Presensi & Kehadiran Event', route_to('workspace.operator.attendance'), 'fas fa-user-check', null, 'bg-success'],
-            ['Dashboard Event PBJ', site_url('dashboard/komunikasi/event-agenda'), 'fas fa-external-link-alt', null, 'bg-secondary'],
-        ], true);
+    if ($canAdminEvent) {
+        $addGroup('admin-event', 'Kelola Event PBJ', 'fas fa-calendar-alt', $studioEventItems, true);
     }
 
-    if ($hasPrefixAdmin && ! $isAdminPembelajaran && ! $isAdminEvent) {
-        $authService          = new \App\Services\Identity\AuthorizationService();
-        $targetDashboardRoute = $authService->getFirstAllowedDashboardRoute();
+    if ($canAdminRegulations) {
+        $addGroup('admin-regulations', 'Kelola Regulasi PBJ', 'fas fa-gavel', $studioRegulationItems, true);
+    }
+
+    if ($canAdminKnowledge) {
+        $addGroup('admin-knowledge', 'Kelola Bunga Rampai', 'fas fa-book-reader', $studioKnowledgeItems, true);
+    }
+
+    if ($canAdminNews) {
+        $addGroup('admin-news', 'Kelola Berita PBJ', 'fas fa-newspaper', $studioNewsItems, true);
+    }
+
+    if ($hasPrefixAdmin && ! $hasAnyParticleModule && $authSvc->hasDashboardAccess(null, $rolesNorm)) {
+        $targetDashboardRoute = $authSvc->getFirstAllowedDashboardRoute(null, $rolesNorm);
         $addGroup('modular-admin', 'Akses Dashboard Modul', 'fas fa-tachometer-alt', [
             ['Buka Dashboard Admin', site_url($targetDashboardRoute), 'fas fa-tachometer-alt', null, 'bg-primary'],
         ], true);
     }
 
-    if ($isOperator && ! $isAdminPembelajaran) {
-        $addGroup('operator-classes', 'Operasional Kelas (Ditugaskan)', 'fas fa-cogs', [
-            ['Beranda Operasional', route_to('workspace.operator.home'), 'fas fa-home', null, 'bg-primary'],
-            ['Kelas & Penugasan Trainer', route_to('workspace.operator.class-trainers'), 'fas fa-sitemap', $badgeMap['assigned_classes'] ?? 0, 'bg-primary'],
-            ['Manajemen Enrollment', route_to('workspace.operator.enrollments'), 'fas fa-user-plus', null, 'bg-primary'],
-            ['Monitoring Pembelajaran', route_to('workspace.operator.learning-monitoring'), 'fas fa-chart-line', null, 'bg-primary'],
-            ['Evaluasi & Override', route_to('workspace.operator.evaluations'), 'fas fa-clipboard-check', null, 'bg-primary'],
-        ], true);
-
-        if (! $isAdminEvent) {
-            $addGroup('operator-events', 'Operasional Event & Presensi', 'fas fa-calendar-check', [
-                ['Event Pendampingan Saya', route_to('workspace.operator.events'), 'fas fa-calendar-check', null, 'bg-primary'],
-                ['Presensi Event Ditugaskan', route_to('workspace.operator.attendance'), 'fas fa-user-check', null, 'bg-success'],
-            ], true);
-        }
-    }
-
     if ($isTrainer) {
         $addGroup('trainer-studio', 'Studio Pengajar (Trainer)', 'fas fa-chalkboard-teacher', $trainerItems, true);
-    } elseif ($isOperator || $isAdminPembelajaran) {
-        // Operator / Admin Pembelajaran can also manage curriculum of assigned classes
-        $addGroup('operator-assistant', 'Asisten Kurikulum & Tugas', 'fas fa-chalkboard-teacher', [
-            ['Kelas & Kurikulum Binaan', route_to('workspace.trainer.classes'), 'fas fa-chalkboard-teacher', $badgeMap['assigned_classes'] ?? 0, 'bg-info'],
-            ['Review Submisi Tugas', route_to('workspace.trainer.all-submissions'), 'fas fa-file-signature', null, 'bg-warning text-dark'],
-        ], false);
     }
 
     if ($canAccessRupAudit) {
@@ -442,7 +376,7 @@ if ($isAdmin) {
     }
 
     // Pure learner gets open Learning menu; Staff roles get it neatly collapsed unless browsing participant routes
-    $isStaffRole = $isOperator || $isTrainer || $isAdminPembelajaran || $isAdminEvent;
+    $isStaffRole = $isTrainer || $hasAnyParticleModule;
     $addGroup('participant-learning', $isStaffRole ? 'Mode Peserta (Belajar Pribadi)' : 'Pembelajaran & Kegiatan', 'fas fa-graduation-cap', $participantItems, ! $isStaffRole);
 }
 

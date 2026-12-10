@@ -18,9 +18,10 @@ class RegulationVersionModel extends Model
     public function historyFor(int $regulationId): array
     {
         return $this->select('regulation_versions.*, users.username AS uploader_name,
-                              fa.original_name AS file_original_name, fa.size_bytes AS file_size')
+                              fa.original_name AS file_original_name, fa.size_bytes AS file_size,
+                              fa.extension AS file_ext, fa.mime_type AS file_mime')
             ->join('users', 'users.id = regulation_versions.uploaded_by', 'left')
-            ->join('file_assets fa', 'fa.id = regulation_versions.file_id', 'left')
+            ->join('file_assets fa', 'fa.id = regulation_versions.file_id AND fa.deleted_at IS NULL', 'left', false)
             ->where('regulation_id', $regulationId)
             ->orderBy('version_number', 'DESC')
             ->findAll();
@@ -38,14 +39,24 @@ class RegulationVersionModel extends Model
      */
     public function setCurrent(int $regulationId, int $versionId): bool
     {
+        $target = $this->where('id', $versionId)
+            ->where('regulation_id', $regulationId)
+            ->first();
+        if (! $target) {
+            return false;
+        }
+
         $db = db_connect();
         $db->transStart();
         $this->where('regulation_id', $regulationId)->set(['is_current' => 0])->update();
-        $ok = (bool) $this->update($versionId, ['is_current' => 1]);
+        $ok = (bool) $this->where('id', $versionId)
+            ->where('regulation_id', $regulationId)
+            ->set(['is_current' => 1])
+            ->update();
         if ($ok) {
             (new RegulationModel())->update($regulationId, ['current_version_id' => $versionId]);
         }
         $db->transComplete();
-        return (bool) $db->transStatus();
+        return $ok && (bool) $db->transStatus();
     }
 }

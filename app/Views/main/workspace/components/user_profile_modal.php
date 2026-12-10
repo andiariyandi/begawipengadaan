@@ -1,6 +1,6 @@
 <!-- Global Workspace User Detail Profile Modal Pop-up -->
 <div class="modal fade" id="wsUserProfileModal" tabindex="-1" aria-labelledby="wsUserProfileModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content border-0 rounded-4 overflow-hidden shadow-lg">
             <div class="modal-header border-0 text-white py-3 px-4" style="background: linear-gradient(135deg, #052244 0%, #082f5c 60%, #0c4d91 100%);">
                 <div class="d-flex align-items-center gap-3 min-w-0">

@@ -180,7 +180,7 @@ class RbacCustomRoleTest extends BaseCommand
             // SCENARIO 1: Custom Role "Khusus Bunga Rampai"
             // -------------------------------------------------------------
             CLI::write("\n--- [SCENARIO 1] Pengujian Role Kustom: 'Khusus Bunga Rampai' ---", "cyan");
-            $bungaPerms = ['dashboard.view', 'bunga.view', 'bunga.article.manage'];
+            $bungaPerms = ['dashboard.view', 'survey.view', 'survey.manage'];
             $syncDbPerms($bungaPerms);
 
             session()->set([
@@ -193,34 +193,34 @@ class RbacCustomRoleTest extends BaseCommand
                 'dashboard_access' => true,
             ]);
 
-            $r1 = $simulate('GET', 'dashboard/bunga-rampai/artikel');
-            $assert($r1['status'] === 200, "Akses GET /dashboard/bunga-rampai/artikel sukses (HTTP 200 OK)");
+            $r1 = $simulate('GET', 'dashboard/survei-kepuasan');
+            $assert($r1['status'] === 200, "Akses GET /dashboard/survei-kepuasan sukses (HTTP 200 OK)");
 
-            $r2 = $simulate('GET', 'dashboard/regulasi/dokumen');
-            $assert($r2['status'] === 403, "Akses GET /dashboard/regulasi/dokumen ditolak (HTTP 403 Forbidden)");
+            $r2 = $simulate('GET', 'dashboard/intelligence');
+            $assert($r2['status'] === 403, "Akses GET /dashboard/intelligence ditolak (HTTP 403 Forbidden)");
 
-            $r3 = $simulate('GET', 'dashboard/pembelajaran/kelas');
-            $assert($r3['status'] === 403, "Akses GET /dashboard/pembelajaran/kelas ditolak (HTTP 403 Forbidden)");
+            $r3 = $simulate('GET', 'dashboard/sertifikat/riwayat');
+            $assert($r3['status'] === 403, "Akses GET /dashboard/sertifikat/riwayat ditolak (HTTP 403 Forbidden)");
 
             $r4 = $simulate('GET', 'dashboard/sistem/pengaturan');
             $assert($r4['status'] === 403, "Akses GET /dashboard/sistem/pengaturan ditolak (HTTP 403 Forbidden)");
 
             // Sidebar visibility test for Scenario 1
             $sidebarHtml = view('dashboard/components/sidebar');
-            $hasBungaMenu = str_contains($sidebarHtml, '<span>Bunga Rampai</span>');
+            $hasBungaMenu = str_contains($sidebarHtml, 'Survei');
             $hasDashboardMenu = str_contains($sidebarHtml, '<span>Dashboard</span>');
-            $hasRegulasiMenu = str_contains($sidebarHtml, '<span>Regulasi PBJ</span>');
-            $hasLearningMenu = str_contains($sidebarHtml, '<span>Arena Belajar</span>');
+            $hasRegulasiMenu = str_contains($sidebarHtml, '<span>Sertifikat</span>');
+            $hasLearningMenu = str_contains($sidebarHtml, '<span>Intelligence</span>');
             $hasSettingsMenu = str_contains($sidebarHtml, 'Pusat Pengaturan');
 
-            $assert($hasBungaMenu && $hasDashboardMenu, "Sidebar menampilkan menu Dashboard & Bunga Rampai");
-            $assert(! $hasRegulasiMenu && ! $hasLearningMenu && ! $hasSettingsMenu, "Sidebar menyembunyikan modul Regulasi, Arena Belajar, & Pengaturan");
+            $assert($hasBungaMenu && $hasDashboardMenu, "Sidebar menampilkan menu Dashboard & Survei");
+            $assert(! $hasRegulasiMenu && ! $hasLearningMenu && ! $hasSettingsMenu, "Sidebar menyembunyikan modul Sertifikat, Intelligence, & Pengaturan");
 
             // -------------------------------------------------------------
             // SCENARIO 2: Custom Role "Khusus Regulasi PBJ"
             // -------------------------------------------------------------
             CLI::write("\n--- [SCENARIO 2] Pengujian Role Kustom: 'Khusus Regulasi PBJ' ---", "cyan");
-            $regPerms = ['dashboard.view', 'regulation.view', 'regulation.manage'];
+            $regPerms = ['dashboard.view', 'intelligence.view'];
             $syncDbPerms($regPerms);
 
             session()->set([
@@ -233,17 +233,17 @@ class RbacCustomRoleTest extends BaseCommand
                 'dashboard_access' => true,
             ]);
 
-            $r5 = $simulate('GET', 'dashboard/regulasi/dokumen');
-            $assert($r5['status'] === 200, "Akses GET /dashboard/regulasi/dokumen sukses (HTTP 200 OK)");
+            $r5 = $simulate('GET', 'dashboard/intelligence');
+            $assert($r5['status'] === 200, "Akses GET /dashboard/intelligence sukses (HTTP 200 OK)");
 
-            $r6 = $simulate('GET', 'dashboard/bunga-rampai/artikel');
-            $assert($r6['status'] === 403, "Akses GET /dashboard/bunga-rampai/artikel ditolak (HTTP 403 Forbidden)");
+            $r6 = $simulate('GET', 'dashboard/survei-kepuasan');
+            $assert($r6['status'] === 403, "Akses GET /dashboard/survei-kepuasan ditolak (HTTP 403 Forbidden)");
 
             // -------------------------------------------------------------
             // SCENARIO 3: Custom Role "Khusus Arena Belajar"
             // -------------------------------------------------------------
             CLI::write("\n--- [SCENARIO 3] Pengujian Role Kustom: 'Khusus Arena Belajar' ---", "cyan");
-            $learningPerms = ['dashboard.view', 'learning.view', 'learning.class.view'];
+            $learningPerms = ['dashboard.view', 'communication.view', 'communication.inbox.manage'];
             $syncDbPerms($learningPerms);
 
             session()->set([
@@ -256,11 +256,11 @@ class RbacCustomRoleTest extends BaseCommand
                 'dashboard_access' => true,
             ]);
 
-            $r7 = $simulate('GET', 'dashboard/pembelajaran/kelas');
-            $assert($r7['status'] === 200, "Akses GET /dashboard/pembelajaran/kelas sukses (HTTP 200 OK)");
+            $r7 = $simulate('GET', 'dashboard/komunikasi/pesan-masuk');
+            $assert($r7['status'] === 200, "Akses GET /dashboard/komunikasi/pesan-masuk sukses (HTTP 200 OK)");
 
-            $r8 = $simulate('GET', 'dashboard/komunikasi/berita');
-            $assert($r8['status'] === 403, "Akses GET /dashboard/komunikasi/berita ditolak (HTTP 403 Forbidden)");
+            $r8 = $simulate('GET', 'dashboard/akses/pengguna');
+            $assert($r8['status'] === 403, "Akses GET /dashboard/akses/pengguna ditolak (HTTP 403 Forbidden)");
 
             // -------------------------------------------------------------
             // SCENARIO 4: Custom Role "Auditor Read-Only"
@@ -290,7 +290,7 @@ class RbacCustomRoleTest extends BaseCommand
             $assert($r11['status'] === 403, "Aksi POST mutasi tanpa izin kelola ditolak (HTTP 403 Forbidden)");
 
             // Attempt mutating GET action (e.g. create form)
-            $r12 = $simulate('GET', 'dashboard/pembelajaran/kelas/tambah');
+            $r12 = $simulate('GET', 'dashboard/akses/pengguna/tambah');
             $assert($r12['status'] === 403, "Aksi GET rute mutasi /tambah tanpa izin kelola ditolak (HTTP 403 Forbidden)");
 
         } finally {

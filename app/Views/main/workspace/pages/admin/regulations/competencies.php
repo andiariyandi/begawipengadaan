@@ -71,9 +71,9 @@
 </div>
 
 <!-- Modal Tambah / Ubah Kompetensi -->
-<div class="modal fade" id="wsRegCompModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
-        <form action="<?= route_to('workspace.admin.regulations.competencies.save') ?>" method="post" class="modal-content rounded-4 border-0 shadow">
+<div class="modal fade" id="wsRegCompModal" tabindex="-1" aria-labelledby="rcmpModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form action="<?= route_to('workspace.admin.regulations.competencies.save') ?>" method="post" class="modal-content border-0 shadow">
             <?= csrf_field() ?>
             <input type="hidden" name="id" id="rcmpId" value="">
             <div class="modal-header">

@@ -676,7 +676,7 @@ class EventPublicController extends BaseController
                     'event_id'        => (int) $event['id'],
                     'registration_id' => $newRegId,
                     'user_id'         => $userId,
-                    'url'             => route_to('workspace.operator.events.participants', (string) $event['id']),
+                    'url'             => route_to('workspace.admin.events.detail', (int) $event['id']) . '?tab=peserta',
                 ],
                 $userId
             );

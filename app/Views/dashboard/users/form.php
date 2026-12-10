@@ -162,7 +162,7 @@ $currentProfileType = old('profile_type', $user['profile_type'] ?? 'asn');
                     <select name="account_status" required class="form-select radius-8">
                         <?php foreach ([
                             'active'               => 'Aktif (Dapat Mengakses Platform)',
-                            'pending_approval'     => 'Menunggu Persetujuan Operator',
+                            'pending_approval'     => 'Menunggu Persetujuan Admin',
                             'pending_verification' => 'Menunggu Verifikasi Profil',
                             'draft'                => 'Draft',
                             'inactive'             => 'Tidak Aktif',

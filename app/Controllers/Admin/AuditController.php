@@ -337,9 +337,9 @@ class AuditController extends BaseController
             } elseif (in_array($rType, ['unit_organisasi', 'organizations', 'organization'], true)) {
                 $resourceLink = site_url('dashboard/akses/unit-organisasi/' . $rId);
             } elseif (in_array($rType, ['class', 'classes', 'kelas'], true)) {
-                $resourceLink = site_url('dashboard/pembelajaran/kelas/' . $rId);
+                $resourceLink = site_url('workspace/admin/pembelajaran/kelas/' . $rId);
             } elseif (in_array($rType, ['regulation', 'regulations', 'regulasi'], true)) {
-                $resourceLink = site_url('dashboard/regulasi/dokumen');
+                $resourceLink = site_url('workspace/admin/regulasi/' . $rId);
             } elseif (in_array($rType, ['system', 'settings'], true)) {
                 $resourceLink = site_url('dashboard/sistem/pengaturan');
             }

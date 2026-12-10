@@ -124,7 +124,7 @@ $trainerRoleLabel = static function (?string $role): string {
                     <div class="wsh-spotlight text-center">
                         <iconify-icon icon="solar:chalkboard-bold-duotone" style="font-size: 32px; color: #34d399;"></iconify-icon>
                         <h3 class="wsh-spotlight__title mt-1">Siap Memulai Pengajaran?</h3>
-                        <p class="wsh-spotlight__sub">Lihat katalog kelas atau koordinasikan penugasan kelas dengan operator.</p>
+                        <p class="wsh-spotlight__sub">Lihat katalog kelas atau koordinasikan penugasan kelas dengan administrator.</p>
                         <a href="<?= route_to('workspace.trainer.classes') ?>" class="wsh-spotlight__cta">
                             <span>Lihat Daftar Kelas</span>
                             <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>

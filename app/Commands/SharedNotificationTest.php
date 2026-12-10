@@ -207,7 +207,7 @@ class SharedNotificationTest extends BaseCommand
         }
         $this->assert($foundOpClass, "Operator yang ditugaskan dapat melihat notifikasi enrollment kelas #{$testClassId}");
 
-        // Admin Pembelajaran (Full Scope) DAPAT melihat seluruh kelas
+        // Admin Arena Belajar (Full Scope) DAPAT melihat seluruh kelas
         $apClassNotifs = $service->getUserNotifications($participantId, 20, false, ['admin_arenabelajar']);
         $foundApClass = false;
         foreach ($apClassNotifs as $apn) {
@@ -216,7 +216,7 @@ class SharedNotificationTest extends BaseCommand
                 break;
             }
         }
-        $this->assert($foundApClass, "Admin Pembelajaran (Full Scope) dapat memantau notifikasi seluruh kelas");
+        $this->assert($foundApClass, "Admin Arena Belajar (Full Scope) dapat memantau notifikasi seluruh kelas");
 
         // Bersihkan data simulasi class_trainers jika baru dibuat
         if (! $existingCt) {

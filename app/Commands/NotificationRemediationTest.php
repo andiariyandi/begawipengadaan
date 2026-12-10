@@ -63,8 +63,8 @@ class NotificationRemediationTest extends BaseCommand
         // -------------------------------------------------------------
         CLI::write("\n--- [SCENARIO 2] Uji Alur Notifikasi Permohonan Peran (Submit -> Approve) ---", 'yellow');
 
-        // Cari role ID untuk trainer atau operator
-        $targetRole = $db->table('roles')->whereIn('key', ['operator', 'trainer'])->orderBy('id', 'ASC')->limit(1)->get()->getRowArray();
+        // Cari role ID untuk trainer
+        $targetRole = $db->table('roles')->where('key', 'trainer')->orderBy('id', 'ASC')->limit(1)->get()->getRowArray();
         $roleId = $targetRole ? (int) $targetRole['id'] : 3;
 
         // Bersihkan request lama jika ada

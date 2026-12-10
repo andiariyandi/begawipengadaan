@@ -63,14 +63,11 @@ class RbacDoubleRoleTest extends BaseCommand
         $assert(str_ends_with($superRedirect, 'dashboard'), "Super Administrator login mendarat langsung di Dashboard (/dashboard)");
 
         // Seluruh peran lainnya -> Workspace
-        $operatorRedirect = $simulateLoginRedirect(['operator']);
-        $assert(str_ends_with($operatorRedirect, 'workspace'), "Operator login direct ke Workspace (/workspace)");
-
         $trainerRedirect = $simulateLoginRedirect(['trainer']);
         $assert(str_ends_with($trainerRedirect, 'workspace'), "Trainer login direct ke Workspace (/workspace)");
 
         $pembelajaranRedirect = $simulateLoginRedirect(['admin_arenabelajar']);
-        $assert(str_ends_with($pembelajaranRedirect, 'workspace'), "Admin Pembelajaran login direct ke Workspace (/workspace)");
+        $assert(str_ends_with($pembelajaranRedirect, 'workspace'), "Admin Arena Belajar login direct ke Workspace (/workspace)");
 
         $eventRedirect = $simulateLoginRedirect(['admin_event']);
         $assert(str_ends_with($eventRedirect, 'workspace'), "Admin Event login direct ke Workspace (/workspace)");
@@ -88,52 +85,40 @@ class RbacDoubleRoleTest extends BaseCommand
 
         $assert($authService->hasDashboardAccess(null, ['super_administrator']) === true, "Super Administrator berhak mengakses Dashboard");
         $assert($authService->hasDashboardAccess(null, ['administrator']) === true, "Administrator berhak mengakses Dashboard");
-        $assert($authService->hasDashboardAccess(null, ['admin_arenabelajar']) === true, "admin_arenabelajar berhak mengakses Dashboard");
-        $assert($authService->hasDashboardAccess(null, ['admin_event']) === true, "admin_event berhak mengakses Dashboard");
-        $assert($authService->hasDashboardAccess(null, ['admin_regulasi']) === true, "admin_regulasi berhak mengakses Dashboard");
-        $assert($authService->hasDashboardAccess(null, ['operator']) === false, "Operator DITOLAK dari Dashboard (Steril)");
+        $assert($authService->hasDashboardAccess(null, ['admin_arenabelajar']) === false, "admin_arenabelajar tanpa izin Dashboard tidak masuk Dashboard legacy");
+        $assert($authService->hasDashboardAccess(null, ['admin_event']) === false, "admin_event tanpa izin Dashboard tidak masuk Dashboard legacy");
+        $assert($authService->hasDashboardAccess(null, ['admin_regulasi']) === false, "admin_regulasi tanpa izin Dashboard tidak masuk Dashboard legacy");
+        $assert($authService->hasDashboardAccess(null, ['admin_berita']) === false, "admin_berita tanpa izin Dashboard tidak masuk Dashboard legacy");
+        $assert($authService->hasDashboardAccess(null, ['admin_bungarampai']) === false, "admin_bungarampai tanpa izin Dashboard tidak masuk Dashboard legacy");
         $assert($authService->hasDashboardAccess(null, ['trainer']) === false, "Trainer DITOLAK dari Dashboard (Steril)");
         $assert($authService->hasDashboardAccess(null, ['peserta']) === false, "Peserta DITOLAK dari Dashboard (Steril)");
 
         // -----------------------------------------------------------------
-        // TEST 3: DASHBOARD ROUTE MAPPINGS FOR PREFIX ADMINS
+        // TEST 3: WORKSPACE STUDIO ROUTE MAPPINGS FOR PARTICLE ADMINS
         // -----------------------------------------------------------------
-        CLI::write("\n--- [TEST 3] Dynamic Modular Route Mappings ---", "cyan");
+        CLI::write("\n--- [TEST 3] Dynamic Modular Workspace Route Mappings ---", "cyan");
 
-        $routePembelajaran = $authService->getFirstAllowedDashboardRoute([], ['admin_arenabelajar']);
-        $assert($routePembelajaran === 'dashboard/pembelajaran', "admin_arenabelajar memetakan ke 'dashboard/pembelajaran' (hasil: {$routePembelajaran})");
+        $routePembelajaran = $authService->getFirstAllowedWorkspaceAdminRoute(['admin_arenabelajar']);
+        $assert($routePembelajaran === 'workspace/admin/pembelajaran', "admin_arenabelajar memetakan ke 'workspace/admin/pembelajaran' (hasil: {$routePembelajaran})");
 
-        $routeEvent = $authService->getFirstAllowedDashboardRoute([], ['admin_event']);
-        $assert($routeEvent === 'dashboard/komunikasi/event-agenda', "admin_event memetakan ke 'dashboard/komunikasi/event-agenda' (hasil: {$routeEvent})");
+        $routeEvent = $authService->getFirstAllowedWorkspaceAdminRoute(['admin_event']);
+        $assert($routeEvent === 'workspace/admin/event', "admin_event memetakan ke 'workspace/admin/event' (hasil: {$routeEvent})");
 
-        $routeRegulasi = $authService->getFirstAllowedDashboardRoute([], ['admin_regulasi']);
-        $assert($routeRegulasi === 'dashboard/regulasi/dokumen', "admin_regulasi memetakan ke 'dashboard/regulasi/dokumen' (hasil: {$routeRegulasi})");
+        $routeRegulasi = $authService->getFirstAllowedWorkspaceAdminRoute(['admin_regulasi']);
+        $assert($routeRegulasi === 'workspace/admin/regulasi', "admin_regulasi memetakan ke 'workspace/admin/regulasi' (hasil: {$routeRegulasi})");
+
+        $routeBerita = $authService->getFirstAllowedWorkspaceAdminRoute(['admin_berita']);
+        $assert($routeBerita === 'workspace/admin/berita', "admin_berita memetakan ke 'workspace/admin/berita' (hasil: {$routeBerita})");
+
+        $routeBunga = $authService->getFirstAllowedWorkspaceAdminRoute(['admin_bungarampai']);
+        $assert($routeBunga === 'workspace/admin/bunga-rampai', "admin_bungarampai memetakan ke 'workspace/admin/bunga-rampai' (hasil: {$routeBunga})");
 
         // -----------------------------------------------------------------
         // TEST 4: STACKED MODULAR SIDEBAR IN WORKSPACE
         // -----------------------------------------------------------------
         CLI::write("\n--- [TEST 4] Stacked Modular Sidebar in Workspace ---", "cyan");
 
-        // Case A: Operator
-        session()->set([
-            'user_id'        => 301,
-            'roles'          => ['operator'],
-            'isLoggedIn'     => true,
-            'account_status' => 'active',
-            'name'           => 'Budi Operator',
-        ]);
-        $operatorSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $hasOperatorBlock    = str_contains($operatorSidebarHtml, 'Asisten Operasional (Ditugaskan)');
-        $hasBasicBlock       = str_contains($operatorSidebarHtml, 'Pembelajaran & Kegiatan (Peserta)');
-        $hasPersonalBlock    = str_contains($operatorSidebarHtml, 'Fitur Personal & Helpdesk');
-        $hasApprovalBlock    = str_contains($operatorSidebarHtml, 'Pusat Approval & Verifikasi');
-
-        $assert($hasOperatorBlock, "Sidebar Operator memuat blok 'Asisten Operasional (Ditugaskan)'");
-        $assert($hasBasicBlock, "Sidebar Operator memuat peran dasar melekat 'Pembelajaran & Kegiatan (Peserta)'");
-        $assert($hasPersonalBlock, "Sidebar Operator memuat 'Fitur Personal & Helpdesk'");
-        $assert(! $hasApprovalBlock, "Sidebar Operator TIDAK memuat 'Pusat Approval & Verifikasi' (Steril)");
-
-        // Case B: Trainer
+        // Case B: Trainer (tanpa operator)
         session()->set([
             'user_id'        => 300,
             'roles'          => ['trainer'],
@@ -141,14 +126,17 @@ class RbacDoubleRoleTest extends BaseCommand
             'account_status' => 'active',
             'name'           => 'Pak Trainer',
         ]);
+        unset($GLOBALS['__bp_ws_menu_data']);
         $trainerSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $hasTrainerBlock    = str_contains($trainerSidebarHtml, 'Pengajaran & Kelas (Ditugaskan)');
-        $hasTrainerBasic    = str_contains($trainerSidebarHtml, 'Pembelajaran & Kegiatan (Peserta)');
+        $hasTrainerBlock    = str_contains($trainerSidebarHtml, 'Studio Pengajar (Trainer)');
+        $hasTrainerBasic    = str_contains($trainerSidebarHtml, 'Mode Peserta (Belajar Pribadi)');
+        $hasNoExecutive     = ! str_contains($trainerSidebarHtml, 'Komando Eksekutif');
 
-        $assert($hasTrainerBlock, "Sidebar Trainer memuat blok 'Pengajaran & Kelas (Ditugaskan)'");
-        $assert($hasTrainerBasic, "Sidebar Trainer memuat peran dasar melekat 'Pembelajaran & Kegiatan (Peserta)'");
+        $assert($hasTrainerBlock, "Sidebar Trainer memuat blok 'Studio Pengajar (Trainer)'");
+        $assert($hasTrainerBasic, "Sidebar Trainer memuat peran dasar melekat 'Mode Peserta (Belajar Pribadi)'");
+        $assert($hasNoExecutive, "Sidebar Trainer TIDAK memuat 'Komando Eksekutif' (Steril)");
 
-        // Case C: Admin Pembelajaran
+        // Case C: Admin Arena Belajar
         session()->set([
             'user_id'        => 302,
             'roles'          => ['admin_arenabelajar', 'peserta'],
@@ -156,14 +144,15 @@ class RbacDoubleRoleTest extends BaseCommand
             'account_status' => 'active',
             'name'           => 'Admin Arena Belajar',
         ]);
+        unset($GLOBALS['__bp_ws_menu_data']);
         $pembelajaranSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $hasPembelajaranBlock    = str_contains($pembelajaranSidebarHtml, 'Kelola Arena Belajar (Full Kelas)');
-        $hasPembelajaranShortcut = str_contains($pembelajaranSidebarHtml, 'Buka Dashboard Arena Belajar');
-        $hasPembelajaranBasic    = str_contains($pembelajaranSidebarHtml, 'Pembelajaran & Kegiatan (Peserta)');
+        $hasPembelajaranBlock    = str_contains($pembelajaranSidebarHtml, 'Kelola Arena Belajar');
+        $hasPembelajaranStudio   = str_contains($pembelajaranSidebarHtml, 'workspace/admin/pembelajaran');
+        $hasNoLegacyDashLearn    = ! str_contains($pembelajaranSidebarHtml, 'dashboard/pembelajaran');
 
-        $assert($hasPembelajaranBlock, "Sidebar Admin Pembelajaran memuat blok 'Kelola Arena Belajar (Full Kelas)'");
-        $assert($hasPembelajaranShortcut, "Sidebar Admin Pembelajaran memuat tombol 'Buka Dashboard Arena Belajar'");
-        $assert($hasPembelajaranBasic, "Sidebar Admin Pembelajaran memuat peran dasar melekat 'Pembelajaran & Kegiatan (Peserta)'");
+        $assert($hasPembelajaranBlock, "Sidebar Admin Arena Belajar memuat blok 'Kelola Arena Belajar'");
+        $assert($hasPembelajaranStudio, "Sidebar Admin Arena Belajar mengarah ke Studio Workspace (/workspace/admin/pembelajaran)");
+        $assert($hasNoLegacyDashLearn, "Sidebar Admin Arena Belajar bebas tautan legacy dashboard/pembelajaran");
 
         // Case D: Admin Event
         session()->set([
@@ -173,14 +162,17 @@ class RbacDoubleRoleTest extends BaseCommand
             'account_status' => 'active',
             'name'           => 'Admin Event PBJ',
         ]);
+        unset($GLOBALS['__bp_ws_menu_data']);
         $eventSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $hasEventBlock    = str_contains($eventSidebarHtml, 'Kelola Event PBJ (Full Event)');
-        $hasEventShortcut = str_contains($eventSidebarHtml, 'Buka Dashboard Event PBJ');
+        $hasEventBlock    = str_contains($eventSidebarHtml, 'Kelola Event PBJ');
+        $hasEventStudio   = str_contains($eventSidebarHtml, 'workspace/admin/event');
+        $hasNoLegacyEvt   = ! str_contains($eventSidebarHtml, 'dashboard/komunikasi/event-agenda');
 
-        $assert($hasEventBlock, "Sidebar Admin Event memuat blok 'Kelola Event PBJ (Full Event)'");
-        $assert($hasEventShortcut, "Sidebar Admin Event memuat tombol 'Buka Dashboard Event PBJ'");
+        $assert($hasEventBlock, "Sidebar Admin Event memuat blok 'Kelola Event PBJ'");
+        $assert($hasEventStudio, "Sidebar Admin Event mengarah ke Studio Workspace (/workspace/admin/event)");
+        $assert($hasNoLegacyEvt, "Sidebar Admin Event bebas tautan legacy dashboard");
 
-        // Case E: Admin Regulasi (Modular lainnya)
+        // Case E: Admin Regulasi
         session()->set([
             'user_id'        => 304,
             'roles'          => ['admin_regulasi', 'peserta'],
@@ -188,12 +180,26 @@ class RbacDoubleRoleTest extends BaseCommand
             'account_status' => 'active',
             'name'           => 'Admin Regulasi',
         ]);
+        unset($GLOBALS['__bp_ws_menu_data']);
         $regulasiSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $hasRegulasiShortcut = str_contains($regulasiSidebarHtml, 'Akses Dashboard Modul') && str_contains($regulasiSidebarHtml, 'Buka Dashboard Admin');
-        $hasRegulasiBasic    = str_contains($regulasiSidebarHtml, 'Pembelajaran & Kegiatan (Peserta)');
+        $hasRegulasiStudio   = str_contains($regulasiSidebarHtml, 'Kelola Regulasi PBJ') && str_contains($regulasiSidebarHtml, 'workspace/admin/regulasi');
+        $hasRegulasiBasic    = str_contains($regulasiSidebarHtml, 'Mode Peserta (Belajar Pribadi)');
 
-        $assert($hasRegulasiShortcut, "Sidebar Admin Regulasi memuat tombol pintas 'Buka Dashboard Admin'");
-        $assert($hasRegulasiBasic, "Sidebar Admin Regulasi memuat peran dasar melekat 'Pembelajaran & Kegiatan (Peserta)'");
+        $assert($hasRegulasiStudio, "Sidebar Admin Regulasi memuat Studio Workspace (/workspace/admin/regulasi)");
+        $assert($hasRegulasiBasic, "Sidebar Admin Regulasi memuat peran dasar melekat 'Mode Peserta (Belajar Pribadi)'");
+
+        // Case E2: Admin Berita + Admin Bunga Rampai (Stacked Double Role)
+        session()->set([
+            'user_id'        => 305,
+            'roles'          => ['admin_berita', 'admin_bungarampai', 'peserta'],
+            'isLoggedIn'     => true,
+            'account_status' => 'active',
+            'name'           => 'Admin Berita & Bunga Rampai',
+        ]);
+        unset($GLOBALS['__bp_ws_menu_data']);
+        $stackedSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $assert(str_contains($stackedSidebarHtml, 'workspace/admin/berita') && str_contains($stackedSidebarHtml, 'workspace/admin/bunga-rampai'), "Sidebar Double-Role admin_berita + admin_bungarampai menampilkan kedua Studio Workspace");
+        $assert(! str_contains($stackedSidebarHtml, 'workspace/admin/regulasi') && ! str_contains($stackedSidebarHtml, 'workspace/admin/akses'), "Sidebar Double-Role steril dari modul di luar haknya");
 
         // Case F: Administrator
         session()->set([
@@ -203,62 +209,59 @@ class RbacDoubleRoleTest extends BaseCommand
             'account_status' => 'active',
             'name'           => 'Biro PBJ Administrator',
         ]);
+        unset($GLOBALS['__bp_ws_menu_data']);
         $adminSidebarHtml = html_entity_decode(view('main/workspace/components/sidebar'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $hasAdminExecutive = str_contains($adminSidebarHtml, 'Komando Eksekutif & RBAC');
-        $hasAdminApproval  = str_contains($adminSidebarHtml, 'Pusat Approval & Verifikasi');
+        $hasAdminExecutive = str_contains($adminSidebarHtml, 'Komando Eksekutif');
+        $hasAdminAccess    = str_contains($adminSidebarHtml, 'Manajemen Akses & User');
+        $hasNoOpsApproval  = ! str_contains($adminSidebarHtml, 'Operasional & Approval') && ! str_contains($adminSidebarHtml, 'Antrean Approval');
+        $hasNoDupTrainer   = ! str_contains($adminSidebarHtml, 'Studio Pengajar & Kurikulum');
+        $regPortalCount    = substr_count($adminSidebarHtml, 'Portal Regulasi Internal');
 
-        $assert($hasAdminExecutive, "Sidebar Administrator memuat blok 'Komando Eksekutif & RBAC'");
-        $assert($hasAdminApproval, "Sidebar Administrator memuat blok 'Pusat Approval & Verifikasi'");
+        $assert($hasAdminExecutive, "Sidebar Administrator memuat blok 'Komando Eksekutif'");
+        $assert($hasAdminAccess, "Sidebar Administrator memuat blok 'Manajemen Akses & User'");
+        $assert($hasNoOpsApproval, "Sidebar Administrator bebas menu duplikat 'Operasional & Approval' / 'Antrean Approval'");
+        $assert($hasNoDupTrainer, "Sidebar Administrator bebas menu duplikat 'Studio Pengajar & Kurikulum'");
+        $assert($regPortalCount === 1, "Link 'Portal Regulasi Internal' muncul tepat 1x (tanpa duplikasi)");
 
         // -----------------------------------------------------------------
-        // TEST 5: OPERATOR CONTROLLER SCOPE & ASSIGNMENT PRIVILEGES
+        // TEST 5: ISOLASI PERAN TRAINER, PARTIKEL & PENGHAPUSAN OPERATOR
         // -----------------------------------------------------------------
-        CLI::write("\n--- [TEST 5] Operator Controller Scope & Action Guards ---", "cyan");
+        CLI::write("\n--- [TEST 5] Strict Trainer Scope, Full Admin & Operator Removal ---", "cyan");
 
-        // Non-admin attempting to access approvals in OperatorController must be blocked
-        $opController = new \App\Controllers\Workspace\OperatorController();
-        $opController->initController(Services::request(), Services::response(), Services::logger());
+        $trainerController = new \App\Controllers\Workspace\TrainerController();
+        $trainerController->initController(Services::request(), Services::response(), Services::logger());
+        $reflection = new \ReflectionClass($trainerController);
+        $isUnrestrictedMethod = $reflection->getMethod('isUnrestrictedAdmin');
+        $isUnrestrictedMethod->setAccessible(true);
 
-        // Session as pure operator
-        session()->set([
-            'user_id'        => 301,
-            'roles'          => ['operator'],
-            'isLoggedIn'     => true,
-            'account_status' => 'active',
-        ]);
+        session()->set(['roles' => ['trainer']]);
+        $assert($isUnrestrictedMethod->invoke($trainerController) === false, "Trainer murni TIDAK memiliki akses lintas kelas (hanya kelas yang ditugaskan)");
 
-        $reflection = new \ReflectionClass($opController);
-
-        $hasFullClassMethod = $reflection->getMethod('hasFullClassScope');
-        $hasFullClassMethod->setAccessible(true);
-
-        $hasFullEventMethod = $reflection->getMethod('hasFullEventScope');
-        $hasFullEventMethod->setAccessible(true);
-
-        // Operator has restricted class & event scope
-        $assert($hasFullClassMethod->invoke($opController) === false, "Operator murni TIDAK memiliki Full Class Scope (Assigned Only)");
-        $assert($hasFullEventMethod->invoke($opController) === false, "Operator murni TIDAK memiliki Full Event Scope (Assigned Only)");
-
-        // Admin Pembelajaran has full class scope
         session()->set(['roles' => ['admin_arenabelajar']]);
-        $assert($hasFullClassMethod->invoke($opController) === true, "admin_arenabelajar MEMILIKI Full Class Scope (Seluruh Kelas)");
+        $assert($isUnrestrictedMethod->invoke($trainerController) === false, "Partikel admin_arenabelajar terisolasi pada Studionya (bukan bypass Trainer)");
 
-        // Admin Event has full event scope
-        session()->set(['roles' => ['admin_event']]);
-        $assert($hasFullEventMethod->invoke($opController) === true, "admin_event MEMILIKI Full Event Scope (Seluruh Event)");
-
-        // Administrator has both full scopes
         session()->set(['roles' => ['administrator']]);
-        $assert($hasFullClassMethod->invoke($opController) === true, "administrator MEMILIKI Full Class Scope");
-        $assert($hasFullEventMethod->invoke($opController) === true, "administrator MEMILIKI Full Event Scope");
+        $assert($isUnrestrictedMethod->invoke($trainerController) === true, "Administrator memiliki full akses");
+
+        session()->set(['roles' => ['super_administrator']]);
+        $assert($isUnrestrictedMethod->invoke($trainerController) === true, "Super Administrator memiliki full akses");
+
+        $assert(\App\Services\Admin\RoleRequestService::ALLOWED_SELF_REQUEST_ROLES === ['trainer'], "Pengajuan peran tambahan hanya mengizinkan role 'trainer' (operator dihapus)");
 
         // -----------------------------------------------------------------
-        // TEST 6: SCHEMA PRESERVATION (ZERO MIGRATION COMPLIANCE)
+        // TEST 6: MODULAR PARTICLE ROLES PRESENCE & OPERATOR REMOVAL IN DB
         // -----------------------------------------------------------------
-        CLI::write("\n--- [TEST 6] Zero-Migration & Schema-Preservation Compliance ---", "cyan");
+        CLI::write("\n--- [TEST 6] Modular Particle Roles Registry in Database ---", "cyan");
         $db = \Config\Database::connect();
-        $migrationCount = (int) $db->table('migrations')->countAllResults();
-        $assert($migrationCount === 17, "Tepat 17 berkas migrasi database eksisting terjaga utuh (Zero Migration = 100%)");
+        $requiredParticles = ['admin_regulasi', 'admin_arenabelajar', 'admin_berita', 'admin_event', 'admin_bungarampai'];
+        $foundParticles    = array_column($db->table('roles')->select('key')->whereIn('key', $requiredParticles)->get()->getResultArray(), 'key');
+        $assert(count($foundParticles) === 5, "Seluruh 5 peran partikel admin_* terdaftar di tabel roles (" . implode(', ', $foundParticles) . ")");
+
+        $operatorRoleCount = (int) $db->table('roles')->where('key', 'operator')->countAllResults();
+        $assert($operatorRoleCount === 0, "Peran legacy 'operator' telah terhapus bersih dari tabel roles");
+
+        $adminPembelajaranCount = (int) $db->table('roles')->where('key', 'admin_pembelajaran')->countAllResults();
+        $assert($adminPembelajaranCount === 0, "Peran duplikat 'admin_pembelajaran' telah terhapus bersih dari tabel roles (kanonik: admin_arenabelajar)");
 
         CLI::write("\n==================================================================", "yellow");
         CLI::write("                 TEST RESULTS SUMMARY                            ", "yellow");

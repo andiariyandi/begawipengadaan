@@ -43,7 +43,7 @@ $buttonClass      = (string) ($buttonClass ?? ($anomTotal > 0 ? 'btn btn-sm btn-
 </button>
 
 <div class="modal fade" id="<?= esc($modalId, 'attr') ?>" tabindex="-1" aria-labelledby="<?= esc($modalId . 'Title', 'attr') ?>" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
             <div class="modal-header border-bottom bg-light px-4 py-3">
                 <div class="d-flex align-items-center gap-2 min-w-0">

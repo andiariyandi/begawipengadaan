@@ -144,6 +144,14 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->post('/', 'BookmarkController::remove', ['as' => 'workspace.bookmarks.remove']);
     });
 
+    // Portal Regulasi PBJ Internal & Publik Terpadu (Semua Role Terautentikasi)
+    $routes->group('regulasi', static function ($routes) {
+        $routes->get('/', 'WorkspaceRegulationController::index', ['as' => 'workspace.regulations']);
+        $routes->get('(:num)/preview', 'WorkspaceRegulationController::preview/$1', ['as' => 'workspace.regulations.preview']);
+        $routes->get('(:num)/unduh', 'WorkspaceRegulationController::download/$1', ['as' => 'workspace.regulations.download']);
+        $routes->get('(:segment)', 'WorkspaceRegulationController::detail/$1', ['as' => 'workspace.regulations.detail']);
+    });
+
     // Workspace profile â€” migrated from /profil/* (route-contract.md Â§6.3).
     $routes->group('profil', static function ($routes) {
         $routes->get('/',                  'ProfileController::index',           ['as' => 'workspace.profile.index']);
@@ -261,50 +269,9 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->get('presensi-saya', 'ParticipantController::myAttendance', ['as' => 'workspace.trainer.attendance']);
     });
 
-    $routes->group('operator', static function ($routes) {
-        $routes->get('/', 'OperatorController::index', ['as' => 'workspace.operator.home']);
-        $routes->get('approval', 'OperatorController::approvals', ['as' => 'workspace.operator.approvals']);
-        $routes->post('approval/bulk', 'OperatorController::bulkApproval', ['as' => 'workspace.operator.approvals.bulk']);
-        $routes->post('approval/(:segment)/setujui', 'OperatorController::approveApproval/$1', ['as' => 'workspace.operator.approvals.approve']);
-        $routes->post('approval/(:segment)/tolak', 'OperatorController::rejectApproval/$1', ['as' => 'workspace.operator.approvals.reject']);
-        $routes->get('verifikasi-profil', 'OperatorController::profileVerifications', ['as' => 'workspace.operator.profile-verifications']);
-        $routes->post('verifikasi-profil/bulk', 'OperatorController::bulkProfileVerification', ['as' => 'workspace.operator.profile-verifications.bulk']);
-        $routes->post('verifikasi-profil/(:segment)/setujui', 'OperatorController::approveVerification/$1', ['as' => 'workspace.operator.profile-verifications.approve']);
-        $routes->post('verifikasi-profil/(:segment)/tolak', 'OperatorController::rejectVerification/$1', ['as' => 'workspace.operator.profile-verifications.reject']);
-        $routes->get('perubahan-profil', 'OperatorController::profileChangeRequests', ['as' => 'workspace.operator.profile-change-requests']);
-        $routes->get('perubahan-profil/(:segment)', 'OperatorController::profileChangeRequestDetail/$1', ['as' => 'workspace.operator.profile-change-requests.detail']);
-        $routes->post('perubahan-profil/(:segment)/setujui', 'OperatorController::approveProfileChangeRequest/$1', ['as' => 'workspace.operator.profile-change-requests.approve']);
-        $routes->post('perubahan-profil/(:segment)/tolak', 'OperatorController::rejectProfileChangeRequest/$1', ['as' => 'workspace.operator.profile-change-requests.reject']);
-        $routes->post('perubahan-profil/(:segment)/revisi', 'OperatorController::revisionProfileChangeRequest/$1', ['as' => 'workspace.operator.profile-change-requests.revision']);
-        $routes->get('penugasan-trainer', 'OperatorController::classTrainers', ['as' => 'workspace.operator.class-trainers']);
-        $routes->post('penugasan-trainer/assign', 'OperatorController::assignTrainer', ['as' => 'workspace.operator.class-trainers.assign']);
-        $routes->post('penugasan-trainer/revoke', 'OperatorController::revokeTrainer', ['as' => 'workspace.operator.class-trainers.revoke']);
-        $routes->get('event', 'OperatorController::events', ['as' => 'workspace.operator.events']);
-        $routes->post('event/penugasan-trainer', 'OperatorController::assignEventTrainer', ['as' => 'workspace.operator.events.assign-trainer']);
-        $routes->get('event/(:segment)/peserta', 'OperatorController::eventParticipants/$1', ['as' => 'workspace.operator.events.participants']);
-        $routes->get('event/(:segment)/peserta/cetak', 'OperatorController::printEventRoster/$1', ['as' => 'workspace.operator.events.roster.print']);
-        $routes->get('event/(:num)/presensi/live', 'OperatorController::attendanceLiveStats/$1', ['as' => 'workspace.operator.events.attendance.live']);
-        $routes->post('event/(:num)/presensi/buka', 'OperatorController::openEventAttendance/$1', ['as' => 'workspace.operator.events.attendance.open']);
-        $routes->post('event/(:num)/presensi/tutup', 'OperatorController::closeEventAttendance/$1', ['as' => 'workspace.operator.events.attendance.close']);
-        $routes->post('event/(:segment)/registrasi/bulk', 'OperatorController::bulkEventRegistration/$1', ['as' => 'workspace.operator.events.registration.bulk']);
-        $routes->post('event/registrasi/(:segment)/approve', 'OperatorController::approveEventRegistration/$1', ['as' => 'workspace.operator.events.registration.approve']);
-        $routes->post('event/registrasi/(:segment)/reject', 'OperatorController::rejectEventRegistration/$1', ['as' => 'workspace.operator.events.registration.reject']);
-        $routes->post('event/registrasi/(:segment)/presensi', 'OperatorController::recordEventAttendance/$1', ['as' => 'workspace.operator.events.registration.attendance']);
-        $routes->get('kehadiran', 'OperatorController::attendance', ['as' => 'workspace.operator.attendance']);
-        $routes->post('kehadiran/(:segment)/update', 'OperatorController::updateAttendance/$1', ['as' => 'workspace.operator.attendance.update']);
-        $routes->get('monitoring-pembelajaran', 'OperatorController::learningMonitoring', ['as' => 'workspace.operator.learning-monitoring']);
-        $routes->get('verifikasi-sertifikat', 'OperatorController::certificateVerification', ['as' => 'workspace.operator.certificates']);
-        $routes->get('enrollment', 'OperatorController::enrollments', ['as' => 'workspace.operator.enrollments']);
-        $routes->post('enrollment/(:segment)/aktifkan', 'OperatorController::activateEnrollment/$1', ['as' => 'workspace.operator.enrollments.activate']);
-        $routes->post('enrollment/(:segment)/override-nilai', 'OperatorController::overrideEnrollmentScore/$1', ['as' => 'workspace.operator.enrollments.override-score']);
-        $routes->get('evaluasi', 'OperatorController::evaluations', ['as' => 'workspace.operator.evaluations']);
-        $routes->get('evaluasi/submission/(:segment)', 'OperatorController::reviewSubmission/$1', ['as' => 'workspace.operator.submission.review']);
-        $routes->post('evaluasi/submission/(:segment)/override', 'OperatorController::overrideSubmission/$1', ['as' => 'workspace.operator.submission.override']);
-        $routes->get('monitoring-aktivitas', 'OperatorController::activityMonitoring', ['as' => 'workspace.operator.activity-monitoring']);
-    });
-
     $routes->group('admin', static function ($routes) {
         $routes->get('/', 'AdminWorkspaceController::index', ['as' => 'workspace.admin.home']);
+        $routes->get('aktivitas-sistem', 'AdminWorkspaceController::activityMonitoring', ['as' => 'workspace.admin.activity']);
 
         // 1. Kelola Landing Page (Admin & Super Admin Only via WorkspaceAuthFilter)
         $routes->group('landing', static function ($routes) {
@@ -557,15 +524,23 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         // 8. Kelola Regulasi PBJ (Admin & Super Admin Only)
         $routes->group('regulasi', static function ($routes) {
             $routes->get('/', 'AdminRegulationController::index', ['as' => 'workspace.admin.regulations']);
+            $routes->get('pemantauan', 'AdminRegulationController::monitoring', ['as' => 'workspace.admin.regulations.monitoring']);
+            $routes->get('laporan/export', 'AdminRegulationController::exportReport', ['as' => 'workspace.admin.regulations.export']);
             $routes->post('rekonsiliasi', 'AdminRegulationController::reconcileIntegrity', ['as' => 'workspace.admin.regulations.reconcile']);
+            $routes->post('normalisasi', 'AdminRegulationController::normalizeTaxonomy', ['as' => 'workspace.admin.regulations.normalize']);
+            $routes->post('aksi-massal', 'AdminRegulationController::bulkAction', ['as' => 'workspace.admin.regulations.bulk']);
             $routes->get('tambah', 'AdminRegulationController::create', ['as' => 'workspace.admin.regulations.create']);
             $routes->post('simpan', 'AdminRegulationController::save', ['as' => 'workspace.admin.regulations.save']);
             $routes->get('(:num)/ubah', 'AdminRegulationController::edit/$1', ['as' => 'workspace.admin.regulations.edit']);
+            $routes->post('(:num)/status-cepat', 'AdminRegulationController::quickUpdate/$1', ['as' => 'workspace.admin.regulations.quick-update']);
             $routes->post('(:num)/workflow', 'AdminRegulationController::workflow/$1', ['as' => 'workspace.admin.regulations.workflow']);
+            $routes->post('(:num)/verifikasi', 'AdminRegulationController::verify/$1', ['as' => 'workspace.admin.regulations.verify']);
+            $routes->post('(:num)/cek-tautan', 'AdminRegulationController::checkSourceLink/$1', ['as' => 'workspace.admin.regulations.check-link']);
             $routes->post('(:num)/toggle-unggulan', 'AdminRegulationController::toggleFeatured/$1', ['as' => 'workspace.admin.regulations.toggle-featured']);
             $routes->post('(:num)/hapus', 'AdminRegulationController::delete/$1', ['as' => 'workspace.admin.regulations.delete']);
             $routes->post('(:num)/versi/simpan', 'AdminRegulationController::addVersion/$1', ['as' => 'workspace.admin.regulations.version.save']);
             $routes->post('(:num)/versi/aktif', 'AdminRegulationController::setCurrentVersion/$1', ['as' => 'workspace.admin.regulations.version.current']);
+            $routes->post('(:num)/versi/(:num)/hapus', 'AdminRegulationController::deleteVersion/$1/$2', ['as' => 'workspace.admin.regulations.version.delete']);
             $routes->post('(:num)/kompetensi/tambah', 'AdminRegulationController::attachCompetency/$1', ['as' => 'workspace.admin.regulations.competency.attach']);
             $routes->post('(:num)/kompetensi/(:num)/hapus', 'AdminRegulationController::detachCompetency/$1/$2', ['as' => 'workspace.admin.regulations.competency.detach']);
 
@@ -781,317 +756,7 @@ $routes->group('dashboard', ['namespace' => 'App\Controllers\Admin'], static fun
         });
     });
 
-    $routes->group('pembelajaran', ['namespace' => 'App\Controllers\Learning'], static function ($routes) {
-        $routes->addRedirect('pengajar', 'dashboard/pembelajaran/kelas');
-        // 1. Overview
-        $routes->get('', 'LearningOverviewController::index', ['as' => 'dashboard.learning.overview']);
-
-        // 2. Program
-        $routes->get('program', 'ProgramController::index', ['as' => 'dashboard.learning.programs']);
-        $routes->post('program', 'ProgramController::store', ['as' => 'dashboard.learning.programs.store']);
-        $routes->get('program/tambah', 'ProgramController::create', ['as' => 'dashboard.learning.programs.create']);
-        $routes->get('program/(:segment)/ubah', 'ProgramController::edit/$1', ['as' => 'dashboard.learning.programs.edit']);
-        $routes->post('program/(:segment)/ubah', 'ProgramController::update/$1', ['as' => 'dashboard.learning.programs.update']);
-        $routes->post('program/(:segment)/hapus', 'ProgramController::delete/$1', ['as' => 'dashboard.learning.programs.delete']);
-        $routes->get('program/(:segment)', 'ProgramController::detail/$1', ['as' => 'dashboard.learning.programs.detail']);
-
-        // 3. Course
-        $routes->get('course', 'CourseController::index', ['as' => 'dashboard.learning.courses']);
-        $routes->post('course', 'CourseController::store', ['as' => 'dashboard.learning.courses.store']);
-        $routes->get('course/tambah', 'CourseController::create', ['as' => 'dashboard.learning.courses.create']);
-        $routes->get('course/(:segment)/ubah', 'CourseController::edit/$1', ['as' => 'dashboard.learning.courses.edit']);
-        $routes->post('course/(:segment)/ubah', 'CourseController::update/$1', ['as' => 'dashboard.learning.courses.update']);
-        $routes->post('course/(:segment)/hapus', 'CourseController::delete/$1', ['as' => 'dashboard.learning.courses.delete']);
-        $routes->get('course/(:segment)', 'CourseController::detail/$1', ['as' => 'dashboard.learning.courses.detail']);
-
-        // 4. Class / Batch
-        $routes->get('kelas', 'LearningClassController::index', ['as' => 'dashboard.learning.classes']);
-        $routes->post('kelas', 'LearningClassController::store', ['as' => 'dashboard.learning.classes.store']);
-        $routes->get('kelas/tambah', 'LearningClassController::create', ['as' => 'dashboard.learning.classes.create']);
-        $routes->get('kelas/(:segment)/ubah', 'LearningClassController::edit/$1', ['as' => 'dashboard.learning.classes.edit']);
-        $routes->post('kelas/(:segment)/ubah', 'LearningClassController::update/$1', ['as' => 'dashboard.learning.classes.update']);
-        $routes->post('kelas/(:segment)/hapus', 'LearningClassController::delete/$1', ['as' => 'dashboard.learning.classes.delete']);
-        $routes->get('kelas/(:segment)', 'LearningClassController::detail/$1', ['as' => 'dashboard.learning.classes.detail']);
-        $routes->post('kelas/(:segment)/trainer', 'LearningClassController::assignTrainer/$1', ['as' => 'dashboard.learning.classes.assign-trainer']);
-        $routes->post('kelas/(:segment)/trainer/(:segment)/cabut', 'LearningClassController::revokeTrainer/$1/$2', ['as' => 'dashboard.learning.classes.revoke-trainer']);
-        $routes->post('kelas/(:segment)/duplikasi', 'LearningClassController::duplicateBatch/$1', ['as' => 'dashboard.learning.classes.duplicate']);
-        $routes->get('kelas/(:segment)/gradebook/export', 'LearningClassController::exportGradebook/$1', ['as' => 'dashboard.learning.classes.gradebook.export']);
-
-        // 5. Trainer Assignment
-        $routes->get('trainer', 'TrainerAssignmentController::index', ['as' => 'dashboard.learning.trainers']);
-        $routes->post('trainer/assign', 'TrainerAssignmentController::assign', ['as' => 'dashboard.learning.trainers.assign']);
-        $routes->post('trainer/(:segment)/(:segment)/cabut', 'TrainerAssignmentController::revoke/$1/$2', ['as' => 'dashboard.learning.trainers.revoke']);
-
-        // 6. Peserta & Enrollment
-        $routes->get('enrollment', 'EnrollmentController::index', ['as' => 'dashboard.learning.enrollments']);
-        $routes->get('enrollment/(:segment)', 'EnrollmentController::detail/$1', ['as' => 'dashboard.learning.enrollments.detail']);
-        $routes->post('enrollment/tambah', 'EnrollmentController::store', ['as' => 'dashboard.learning.enrollments.store']);
-        $routes->post('enrollment/(:segment)/approve', 'EnrollmentController::approve/$1', ['as' => 'dashboard.learning.enrollments.approve']);
-        $routes->post('enrollment/(:segment)/reject', 'EnrollmentController::reject/$1', ['as' => 'dashboard.learning.enrollments.reject']);
-        $routes->post('enrollment/(:segment)/status', 'EnrollmentController::status/$1', ['as' => 'dashboard.learning.enrollments.status']);
-        $routes->post('enrollment/(:segment)/hapus', 'EnrollmentController::delete/$1', ['as' => 'dashboard.learning.enrollments.delete']);
-
-        // 7. Curriculum Management
-        $routes->get('kurikulum', 'CurriculumController::index', ['as' => 'dashboard.learning.curriculum']);
-        $routes->get('kurikulum/kelas/(:segment)', 'CurriculumController::index/$1', ['as' => 'dashboard.learning.curriculum.class']);
-        $routes->post('kurikulum/modul', 'CurriculumController::storeModule', ['as' => 'dashboard.learning.curriculum.module.store']);
-        $routes->post('kurikulum/modul/(:segment)/ubah', 'CurriculumController::updateModule/$1', ['as' => 'dashboard.learning.curriculum.module.update']);
-        $routes->post('kurikulum/modul/(:segment)/hapus', 'CurriculumController::deleteModule/$1', ['as' => 'dashboard.learning.curriculum.module.delete']);
-        $routes->post('kurikulum/lesson', 'CurriculumController::storeLesson', ['as' => 'dashboard.learning.curriculum.lesson.store']);
-        $routes->post('kurikulum/lesson/(:segment)/ubah', 'CurriculumController::updateLesson/$1', ['as' => 'dashboard.learning.curriculum.lesson.update']);
-        $routes->post('kurikulum/lesson/(:segment)/hapus', 'CurriculumController::deleteLesson/$1', ['as' => 'dashboard.learning.curriculum.lesson.delete']);
-
-        // Quiz (Pre-Test, Post-Test, Module Quiz)
-        $routes->post('kurikulum/quiz', 'CurriculumController::storeQuiz', ['as' => 'dashboard.learning.curriculum.quiz.store']);
-        $routes->post('kurikulum/quiz/(:segment)/ubah', 'CurriculumController::updateQuiz/$1', ['as' => 'dashboard.learning.curriculum.quiz.update']);
-        $routes->post('kurikulum/quiz/(:segment)/toggle', 'CurriculumController::toggleQuizStatus/$1', ['as' => 'dashboard.learning.curriculum.quiz.toggle']);
-        $routes->post('kurikulum/quiz/(:segment)/hapus', 'CurriculumController::deleteQuiz/$1', ['as' => 'dashboard.learning.curriculum.quiz.delete']);
-
-        // Soal & Pilihan (Question & Options)
-        $routes->get('kurikulum/quiz/(:segment)/soal/template', 'CurriculumController::downloadQuestionTemplate/$1', ['as' => 'dashboard.learning.curriculum.question.template']);
-        $routes->post('kurikulum/quiz/(:segment)/soal/import', 'CurriculumController::importQuestions/$1', ['as' => 'dashboard.learning.curriculum.question.import']);
-        $routes->post('kurikulum/soal', 'CurriculumController::storeQuestion', ['as' => 'dashboard.learning.curriculum.question.store']);
-        $routes->post('kurikulum/soal/(:segment)/ubah', 'CurriculumController::updateQuestion/$1', ['as' => 'dashboard.learning.curriculum.question.update']);
-        $routes->post('kurikulum/soal/(:segment)/hapus', 'CurriculumController::deleteQuestion/$1', ['as' => 'dashboard.learning.curriculum.question.delete']);
-
-        // Assignment / Tugas
-        $routes->post('kurikulum/tugas', 'CurriculumController::storeAssignment', ['as' => 'dashboard.learning.curriculum.assignment.store']);
-        $routes->post('kurikulum/tugas/(:segment)/ubah', 'CurriculumController::updateAssignment/$1', ['as' => 'dashboard.learning.curriculum.assignment.update']);
-        $routes->post('kurikulum/tugas/(:segment)/hapus', 'CurriculumController::deleteAssignment/$1', ['as' => 'dashboard.learning.curriculum.assignment.delete']);
-
-        // Legacy module and lesson routes
-        $routes->get('materi-modul', 'ModuleController::index', ['as' => 'dashboard.learning.modules']);
-        $routes->post('materi-modul', 'ModuleController::store', ['as' => 'dashboard.learning.modules.store']);
-        $routes->get('materi-modul/tambah', 'ModuleController::create', ['as' => 'dashboard.learning.modules.create']);
-        $routes->get('materi-modul/(:segment)/ubah', 'ModuleController::edit/$1', ['as' => 'dashboard.learning.modules.edit']);
-        $routes->post('materi-modul/(:segment)/ubah', 'ModuleController::update/$1', ['as' => 'dashboard.learning.modules.update']);
-        $routes->get('materi-modul/(:segment)', 'ModuleController::detail/$1', ['as' => 'dashboard.learning.modules.detail']);
-        $routes->get('lesson', 'LessonController::index', ['as' => 'dashboard.learning.lessons']);
-        $routes->post('lesson', 'LessonController::store', ['as' => 'dashboard.learning.lessons.store']);
-        $routes->get('lesson/tambah', 'LessonController::create', ['as' => 'dashboard.learning.lessons.create']);
-        $routes->get('lesson/(:segment)/ubah', 'LessonController::edit/$1', ['as' => 'dashboard.learning.lessons.edit']);
-        $routes->post('lesson/(:segment)/ubah', 'LessonController::update/$1', ['as' => 'dashboard.learning.lessons.update']);
-        $routes->get('lesson/(:segment)', 'LessonController::detail/$1', ['as' => 'dashboard.learning.lessons.detail']);
-
-        // 8. Assessment
-        $routes->get('assessment', 'AssessmentManagementController::index', ['as' => 'dashboard.learning.assessments']);
-        $routes->get('assessment/quiz/(:segment)/soal/template', 'AssessmentManagementController::downloadQuestionTemplate/$1', ['as' => 'dashboard.learning.assessments.quiz.question.template']);
-        $routes->post('assessment/quiz/(:segment)/soal/import', 'AssessmentManagementController::importQuestions/$1', ['as' => 'dashboard.learning.assessments.quiz.question.import']);
-        $routes->post('assessment/quiz', 'AssessmentManagementController::storeQuiz', ['as' => 'dashboard.learning.assessments.quiz.store']);
-        $routes->post('assessment/quiz/(:segment)/ubah', 'AssessmentManagementController::updateQuiz/$1', ['as' => 'dashboard.learning.assessments.quiz.update']);
-        $routes->post('assessment/quiz/(:segment)/toggle', 'AssessmentManagementController::toggleQuizStatus/$1', ['as' => 'dashboard.learning.assessments.quiz.toggle']);
-        $routes->post('assessment/quiz/(:segment)/hapus', 'AssessmentManagementController::deleteQuiz/$1', ['as' => 'dashboard.learning.assessments.quiz.delete']);
-        $routes->post('assessment/assignment', 'AssessmentManagementController::storeAssignment', ['as' => 'dashboard.learning.assessments.assignment.store']);
-        $routes->post('assessment/assignment/(:segment)/ubah', 'AssessmentManagementController::updateAssignment/$1', ['as' => 'dashboard.learning.assessments.assignment.update']);
-        $routes->post('assessment/assignment/(:segment)/hapus', 'AssessmentManagementController::deleteAssignment/$1', ['as' => 'dashboard.learning.assessments.assignment.delete']);
-        $routes->post('assessment/submission/(:segment)/nilai', 'AssessmentManagementController::gradeSubmission/$1', ['as' => 'dashboard.learning.assessments.submission.grade']);
-        $routes->get('assessment/bank-soal', 'AssessmentManagementController::questionBank', ['as' => 'dashboard.learning.question-bank']);
-        $routes->get('assessment/pre-test', 'PreTestController::index', ['as' => 'dashboard.learning.pre-tests']);
-        $routes->get('assessment/quiz', 'QuizController::index', ['as' => 'dashboard.learning.quizzes']);
-        $routes->get('assessment/post-test', 'PostTestController::index', ['as' => 'dashboard.learning.post-tests']);
-        $routes->get('penilaian', 'GradingController::index', ['as' => 'dashboard.learning.gradings']);
-        $routes->get('penilaian/(:segment)', 'GradingController::detail/$1', ['as' => 'dashboard.learning.gradings.detail']);
-        $routes->post('penilaian/(:segment)/nilai', 'GradingController::grade/$1', ['as' => 'dashboard.learning.gradings.grade']);
-
-        // 9. Learning Progress
-        $routes->get('progres', 'ProgressMonitoringController::index', ['as' => 'dashboard.learning.progress']);
-        $routes->get('progres/detail/(:segment)', 'ProgressMonitoringController::detail/$1', ['as' => 'dashboard.learning.progress.detail']);
-        $routes->get('progres-kelulusan', 'ProgressMonitoringController::index', ['as' => 'dashboard.learning.progress-completion']);
-        $routes->get('feedback-peserta', 'StudyController::feedback', ['as' => 'dashboard.learning.participant-feedback']);
-
-        // 10. Certificate Eligibility
-        $routes->get('kelayakan-sertifikat', 'CertificateEligibilityController::index', ['as' => 'dashboard.learning.certificate-eligibility']);
-        $routes->post('kelayakan-sertifikat/generate/(:segment)', 'CertificateEligibilityController::generate/$1', ['as' => 'dashboard.learning.certificate-eligibility.generate']);
-        $routes->post('kelayakan-sertifikat/batch-generate', 'CertificateEligibilityController::batchGenerate', ['as' => 'dashboard.learning.certificate-eligibility.batch-generate']);
-
-        // 11. Reports
-        $routes->get('laporan', 'LearningReportController::index', ['as' => 'dashboard.learning.reports']);
-    });
-
-    $routes->group('bunga-rampai', ['namespace' => 'App\Controllers\Knowledge'], static function ($routes) {
-        $routes->addRedirect('carousel', 'dashboard/landing/sorotan-carousel');
-        $routes->get('', 'KnowledgeOverviewController::index', ['as' => 'dashboard.knowledge.overview']);
-
-        $routes->get('artikel', 'ArticleController::index', ['as' => 'dashboard.knowledge.articles']);
-        $routes->get('artikel/tambah', 'ArticleController::create', ['as' => 'dashboard.knowledge.articles.create']);
-        $routes->post('artikel/tambah', 'ArticleController::store');
-        $routes->get('artikel/(:segment)/ubah', 'ArticleController::edit/$1', ['as' => 'dashboard.knowledge.articles.edit']);
-        $routes->post('artikel/(:segment)/ubah', 'ArticleController::update/$1');
-        $routes->get('artikel/(:segment)', 'ArticleController::detail/$1', ['as' => 'dashboard.knowledge.articles.detail']);
-        $routes->post('artikel/(:segment)/hapus', 'ArticleController::delete/$1', ['as' => 'dashboard.knowledge.articles.delete']);
-
-        $routes->get('faq', 'FaqController::index', ['as' => 'dashboard.knowledge.faqs']);
-        $routes->get('faq/tambah', 'FaqController::create', ['as' => 'dashboard.knowledge.faqs.create']);
-        $routes->post('faq/tambah', 'FaqController::store');
-        $routes->get('faq/(:segment)/ubah', 'FaqController::edit/$1', ['as' => 'dashboard.knowledge.faqs.edit']);
-        $routes->post('faq/(:segment)/ubah', 'FaqController::update/$1');
-        $routes->get('faq/(:segment)', 'FaqController::detail/$1', ['as' => 'dashboard.knowledge.faqs.detail']);
-        $routes->post('faq/(:segment)/hapus', 'FaqController::delete/$1', ['as' => 'dashboard.knowledge.faqs.delete']);
-
-        $routes->get('studi-kasus', 'CaseStudyController::index', ['as' => 'dashboard.knowledge.case-studies']);
-        $routes->get('studi-kasus/tambah', 'CaseStudyController::create', ['as' => 'dashboard.knowledge.case-studies.create']);
-        $routes->post('studi-kasus/tambah', 'CaseStudyController::store');
-        $routes->get('studi-kasus/(:segment)/ubah', 'CaseStudyController::edit/$1', ['as' => 'dashboard.knowledge.case-studies.edit']);
-        $routes->post('studi-kasus/(:segment)/ubah', 'CaseStudyController::update/$1');
-        $routes->get('studi-kasus/(:segment)', 'CaseStudyController::detail/$1', ['as' => 'dashboard.knowledge.case-studies.detail']);
-        $routes->post('studi-kasus/(:segment)/hapus', 'CaseStudyController::delete/$1', ['as' => 'dashboard.knowledge.case-studies.delete']);
-
-        $routes->get('template-dokumen', 'DocumentTemplateController::index', ['as' => 'dashboard.knowledge.document-templates']);
-        $routes->get('template-dokumen/tambah', 'DocumentTemplateController::create', ['as' => 'dashboard.knowledge.document-templates.create']);
-        $routes->post('template-dokumen/tambah', 'DocumentTemplateController::store');
-        $routes->get('template-dokumen/(:segment)/ubah', 'DocumentTemplateController::edit/$1', ['as' => 'dashboard.knowledge.document-templates.edit']);
-        $routes->post('template-dokumen/(:segment)/ubah', 'DocumentTemplateController::update/$1');
-        $routes->get('template-dokumen/(:segment)', 'DocumentTemplateController::detail/$1', ['as' => 'dashboard.knowledge.document-templates.detail']);
-        $routes->post('template-dokumen/(:segment)/hapus', 'DocumentTemplateController::delete/$1', ['as' => 'dashboard.knowledge.document-templates.delete']);
-
-        $routes->get('media-galeri', 'KnowledgeMediaController::index', ['as' => 'dashboard.knowledge.media-gallery']);
-        $routes->get('media', 'KnowledgeMediaController::infographics', ['as' => 'dashboard.knowledge.media']);
-        $routes->get('video', 'KnowledgeMediaController::videos', ['as' => 'dashboard.knowledge.videos']);
-        $routes->get('galeri', 'KnowledgeMediaController::gallery', ['as' => 'dashboard.knowledge.gallery']);
-        $routes->get('media-galeri/tambah', 'KnowledgeMediaController::create', ['as' => 'dashboard.knowledge.media-gallery.create']);
-        $routes->post('media-galeri/tambah', 'KnowledgeMediaController::store');
-        $routes->get('media-galeri/(:segment)/ubah', 'KnowledgeMediaController::edit/$1', ['as' => 'dashboard.knowledge.media-gallery.edit']);
-        $routes->post('media-galeri/(:segment)/ubah', 'KnowledgeMediaController::update/$1');
-        $routes->get('media-galeri/(:segment)', 'KnowledgeMediaController::detail/$1', ['as' => 'dashboard.knowledge.media-gallery.detail']);
-        $routes->post('media-galeri/(:segment)/hapus', 'KnowledgeMediaController::delete/$1', ['as' => 'dashboard.knowledge.media-gallery.delete']);
-
-        $routes->get('item-media', 'KnowledgeMediaItemController::index', ['as' => 'dashboard.knowledge.media-items']);
-        $routes->get('item-media/(:segment)', 'KnowledgeMediaItemController::detail/$1', ['as' => 'dashboard.knowledge.media-items.detail']);
-
-        $routes->get('carousel-konten-unggulan', 'KnowledgeCarouselController::index', ['as' => 'dashboard.knowledge.carousel']);
-        $routes->get('carousel-konten-unggulan/tambah', 'KnowledgeCarouselController::create', ['as' => 'dashboard.knowledge.carousel.create']);
-        $routes->post('carousel-konten-unggulan/tambah', 'KnowledgeCarouselController::store');
-        $routes->post('carousel-konten-unggulan/(:segment)/(:segment)/nonaktifkan', 'KnowledgeCarouselController::disable/$1/$2', ['as' => 'dashboard.knowledge.carousel.disable-item']);
-        $routes->post('carousel-konten-unggulan/(:segment)/nonaktifkan', 'KnowledgeCarouselController::disable/$1', ['as' => 'dashboard.knowledge.carousel.disable']);
-
-        $routes->get('kategori', 'CategoryController::index', ['as' => 'dashboard.knowledge.categories']);
-        $routes->get('kategori/tambah', 'CategoryController::create', ['as' => 'dashboard.knowledge.categories.create']);
-        $routes->post('kategori/tambah', 'CategoryController::store');
-        $routes->get('kategori/(:segment)/ubah', 'CategoryController::edit/$1', ['as' => 'dashboard.knowledge.categories.edit']);
-        $routes->post('kategori/(:segment)/ubah', 'CategoryController::update/$1');
-        $routes->post('kategori/(:segment)/hapus', 'CategoryController::delete/$1', ['as' => 'dashboard.knowledge.categories.delete']);
-
-        $routes->get('tag', 'TagController::index', ['as' => 'dashboard.knowledge.tags']);
-        $routes->get('tag/tambah', 'TagController::create', ['as' => 'dashboard.knowledge.tags.create']);
-        $routes->post('tag/tambah', 'TagController::store');
-        $routes->get('tag/(:segment)/ubah', 'TagController::edit/$1', ['as' => 'dashboard.knowledge.tags.edit']);
-        $routes->post('tag/(:segment)/ubah', 'TagController::update/$1');
-        $routes->post('tag/(:segment)/hapus', 'TagController::delete/$1', ['as' => 'dashboard.knowledge.tags.delete']);
-
-        $routes->get('bookmark', 'BookmarkController::index', ['as' => 'dashboard.knowledge.bookmarks']);
-    });
-
-    $routes->group('regulasi', ['namespace' => 'App\Controllers\Admin'], static function ($routes) {
-        $routes->get('', 'RegulationController::index', ['as' => 'dashboard.regulations.root']);
-        $routes->get('/', 'RegulationController::index');
-
-        // CRUD Regulation
-        $routes->get('dokumen', 'RegulationController::index', ['as' => 'dashboard.regulations.index']);
-        $routes->get('dokumen/tambah', 'RegulationController::create', ['as' => 'dashboard.regulations.create']);
-        $routes->post('dokumen', 'RegulationController::store', ['as' => 'dashboard.regulations.store']);
-        $routes->get('dokumen/(:segment)/ubah', 'RegulationController::edit/$1', ['as' => 'dashboard.regulations.edit']);
-        $routes->post('dokumen/(:segment)/ubah', 'RegulationController::update/$1', ['as' => 'dashboard.regulations.update']);
-        $routes->get('dokumen/(:segment)', 'RegulationController::show/$1', ['as' => 'dashboard.regulations.detail']);
-        $routes->post('dokumen/(:segment)/hapus', 'RegulationController::delete/$1', ['as' => 'dashboard.regulations.delete']);
-
-        // Workflow actions
-        $routes->post('dokumen/(:segment)/submit', 'RegulationController::submitReview/$1', ['as' => 'dashboard.regulations.submit']);
-        $routes->post('dokumen/(:segment)/approve', 'RegulationController::approve/$1', ['as' => 'dashboard.regulations.approve']);
-        $routes->post('dokumen/(:segment)/reject', 'RegulationController::reject/$1', ['as' => 'dashboard.regulations.reject']);
-        $routes->post('dokumen/(:segment)/revision', 'RegulationController::requestRevision/$1', ['as' => 'dashboard.regulations.revision']);
-        $routes->post('dokumen/(:segment)/publish', 'RegulationController::publish/$1', ['as' => 'dashboard.regulations.publish']);
-
-        // Version upload + set-current
-        $routes->post('dokumen/(:segment)/versi', 'RegulationController::addVersion/$1', ['as' => 'dashboard.regulations.version.add']);
-        $routes->post('dokumen/(:segment)/versi/current', 'RegulationController::setCurrentVersion/$1', ['as' => 'dashboard.regulations.version.current']);
-
-        // Competency attach
-        $routes->post('dokumen/(:segment)/kompetensi', 'RegulationController::attachCompetency/$1', ['as' => 'dashboard.regulations.competency.attach']);
-
-        // Categories
-        $routes->get('kategori', 'RegulationController::categories', ['as' => 'dashboard.regulations.categories']);
-        $routes->get('kategori/tambah', 'RegulationController::categoryCreate', ['as' => 'dashboard.regulations.categories.create']);
-        $routes->post('kategori/tambah', 'RegulationController::categoryStore', ['as' => 'dashboard.regulations.categories.store']);
-        $routes->get('kategori/(:segment)/ubah', 'RegulationController::categoryEdit/$1', ['as' => 'dashboard.regulations.categories.edit']);
-        $routes->post('kategori/(:segment)/ubah', 'RegulationController::categoryUpdate/$1', ['as' => 'dashboard.regulations.categories.update']);
-        $routes->post('kategori/(:segment)/hapus', 'RegulationController::categoryDelete/$1', ['as' => 'dashboard.regulations.categories.delete']);
-        $routes->post('kategori/(:segment)/toggle', 'RegulationController::categoryToggle/$1', ['as' => 'dashboard.regulations.categories.toggle']);
-        $routes->get('kategori/(:segment)', 'RegulationController::categoryShow/$1', ['as' => 'dashboard.regulations.categories.detail']);
-
-        // Versions list/detail
-        $routes->get('versi', 'RegulationController::versions', ['as' => 'dashboard.regulations.versions']);
-        $routes->get('versi/(:segment)', 'RegulationController::versionShow/$1', ['as' => 'dashboard.regulations.versions.detail']);
-
-        // Relations
-        $routes->get('relasi', 'RegulationController::relations', ['as' => 'dashboard.regulations.relations']);
-        $routes->get('relasi/tambah', 'RegulationController::relationCreate', ['as' => 'dashboard.regulations.relations.create']);
-        $routes->post('relasi/tambah', 'RegulationController::relationStore', ['as' => 'dashboard.regulations.relations.store']);
-        $routes->get('relasi/(:segment)', 'RegulationController::relationShow/$1', ['as' => 'dashboard.regulations.relations.detail']);
-        $routes->post('relasi/(:segment)/hapus', 'RegulationController::relationDelete/$1', ['as' => 'dashboard.regulations.relations.delete']);
-
-        // Procurement stages
-        $routes->get('tahapan-pbj', 'RegulationController::procurementStages', ['as' => 'dashboard.regulations.procurement-stages']);
-        $routes->get('tahapan-pbj/tambah', 'RegulationController::procurementStageCreate', ['as' => 'dashboard.regulations.procurement-stages.create']);
-        $routes->post('tahapan-pbj/tambah', 'RegulationController::procurementStageStore', ['as' => 'dashboard.regulations.procurement-stages.store']);
-        $routes->get('tahapan-pbj/(:segment)/ubah', 'RegulationController::procurementStageEdit/$1', ['as' => 'dashboard.regulations.procurement-stages.edit']);
-        $routes->post('tahapan-pbj/(:segment)/ubah', 'RegulationController::procurementStageUpdate/$1', ['as' => 'dashboard.regulations.procurement-stages.update']);
-        $routes->post('tahapan-pbj/(:segment)/hapus', 'RegulationController::procurementStageDelete/$1', ['as' => 'dashboard.regulations.procurement-stages.delete']);
-        $routes->post('tahapan-pbj/(:segment)/toggle', 'RegulationController::procurementStageToggle/$1', ['as' => 'dashboard.regulations.procurement-stages.toggle']);
-
-        // Competencies
-        $routes->get('kompetensi-terkait', 'RegulationController::competencies', ['as' => 'dashboard.regulations.competencies']);
-        $routes->get('kompetensi/tambah', 'RegulationController::competencyCreate', ['as' => 'dashboard.regulations.competencies.create']);
-        $routes->post('kompetensi/tambah', 'RegulationController::competencyStore', ['as' => 'dashboard.regulations.competencies.store']);
-        $routes->get('kompetensi/(:segment)/ubah', 'RegulationController::competencyEdit/$1', ['as' => 'dashboard.regulations.competencies.edit']);
-        $routes->post('kompetensi/(:segment)/ubah', 'RegulationController::competencyUpdate/$1', ['as' => 'dashboard.regulations.competencies.update']);
-        $routes->post('kompetensi/(:segment)/hapus', 'RegulationController::competencyDelete/$1', ['as' => 'dashboard.regulations.competencies.delete']);
-        $routes->post('kompetensi/(:segment)/toggle', 'RegulationController::competencyToggle/$1', ['as' => 'dashboard.regulations.competencies.toggle']);
-        $routes->post('kompetensi-terkait/(:segment)/hapus', 'RegulationController::competencyDelete/$1');
-        $routes->post('kompetensi-terkait/(:segment)/toggle', 'RegulationController::competencyToggle/$1');
-
-        // Download logs
-        $routes->get('log-download', 'RegulationController::downloadLogs', ['as' => 'dashboard.regulations.download-logs']);
-    });
-
-    $routes->group('komunikasi', ['namespace' => 'App\Controllers\Communication'], static function ($routes) {
-        $routes->get('berita', 'NewsController::index', ['as' => 'dashboard.communication.news']);
-        $routes->get('berita/tambah', 'NewsController::create', ['as' => 'dashboard.communication.news.create']);
-        $routes->post('berita/tambah', 'NewsController::store');
-        $routes->get('berita/(:segment)/ubah', 'NewsController::edit/$1', ['as' => 'dashboard.communication.news.edit']);
-        $routes->post('berita/(:segment)/ubah', 'NewsController::update/$1');
-        $routes->get('berita/(:segment)', 'NewsController::detail/$1', ['as' => 'dashboard.communication.news.detail']);
-        $routes->post('berita/(:segment)/hapus', 'NewsController::delete/$1', ['as' => 'dashboard.communication.news.delete']);
-
-        $routes->get('kategori-berita', 'NewsController::categories', ['as' => 'dashboard.communication.news-categories']);
-        $routes->get('kategori-berita/tambah', 'NewsController::categoryCreate', ['as' => 'dashboard.communication.news-categories.create']);
-        $routes->post('kategori-berita/tambah', 'NewsController::categoryStore');
-        $routes->get('kategori-berita/(:segment)/ubah', 'NewsController::categoryEdit/$1', ['as' => 'dashboard.communication.news-categories.edit']);
-        $routes->post('kategori-berita/(:segment)/ubah', 'NewsController::categoryUpdate/$1');
-        $routes->post('kategori-berita/(:segment)/hapus', 'NewsController::categoryDelete/$1');
-
-        $routes->get('event-agenda', 'EventController::index', ['as' => 'dashboard.communication.events']);
-        $routes->get('event-agenda/tambah', 'EventController::create', ['as' => 'dashboard.communication.events.create']);
-        $routes->post('event-agenda/tambah', 'EventController::store');
-        $routes->get('event-agenda/(:segment)/ubah', 'EventController::edit/$1', ['as' => 'dashboard.communication.events.edit']);
-        $routes->post('event-agenda/(:segment)/ubah', 'EventController::update/$1');
-        $routes->get('event-agenda/(:segment)', 'EventController::detail/$1', ['as' => 'dashboard.communication.events.detail']);
-        $routes->post('event-agenda/(:segment)/generate-kode-presensi', 'EventController::generateAttendanceCode/$1', ['as' => 'dashboard.communication.events.generate-attendance-code']);
-        $routes->post('event-agenda/(:segment)/buka-presensi', 'EventController::openAttendance/$1', ['as' => 'dashboard.communication.events.open-attendance']);
-        $routes->post('event-agenda/(:segment)/tutup-presensi', 'EventController::closeAttendance/$1', ['as' => 'dashboard.communication.events.close-attendance']);
-        $routes->post('event-agenda/(:segment)/batch-certificates', 'EventController::batchCertificates/$1', ['as' => 'dashboard.communication.events.batch-certificates']);
-        $routes->post('event-agenda/(:segment)/materi/upload', 'EventController::uploadMaterial/$1', ['as' => 'dashboard.communication.events.upload-material']);
-        $routes->post('event-agenda/(:segment)/materi/(:num)/hapus', 'EventController::deleteMaterial/$1/$2', ['as' => 'dashboard.communication.events.delete-material']);
-        $routes->post('event-agenda/(:segment)/assessment', 'EventController::saveAssessment/$1', ['as' => 'dashboard.communication.events.save-assessment']);
-        $routes->post('event-agenda/(:segment)/hapus', 'EventController::delete/$1', ['as' => 'dashboard.communication.events.delete']);
-
-        $routes->get('registrasi-event', 'EventRegistrationController::index', ['as' => 'dashboard.communication.event-registrations']);
-        $routes->get('registrasi-event/(:segment)', 'EventRegistrationController::detail/$1', ['as' => 'dashboard.communication.event-registrations.detail']);
-        $routes->post('registrasi-event/(:segment)/status', 'EventRegistrationController::updateStatus/$1');
-
-        $routes->get('kehadiran', 'AttendanceController::index', ['as' => 'dashboard.communication.attendance']);
-        $routes->post('kehadiran/(:segment)/catatan', 'AttendanceController::record/$1');
-
-        $routes->get('waitlist-pembatalan', 'EventRegistrationController::waitlistAndCancellation', ['as' => 'dashboard.communication.waitlist-cancellations']);
+    $routes->group('komunikasi', ['namespace' => 'App\Controllers\Admin\Communication'], static function ($routes) {
         // Pesan Masuk (Inbox)
         $routes->get('pesan-masuk', '\App\Controllers\Admin\Communication\ContactMessageController::index', ['as' => 'dashboard.communication.inbox']);
         $routes->get('pesan-masuk/detail/(:segment)', '\App\Controllers\Admin\Communication\ContactMessageController::detail/$1', ['as' => 'dashboard.communication.inbox.detail']);

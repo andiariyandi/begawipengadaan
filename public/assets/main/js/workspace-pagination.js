@@ -287,6 +287,9 @@
             var cells = tr.querySelectorAll('td, th');
             csvLines.push(exportableCols.map(function (colIdx) {
                 var text = cleanCellText(cells[colIdx]);
+                if (text && /^[=+\-@\t\r]/.test(text)) {
+                    text = "'" + text;
+                }
                 return '"' + text.replace(/"/g, '""') + '"';
             }).join(','));
         });
@@ -465,6 +468,8 @@
             if (dataRows.length >= 2) {
                 var candidateCols = [];
                 sortableCols.forEach(function (colIdx) {
+                    var th = headerCells[colIdx];
+                    if (th && (th.getAttribute('data-nofilter') === '1' || th.classList.contains('no-filter'))) return;
                     var hdr = headers[colIdx] || '';
                     if (!hdr || hdr === '#' || /^no\.?$/i.test(hdr)) return;
 
@@ -519,7 +524,7 @@
             }
 
             var attrSize = parseInt(table.getAttribute('data-page-size') || '10', 10);
-            var allowedSizes = [10, 25, 50, 100, 500, 999999];
+            var allowedSizes = [10, 15, 25, 50, 100, 500, 999999];
             var defaultPageSize = allowedSizes.indexOf(attrSize) !== -1 ? attrSize : 10;
 
             var state = {

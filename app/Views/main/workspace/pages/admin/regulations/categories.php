@@ -3,7 +3,10 @@
 
 <?= view('main/workspace/pages/admin/regulations/_nav', ['activeRegTab' => 'categories']) ?>
 
-<?php $categories = $categories ?? []; ?>
+<?php
+$categories        = $categories ?? [];
+$coreCategorySlugs = $coreCategorySlugs ?? [];
+?>
 
 <div class="wsh-panel p-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -12,6 +15,14 @@
             <p class="small text-muted mb-0">Setiap kategori memiliki cover banner resmi (otomatis diwarisi oleh seluruh regulasi dalam kategori tersebut di Workspace &amp; Landing Page).</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <form action="<?= route_to('workspace.admin.regulations.normalize') ?>" method="post" class="d-inline">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold"
+                        data-confirm="Selaraskan 9 kategori utama (01–09) dan 12 siklus PBJ secara aman tanpa menghapus regulasi eksisting?"
+                        data-title="Normalisasi Taksonomi" data-type="info" data-btn-text="Normalisasi">
+                    <i class="fas fa-sync-alt me-1"></i>Normalisasi 01–09
+                </button>
+            </form>
             <form action="<?= route_to('workspace.admin.regulations.reconcile') ?>" method="post" class="d-inline">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-sm btn-outline-success rounded-3 px-3 fw-semibold">
@@ -41,7 +52,8 @@
                     <tr><td colspan="6" class="text-center text-muted py-4">Belum ada kategori regulasi.</td></tr>
                 <?php else: foreach ($categories as $cat):
                     $coverId = (int) ($cat['icon_file_id'] ?? 0);
-                    $catData = array_merge($cat, ['cover_url' => $coverId > 0 ? site_url('file/' . $coverId) : '']);
+                    $isCore  = in_array((string) ($cat['slug'] ?? ''), $coreCategorySlugs, true);
+                    $catData = array_merge($cat, ['cover_url' => $coverId > 0 ? site_url('file/' . $coverId) : '', 'is_core' => $isCore ? 1 : 0]);
                     $payload = json_encode($catData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
                 ?>
                     <tr>
@@ -55,6 +67,15 @@
                             </div>
                         </td>
                         <td data-label="Kategori">
+                            <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                <?php if (! empty($cat['code'])): ?>
+                                    <span class="badge bg-dark text-white"><?= esc($cat['code']) ?></span>
+                                <?php endif; ?>
+                                <?php if (! empty($cat['is_archive_bucket'])): ?>
+                                    <span class="badge bg-danger-subtle text-danger">Arsip Historis</span>
+                                <?php endif; ?>
+                                <span class="badge bg-light text-muted border">Urut #<?= (int) ($cat['sort_order'] ?? 0) ?></span>
+                            </div>
                             <div class="fw-bold text-navy"><?= esc($cat['name']) ?></div>
                             <code class="small text-muted d-block"><?= esc($cat['slug']) ?></code>
                             <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.68rem;">
@@ -78,13 +99,16 @@
                             </button>
                             <form action="<?= route_to('workspace.admin.regulations.categories.toggle', $cat['id']) ?>" method="post" class="d-inline">
                                 <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-sm btn-outline-warning rounded-2" title="Toggle Aktif">
+                                <button type="submit" class="btn btn-sm btn-outline-warning rounded-2"
+                                        title="<?= $isCore ? 'Kategori inti 01–09 wajib tetap aktif' : 'Toggle Aktif' ?>"
+                                        <?= $isCore ? 'disabled' : '' ?>>
                                     <i class="fas <?= ! empty($cat['is_active']) ? 'fa-eye-slash' : 'fa-eye' ?>"></i>
                                 </button>
                             </form>
                             <form action="<?= route_to('workspace.admin.regulations.categories.delete', $cat['id']) ?>" method="post" class="d-inline">
                                 <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-2" title="Hapus"
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-2" title="<?= $isCore ? 'Kategori inti 01–09 tidak dapat dihapus' : 'Hapus' ?>"
+                                        <?= $isCore ? 'disabled' : '' ?>
                                         data-confirm="Hapus kategori &quot;<?= esc($cat['name'], 'attr') ?>&quot;?" data-title="Hapus Kategori" data-type="danger" data-btn-text="Hapus">
                                     <i class="fas fa-trash-alt"></i>
                                 </button>
@@ -98,9 +122,9 @@
 </div>
 
 <!-- Modal Tambah / Ubah Kategori + Upload Cover Kategori -->
-<div class="modal fade" id="wsRegCategoryModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="wsRegCategoryModal" tabindex="-1" aria-labelledby="rcModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
-        <form action="<?= route_to('workspace.admin.regulations.categories.save') ?>" method="post" enctype="multipart/form-data" class="modal-content rounded-4 border-0 shadow">
+        <form action="<?= route_to('workspace.admin.regulations.categories.save') ?>" method="post" enctype="multipart/form-data" class="modal-content border-0 shadow">
             <?= csrf_field() ?>
             <input type="hidden" name="id" id="rcId" value="">
             <div class="modal-header">
@@ -110,6 +134,22 @@
             <div class="modal-body">
                 <div class="row g-3">
                     <div class="col-12 col-md-7">
+                        <div class="row g-2 mb-3">
+                            <div class="col-6 col-sm-4">
+                                <label for="rcCode" class="form-label small fw-bold">Kode (01–09)</label>
+                                <input type="text" name="code" id="rcCode" class="form-control ws-ev-touch-input" maxlength="8" placeholder="01">
+                            </div>
+                            <div class="col-6 col-sm-4">
+                                <label class="form-label small fw-bold">Urutan</label>
+                                <input type="number" name="sort_order" id="rcSortOrder" class="form-control ws-ev-touch-input" min="0" value="0">
+                            </div>
+                            <div class="col-12 col-sm-4 d-flex align-items-end pb-1">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="is_archive_bucket" id="rcArchiveBucket" value="1">
+                                    <label class="form-check-label small fw-bold text-danger" for="rcArchiveBucket">Bucket Arsip</label>
+                                </div>
+                            </div>
+                        </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold">Nama Kategori <span class="text-danger">*</span></label>
                             <input type="text" name="name" id="rcName" class="form-control ws-ev-touch-input" required maxlength="255" placeholder="Contoh: Peraturan Presiden (Perpres)">
@@ -123,7 +163,7 @@
                             <input type="text" name="icon_class" id="rcIconClass" class="form-control ws-ev-touch-input mb-2" value="solar:document-outline">
                             <div class="d-flex flex-wrap gap-1">
                                 <?php foreach (['solar:shield-check-bold-duotone', 'solar:scale-outline', 'solar:book-bookmark-bold-duotone', 'solar:buildings-2-bold-duotone', 'solar:diploma-verified-bold-duotone', 'solar:document-text-bold-duotone', 'solar:folder-with-files-bold-duotone'] as $ic): ?>
-                                    <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2" onclick="document.getElementById('rcIconClass').value='<?= $ic ?>'">
+                                    <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2" aria-label="Pilih ikon <?= esc($ic, 'attr') ?>" onclick="document.getElementById('rcIconClass').value='<?= $ic ?>'">
                                         <iconify-icon icon="<?= $ic ?>"></iconify-icon>
                                     </button>
                                 <?php endforeach; ?>
@@ -140,7 +180,7 @@
                     </div>
 
                     <div class="col-12 col-md-5">
-                        <label class="form-label small fw-bold">Cover Kategori (Rekomendasi 1200x630 / 16:9)</label>
+                        <label class="form-label small fw-bold">Cover Kategori (Otomatis 800x450 / 16:9 Light)</label>
                         <div class="rounded-3 overflow-hidden border bg-light mb-2 d-flex align-items-center justify-content-center" style="aspect-ratio: 16 / 9;">
                             <img id="rcCoverPreview" src="" alt="Preview Cover Kategori" class="w-100 h-100 object-fit-cover d-none">
                             <div id="rcCoverFallback" class="text-center text-muted p-3">
@@ -184,7 +224,11 @@
         var f = covInp.files && covInp.files[0];
         if (!f) return;
         if (f.size > 2 * 1024 * 1024) {
-            alert('Ukuran gambar cover kategori maksimal 2 MB.');
+            if (window.BegawiModal && typeof window.BegawiModal.warning === 'function') {
+                window.BegawiModal.warning('Ukuran gambar cover kategori maksimal 2 MB.', 'Ukuran Terlalu Besar');
+            } else {
+                alert('Ukuran gambar cover kategori maksimal 2 MB.');
+            }
             covInp.value = '';
             return;
         }
@@ -201,6 +245,12 @@
         slugManuallyEdited = !!cat;
         document.getElementById('rcModalTitle').textContent = cat ? 'Ubah Kategori & Cover Regulasi' : 'Tambah Kategori Regulasi Baru';
         document.getElementById('rcId').value = cat ? cat.id : '';
+        document.getElementById('rcCode').value = cat ? (cat.code || '') : '';
+        document.getElementById('rcSortOrder').value = cat ? (cat.sort_order ?? 0) : 0;
+        document.getElementById('rcArchiveBucket').checked = cat ? !!Number(cat.is_archive_bucket) : false;
+        var isCore = !!(cat && Number(cat.is_core));
+        document.getElementById('rcCode').readOnly = isCore;
+        document.getElementById('rcSlug').readOnly = isCore;
         document.getElementById('rcName').value = cat ? (cat.name || '') : '';
         document.getElementById('rcSlug').value = cat ? (cat.slug || '') : '';
         document.getElementById('rcIconClass').value = cat ? (cat.icon_class || 'solar:document-outline') : 'solar:document-outline';

@@ -151,12 +151,12 @@ $bulanIndo = [
                                     Transformasi Digital Terpadu <span>Pengadaan Barang &amp; Jasa</span>
                                 </h1>
                                 <p class="main-slider__text">
-                                    Integrasi Arena Belajar aparatur, repositori dokumen Bunga Rampai, dan pusat regulasi PBJ terpadu.
+                                    Integrasi Arena Belajar aparatur, repositori dokumen Bunga Rampai, dan DIREL PBJ (Direktori Regulasi PBJ) terpadu.
                                 </p>
                             </div>
                             <div class="main-slider__btn-box">
                                 <a href="<?= site_url('regulasi') ?>" class="thm-btn">
-                                    <span class="icon-angles-right"></span>Pusat Regulasi PBJ
+                                    <span class="icon-angles-right"></span>DIREL PBJ
                                 </a>
                                 <a href="<?= site_url('arena-belajar') ?>" class="thm-btn thm-btn-alt">
                                     <span class="icon-angles-right"></span>Arena Belajar
@@ -772,7 +772,7 @@ $bulanIndo = [
     <div class="container">
         <div class="hm-sec-head">
             <div>
-                <h2 class="hm-sec-title">Regulasi &amp; <span>Produk Hukum Terbaru</span></h2>
+                <h2 class="hm-sec-title">DIREL PBJ — <span>Direktori Regulasi &amp; Produk Hukum Terbaru</span></h2>
                 <p class="hm-sec-desc">Arsip resmi peraturan perundang-undangan PBJ terbaru berurutan dari tanggal terbit terkini, siap dibaca dan diunduh.</p>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -787,7 +787,7 @@ $bulanIndo = [
                     </div>
                 <?php endif; ?>
                 <a href="<?= site_url('regulasi') ?>" class="hm-head-action">
-                    <span>Buka Pusat Regulasi</span>
+                    <span>Buka DIREL PBJ</span>
                     <iconify-icon icon="solar:arrow-right-linear"></iconify-icon>
                 </a>
             </div>
@@ -797,7 +797,7 @@ $bulanIndo = [
             <div class="hm-stat-panel text-center py-4">
                 <h3 class="hm-card-title">Belum Ada Dokumen Regulasi</h3>
                 <p class="hm-card-detail mb-3">Repositori produk hukum dan peraturan PBJ akan segera diperbarui.</p>
-                <a href="<?= site_url('regulasi') ?>" class="hm-head-action">Buka Pusat Regulasi</a>
+                <a href="<?= site_url('regulasi') ?>" class="hm-head-action">Buka DIREL PBJ</a>
             </div>
         <?php else: ?>
             <div class="hm-regs-rail" id="regsRail" role="region" aria-label="Daftar Regulasi Terbaru">
@@ -806,8 +806,9 @@ $bulanIndo = [
                     $legalStatus = strtolower((string) ($r['legal_status'] ?? 'active'));
                     $statusInfo = match (true) {
                         in_array($legalStatus, ['active', 'berlaku'], true) => ['dot' => 'is-green', 'tone' => 'evt-gal-card--open', 'txt' => 'Berlaku'],
-                        in_array($legalStatus, ['amended', 'diubah'], true) => ['dot' => 'is-amber', 'tone' => 'evt-gal-card--amber', 'txt' => 'Diubah'],
-                        default => ['dot' => 'is-red', 'tone' => 'evt-gal-card--closed', 'txt' => 'Dicabut'],
+                        in_array($legalStatus, ['amended', 'diubah', 'under_review'], true) => ['dot' => 'is-amber', 'tone' => 'evt-gal-card--amber', 'txt' => $legalStatus === 'under_review' ? 'Dikaji' : 'Diubah'],
+                        $legalStatus === 'not_yet_effective' => ['dot' => 'is-amber', 'tone' => 'evt-gal-card--amber', 'txt' => 'Belum Berlaku'],
+                        default => ['dot' => 'is-red', 'tone' => 'evt-gal-card--closed', 'txt' => \App\Services\Regulation\RegulationService::LEGAL_STATUSES[$legalStatus] ?? 'Dicabut / Arsip'],
                     };
 
                     $regTitle = trim((string) ($r['document_number'] ?? ''));
@@ -959,12 +960,15 @@ $bulanIndo = [
                         default                 => 'Infografik',
                     };
                     $mTitle      = (string) ($m['title'] ?? 'Artikel Grafis PBJ');
+                    $mRatio      = \App\Services\ContentMediaService::normalizeKnowledgeMediaRatio($m['aspect_ratio'] ?? '3:4');
+                    $posterRatioCls = $mRatio === '9:16' ? 'hm-media-poster--9x16' : 'hm-media-poster--3x4';
                     $modalPayload = json_encode([
                         'id'             => (int) ($m['id'] ?? 0),
                         'title'          => $mTitle,
                         'caption'        => $m['caption'] ?? '',
                         'type'           => $mType,
                         'type_label'     => $typeLabel,
+                        'aspect_ratio'   => $mRatio,
                         'date'           => ! empty($m['published_at']) ? date('d M Y', strtotime((string) $m['published_at'])) : 'Terbaru',
                         'location'       => $m['location'] ?? '',
                         'likes_count'    => (int) ($m['likes_count'] ?? 24),
@@ -979,16 +983,17 @@ $bulanIndo = [
                     ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
                 ?>
                     <div class="hm-graphic-slide">
-                        <article class="hm-media-poster"
+                        <article class="hm-media-poster <?= $posterRatioCls ?>"
                                  role="button"
                                  tabindex="0"
                                  data-kr-media="<?= esc((string) $modalPayload, 'attr') ?>"
-                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(typeof openMediaModalFromEl==='function'){openMediaModalFromEl(this,0);}}"
+                                 data-slide-idx="0"
+                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(typeof openMediaModalFromEl==='function'){openMediaModalFromEl(this, Number(this.getAttribute('data-slide-idx')||0));}}"
                                  aria-label="Lihat full view <?= esc($mTitle) ?>">
                             <?php if (! empty($m['preview_url'])): ?>
                                 <img src="<?= esc((string) $m['preview_url'], 'attr') ?>"
                                      alt="<?= esc($m['alt_text'] ?? $mTitle) ?>"
-                                     class="hm-media-poster__img"
+                                     class="hm-media-poster__img kr-card-slide-img"
                                      loading="lazy"
                                      onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
                                 <div class="kr-gal-media--fallback" style="display: none;">
@@ -1009,8 +1014,16 @@ $bulanIndo = [
 
                             <?php if ($slidesCount > 1): ?>
                                 <span class="kr-media-slides-badge" title="<?= $slidesCount ?> Slide Gambar">
-                                    <i class="fas fa-clone"></i> <?= $slidesCount ?>
+                                    <i class="fas fa-clone"></i> <span class="kr-card-slide-cur">1</span>/<?= $slidesCount ?>
                                 </span>
+                                <button type="button" class="kr-card-nav kr-card-nav--prev" onclick="event.stopPropagation();krStepCardSlide(this,-1);" aria-label="Slide Sebelumnya">
+                                    <i class="fas fa-chevron-left"></i>
+                                </button>
+                                <button type="button" class="kr-card-nav kr-card-nav--next" onclick="event.stopPropagation();krStepCardSlide(this,1);" aria-label="Slide Berikutnya">
+                                    <i class="fas fa-chevron-right"></i>
+                                </button>
+                            <?php else: ?>
+                                <span class="kr-media-ratio-badge kr-media-ratio-badge--tr" title="Format ukuran <?= esc($mRatio) ?>"><?= esc($mRatio) ?></span>
                             <?php endif; ?>
 
                             <?php if ($isVideo): ?>
@@ -2323,9 +2336,9 @@ $bulanIndo = [
                 if (Date.now() < suppressClickUntil) return;
                 if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
                 const poster = e.target.closest('.hm-media-poster[data-kr-media]');
-                if (poster && !e.target.closest('a')) {
+                if (poster && !e.target.closest('a, button')) {
                     if (typeof window.openMediaModalFromEl === 'function') {
-                        window.openMediaModalFromEl(poster, 0);
+                        window.openMediaModalFromEl(poster, Number(poster.getAttribute('data-slide-idx') || 0));
                     }
                     return;
                 }

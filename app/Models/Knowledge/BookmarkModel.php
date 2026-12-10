@@ -165,7 +165,12 @@ class BookmarkModel extends Model
                 foreach ($rows as $r) { $map[(int) $r['id']] = $r['title']; }
                 break;
             case 'regulation':
-                $rows = $this->db->table('regulations')->select('id, title')->whereIn('id', $ids)->get()->getResultArray();
+                $rows = $this->db->table('regulations')
+                    ->select('id, title')
+                    ->whereIn('id', $ids)
+                    ->where('deleted_at', null)
+                    ->where('workflow_status', 'published')
+                    ->get()->getResultArray();
                 foreach ($rows as $r) { $map[(int) $r['id']] = $r['title']; }
                 break;
             case 'news':
@@ -183,7 +188,7 @@ class BookmarkModel extends Model
     /**
      * Resolve route tujuan untuk link bookmark dari grouping menggunakan slug/anchor valid.
      */
-    public static function routeFor(string $type, int $resourceId): ?string
+    public static function routeFor(string $type, int $resourceId, bool $preferWorkspace = false): ?string
     {
         $db = db_connect();
         switch ($type) {
@@ -210,8 +215,18 @@ class BookmarkModel extends Model
                 $row = $db->table('learning_classes')->select('code, id')->where('id', $resourceId)->get()->getRowArray();
                 return site_url('arena-belajar/kelas/' . (! empty($row['code']) ? $row['code'] : $resourceId));
             case 'regulation':
-                $row = $db->table('regulations')->select('slug')->where('id', $resourceId)->get()->getRowArray();
-                return site_url('regulasi/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));
+                $row = $db->table('regulations')
+                    ->select('slug, visibility, workflow_status, deleted_at')
+                    ->where('id', $resourceId)
+                    ->get()->getRowArray();
+                if (! $row || ! empty($row['deleted_at']) || ($row['workflow_status'] ?? '') !== 'published') {
+                    return $preferWorkspace ? route_to('workspace.regulations') : site_url('regulasi');
+                }
+                $slug = ! empty($row['slug']) ? $row['slug'] : (string) $resourceId;
+                if ($preferWorkspace || (! empty($row['visibility']) && $row['visibility'] !== 'public')) {
+                    return site_url('workspace/regulasi/' . $slug);
+                }
+                return site_url('regulasi/' . $slug);
             case 'news':
                 $row = $db->table('news')->select('slug')->where('id', $resourceId)->get()->getRowArray();
                 return site_url('berita/' . (! empty($row['slug']) ? $row['slug'] : $resourceId));

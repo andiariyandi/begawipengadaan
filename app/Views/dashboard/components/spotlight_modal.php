@@ -78,20 +78,19 @@ document.addEventListener('DOMContentLoaded', function () {
     const adminCatalog = [
         // Aksi Cepat (Quick Actions)
         { title: 'Tambah Pengguna Baru', category: 'Aksi Cepat', icon: 'solar:user-plus-bold', url: '<?= site_url('dashboard/akses/pengguna/tambah') ?>', desc: 'Daftarkan akun pengguna ASN, Penyedia, atau Pegawai' },
-        { title: 'Buat Kelas Pembelajaran Baru', category: 'Aksi Cepat', icon: 'solar:book-2-bold', url: '<?= site_url('dashboard/pembelajaran/kelas/tambah') ?>', desc: 'Buka angkatan / batch kelas pelatihan PBJ' },
-        { title: 'Buat Event & Agenda Baru', category: 'Aksi Cepat', icon: 'solar:calendar-add-bold', url: '<?= site_url('dashboard/komunikasi/event-agenda/tambah') ?>', desc: 'Rancang bimtek, workshop, atau sosialisasi PBJ' },
-        { title: 'Unggah Dokumen Regulasi', category: 'Aksi Cepat', icon: 'solar:document-add-bold', url: '<?= site_url('dashboard/regulasi/dokumen/tambah') ?>', desc: 'Publikasi Perpres, Perlem, atau SK PBJ Lampung' },
+        { title: 'Buat Kelas Pembelajaran Baru', category: 'Aksi Cepat', icon: 'solar:book-2-bold', url: '<?= route_to('workspace.admin.learning.classes.create') ?>', desc: 'Buka angkatan / batch kelas pelatihan PBJ' },
+        { title: 'Buat Event & Agenda Baru', category: 'Aksi Cepat', icon: 'solar:calendar-add-bold', url: '<?= route_to('workspace.admin.events.create') ?>', desc: 'Rancang bimtek, workshop, atau sosialisasi PBJ' },
+        { title: 'Unggah Dokumen Regulasi', category: 'Aksi Cepat', icon: 'solar:document-add-bold', url: '<?= route_to('workspace.admin.regulations.create') ?>', desc: 'Publikasi Perpres, Perlem, atau SK PBJ Lampung' },
         { title: 'Buat Popup Pengumuman', category: 'Aksi Cepat', icon: 'solar:bell-bing-bold', url: '<?= site_url('dashboard/landing/pengumuman') ?>', desc: 'Atur pesan pengumuman modal di halaman publik' },
         { title: 'Buka Ruang Kerja (Workspace)', category: 'Aplikasi', icon: 'solar:laptop-minimalistic-bold', url: '<?= site_url('workspace') ?>', desc: 'Beralih ke antarmuka ruang belajar/kerja operasional' },
         { title: 'Kunjungi Portal Publik', category: 'Aplikasi', icon: 'solar:globe-bold', url: '<?= site_url('/') ?>', desc: 'Buka halaman depan landing page BegawiPengadaan' },
 
         // Utama
         { title: 'Dashboard Utama', category: 'Utama', icon: 'solar:home-smile-angle-outline', url: '<?= site_url('dashboard') ?>', desc: 'Beranda eksekutif, KPI platform, dan analitik 7 pilar Begawi' },
-        { title: 'Antrean Persetujuan', category: 'Utama', icon: 'solar:clock-circle-outline', url: '<?= site_url('dashboard/sistem/approval') ?>', desc: 'Pusat persetujuan registrasi akun dan permohonan berkas' },
         { title: 'Audit Trail & Aktivitas', category: 'Utama', icon: 'solar:history-2-outline', url: '<?= site_url('dashboard/sistem/audit-trail') ?>', desc: 'Log aktivitas pengguna dan rekaman jejak keamanan sistem' },
 
         // Kelola Landing Page
-        { title: 'Pusat Carousel & Sorotan', category: 'Landing Page', icon: 'solar:star-fall-outline', url: '<?= site_url('dashboard/landing/sorotan-carousel') ?>', desc: 'Manajemen konten unggulan slider hero 5 modul' },
+        { title: 'Item Unggulan & Hero Berita', category: 'Landing Page', icon: 'solar:star-fall-outline', url: '<?= route_to('workspace.admin.landing.spotlight') ?>', desc: 'Manajemen item unggulan dan hero carousel Berita PBJ' },
         { title: 'Slider & Hero Beranda', category: 'Landing Page', icon: 'solar:slider-vertical-outline', url: '<?= site_url('dashboard/landing/slider') ?>', desc: 'Banner slider utama halaman depan' },
         { title: 'Popup Pengumuman', category: 'Landing Page', icon: 'solar:bell-bing-outline', url: '<?= site_url('dashboard/landing/pengumuman') ?>', desc: 'Konfigurasi popup pengumuman publik' },
         { title: 'Profil & Nilai PATIK', category: 'Landing Page', icon: 'solar:buildings-outline', url: '<?= site_url('dashboard/landing/profil-lembaga') ?>', desc: 'Visi, misi, dan pilar kebudayaan kerja PBJ' },
@@ -106,52 +105,36 @@ document.addEventListener('DOMContentLoaded', function () {
         { title: 'Daftar Pengguna', category: 'Manajemen Akses', icon: 'solar:users-group-two-rounded-outline', url: '<?= site_url('dashboard/akses/pengguna') ?>', desc: 'Kelola akun ASN, Penyedia, Admin, dan Trainer' },
         { title: 'Verifikasi Profil', category: 'Manajemen Akses', icon: 'solar:user-check-rounded-outline', url: '<?= site_url('dashboard/akses/verifikasi-profil') ?>', desc: 'Tinjau permohonan aktivasi akun baru' },
         { title: 'Perubahan Profil', category: 'Manajemen Akses', icon: 'solar:user-id-outline', url: '<?= site_url('dashboard/akses/permohonan-perubahan-profil') ?>', desc: 'Verifikasi perubahan instansi, NIP, atau identitas' },
-        { title: 'Role dan Permission', category: 'Manajemen Akses', icon: 'solar:shield-check-outline', url: '<?= site_url('dashboard/akses/role') ?>', desc: 'Hak akses peran Super Admin, Operator, dll' },
+        { title: 'Role dan Permission', category: 'Manajemen Akses', icon: 'solar:shield-check-outline', url: '<?= site_url('dashboard/akses/role') ?>', desc: 'Hak akses peran Super Admin, Administrator, Admin Partikel & Trainer' },
         { title: 'Permohonan Role', category: 'Manajemen Akses', icon: 'solar:key-outline', url: '<?= site_url('dashboard/akses/permohonan-role') ?>', desc: 'Pengajuan hak akses peran tambahan' },
         { title: 'Unit Organisasi (OPD)', category: 'Manajemen Akses', icon: 'solar:buildings-2-outline', url: '<?= site_url('dashboard/akses/unit-organisasi') ?>', desc: 'Hierarki OPD, biro, dinas, dan badan Pemprov' },
         { title: 'Peran Pengadaan', category: 'Manajemen Akses', icon: 'solar:diploma-verified-outline', url: '<?= site_url('dashboard/akses/peran-pengadaan') ?>', desc: 'Klasifikasi PA, KPA, PPK, Pejabat Pengadaan, Pokja' },
 
-        // Arena Belajar
-        { title: 'Overview Pembelajaran', category: 'Arena Belajar', icon: 'solar:book-2-outline', url: '<?= site_url('dashboard/pembelajaran') ?>', desc: 'Statistik kurikulum, kelulusan, dan kelas berjalan' },
-        { title: 'Program Pembelajaran', category: 'Arena Belajar', icon: 'solar:notebook-outline', url: '<?= site_url('dashboard/pembelajaran/program') ?>', desc: 'Master program diklat / bimtek pengadaan' },
-        { title: 'Course / Kursus PBJ', category: 'Arena Belajar', icon: 'solar:folder-with-files-outline', url: '<?= site_url('dashboard/pembelajaran/course') ?>', desc: 'Struktur modul, silabus, dan materi kursus' },
-        { title: 'Kelas & Batch Pelatihan', category: 'Arena Belajar', icon: 'solar:square-academic-cap-outline', url: '<?= site_url('dashboard/pembelajaran/kelas') ?>', desc: 'Angkatan kelas, tanggal mulai-selesai, dan kuota' },
-        { title: 'Penugasan Trainer', category: 'Arena Belajar', icon: 'solar:user-speak-outline', url: '<?= site_url('dashboard/pembelajaran/trainer') ?>', desc: 'Penetapan instruktur pengajar pada tiap kelas' },
-        { title: 'Peserta & Enrollment', category: 'Arena Belajar', icon: 'solar:user-plus-rounded-outline', url: '<?= site_url('dashboard/pembelajaran/enrollment') ?>', desc: 'Daftar peserta terdaftar dan progres belajar' },
-        { title: 'Manajemen Kurikulum', category: 'Arena Belajar', icon: 'solar:document-medicine-outline', url: '<?= site_url('dashboard/pembelajaran/kurikulum') ?>', desc: 'Materi pelajaran, lampiran PDF, dan durasi' },
-        { title: 'Assessment & Ujian', category: 'Arena Belajar', icon: 'solar:clipboard-check-outline', url: '<?= site_url('dashboard/pembelajaran/assessment') ?>', desc: 'Pre-test, kuis modul, tugas praktik, dan post-test' },
-        { title: 'Progres Pembelajaran', category: 'Arena Belajar', icon: 'solar:chart-2-outline', url: '<?= site_url('dashboard/pembelajaran/progres') ?>', desc: 'Monitoring capaian belajar per peserta' },
-        { title: 'Kelayakan Sertifikat Belajar', category: 'Arena Belajar', icon: 'solar:medal-ribbons-star-outline', url: '<?= site_url('dashboard/pembelajaran/kelayakan-sertifikat') ?>', desc: 'Antrean peserta yang lulus passing grade' },
-        { title: 'Laporan Pembelajaran Detail', category: 'Arena Belajar', icon: 'solar:chart-square-outline', url: '<?= site_url('dashboard/pembelajaran/laporan') ?>', desc: 'Rekapitulasi nilai dan metrik kelulusan' },
+        // Arena Belajar (Workspace Studio)
+        { title: 'Overview Pembelajaran', category: 'Arena Belajar', icon: 'solar:book-2-outline', url: '<?= route_to('workspace.admin.learning') ?>', desc: 'Statistik kurikulum, kelulusan, dan kelas berjalan' },
+        { title: 'Program Pembelajaran', category: 'Arena Belajar', icon: 'solar:notebook-outline', url: '<?= route_to('workspace.admin.learning.programs') ?>', desc: 'Master program diklat / bimtek pengadaan' },
+        { title: 'Course / Kursus PBJ', category: 'Arena Belajar', icon: 'solar:folder-with-files-outline', url: '<?= route_to('workspace.admin.learning.courses') ?>', desc: 'Struktur modul, silabus, dan materi kursus' },
+        { title: 'Kelas & Batch Pelatihan', category: 'Arena Belajar', icon: 'solar:square-academic-cap-outline', url: '<?= route_to('workspace.admin.learning.classes') ?>', desc: 'Angkatan kelas, tanggal mulai-selesai, trainer, peserta & kurikulum' },
 
-        // Bunga Rampai
-        { title: 'Overview Bunga Rampai', category: 'Bunga Rampai', icon: 'solar:document-text-outline', url: '<?= site_url('dashboard/bunga-rampai') ?>', desc: 'Ringkasan literatur, artikel, dan materi edukasi' },
-        { title: 'Artikel PBJ', category: 'Bunga Rampai', icon: 'solar:notes-outline', url: '<?= site_url('dashboard/bunga-rampai/artikel') ?>', desc: 'Kumpulan artikel dan telaah pengadaan' },
-        { title: 'Tanya Jawab (FAQ)', category: 'Bunga Rampai', icon: 'solar:question-circle-outline', url: '<?= site_url('dashboard/bunga-rampai/faq') ?>', desc: 'Daftar tanya jawab umum seputar PBJ' },
-        { title: 'Studi Kasus PBJ', category: 'Bunga Rampai', icon: 'solar:case-outline', url: '<?= site_url('dashboard/bunga-rampai/studi-kasus') ?>', desc: 'Pembelajaran dari kasus pengadaan riil' },
-        { title: 'Template Dokumen', category: 'Bunga Rampai', icon: 'solar:file-download-outline', url: '<?= site_url('dashboard/bunga-rampai/template-dokumen') ?>', desc: 'Format standar HPS, KAK, rancangan kontrak' },
-        { title: 'Media & Infografik', category: 'Bunga Rampai', icon: 'solar:gallery-wide-outline', url: '<?= site_url('dashboard/bunga-rampai/media') ?>', desc: 'Infografik alur dan panduan visual PBJ' },
-        { title: 'Video Edukasi PBJ', category: 'Bunga Rampai', icon: 'solar:video-library-outline', url: '<?= site_url('dashboard/bunga-rampai/video') ?>', desc: 'Rekaman seminar dan panduan video' },
-        { title: 'Galeri Kegiatan', category: 'Bunga Rampai', icon: 'solar:camera-outline', url: '<?= site_url('dashboard/bunga-rampai/galeri') ?>', desc: 'Dokumentasi foto kegiatan Biro PBJ' },
-        { title: 'Kategori Konten', category: 'Bunga Rampai', icon: 'solar:folder-favourite-bookmark-outline', url: '<?= site_url('dashboard/bunga-rampai/kategori') ?>', desc: 'Kategori rubrik literasi pengadaan' },
-        { title: 'Tagar & Topik', category: 'Bunga Rampai', icon: 'solar:hashtag-outline', url: '<?= site_url('dashboard/bunga-rampai/tag') ?>', desc: 'Topik bahasan kata kunci artikel' },
+        // Bunga Rampai (Workspace Studio)
+        { title: 'Studio Bunga Rampai', category: 'Bunga Rampai', icon: 'solar:document-text-outline', url: '<?= route_to('workspace.admin.knowledge') ?>', desc: 'Ringkasan artikel, tanya jawab, studi kasus & template' },
+        { title: 'Media & Galeri Bunga Rampai', category: 'Bunga Rampai', icon: 'solar:gallery-wide-outline', url: '<?= route_to('workspace.admin.knowledge.media') ?>', desc: 'Infografik, video edukasi & dokumentasi visual PBJ' },
+        { title: 'Kategori Bunga Rampai', category: 'Bunga Rampai', icon: 'solar:folder-favourite-bookmark-outline', url: '<?= route_to('workspace.admin.knowledge.categories') ?>', desc: 'Kategori rubrik literasi pengadaan' },
+        { title: 'Tagar & Topik', category: 'Bunga Rampai', icon: 'solar:hashtag-outline', url: '<?= route_to('workspace.admin.knowledge.tags') ?>', desc: 'Topik bahasan kata kunci artikel' },
 
-        // Regulasi PBJ
-        { title: 'Daftar Regulasi PBJ', category: 'Regulasi', icon: 'solar:clipboard-text-outline', url: '<?= site_url('dashboard/regulasi/dokumen') ?>', desc: 'Database produk hukum pengadaan barang/jasa' },
-        { title: 'Kategori Regulasi', category: 'Regulasi', icon: 'solar:folder-outline', url: '<?= site_url('dashboard/regulasi/kategori') ?>', desc: 'Undang-undang, Perpres, Perlem, Pergub, Kepgub' },
-        { title: 'Versi Dokumen Regulasi', category: 'Regulasi', icon: 'solar:file-corrupted-outline', url: '<?= site_url('dashboard/regulasi/versi') ?>', desc: 'Riwayat amandemen dan pembaruan dokumen' },
-        { title: 'Relasi Regulasi', category: 'Regulasi', icon: 'solar:link-broken-minimalistic-outline', url: '<?= site_url('dashboard/regulasi/relasi') ?>', desc: 'Status mencabut, mengubah, atau diubah' },
-        { title: 'Tahapan PBJ', category: 'Regulasi', icon: 'solar:sort-by-time-outline', url: '<?= site_url('dashboard/regulasi/tahapan-pbj') ?>', desc: 'Perencanaan, Persiapan, Pemilihan, Pelaksanaan' },
-        { title: 'Kompetensi Terkait Regulasi', category: 'Regulasi', icon: 'solar:medal-star-outline', url: '<?= site_url('dashboard/regulasi/kompetensi-terkait') ?>', desc: 'Pemetaan pasal terhadap standar kompetensi' },
-        { title: 'Log Unduh Regulasi', category: 'Regulasi', icon: 'solar:download-minimalistic-outline', url: '<?= site_url('dashboard/regulasi/log-download') ?>', desc: 'Statistik pengunduhan dokumen hukum oleh publik' },
+        // Regulasi PBJ (Workspace Studio)
+        { title: 'Daftar Regulasi PBJ', category: 'Regulasi', icon: 'solar:clipboard-text-outline', url: '<?= route_to('workspace.admin.regulations') ?>', desc: 'Database produk hukum pengadaan barang/jasa' },
+        { title: 'Kategori & Cover Regulasi', category: 'Regulasi', icon: 'solar:folder-outline', url: '<?= route_to('workspace.admin.regulations.categories') ?>', desc: 'Kategori 01–09 beserta cover resmi regulasi' },
+        { title: 'Relasi Silsilah Regulasi', category: 'Regulasi', icon: 'solar:link-broken-minimalistic-outline', url: '<?= route_to('workspace.admin.regulations.relations') ?>', desc: 'Status mencabut, mengubah, atau diubah' },
+        { title: 'Tahapan PBJ (12 Siklus)', category: 'Regulasi', icon: 'solar:sort-by-time-outline', url: '<?= route_to('workspace.admin.regulations.stages') ?>', desc: 'Perencanaan, Persiapan, Pemilihan, Pelaksanaan' },
+        { title: 'Pemantauan & Laporan Regulasi', category: 'Regulasi', icon: 'solar:clipboard-check-outline', url: '<?= route_to('workspace.admin.regulations.monitoring') ?>', desc: 'Verifikasi sumber DIREL PBJ dan ekspor Excel/PDF' },
+        { title: 'Kompetensi Terkait Regulasi', category: 'Regulasi', icon: 'solar:medal-star-outline', url: '<?= route_to('workspace.admin.regulations.competencies') ?>', desc: 'Pemetaan pasal terhadap standar kompetensi' },
+        { title: 'Log Unduh Regulasi', category: 'Regulasi', icon: 'solar:download-minimalistic-outline', url: '<?= route_to('workspace.admin.regulations.download-logs') ?>', desc: 'Statistik pengunduhan dokumen hukum oleh publik' },
 
         // Komunikasi
-        { title: 'Berita & Siaran Pers', category: 'Komunikasi', icon: 'solar:letter-opened-outline', url: '<?= site_url('dashboard/komunikasi/berita') ?>', desc: 'Warta kegiatan dan pengumuman Biro PBJ' },
-        { title: 'Kategori Berita', category: 'Komunikasi', icon: 'solar:folder-2-outline', url: '<?= site_url('dashboard/komunikasi/kategori-berita') ?>', desc: 'Klasifikasi pos warta pengadaan' },
-        { title: 'Event dan Agenda PBJ', category: 'Komunikasi', icon: 'solar:calendar-date-outline', url: '<?= site_url('dashboard/komunikasi/event-agenda') ?>', desc: 'Kalender bimtek, sosialisasi, dan webinar' },
-        { title: 'Registrasi Peserta Event', category: 'Komunikasi', icon: 'solar:user-id-outline', url: '<?= site_url('dashboard/komunikasi/registrasi-event') ?>', desc: 'Daftar pemohon kepesertaan acara' },
-        { title: 'Presensi & Kehadiran Event', category: 'Komunikasi', icon: 'solar:check-read-outline', url: '<?= site_url('dashboard/komunikasi/kehadiran') ?>', desc: 'Verifikasi check-in dan tanda tangan hadir' },
-        { title: 'Waitlist dan Pembatalan', category: 'Komunikasi', icon: 'solar:clock-circle-outline', url: '<?= site_url('dashboard/komunikasi/waitlist-pembatalan') ?>', desc: 'Antrean kuota cadangan dan pembatalan tiket' },
+        { title: 'Berita & Siaran Pers', category: 'Komunikasi', icon: 'solar:letter-opened-outline', url: '<?= route_to('workspace.admin.news') ?>', desc: 'Warta kegiatan dan pengumuman Biro PBJ' },
+        { title: 'Kategori Berita', category: 'Komunikasi', icon: 'solar:folder-2-outline', url: '<?= route_to('workspace.admin.news.categories') ?>', desc: 'Klasifikasi pos warta pengadaan' },
+        { title: 'Event dan Agenda PBJ', category: 'Komunikasi', icon: 'solar:calendar-date-outline', url: '<?= route_to('workspace.admin.events') ?>', desc: 'Kalender bimtek, sosialisasi, roster peserta & presensi event' },
         { title: 'Pesan Masuk (Inbox Helpdesk)', category: 'Komunikasi', icon: 'solar:inbox-line-outline', url: '<?= site_url('dashboard/komunikasi/pesan-masuk') ?>', desc: 'Tiket pertanyaan dan permohonan dari masyarakat' },
         { title: 'Widget Bantuan WhatsApp', category: 'Komunikasi', icon: 'solar:chat-round-call-outline', url: '<?= site_url('dashboard/komunikasi/whatsapp-widget') ?>', desc: 'Pengaturan nomor kontak administrator helpdesk live' },
         { title: 'Pelanggan Newsletter', category: 'Komunikasi', icon: 'solar:mailbox-outline', url: '<?= site_url('dashboard/komunikasi/newsletter') ?>', desc: 'Daftar email pelanggan buletin berita PBJ' },
@@ -160,7 +143,6 @@ document.addEventListener('DOMContentLoaded', function () {
         { title: 'Overview Sertifikat', category: 'Sertifikat', icon: 'solar:medal-ribbons-star-outline', url: '<?= site_url('dashboard/sertifikat') ?>', desc: 'Statistik penerbitan sertifikat digital PBJ' },
         { title: 'Sertifikat Pembelajaran', category: 'Sertifikat', icon: 'solar:diploma-outline', url: '<?= site_url('dashboard/sertifikat/learning') ?>', desc: 'Sertifikat kelulusan kelas diklat' },
         { title: 'Sertifikat Event / Bimtek', category: 'Sertifikat', icon: 'solar:cup-star-outline', url: '<?= site_url('dashboard/sertifikat/event') ?>', desc: 'Sertifikat kepesertaan seminar dan workshop' },
-        { title: 'Antrean Persetujuan Sertifikat', category: 'Sertifikat', icon: 'solar:check-circle-bold', url: '<?= site_url('dashboard/sertifikat/approval') ?>', desc: 'Verifikasi dan penandatanganan elektronik sertifikat' },
         { title: 'Batch Generation Sertifikat', category: 'Sertifikat', icon: 'solar:layers-minimalistic-outline', url: '<?= site_url('dashboard/sertifikat/batch') ?>', desc: 'Penerbitan nomor dan QR code sertifikat massal' },
         { title: 'Template Sertifikat', category: 'Sertifikat', icon: 'solar:palette-outline', url: '<?= site_url('dashboard/sertifikat/template') ?>', desc: 'Desain format sertifikat program, course, dan kelas' },
         { title: 'Verifikasi Sertifikat Online', category: 'Sertifikat', icon: 'solar:qr-code-outline', url: '<?= site_url('dashboard/sertifikat/verifikasi') ?>', desc: 'Uji validasi token QR code keaslian sertifikat' },
@@ -187,7 +169,6 @@ document.addEventListener('DOMContentLoaded', function () {
         { title: 'Survei Kepuasan Masyarakat (IKM)', category: 'Survei', icon: 'solar:like-outline', url: '<?= site_url('dashboard/survei-kepuasan') ?>', desc: 'Evaluasi kepuasan layanan dan skor mutu' },
 
         // Sistem
-        { title: 'Antrean Persetujuan Sistem', category: 'Sistem', icon: 'solar:check-read-outline', url: '<?= site_url('dashboard/sistem/approval') ?>', desc: 'Approval sentral permohonan berkas dan profil' },
         { title: 'Audit Trail Aktivitas', category: 'Sistem', icon: 'solar:shield-warning-outline', url: '<?= site_url('dashboard/sistem/audit-trail') ?>', desc: 'Log lengkap aksi administrator untuk kepatuhan' },
         { title: 'Log & Siaran Notifikasi', category: 'Sistem', icon: 'solar:bell-outline', url: '<?= site_url('dashboard/sistem/notifikasi') ?>', desc: 'Kirim pengumuman broadcast in-app ke pengguna' },
         { title: 'Pusat Pengaturan Sistem', category: 'Sistem', icon: 'solar:settings-outline', url: '<?= site_url('dashboard/sistem/pengaturan') ?>', desc: '12 Kategori pengaturan global platform' },

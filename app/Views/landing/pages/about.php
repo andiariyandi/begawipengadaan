@@ -223,7 +223,7 @@ $aboutPatik   = array_values(array_filter($featureHighlights, static fn($h) => (
                     $defaultPillars = [
                         ['01', 'fa-graduation-cap', '#eff6ff', '#0c5aa6', 'Arena Belajar LMS', 'Pusat pelatihan berjenjang, kelas interaktif, kuis evaluasi, dan sertifikat kelulusan resmi.', 'arena-belajar', 'Buka Arena Belajar'],
                         ['02', 'fa-book-open', '#fef3c7', '#d97706', 'Bunga Rampai PBJ', 'Repositori artikel kajian, multimedia edukasi, studi kasus lapangan, template dokumen, dan FAQ.', 'bunga-rampai', 'Akses Bunga Rampai'],
-                        ['03', 'fa-balance-scale', '#e0f2fe', '#0284c7', 'Pusat Regulasi PBJ', 'Kompilasi Perpres, PerLKPP, Perda, dan Pergub dengan riwayat versi & status hukum.', 'regulasi', 'Cari Regulasi'],
+                        ['03', 'fa-balance-scale', '#e0f2fe', '#0284c7', 'DIREL PBJ (Direktori Regulasi PBJ)', 'Kompilasi Perpres, PerLKPP, Perda, dan Pergub dengan riwayat versi & status hukum.', 'regulasi', 'Buka DIREL PBJ'],
                         ['04', 'fa-certificate', '#dcfce7', '#15803d', 'Verifikasi Sertifikat', 'Pembuktian keabsahan sertifikat berbasis kriptografi SHA-256 dan QR-Code anti-pemalsuan.', 'verifikasi-sertifikat', 'Verifikasi Sertifikat'],
                         ['05', 'fa-chart-pie', '#f3e8ff', '#7e22ce', 'Statistik & IKM Publik', 'Data terbuka partisipasi pembelajaran, regulasi, serta Indeks Kepuasan Masyarakat real-time.', 'statistik', 'Lihat Statistik'],
                     ];

@@ -67,14 +67,14 @@ class AdminShellTest extends BaseCommand
         // 4. Uji Quick Action Bar pada Beranda Ringkasan
         $homeFile = APPPATH . 'Views/dashboard/home/index.php';
         $homeContent = file_get_contents($homeFile);
-        $hasQuickAction = strpos($homeContent, '<!-- Quick Action Bar -->') !== false;
+        $hasQuickAction = strpos($homeContent, 'Aksi Cepat Administrator') !== false;
         $hasAddUser     = strpos($homeContent, "site_url('dashboard/akses/pengguna/tambah')") !== false;
-        $hasAddClass    = strpos($homeContent, "site_url('dashboard/pembelajaran/kelas/tambah')") !== false;
-        $hasAddEvent    = strpos($homeContent, "site_url('dashboard/komunikasi/event-agenda/tambah')") !== false;
-        $hasAddReg      = strpos($homeContent, "site_url('dashboard/regulasi/dokumen/tambah')") !== false;
+        $hasAddClass    = strpos($homeContent, "route_to('workspace.admin.learning.classes.create')") !== false;
+        $hasAddEvent    = strpos($homeContent, "route_to('workspace.admin.events.create')") !== false;
+        $hasAddReg      = strpos($homeContent, "route_to('workspace.admin.regulations.create')") !== false;
 
         if ($hasQuickAction && $hasAddUser && $hasAddClass && $hasAddEvent && $hasAddReg) {
-            CLI::write(" [PASS] Halaman Ringkasan Dashboard memiliki Quick Action Bar lengkap (+Pengguna, +Kelas, +Event, +Regulasi, +Pengumuman)", 'green');
+            CLI::write(" [PASS] Halaman Ringkasan Dashboard memiliki Quick Action Bar lengkap (+Pengguna & pintasan Studio Workspace)", 'green');
             $passed++;
         } else {
             CLI::error(" [FAIL] Quick Action Bar pada index.php belum lengkap");
@@ -93,7 +93,7 @@ class AdminShellTest extends BaseCommand
             $controller = new \App\Controllers\Admin\DashboardController();
             $output = $controller->index();
             $renderHasSpotlight   = strpos($output, 'id="adminSpotlightModal"') !== false;
-            $renderHasQuickAction = strpos($output, 'Aksi Cepat:') !== false;
+            $renderHasQuickAction = strpos($output, 'Aksi Cepat Administrator') !== false;
 
             if ($renderHasSpotlight && $renderHasQuickAction) {
                 CLI::write(" [PASS] DashboardController::index() berhasil merender HTML dengan Spotlight Modal & Quick Action Bar utuh", 'green');

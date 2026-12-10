@@ -8,13 +8,13 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 /**
  * Gate untuk route group Workspace (workspace, workspace/peserta, workspace/trainer,
- * workspace/operator, workspace/admin).
+ * workspace/admin).
  *
  * Mengamankan:
  * - session login valid
  * - real-time database check: users.account_status = 'active'
  * - real-time refresh role dari database (user_roles + roles)
- * - isolasi sub-grup URL (operator, trainer, admin)
+ * - isolasi sub-grup URL (trainer, admin, admin_* partikel)
  */
 class WorkspaceAuthFilter implements FilterInterface
 {
@@ -65,12 +65,12 @@ class WorkspaceAuthFilter implements FilterInterface
                 ->with('error', 'Sesi Anda telah berakhir karena pembaruan keamanan akun. Silakan masuk kembali.');
         }
 
-        // Real-time synchronization of roles dari database (fail-closed single source of truth)
+        // Real-time synchronization of roles & permissions dari database (fail-closed single source of truth)
         $userRoles = $db->table('user_roles ur')
             ->join('roles r', 'r.id = ur.role_id')
             ->where('ur.user_id', $userId)
             ->where('ur.status', 'active')
-            ->select('r.key')
+            ->select('r.id AS role_id, r.key')
             ->get()->getResultArray();
 
         $dbRoles = array_unique(array_filter(array_column($userRoles, 'key')));
@@ -89,7 +89,22 @@ class WorkspaceAuthFilter implements FilterInterface
                 ->with('error', 'Akun Anda tidak memiliki peran aktif. Silakan hubungi administrator.');
         }
 
+        $roleIds = array_values(array_unique(array_filter(array_map(
+            static fn ($r): int => (int) ($r['role_id'] ?? 0),
+            $userRoles
+        ))));
+        $dbPermissions = [];
+        if ($roleIds !== [] && $db->tableExists('role_permissions') && $db->tableExists('permissions')) {
+            $permRows = $db->table('role_permissions rp')
+                ->join('permissions p', 'p.id = rp.permission_id')
+                ->whereIn('rp.role_id', $roleIds)
+                ->select('p.key')
+                ->get()->getResultArray();
+            $dbPermissions = array_values(array_unique(array_filter(array_column($permRows, 'key'))));
+        }
+
         session()->set('roles', $effectiveRoles);
+        session()->set('permissions', $dbPermissions);
         session()->set('account_status', $user['account_status']);
 
         // Enforce URL sub-group role isolation
@@ -98,43 +113,33 @@ class WorkspaceAuthFilter implements FilterInterface
         $path = trim($uri->getPath(), '/');
         $path = preg_replace('#^index\.php/?#', '', $path) ?? $path;
 
-        // 1. /workspace/operator/* (Operator, Administrator, Super Administrator, serta peran modular admin_{...})
-        if (str_starts_with($path, 'workspace/operator')) {
-            $allowed = ['operator', 'administrator', 'super_administrator'];
-            $hasPrefixAdmin = false;
-            foreach ($effectiveRoles as $r) {
-                if (str_starts_with(strtolower(trim((string) $r)), 'admin_')) {
-                    $hasPrefixAdmin = true;
-                    break;
+        // 1. /workspace/trainer/* (Pengajar pada kelas ditugaskan & Full Admin)
+        if (str_starts_with($path, 'workspace/trainer')) {
+            $allowed = ['trainer', 'instructor', 'administrator', 'super_administrator'];
+            if (empty(array_intersect($allowed, $effectiveRoles))) {
+                return redirect()->to(site_url('workspace'))
+                    ->with('error', 'Akses ditolak: Anda tidak memiliki wewenang Pengajar (Trainer).');
+            }
+        }
+
+        // 2. /workspace/admin/* (Full Admin + Admin Partikel admin_* sesuai modul Studio masing-masing)
+        if (str_starts_with($path, 'workspace/admin')) {
+            $authService = new \App\Services\Identity\AuthorizationService();
+            if ($path === 'workspace/admin' && ! $authService->isFullAdmin($effectiveRoles)) {
+                $particleTarget = $authService->getFirstAllowedWorkspaceAdminRoute($effectiveRoles, $dbPermissions);
+                if ($particleTarget !== null && $particleTarget !== 'workspace/admin') {
+                    return redirect()->to(site_url($particleTarget));
                 }
             }
-            if (empty(array_intersect($allowed, $effectiveRoles)) && ! $hasPrefixAdmin) {
+            if (! $authService->canAccessWorkspaceAdminPath($path, $effectiveRoles, $dbPermissions)) {
                 return redirect()->to(site_url('workspace'))
-                    ->with('error', 'Akses ditolak: Anda tidak memiliki wewenang Operator / Pengelola.');
+                    ->with('error', 'Akses ditolak: Anda tidak memiliki wewenang untuk modul Studio Admin tersebut.');
             }
         }
 
-        // 2. /workspace/trainer/* (Pengajar, Asisten Trainer/Operator pada kelas ditugaskan, serta Admin Pembelajaran)
-        if (str_starts_with($path, 'workspace/trainer')) {
-            $allowed = ['trainer', 'operator', 'administrator', 'super_administrator', 'admin_arenabelajar'];
-            if (empty(array_intersect($allowed, $effectiveRoles))) {
-                return redirect()->to(site_url('workspace'))
-                    ->with('error', 'Akses ditolak: Anda tidak memiliki wewenang Pengajar / Asisten Trainer.');
-            }
-        }
-
-        // 3. /workspace/admin/*
-        if (str_starts_with($path, 'workspace/admin')) {
-            $allowed = ['administrator', 'super_administrator'];
-            if (empty(array_intersect($allowed, $effectiveRoles))) {
-                return redirect()->to(site_url('workspace'))
-                    ->with('error', 'Akses ditolak: Area ini dikhususkan untuk Administrator.');
-            }
-        }
-
-        // 4. /workspace/peserta/* (Peserta, Administrator, Super Administrator, Operator, Trainer)
+        // 3. /workspace/peserta/* (Peserta, Administrator, Super Administrator, Trainer, & Admin Partikel)
         if (str_starts_with($path, 'workspace/peserta')) {
-            $allowed = ['peserta', 'participant', 'user', 'operator', 'trainer', 'administrator', 'super_administrator'];
+            $allowed = ['peserta', 'participant', 'user', 'trainer', 'instructor', 'administrator', 'super_administrator'];
             $hasPrefixAdmin = false;
             foreach ($effectiveRoles as $r) {
                 if (str_starts_with(strtolower(trim((string) $r)), 'admin_')) {

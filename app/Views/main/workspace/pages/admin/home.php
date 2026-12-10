@@ -58,12 +58,12 @@
 
         <div class="wsh-kpi-card <?= $execPending > 0 ? 'is-alert' : '' ?>">
             <div class="wsh-kpi-card__ico is-amber">
-                <iconify-icon icon="solar:stamp-bold-duotone"></iconify-icon>
+                <iconify-icon icon="solar:user-check-rounded-bold-duotone"></iconify-icon>
             </div>
             <div class="wsh-kpi-card__meta">
-                <span class="wsh-kpi-card__label">Pending Approval</span>
+                <span class="wsh-kpi-card__label">Verifikasi &amp; Akses</span>
                 <div class="wsh-kpi-card__val"><?= sprintf('%02d', $execPending) ?></div>
-                <span class="wsh-kpi-card__sub"><?= (int) ($stats['pendingVerif'] ?? 0) ?> verif user</span>
+                <span class="wsh-kpi-card__sub"><?= (int) ($stats['pendingVerif'] ?? 0) ?> akun · <?= (int) ($stats['pendingApprov'] ?? 0) ?> peran/profil</span>
             </div>
         </div>
 
@@ -329,13 +329,6 @@
                         </span>
                         <iconify-icon icon="solar:arrow-right-linear" style="color: #64748b;"></iconify-icon>
                     </a>
-                    <a href="<?= route_to('workspace.operator.home') ?>" class="wsh-role-switch">
-                        <span class="d-inline-flex align-items-center gap-2">
-                            <iconify-icon icon="solar:settings-bold-duotone" style="font-size: 19px; color: #d97706;"></iconify-icon>
-                            <span>Sudut Pandang Operator</span>
-                        </span>
-                        <iconify-icon icon="solar:arrow-right-linear" style="color: #64748b;"></iconify-icon>
-                    </a>
                 </div>
             </div>
         </div>
@@ -353,6 +346,22 @@
             </div>
         </div>
         <div class="wsh-actions-grid">
+            <a href="<?= route_to('workspace.admin.access.users') ?>" class="wsh-action-tile">
+                <span class="wsh-action-tile__ico is-amber"><iconify-icon icon="solar:users-group-rounded-bold-duotone"></iconify-icon></span>
+                <div>
+                    <span class="wsh-action-tile__title">Manajemen Akses &amp; User</span>
+                    <span class="wsh-action-tile__sub">Pengguna, Verifikasi Akun &amp; Peran</span>
+                </div>
+                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+            </a>
+            <a href="<?= route_to('workspace.admin.landing') ?>" class="wsh-action-tile">
+                <span class="wsh-action-tile__ico is-sky"><iconify-icon icon="solar:globe-bold-duotone"></iconify-icon></span>
+                <div>
+                    <span class="wsh-action-tile__title">Kelola Landing Page</span>
+                    <span class="wsh-action-tile__sub">Slider, Pengumuman &amp; Profil</span>
+                </div>
+                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+            </a>
             <a href="<?= route_to('workspace.admin.learning') ?>" class="wsh-action-tile">
                 <span class="wsh-action-tile__ico is-navy"><iconify-icon icon="solar:diploma-bold-duotone"></iconify-icon></span>
                 <div>
@@ -366,30 +375,6 @@
                 <div>
                     <span class="wsh-action-tile__title">Kelola Event PBJ</span>
                     <span class="wsh-action-tile__sub">Agenda, Rundown, Presensi &amp; Sertifikat</span>
-                </div>
-                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
-            </a>
-            <a href="<?= route_to('workspace.operator.approvals') ?>" class="wsh-action-tile">
-                <span class="wsh-action-tile__ico is-amber"><iconify-icon icon="solar:stamp-bold-duotone"></iconify-icon></span>
-                <div>
-                    <span class="wsh-action-tile__title">Pusat Approval</span>
-                    <span class="wsh-action-tile__sub">Setujui akun &amp; peran</span>
-                </div>
-                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
-            </a>
-            <a href="<?= route_to('workspace.operator.learning-monitoring') ?>" class="wsh-action-tile">
-                <span class="wsh-action-tile__ico is-sky"><iconify-icon icon="solar:pie-chart-2-bold-duotone"></iconify-icon></span>
-                <div>
-                    <span class="wsh-action-tile__title">Monitoring Belajar</span>
-                    <span class="wsh-action-tile__sub">Pengawasan seluruh kelas</span>
-                </div>
-                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
-            </a>
-            <a href="<?= route_to('workspace.operator.class-trainers') ?>" class="wsh-action-tile">
-                <span class="wsh-action-tile__ico is-emerald"><iconify-icon icon="solar:presentation-graph-bold-duotone"></iconify-icon></span>
-                <div>
-                    <span class="wsh-action-tile__title">Penugasan Trainer</span>
-                    <span class="wsh-action-tile__sub">Atur pengajar kelas</span>
                 </div>
                 <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
             </a>
@@ -440,7 +425,7 @@
                         </h2>
                         <span class="wsh-panel__sub">Kelas dengan jumlah partisipasi peserta tertinggi</span>
                     </div>
-                    <a href="<?= route_to('workspace.operator.learning-monitoring') ?>" class="wsh-panel__link">Semua Kelas</a>
+                    <a href="<?= route_to('workspace.admin.learning.classes') ?>" class="wsh-panel__link">Semua Kelas</a>
                 </div>
 
                 <?php if (empty($topClasses)): ?>
@@ -483,7 +468,7 @@
                         </h2>
                         <span class="wsh-panel__sub">Jejak aktivitas operasional eksekutif terakhir</span>
                     </div>
-                    <a href="<?= route_to('workspace.operator.activity-monitoring') ?>" class="wsh-panel__link">Semua Log</a>
+                    <a href="<?= route_to('workspace.admin.activity') ?>" class="wsh-panel__link">Semua Log</a>
                 </div>
 
                 <?php if (empty($recentAuditLogs)): ?>

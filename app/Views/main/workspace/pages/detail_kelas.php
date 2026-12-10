@@ -167,7 +167,7 @@ $bannerIcon = match ($stateCode) {
                 <?php elseif ($stateCode === 'enrollment_pending'): ?>
                     <span class="small fw-bold text-secondary text-uppercase">Verifikasi Pendaftaran</span>
                     <h2 class="h5 fw-bold mb-1" style="color: #082f5c;">Pendaftaran Menunggu Persetujuan</h2>
-                    <p class="mb-0 text-muted small">Permintaan pendaftaran Anda telah tersimpan dan sedang menunggu konfirmasi dari Operator/Admin.</p>
+                    <p class="mb-0 text-muted small">Permintaan pendaftaran Anda telah tersimpan dan sedang menunggu konfirmasi dari Administrator.</p>
                 <?php elseif ($stateCode === 'pre_test_required'): ?>
                     <span class="small fw-bold text-warning-emphasis text-uppercase">Tahap Wajib</span>
                     <h2 class="h5 fw-bold mb-1" style="color: #082f5c;">Selesaikan Pre-Test Terlebih Dahulu</h2>
@@ -193,7 +193,7 @@ $bannerIcon = match ($stateCode) {
                 <?php elseif ($stateCode === 'waiting_certificate'): ?>
                     <span class="small fw-bold text-warning-emphasis text-uppercase">Antrean Approval</span>
                     <h2 class="h5 fw-bold mb-1" style="color: #082f5c;">Selamat, Anda Dinyatakan Lulus!</h2>
-                    <p class="mb-0 text-muted small">Nilai Akhir: <strong><?= (float) ($finalScore ?? 0) ?></strong> (Passing Grade: <?= (float) ($ctx['passing_grade'] ?? 70) ?>). Menunggu persetujuan sertifikat oleh Operator/Admin.</p>
+                    <p class="mb-0 text-muted small">Nilai Akhir: <strong><?= (float) ($finalScore ?? 0) ?></strong> (Passing Grade: <?= (float) ($ctx['passing_grade'] ?? 70) ?>). Menunggu penerbitan sertifikat oleh Administrator.</p>
                 <?php elseif ($stateCode === 'certificate_issued'): ?>
                     <span class="small fw-bold text-success text-uppercase">Sertifikat Terbit</span>
                     <h2 class="h5 fw-bold mb-1" style="color: #082f5c;">Selamat! Sertifikat Resmi Anda Telah Terbit</h2>
@@ -549,7 +549,7 @@ $bannerIcon = match ($stateCode) {
                         <div class="min-w-0">
                             <span class="d-block text-uppercase fw-bold text-muted" style="font-size: 10.5px;">Kelulusan &amp; Sertifikat Resmi</span>
                             <strong class="text-dark d-block text-truncate">
-                                <?= $stateCode === 'certificate_issued' ? 'Sertifikat Telah Diterbitkan' : ($stateCode === 'waiting_certificate' ? 'Menunggu Persetujuan Operator' : 'Terbuka Setelah Memenuhi Syarat Kelulusan') ?>
+                                <?= $stateCode === 'certificate_issued' ? 'Sertifikat Telah Diterbitkan' : ($stateCode === 'waiting_certificate' ? 'Menunggu Penerbitan Administrator' : 'Terbuka Setelah Memenuhi Syarat Kelulusan') ?>
                             </strong>
                         </div>
                     </div>

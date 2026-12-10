@@ -73,7 +73,7 @@ $avgProgressAll    = $totalClasses > 0
                 </div>
                 <h2 class="h6 fw-bold text-navy mb-1">Belum Ada Penugasan Kelas</h2>
                 <p class="small text-muted mb-3">
-                    Anda belum ditugaskan sebagai instruktur pada kelas pelatihan aktif mana pun. Hubungi Admin atau Operator UKPBJ untuk penugasan kelas baru.
+                    Anda belum ditugaskan sebagai instruktur pada kelas pelatihan aktif mana pun. Hubungi Administrator UKPBJ untuk penugasan kelas baru.
                 </p>
                 <a href="<?= route_to('workspace.trainer.home') ?>" class="btn btn-primary rounded-pill px-4 fw-semibold">
                     Kembali ke Beranda Trainer

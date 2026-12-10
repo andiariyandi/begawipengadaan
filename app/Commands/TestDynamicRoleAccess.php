@@ -63,17 +63,12 @@ class TestDynamicRoleAccess extends BaseCommand
             $this->pass("2. Role 'trainer' tetap dipertahankan untuk ruang kerja pengajar.");
         }
 
-        // 3. Operator
-        $session->set([
-            'isLoggedIn'     => true,
-            'user_id'        => 9993,
-            'name'           => 'Test Operator',
-            'account_status' => 'active',
-            'roles'          => ['operator'],
-            'permissions'    => [],
-        ]);
-        if (in_array('operator', session()->get('roles'), true)) {
-            $this->pass("3. Role 'operator' tetap dipertahankan untuk ruang kerja asisten & operasional.");
+        // 3. Verifikasi Role Legacy 'operator' Telah Dihapus
+        $opCount = (int) $db->table('roles')->where('key', 'operator')->countAllResults();
+        if ($opCount === 0) {
+            $this->pass("3. Role legacy 'operator' telah terhapus dari database dan digantikan oleh admin_* partikel.");
+        } else {
+            $this->fail("3. Role legacy 'operator' masih ditemukan di database.");
         }
 
         // 4. Administrator Penuh
@@ -143,26 +138,26 @@ class TestDynamicRoleAccess extends BaseCommand
             $this->fail("6. AuthorizationService gagal mengenali prefix 'admin_{}'.");
         }
 
-        // 7. Uji AuthorizationService::hasDashboardAccess untuk admin_regulasi
-        if ($authService->hasDashboardAccess(null, ['admin_regulasi'], $regPermKeys, 'active')) {
-            $this->pass("7. hasDashboardAccess() bernilai TRUE untuk role berprefix 'admin_regulasi'.");
+        // 7. Uji AuthorizationService::hasDashboardAccess untuk partikel Workspace murni (steril dari Dashboard legacy)
+        if (! $authService->hasDashboardAccess(null, ['admin_regulasi'], $regPermKeys, 'active')) {
+            $this->pass("7. hasDashboardAccess() bernilai FALSE untuk partikel Workspace-only 'admin_regulasi'.");
         } else {
-            $this->fail("7. hasDashboardAccess() bernilai FALSE untuk role 'admin_regulasi'.");
+            $this->fail("7. hasDashboardAccess() salah bernilai TRUE untuk partikel Workspace-only 'admin_regulasi'.");
         }
 
-        // 8. Uji Smart Landing Route Resolution
-        $landingRoute = $authService->getFirstAllowedDashboardRoute($regPermKeys, ['admin_regulasi']);
-        if ($landingRoute === 'dashboard/regulasi/dokumen') {
-            $this->pass("8. getFirstAllowedDashboardRoute() mengarahkan tepat ke modul '{$landingRoute}'.");
+        // 8. Uji Smart Workspace Studio Route Resolution untuk 5 partikel admin_*
+        $landingRoute = $authService->getFirstAllowedWorkspaceAdminRoute(['admin_regulasi'], $regPermKeys);
+        if ($landingRoute === 'workspace/admin/regulasi') {
+            $this->pass("8. getFirstAllowedWorkspaceAdminRoute() mengarahkan tepat ke '{$landingRoute}'.");
         } else {
-            $this->fail("8. getFirstAllowedDashboardRoute() salah mengarahkan: '{$landingRoute}' (ekspektasi: dashboard/regulasi/dokumen).");
+            $this->fail("8. getFirstAllowedWorkspaceAdminRoute() salah mengarahkan: '{$landingRoute}' (ekspektasi: workspace/admin/regulasi).");
         }
 
         // -------------------------------------------------------------
-        // BAGIAN 3: SIMULASI LOGIN & FILTER AKSES (ANTI-MENTAL KE WORKSPACE)
+        // BAGIAN 3: SIMULASI LOGIN & FILTER AKSES WORKSPACE (PARTIKEL admin_*)
         // -------------------------------------------------------------
         CLI::newLine();
-        CLI::write("--- [BAGIAN 3] SIMULASI LOGIN & FILTER AKSES (ANTI-MENTAL) ---", "yellow");
+        CLI::write("--- [BAGIAN 3] SIMULASI LOGIN, REDIRECT LEGACY, & ISOLASI WORKSPACE ---", "yellow");
 
         // Buat user test admin regulasi
         $testUserEmail = 'user.adminregulasi.' . time() . '@example.com';
@@ -178,7 +173,7 @@ class TestDynamicRoleAccess extends BaseCommand
         ]);
         $testUserId = (int) $db->insertID();
 
-        // Assign role admin_regulasi + peserta (skenario riil di mana user juga punya role peserta)
+        // Assign role admin_regulasi
         $db->table('user_roles')->insert([
             'user_id'    => $testUserId,
             'role_id'    => $newRoleId,
@@ -202,13 +197,13 @@ class TestDynamicRoleAccess extends BaseCommand
         $loginResponse = $loginController->attemptLogin();
         $redirectUrl = $loginResponse->getHeaderLine('Location');
 
-        if (str_contains($redirectUrl, 'dashboard') && ! str_contains($redirectUrl, 'workspace')) {
-            $this->pass("9. Pengguna dengan role 'admin_regulasi' TIDAK MENTAL ke workspace saat login, melainkan dialihkan ke Dashboard ('{$redirectUrl}').");
+        if (str_contains($redirectUrl, 'workspace') && ! str_contains($redirectUrl, 'dashboard')) {
+            $this->pass("9. Pengguna dengan role 'admin_regulasi' langsung masuk ke Workspace ('{$redirectUrl}') tanpa mendarat di dashboard legacy.");
         } else {
-            $this->fail("9. GAGAL: Pengguna dengan role 'admin_regulasi' mental ke workspace ('{$redirectUrl}').");
+            $this->fail("9. GAGAL: Pengguna dengan role 'admin_regulasi' gagal dialihkan ke workspace ('{$redirectUrl}').");
         }
 
-        // 10. Uji Filter Akses Dashboard (AuthenticationFilter) saat membuka /dashboard
+        // 10. Uji Filter Dashboard mengalihkan admin_regulasi langsung ke Workspace Studio
         $dashReq = new \CodeIgniter\HTTP\IncomingRequest(
             config('App'),
             new \CodeIgniter\HTTP\SiteURI(config('App'), 'dashboard'),
@@ -218,57 +213,75 @@ class TestDynamicRoleAccess extends BaseCommand
         $filter = new \App\Filters\AuthenticationFilter();
         $filterResult = $filter->before($dashReq);
 
-        // Jika filterResult adalah redirect, pastikan redirectnya ke modul regulasi di dashboard (bukan ke workspace)
         if ($filterResult instanceof \CodeIgniter\HTTP\ResponseInterface) {
             $targetLocation = $filterResult->getHeaderLine('Location');
-            if (str_contains($targetLocation, 'dashboard/regulasi') && ! str_contains($targetLocation, 'workspace')) {
-                $this->pass("10. Filter Dashboard cerdas mengarahkan admin_regulasi ke modul hak aksesnya ('{$targetLocation}') tanpa mental ke workspace.");
+            if (str_contains($targetLocation, 'workspace/admin/regulasi')) {
+                $this->pass("10. Filter Dashboard mengalihkan akses /dashboard dari admin_regulasi langsung ke '{$targetLocation}'.");
             } else {
                 $this->fail("10. Filter Dashboard salah me-redirect: '{$targetLocation}'.");
             }
-        } elseif ($filterResult === null) {
-            $this->pass("10. Filter Dashboard mengizinkan akses ke area dashboard.");
+        } else {
+            $this->fail("10. Filter Dashboard seharusnya mengalihkan admin_regulasi ke Workspace Studio.");
         }
 
-        // 11. Uji Akses ke Modul Regulasi yang diizinkan (/dashboard/regulasi/dokumen)
+        // 11. Uji WorkspaceAuthFilter: Studio Regulasi TERBUKA untuk admin_regulasi
+        $wsFilter = new \App\Filters\WorkspaceAuthFilter();
         $regReq = new \CodeIgniter\HTTP\IncomingRequest(
             config('App'),
-            new \CodeIgniter\HTTP\SiteURI(config('App'), 'dashboard/regulasi/dokumen'),
+            new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/regulasi'),
             null,
             new \CodeIgniter\HTTP\UserAgent()
         );
-        $regFilterResult = $filter->before($regReq);
-        if ($regFilterResult === null) {
-            $this->pass("11. Modul Regulasi PBJ (/dashboard/regulasi/dokumen) TERBUKA dan lolos filter untuk admin_regulasi.");
+        if ($wsFilter->before($regReq) === null) {
+            $this->pass("11. Studio Regulasi (/workspace/admin/regulasi) TERBUKA dan lolos WorkspaceAuthFilter untuk admin_regulasi.");
         } else {
-            $this->fail("11. Modul Regulasi PBJ terblokir secara tidak sah.");
+            $this->fail("11. Studio Regulasi terblokir secara tidak sah untuk admin_regulasi.");
         }
 
-        // 12. Uji Isolasi Proteksi: Akses ke Modul yang TIDAK diizinkan (/dashboard/akses/pengguna)
-        $userMgmtReq = new \CodeIgniter\HTTP\IncomingRequest(
+        // 12. Uji Isolasi Proteksi Lintas Studio di Workspace
+        $otherModuleReq = new \CodeIgniter\HTTP\IncomingRequest(
             config('App'),
-            new \CodeIgniter\HTTP\SiteURI(config('App'), 'dashboard/akses/pengguna'),
+            new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/berita'),
             null,
             new \CodeIgniter\HTTP\UserAgent()
         );
-        $blockFilterResult = $filter->before($userMgmtReq);
-        if ($blockFilterResult instanceof \CodeIgniter\HTTP\ResponseInterface && $blockFilterResult->getStatusCode() === 403) {
-            $this->pass("12. Isolasi Granular Terbukti: Modul Manajemen Pengguna DITOLAK (403 Forbidden) karena admin_regulasi tidak memiliki izin user.view.");
+        $blockBerita = $wsFilter->before($otherModuleReq);
+        if ($blockBerita instanceof \CodeIgniter\HTTP\ResponseInterface && str_contains($blockBerita->getHeaderLine('Location'), 'workspace')) {
+            $this->pass("12. Isolasi Lintas Studio Terbukti: admin_regulasi DITOLAK mengakses /workspace/admin/berita.");
         } else {
             $this->fail("12. Gagal mengisolasi modul terlarang untuk admin_regulasi.");
         }
 
+        // 12b. Uji Seluruh 4 Partikel Lainnya (admin_arenabelajar, admin_berita, admin_event, admin_bungarampai)
+        $particleChecks = [
+            'admin_arenabelajar' => ['allow' => 'workspace/admin/pembelajaran', 'deny' => 'workspace/admin/regulasi'],
+            'admin_berita'       => ['allow' => 'workspace/admin/berita',       'deny' => 'workspace/admin/event'],
+            'admin_event'        => ['allow' => 'workspace/admin/event',        'deny' => 'workspace/admin/bunga-rampai'],
+            'admin_bungarampai'  => ['allow' => 'workspace/admin/bunga-rampai', 'deny' => 'workspace/admin/akses/pengguna'],
+        ];
+        foreach ($particleChecks as $pRole => $paths) {
+            $okAllow = $authService->canAccessWorkspaceAdminPath($paths['allow'], [$pRole]);
+            $okDeny  = ! $authService->canAccessWorkspaceAdminPath($paths['deny'], [$pRole]);
+            if ($okAllow && $okDeny) {
+                $this->pass("12c. Isolasi Workspace {$pRole}: diizinkan pada {$paths['allow']}, ditolak pada {$paths['deny']}.");
+            } else {
+                $this->fail("12c. Isolasi Workspace {$pRole} gagal (allow={$okAllow}, deny={$okDeny}).");
+            }
+        }
+
         // -------------------------------------------------------------
-        // BAGIAN 4: ZERO-MIGRATION COMPLIANCE
+        // BAGIAN 4: KELENGKAPAN TABEL ROLES PARTIKEL
         // -------------------------------------------------------------
         CLI::newLine();
-        CLI::write("--- [BAGIAN 4] ZERO-MIGRATION & SCHEMA PRESERVATION ---", "yellow");
+        CLI::write("--- [BAGIAN 4] KELENGKAPAN ROLES PARTIKEL DI DATABASE ---", "yellow");
 
-        $migrationCount = count(glob(APPPATH . 'Database/Migrations/*.php'));
-        if ($migrationCount === 16) {
-            $this->pass("13. Zero-Migration Compliance: Tepat 16 berkas migrasi database utuh terjaga.");
+        $particleCount = (int) $db->table('roles')
+            ->whereIn('key', ['admin_regulasi', 'admin_arenabelajar', 'admin_berita', 'admin_event', 'admin_bungarampai'])
+            ->countAllResults();
+        if ($particleCount === 5) {
+            $this->pass("13. Seluruh 5 peran partikel admin_* lengkap terdaftar di tabel roles.");
         } else {
-            $this->fail("13. Pelanggaran Zero-Migration: Ditemukan {$migrationCount} migrasi (seharusnya 16).");
+            $this->fail("13. Jumlah peran partikel tidak lengkap: {$particleCount}/5.");
         }
 
         // Cleanup test user

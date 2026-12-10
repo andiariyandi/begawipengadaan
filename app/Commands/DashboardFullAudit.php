@@ -187,7 +187,7 @@ class DashboardFullAudit extends BaseCommand
         CLI::write("--- [3] AUDITING DUPLICATE MENUS, OVERLAPS, & FLOWS ---", 'yellow');
         // Check Spotlight Hub vs old individual carousel menus
         $hasCentralCarousel = in_array('dashboard/landing/sorotan-carousel', $sidebarUrls, true);
-        $hasBungaRampaiCarousel = in_array('dashboard/bunga-rampai/carousel-konten-unggulan', $sidebarUrls, true);
+        $hasBungaRampaiCarousel = count(array_filter($sidebarUrls, static fn ($u) => str_contains((string) $u, 'dashboard/regulasi') || str_contains((string) $u, 'dashboard/bunga-rampai') || str_contains((string) $u, 'dashboard/pembelajaran'))) > 0;
         if ($hasCentralCarousel && $hasBungaRampaiCarousel) {
             CLI::write(" [NOTE] Duplicate Carousel Management detected: Both 'Pusat Carousel & Sorotan' (/dashboard/landing/sorotan-carousel) and 'Carousel & Unggulan Bunga Rampai' (/dashboard/bunga-rampai/carousel-konten-unggulan) exist in the sidebar.", 'yellow');
         }

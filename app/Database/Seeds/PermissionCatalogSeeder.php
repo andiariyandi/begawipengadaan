@@ -709,7 +709,6 @@ class PermissionCatalogSeeder extends Seeder
         // Role ID 11: administrator -> Full access
         $superAdminRole = $db->table('roles')->where('key', 'super_administrator')->get()->getRowArray();
         $adminRole      = $db->table('roles')->where('key', 'administrator')->get()->getRowArray();
-        $operatorRole   = $db->table('roles')->where('key', 'operator')->get()->getRowArray();
         $trainerRole    = $db->table('roles')->where('key', 'trainer')->get()->getRowArray();
 
         $adminUser = $db->table('users')->orderBy('id', 'ASC')->get()->getRowArray();
@@ -750,28 +749,6 @@ class PermissionCatalogSeeder extends Seeder
         }
         if ($adminRole) {
             $grantPermissions((int) $adminRole['id'], $allPermIds);
-        }
-
-        // Grant to operator
-        if ($operatorRole) {
-            $opKeys = [
-                'dashboard.view', 'dashboard.indicators.view',
-                'access.manage', 'access.user.view', 'access.verification.view', 'access.verification.approve',
-                'user.verify', 'approvals.review', 'approval.decide', 'approval.view',
-                'learning.view', 'learning.class.view', 'learning.enrollment.view', 'learning.enrollment.verify', 'enrollment.verify',
-                'communication.view', 'communication.event.view', 'communication.event.manage', 'communication.attendance.manage', 'communication.inbox.manage',
-                'certificate.view', 'certificate.manage', 'certificate.batch.manage',
-                'learning.assessment.view', 'learning.grading.manage', 'assessment.evaluate', 'learning.report.view',
-                'reports.view', 'reports.learning.view',
-                'audit.view', 'notification.view', 'notification.send', 'survey.view',
-            ];
-            $opIds = [];
-            foreach ($opKeys as $k) {
-                if (isset($permMap[$k])) {
-                    $opIds[] = $permMap[$k];
-                }
-            }
-            $grantPermissions((int) $operatorRole['id'], $opIds);
         }
 
         // Grant to trainer

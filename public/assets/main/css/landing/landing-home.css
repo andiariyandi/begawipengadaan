@@ -6422,7 +6422,7 @@
 .hm-graphics-rail {
     display: flex;
     flex-wrap: nowrap;
-    align-items: stretch;
+    align-items: flex-start;
     gap: 14px;
     overflow-x: auto;
     overflow-y: hidden;
@@ -6446,24 +6446,36 @@
     display: flex;
 }
 
-.hm-graphic-slide > .hm-media-poster,
+.hm-graphic-slide > .hm-media-poster {
+    width: 100%;
+    height: auto;
+}
+
 .hm-graphic-slide > .hm-seeall-card {
     width: 100%;
-    height: 100%;
+    aspect-ratio: 3 / 4;
 }
 
 .hm-media-poster {
     position: relative;
     display: block;
-    aspect-ratio: 4 / 5;
-    min-height: 315px;
+    aspect-ratio: 3 / 4;
+    min-height: 0;
     border-radius: 14px;
     overflow: hidden;
-    background: #052244;
+    background: #051630;
     border: 1px solid #dbe4f0;
     box-shadow: 0 8px 22px -12px rgba(8, 47, 92, 0.32);
     transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
     cursor: grab;
+}
+
+.hm-media-poster--3x4 {
+    aspect-ratio: 3 / 4;
+}
+
+.hm-media-poster--9x16 {
+    aspect-ratio: 9 / 16;
 }
 
 .hm-media-poster:hover {
@@ -6480,13 +6492,15 @@
 .hm-media-poster__img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+    object-position: center center;
+    background: #051630;
     display: block;
     transition: transform 0.35s ease;
 }
 
 .hm-media-poster:hover .hm-media-poster__img {
-    transform: scale(1.04);
+    transform: none;
 }
 
 .hm-media-poster__overlay {

@@ -27,8 +27,11 @@ class HomeController extends BaseController
         ];
 
         try {
-            $regCountBuilder = $db->table('regulations');
-            PublicVisibilityGuard::applyPublicWorkflow($regCountBuilder, '');
+            $regCountBuilder = $db->table('regulations r')
+                ->join('regulation_categories rc', 'rc.id = r.category_id', 'left');
+            PublicVisibilityGuard::applyPublicWorkflow($regCountBuilder, 'r');
+            $regCountBuilder->where('(rc.is_archive_bucket IS NULL OR rc.is_archive_bucket = 0)', null, false)
+                ->whereNotIn('r.legal_status', \App\Services\Regulation\RegulationService::ARCHIVE_LEGAL_STATUSES);
             $stats['total_regulations'] = (int) $regCountBuilder->countAllResults();
         } catch (\Throwable) {
         }
@@ -171,13 +174,13 @@ class HomeController extends BaseController
         try {
             $regBuilder = $db->table('regulations r')
                 ->select('r.*, rc.name AS category_name, rc.slug AS category_slug, rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
-                          v.file_id AS current_file_id,
-                          COALESCE(rdc.dl_count, 0) AS downloads_count', false)
+                          v.file_id AS current_file_id', false)
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
-                ->join('regulation_versions v', 'v.id = r.current_version_id', 'left')
-                ->join('(SELECT regulation_id, COUNT(*) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left');
+                ->join('regulation_versions v', 'v.id = r.current_version_id', 'left');
             PublicVisibilityGuard::applyPublicWorkflow($regBuilder, 'r');
             $regulations = $regBuilder
+                ->where('(rc.is_archive_bucket IS NULL OR rc.is_archive_bucket = 0)', null, false)
+                ->whereNotIn('r.legal_status', \App\Services\Regulation\RegulationService::ARCHIVE_LEGAL_STATUSES)
                 ->orderBy('r.is_featured', 'DESC')
                 ->orderBy('CASE WHEN r.is_featured = 1 THEN COALESCE(r.carousel_order, 999999) ELSE 999999 END', 'ASC', false)
                 ->orderBy('COALESCE(r.published_at, r.official_date, r.created_at)', 'DESC', false)
@@ -292,21 +295,25 @@ class HomeController extends BaseController
         } catch (\Throwable) {
         }
 
-        // 5. Procurement Stages (Tahapan Siklus PBJ) + Jumlah Regulasi Terkait per Tahap
+        // 5. Procurement Stages (5 Tahapan Inti Alur Home PBJ) + Jumlah Regulasi Terkait per Tahap
         $stages = [];
         $stageRegCounts = [];
         try {
             $stages = $db->table('procurement_stages')
                 ->where('is_active', 1)
+                ->whereIn('key', ['PLAN', 'PREP', 'SELECT', 'CONTRACT', 'HANDOVER'])
                 ->orderBy('sort_order', 'ASC')
                 ->get()->getResultArray();
 
             $stageCountBuilder = $db->table('regulation_procurement_stages rps')
                 ->select('rps.procurement_stage_id AS stage_id, COUNT(DISTINCT rps.regulation_id) AS cnt')
                 ->join('regulations r', 'r.id = rps.regulation_id')
+                ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
                 ->where('r.deleted_at', null)
                 ->where('r.workflow_status', 'published')
-                ->where('r.visibility', 'public');
+                ->where('r.visibility', 'public')
+                ->where('(rc.is_archive_bucket IS NULL OR rc.is_archive_bucket = 0)', null, false)
+                ->whereNotIn('r.legal_status', \App\Services\Regulation\RegulationService::ARCHIVE_LEGAL_STATUSES);
             foreach ($stageCountBuilder->groupBy('rps.procurement_stage_id')->get()->getResultArray() as $sr) {
                 $stageRegCounts[(int) $sr['stage_id']] = (int) $sr['cnt'];
             }
@@ -1298,137 +1305,6 @@ class HomeController extends BaseController
      */
     private function enrichHomeMediaItems(array &$items): void
     {
-        foreach ($items as &$item) {
-            $id   = (int) ($item['id'] ?? 0);
-            $type = (string) ($item['type'] ?? 'image');
-            $url  = (string) ($item['external_url'] ?? '');
-
-            $youtubeId = null;
-            if ($url !== '' && preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?|shorts|live)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $url, $m)) {
-                $youtubeId = $m[1];
-            }
-
-            $item['youtube_id']     = $youtubeId;
-            $item['is_video']       = in_array($type, ['youtube', 'video_file'], true) || $youtubeId !== null;
-            $item['video_file_url'] = ($type === 'video_file' && ! empty($item['file_id'])) ? site_url('file/' . (int) $item['file_id']) : null;
-
-            if ($youtubeId !== null) {
-                $item['preview_url'] = "https://img.youtube.com/vi/{$youtubeId}/hqdefault.jpg";
-                $item['embed_url']   = "https://www.youtube.com/embed/{$youtubeId}?autoplay=1";
-            } elseif (! empty($item['thumbnail_file_id'])) {
-                $item['preview_url'] = site_url('file/' . (int) $item['thumbnail_file_id']);
-                $item['embed_url']   = null;
-            } elseif (! empty($item['cover_url'])) {
-                $item['preview_url'] = (string) $item['cover_url'];
-                $item['embed_url']   = null;
-            } elseif (! empty($item['file_id']) && $type !== 'video_file') {
-                $item['preview_url'] = site_url('file/' . (int) $item['file_id']);
-                $item['embed_url']   = null;
-            } elseif ($type === 'gallery') {
-                $num = (($id % 9) + 1);
-                $item['preview_url'] = base_url("assets/main/images/gallery/gallery-page-1-{$num}.jpg");
-                $item['embed_url']   = null;
-            } else {
-                $num = (($id % 6) + 1);
-                $item['preview_url'] = base_url("assets/main/images/event/event-1-{$num}.jpg");
-                $item['embed_url']   = null;
-            }
-
-            $slides = [];
-            if (! empty($item['slides_data'])) {
-                $parsedSlides = is_string($item['slides_data']) ? json_decode($item['slides_data'], true) : $item['slides_data'];
-                if (is_array($parsedSlides) && ! empty($parsedSlides)) {
-                    foreach ($parsedSlides as $sIdx => $pSlide) {
-                        $sUrl = $pSlide['url'] ?? (! empty($pSlide['file_id']) ? site_url('file/' . (int) $pSlide['file_id']) : '');
-                        if (! empty($sUrl)) {
-                            $slides[] = [
-                                'url'       => $sUrl,
-                                'is_video'  => ! empty($pSlide['is_video']),
-                                'embed_url' => $pSlide['embed_url'] ?? '',
-                                'title'     => $pSlide['title'] ?? (($item['title'] ?? '') . ' - Slide ' . ($sIdx + 1)),
-                            ];
-                        }
-                    }
-                }
-            }
-
-            if (empty($slides)) {
-                $slides[] = [
-                    'url'       => $item['preview_url'],
-                    'is_video'  => $item['is_video'],
-                    'embed_url' => $item['embed_url'] ?? '',
-                    'video_url' => $item['video_file_url'] ?? '',
-                    'title'     => $item['title'] ?? '',
-                ];
-
-                if ($type === 'gallery') {
-                    $extraPhotos = array_values(array_unique([
-                        (($id % 9) + 1),
-                        ((($id + 2) % 9) + 1),
-                        ((($id + 5) % 9) + 1),
-                        ((($id + 7) % 9) + 1),
-                    ]));
-                    for ($s = 1, $cnt = count($extraPhotos); $s < $cnt; $s++) {
-                        $slides[] = [
-                            'url'       => base_url("assets/main/images/gallery/gallery-page-1-{$extraPhotos[$s]}.jpg"),
-                            'is_video'  => false,
-                            'embed_url' => '',
-                            'title'     => ($item['title'] ?? '') . ' - Dokumentasi ' . ($s + 1),
-                        ];
-                    }
-                } elseif ($type === 'image') {
-                    $extraSlides = array_values(array_unique([
-                        (($id % 6) + 1),
-                        ((($id + 2) % 6) + 1),
-                        ((($id + 4) % 6) + 1),
-                    ]));
-                    for ($s = 1, $cnt = count($extraSlides); $s < $cnt; $s++) {
-                        $slides[] = [
-                            'url'       => base_url("assets/main/images/event/event-1-{$extraSlides[$s]}.jpg"),
-                            'is_video'  => false,
-                            'embed_url' => '',
-                            'title'     => ($item['title'] ?? '') . ' - Bagian ' . ($s + 1),
-                        ];
-                    }
-                } elseif ($item['is_video']) {
-                    $slides[] = [
-                        'url'       => base_url('assets/main/images/event/event-1-' . ((($id + 1) % 6) + 1) . '.jpg'),
-                        'is_video'  => false,
-                        'embed_url' => '',
-                        'title'     => ($item['title'] ?? '') . ' - Ringkasan Materi',
-                    ];
-                }
-            }
-
-            $item['slides']       = $slides;
-            $item['slides_count'] = count($slides);
-
-            if (empty($item['likes_count']) || (int) $item['likes_count'] <= 0) {
-                $item['likes_count'] = 24 + (($id * 17) % 85);
-            }
-            if (empty($item['views_count']) || (int) $item['views_count'] <= 0) {
-                $item['views_count'] = 160 + (($id * 53) % 720);
-            }
-
-            if (! empty($item['hashtags']) && is_string($item['hashtags'])) {
-                $parsedTags = [];
-                foreach (preg_split('/[\s,]+/', trim($item['hashtags'])) as $t) {
-                    $t = trim((string) $t);
-                    if ($t !== '') {
-                        $parsedTags[] = str_starts_with($t, '#') ? $t : '#' . $t;
-                    }
-                }
-                $item['hashtags'] = ! empty($parsedTags) ? $parsedTags : ['#PBJLampung'];
-            } elseif (! is_array($item['hashtags']) || empty($item['hashtags'])) {
-                if ($item['is_video']) {
-                    $item['hashtags'] = ['#PBJLampung', '#TutorialSPSE', '#WebinarPBJ'];
-                } elseif ($type === 'gallery') {
-                    $item['hashtags'] = ['#PBJLampung', '#DokumentasiKegiatan', '#BiroPBJ'];
-                } else {
-                    $item['hashtags'] = ['#InfografikPBJ', '#PBJLampung', '#ArtikelGrafis'];
-                }
-            }
-        }
-        unset($item);
+        \App\Services\ContentMediaService::enrichKnowledgeMediaItems($items);
     }
 }

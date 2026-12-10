@@ -1432,9 +1432,9 @@ class ParticipantController extends BaseController
         }
         $eventId = (int) $event['id'];
 
-        // Otorisasi: verifikasi peserta/trainer terdaftar sah & disetujui pada event (kecuali peran admin/operator)
+        // Otorisasi: verifikasi peserta/trainer terdaftar sah & disetujui pada event (kecuali peran admin)
         $userRoles = (array) session()->get('roles');
-        $isStaff = ! empty(array_intersect(['super_administrator', 'administrator', 'operator'], $userRoles));
+        $isStaff = ! empty(array_intersect(['super_administrator', 'administrator', 'admin_event'], $userRoles));
 
         if (! $isStaff) {
             $isApproved = $db->table('event_registrations')
@@ -1445,7 +1445,7 @@ class ParticipantController extends BaseController
 
             if (! $isApproved) {
                 return redirect()->to($this->eventDetailRedirectUrl($event))
-                    ->with('error', 'Pendaftaran Anda harus berstatus Disetujui (Approved) oleh Panitia/Operator untuk mengunduh materi event.');
+                    ->with('error', 'Pendaftaran Anda harus berstatus Disetujui (Approved) oleh Admin Event untuk mengunduh materi event.');
             }
         }
 

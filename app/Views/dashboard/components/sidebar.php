@@ -32,35 +32,20 @@ $canLanding = $isAdmin || $auth->canAny([
 ]);
 
 $canAccessUsers         = $isAdmin || $auth->canAny(['access.user.view', 'access.user.manage', 'access.manage', 'user.manage']);
-$canAccessVerifications = $isAdmin || $auth->canAny(['access.verification.view', 'access.verification.approve', 'user.verify', 'approvals.review']);
+$canAccessVerifications = $isAdmin || $auth->canAny(['access.verification.view', 'access.verification.approve', 'user.verify']);
 $canAccessRoles         = $isSuperAdmin || $auth->canAny(['access.role.manage', 'role.manage']);
 $canAccessOrg           = $isAdmin || $auth->canAny(['access.organization.view', 'access.organization.manage', 'access.procurementrole.manage', 'access.manage']);
 $canAccess              = $canAccessUsers || $canAccessVerifications || $canAccessRoles || $canAccessOrg;
 
-$canLearning = $isAdmin || $auth->canAny([
-    'learning.view', 'lms.manage', 'learning.class.view', 'learning.assessment.view', 'learning.enrollment.view',
-    'learning.curriculum.manage', 'learning.certificate.manage', 'learning.report.view',
-]);
-
-$canKnowledge = $isAdmin || $auth->canAny([
-    'bunga.view', 'kms.manage', 'bunga.article.manage', 'bunga.faq.manage', 'bunga.casestudy.manage',
-    'bunga.template.manage', 'bunga.media.manage', 'bunga.taxonomy.manage',
-]);
-
-$canRegulations = $isAdmin || $auth->canAny([
-    'regulation.view', 'regulation.manage', 'regulation.create', 'regulation.edit', 'regulation.category.manage', 'regulation.stage.manage',
-]);
-
 $canCommunication = $isAdmin || $auth->canAny([
-    'communication.view', 'communication.news.manage', 'communication.event.view', 'communication.event.manage',
-    'communication.inbox.manage', 'communication.helpdesk.manage', 'communication.newsletter.manage',
+    'communication.view', 'communication.inbox.manage', 'communication.helpdesk.manage', 'communication.newsletter.manage',
 ]);
 
 $canCertificates = $isAdmin || $auth->canAny([
     'certificate.view', 'certificate.manage', 'certificate.batch.manage', 'certificate.template.manage', 'certificate.approve',
 ]);
 
-$canCategoryPlatform = $canLanding || $canAccess || $canLearning || $canKnowledge || $canRegulations || $canCommunication || $canCertificates;
+$canCategoryPlatform = $canLanding || $canAccess || $canCommunication || $canCertificates;
 
 // Analysis and Reports Modules
 $canIntelligence = $isAdmin || $auth->canAny([
@@ -76,12 +61,11 @@ $canSurvey = $isAdmin || $auth->canAny(['survey.view', 'survey.manage']);
 $canCategoryAnalysis = $canIntelligence || $canReports || $canSurvey;
 
 // System & Security Modules
-$canApprovals     = $isAdmin || $auth->canAny(['approval.view', 'approvals.review', 'approval.decide']);
 $canAudit         = $isAdmin || $auth->canAny(['audit.view', 'audit.export']);
 $canNotifications = $isAdmin || $auth->canAny(['notification.view', 'notification.send']);
 $canSettings      = $isSuperAdmin || $isAdmin || $auth->can('system.settings');
 
-$canSystemModule  = $canApprovals || $canAudit || $canNotifications || $canSettings;
+$canSystemModule  = $canAudit || $canNotifications || $canSettings;
 $canCategorySystem = $canSystemModule;
 
 $sbUserId = (int) (session()->get('user_id') ?: 0);
@@ -178,93 +162,7 @@ $adminUnreadNotifCount = $sbUserId > 0
                     </li>
                 <?php endif; ?>
 
-                <!-- 4. Arena Belajar -->
-                <?php if ($canLearning): ?>
-                    <li class="dropdown <?= $openClass('learning') ?>">
-                        <a href="javascript:void(0)">
-                            <iconify-icon icon="solar:book-2-outline" class="menu-icon"></iconify-icon>
-                            <span>Arena Belajar</span>
-                        </a>
-                        <ul class="sidebar-submenu">
-                            <li>
-                                <a class="<?= $activeClass('learning', ['overview', 'programs', 'courses', 'curriculum', 'program', 'kursus', 'kurikulum']) ?>" href="<?= site_url('dashboard/pembelajaran') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Overview &amp; Kursus
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('learning', ['classes', 'trainers', 'enrollments', 'kelas', 'participant-feedback', 'feedback']) ?>" href="<?= site_url('dashboard/pembelajaran/kelas') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Kelas &amp; Peserta
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('learning', ['assessments', 'assessment', 'quiz', 'question-bank']) ?>" href="<?= site_url('dashboard/pembelajaran/assessment') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Evaluasi &amp; Assessment
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('learning', ['certificate-eligibility', 'progress', 'reports', 'kelayakan-sertifikat', 'progres', 'laporan']) ?>" href="<?= site_url('dashboard/pembelajaran/kelayakan-sertifikat') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Monitoring Kelulusan
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
-                <?php endif; ?>
-
-                <!-- 5. Bunga Rampai -->
-                <?php if ($canKnowledge): ?>
-                    <li class="dropdown <?= $openClass('knowledge') ?>">
-                        <a href="javascript:void(0)">
-                            <iconify-icon icon="solar:document-text-outline" class="menu-icon"></iconify-icon>
-                            <span>Bunga Rampai</span>
-                        </a>
-                        <ul class="sidebar-submenu">
-                            <li>
-                                <a class="<?= $activeClass('knowledge', ['articles', 'overview', 'faqs', 'case-studies', 'document-templates', 'carousel']) ?>" href="<?= site_url('dashboard/bunga-rampai/artikel') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Pusat Naskah PBJ
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('knowledge', ['media', 'videos', 'gallery', 'media-gallery']) ?>" href="<?= site_url('dashboard/bunga-rampai/media-galeri') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Pustaka Media Terpadu
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('knowledge', ['categories', 'tags', 'bookmarks']) ?>" href="<?= site_url('dashboard/bunga-rampai/kategori') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Taksonomi &amp; Bookmark
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
-                <?php endif; ?>
-
-                <!-- 6. Regulasi PBJ -->
-                <?php if ($canRegulations): ?>
-                    <li class="dropdown <?= $openClass('regulations') ?>">
-                        <a href="javascript:void(0)">
-                            <iconify-icon icon="solar:clipboard-text-outline" class="menu-icon"></iconify-icon>
-                            <span>Regulasi PBJ</span>
-                        </a>
-                        <ul class="sidebar-submenu">
-                            <li>
-                                <a class="<?= $activeClass('regulations', ['regulations', 'index', 'dokumen', 'versions', 'relations', 'versi', 'relasi']) ?>" href="<?= site_url('dashboard/regulasi/dokumen') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Direktori Regulasi
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('regulations', ['categories', 'kategori']) ?>" href="<?= site_url('dashboard/regulasi/kategori') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Kategori Regulasi
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('regulations', ['procurement-stages', 'competencies', 'download-logs']) ?>" href="<?= site_url('dashboard/regulasi/tahapan-pbj') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Tahapan PBJ &amp; Log
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
-                <?php endif; ?>
-
-                <!-- 7. Komunikasi -->
+                <!-- 4. Komunikasi (Inbox, Helpdesk, Newsletter & Siaran Email) -->
                 <?php if ($canCommunication): ?>
                     <li class="dropdown <?= $openClass('communication') ?>">
                         <a href="javascript:void(0)">
@@ -272,16 +170,6 @@ $adminUnreadNotifCount = $sbUserId > 0
                             <span>Komunikasi</span>
                         </a>
                         <ul class="sidebar-submenu">
-                            <li>
-                                <a class="<?= $activeClass('communication', ['news', 'news-categories']) ?>" href="<?= site_url('dashboard/komunikasi/berita') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Warta Berita &amp; Kategori
-                                </a>
-                            </li>
-                            <li>
-                                <a class="<?= $activeClass('communication', ['events', 'event-registrations', 'attendance', 'waitlist-cancellations']) ?>" href="<?= site_url('dashboard/komunikasi/event-agenda') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Konsol Event &amp; Presensi
-                                </a>
-                            </li>
                             <li>
                                 <a class="<?= $activeClass('communication', ['inbox', 'helpdesk', 'newsletter', 'pesan-masuk', 'whatsapp-widget']) ?>" href="<?= site_url('dashboard/komunikasi/pesan-masuk') ?>">
                                     <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Layanan Bantuan &amp; Inbox
@@ -310,7 +198,7 @@ $adminUnreadNotifCount = $sbUserId > 0
                                 </a>
                             </li>
                             <li>
-                                <a class="<?= $activeClass('certificates', ['batch', 'approvals']) ?>" href="<?= site_url('dashboard/sertifikat/batch') ?>">
+                                <a class="<?= $activeClass('certificates', ['batch']) ?>" href="<?= site_url('dashboard/sertifikat/batch') ?>">
                                     <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Penerbitan Batch
                                 </a>
                             </li>
@@ -408,13 +296,6 @@ $adminUnreadNotifCount = $sbUserId > 0
                         </div>
                     </a>
                     <ul class="sidebar-submenu">
-                        <?php if ($canApprovals): ?>
-                            <li>
-                                <a class="<?= $activeClass('system', ['approvals', 'approval', 'approval-hub']) ?>" href="<?= site_url('dashboard/sistem/approval') ?>">
-                                    <i class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Approval Hub
-                                </a>
-                            </li>
-                        <?php endif; ?>
                         <?php if ($canAudit): ?>
                             <li>
                                 <a class="<?= $activeClass('system', ['audit-trail', 'audit']) ?>" href="<?= site_url('dashboard/sistem/audit-trail') ?>">

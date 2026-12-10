@@ -16,9 +16,6 @@ class WorkspaceHomeController extends BaseController
         if ($role === 'trainer') {
             return redirect()->to(route_to('workspace.trainer.home'));
         }
-        if ($role === 'operator') {
-            return redirect()->to(route_to('workspace.operator.home'));
-        }
 
         return $this->renderWorkspace('dashboard');
     }
@@ -71,7 +68,7 @@ class WorkspaceHomeController extends BaseController
                 'url'      => route_to('workspace.home'),
                 'icon'     => 'fas fa-home',
                 'badge'    => 'Umum',
-                'roles'    => ['participant', 'trainer', 'operator', 'administrator', 'super_administrator'],
+                'roles'    => ['participant', 'trainer', 'administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Kelas Saya (Pembelajaran)',
@@ -87,7 +84,7 @@ class WorkspaceHomeController extends BaseController
                 'url'      => site_url('arena-belajar'),
                 'icon'     => 'fas fa-graduation-cap',
                 'badge'    => 'Katalog',
-                'roles'    => ['participant', 'trainer', 'operator', 'administrator', 'super_administrator'],
+                'roles'    => ['participant', 'trainer', 'administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Transkrip Nilai Akademik PBJ',
@@ -119,7 +116,7 @@ class WorkspaceHomeController extends BaseController
                 'url'      => route_to('workspace.consultation.index'),
                 'icon'     => 'fas fa-comments',
                 'badge'    => 'Bantuan',
-                'roles'    => ['participant', 'trainer', 'operator', 'administrator', 'super_administrator'],
+                'roles'    => ['participant', 'trainer', 'administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Profil & Pengaturan Akun',
@@ -127,16 +124,16 @@ class WorkspaceHomeController extends BaseController
                 'url'      => route_to('workspace.profile.index'),
                 'icon'     => 'fas fa-user-cog',
                 'badge'    => 'Akun',
-                'roles'    => ['participant', 'trainer', 'operator', 'administrator', 'super_administrator'],
+                'roles'    => ['participant', 'trainer', 'administrator', 'super_administrator'],
             ],
-            // Trainer Shortcuts
+            // Trainer Shortcuts (khusus Pengajar)
             [
                 'title'    => 'Ruang Pengajar / Kelas Diampu',
-                'subtitle' => 'Manajemen materi, kuis, tugas, dan buku nilai kelas',
+                'subtitle' => 'Manajemen materi, kuis, tugas, dan buku nilai kelas yang ditugaskan',
                 'url'      => route_to('workspace.trainer.home'),
                 'icon'     => 'fas fa-chalkboard-teacher',
                 'badge'    => 'Trainer',
-                'roles'    => ['trainer', 'operator', 'administrator', 'super_administrator'],
+                'roles'    => ['trainer', 'instructor'],
             ],
             [
                 'title'    => 'Buku Nilai Kelas (Gradebook Matrix)',
@@ -144,32 +141,24 @@ class WorkspaceHomeController extends BaseController
                 'url'      => route_to('workspace.trainer.home'),
                 'icon'     => 'fas fa-table',
                 'badge'    => 'Trainer',
-                'roles'    => ['trainer', 'operator', 'administrator', 'super_administrator'],
+                'roles'    => ['trainer', 'instructor'],
             ],
-            // Operator Shortcuts
+            // Admin Manajemen Akses & Landing
             [
-                'title'    => 'Pusat Operasional Pelatihan',
-                'subtitle' => 'Antrean persetujuan, verifikasi profil, dan kelas',
-                'url'      => route_to('workspace.operator.home'),
-                'icon'     => 'fas fa-cogs',
-                'badge'    => 'Operator',
-                'roles'    => ['operator', 'administrator', 'super_administrator'],
-            ],
-            [
-                'title'    => 'Pusat Approval Akun & Pendaftaran',
-                'subtitle' => 'Aksi massal persetujuan registrasi dan verifikasi berkas',
-                'url'      => route_to('workspace.operator.approvals'),
-                'icon'     => 'fas fa-user-check',
-                'badge'    => 'Operator',
-                'roles'    => ['operator', 'administrator', 'super_administrator'],
+                'title'    => 'Manajemen Akses & Pengguna',
+                'subtitle' => 'Kelola pengguna, verifikasi akun, perubahan profil, OPD & peran',
+                'url'      => route_to('workspace.admin.access.users'),
+                'icon'     => 'fas fa-users-cog',
+                'badge'    => 'Administrator',
+                'roles'    => ['administrator', 'super_administrator'],
             ],
             [
-                'title'    => 'Verifikasi Tiket Profil (Diff Viewer)',
-                'subtitle' => 'Pemeriksaan permohonan perubahan data identitas ASN/Penyedia',
-                'url'      => route_to('workspace.operator.profile-change-requests'),
-                'icon'     => 'fas fa-id-card',
-                'badge'    => 'Operator',
-                'roles'    => ['operator', 'administrator', 'super_administrator'],
+                'title'    => 'Kelola Landing Page',
+                'subtitle' => 'Atur slider hero, popup pengumuman, profil lembaga & banner portal',
+                'url'      => route_to('workspace.admin.landing'),
+                'icon'     => 'fas fa-globe-asia',
+                'badge'    => 'Administrator',
+                'roles'    => ['administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Kelola Sertifikat & Batch Progress',
@@ -184,40 +173,48 @@ class WorkspaceHomeController extends BaseController
                 'subtitle' => 'Tulis artikel, atur berita headline slider, dan manajemen kategori landing',
                 'url'      => route_to('workspace.admin.news'),
                 'icon'     => 'fas fa-newspaper',
-                'badge'    => 'Administrator',
-                'roles'    => ['administrator', 'super_administrator'],
+                'badge'    => 'Admin Berita',
+                'roles'    => ['admin_berita', 'administrator', 'super_administrator'],
+            ],
+            [
+                'title'    => 'Kelola Arena Belajar PBJ',
+                'subtitle' => 'Program, course, kelas & kurikulum pelatihan pengadaan',
+                'url'      => route_to('workspace.admin.learning'),
+                'icon'     => 'fas fa-graduation-cap',
+                'badge'    => 'Admin Arena Belajar',
+                'roles'    => ['admin_arenabelajar', 'administrator', 'super_administrator'],
+            ],
+            [
+                'title'    => 'Kelola Event & Agenda PBJ',
+                'subtitle' => 'Kelola acara, rundown, materi, presensi QR, dan peserta event',
+                'url'      => route_to('workspace.admin.events'),
+                'icon'     => 'fas fa-calendar-alt',
+                'badge'    => 'Admin Event',
+                'roles'    => ['admin_event', 'administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Kelola Regulasi PBJ',
                 'subtitle' => 'Manajemen dokumen regulasi, cover kategori, relasi silsilah & tahapan pengadaan',
                 'url'      => route_to('workspace.admin.regulations'),
                 'icon'     => 'fas fa-gavel',
-                'badge'    => 'Administrator',
-                'roles'    => ['administrator', 'super_administrator'],
+                'badge'    => 'Admin Regulasi',
+                'roles'    => ['admin_regulasi', 'administrator', 'super_administrator'],
             ],
             [
                 'title'    => 'Kelola Bunga Rampai PBJ',
                 'subtitle' => 'Studio pengetahuan terpadu: artikel, studi kasus, FAQ, template dokumen & media visual',
                 'url'      => route_to('workspace.admin.knowledge'),
                 'icon'     => 'fas fa-book-reader',
-                'badge'    => 'Administrator',
-                'roles'    => ['administrator', 'super_administrator'],
+                'badge'    => 'Admin Bunga Rampai',
+                'roles'    => ['admin_bungarampai', 'admin_knowledge', 'administrator', 'super_administrator'],
             ],
             [
-                'title'    => 'Monitoring Pembelajaran Lintas Kelas',
-                'subtitle' => 'Pantau tingkat kelulusan dan progres seluruh kelas aktif',
-                'url'      => route_to('workspace.operator.learning-monitoring'),
-                'icon'     => 'fas fa-chart-line',
-                'badge'    => 'Operator',
-                'roles'    => ['operator', 'administrator', 'super_administrator'],
-            ],
-            [
-                'title'    => 'Daftar Hadir & Peserta Event (Roster Cetak)',
-                'subtitle' => 'Manajemen presensi dan cetak daftar hadir resmi Pemprov Lampung',
-                'url'      => route_to('workspace.operator.events'),
-                'icon'     => 'fas fa-clipboard-list',
-                'badge'    => 'Operator',
-                'roles'    => ['operator', 'administrator', 'super_administrator'],
+                'title'    => 'Portal Regulasi & Tata Kelola PBJ',
+                'subtitle' => 'Akses regulasi PBJ nasional, Lampung, SOP internal, dan salinan kerja konsolidasi',
+                'url'      => route_to('workspace.regulations'),
+                'icon'     => 'fas fa-balance-scale',
+                'badge'    => 'Referensi PBJ',
+                'roles'    => ['peserta', 'participant', 'trainer', 'instructor', 'admin_regulasi', 'admin_arenabelajar', 'admin_berita', 'admin_event', 'admin_bungarampai', 'administrator', 'super_administrator'],
             ],
             // Executive Admin
             [
@@ -238,10 +235,17 @@ class WorkspaceHomeController extends BaseController
             ],
         ];
 
-        // Saring menu navigasi berdasarkan peran dan kata kunci
+        // Saring menu navigasi berdasarkan seluruh peran sesi dan kata kunci
+        $sessionRoles = array_map(static fn ($r): string => strtolower(trim((string) $r)), (array) session()->get('roles'));
+        if (empty($sessionRoles)) {
+            $sessionRoles = [$role];
+        }
+        if (in_array('admin', $sessionRoles, true)) {
+            $sessionRoles[] = 'administrator';
+        }
         $matchedNav = [];
         foreach ($navShortcuts as $item) {
-            if (! in_array($role, $item['roles'], true)) {
+            if (empty(array_intersect($sessionRoles, $item['roles']))) {
                 continue;
             }
             if ($q !== '') {
@@ -283,7 +287,7 @@ class WorkspaceHomeController extends BaseController
             foreach ($matchedClasses as $mc) {
                 $targetUrl = match ($role) {
                     'trainer'   => route_to('workspace.trainer.class.detail', (string) $mc['id']),
-                    'operator', 'administrator', 'super_administrator' => route_to('workspace.operator.learning-monitoring'),
+                    'admin', 'administrator', 'super_administrator' => route_to('workspace.admin.learning.classes.detail', (int) $mc['id']),
                     default     => route_to('workspace.participant.class.detail', (string) $mc['id']),
                 };
                 $classItems[] = [
@@ -332,28 +336,38 @@ class WorkspaceHomeController extends BaseController
             ];
         }
 
-        // 4. Regulasi PBJ & Dokumen Acuan (hanya jika ada kata kunci pencarian)
+        // 4. Regulasi PBJ & Dokumen Acuan (Publik + Internal, serta Terbatas untuk Admin/Operator)
         if ($q !== '') {
+            $spotRoles        = array_map(static fn ($r): string => strtolower(trim((string) $r)), (array) session()->get('roles'));
+            $spotVisibilities = ! empty(array_intersect($spotRoles, ['super_administrator', 'administrator', 'admin', 'admin_regulasi', 'operator']))
+                ? ['public', 'internal', 'restricted']
+                : ['public', 'internal'];
+
             $regQuery = $db->table('regulations r')
-                ->select('r.id, r.slug, r.title, r.document_number, rc.name AS category_name')
+                ->select('r.id, r.slug, r.title, r.document_number, r.document_code, r.visibility, rc.name AS category_name')
                 ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
                 ->where('r.deleted_at', null)
+                ->where('r.workflow_status', 'published')
+                ->whereIn('r.visibility', $spotVisibilities)
                 ->groupStart()
                 ->like('r.title', $q)
                 ->orLike('r.document_number', $q)
+                ->orLike('r.document_code', $q)
+                ->orLike('r.keywords', $q)
                 ->groupEnd()
-                ->limit(3)
+                ->limit(4)
                 ->get()->getResultArray();
 
             if (! empty($regQuery)) {
                 $regItems = [];
                 foreach ($regQuery as $reg) {
+                    $visTag = ($reg['visibility'] ?? 'public') === 'internal' ? 'Internal' : (($reg['visibility'] ?? 'public') === 'restricted' ? 'Terbatas' : 'Regulasi');
                     $regItems[] = [
                         'title'    => ($reg['document_number'] ? $reg['document_number'] . ' - ' : '') . $reg['title'],
-                        'subtitle' => 'Kategori: ' . ($reg['category_name'] ?: 'Regulasi PBJ'),
-                        'url'      => site_url('regulasi/' . ($reg['slug'] ?: $reg['id'])),
-                        'icon'     => 'fas fa-book',
-                        'badge'    => 'Regulasi',
+                        'subtitle' => 'Kategori: ' . ($reg['category_name'] ?: 'Regulasi PBJ') . (! empty($reg['document_code']) ? ' · ' . $reg['document_code'] : ''),
+                        'url'      => route_to('workspace.regulations.detail', $reg['slug'] ?: $reg['id']),
+                        'icon'     => 'fas fa-balance-scale',
+                        'badge'    => $visTag,
                     ];
                 }
                 $categories[] = [
@@ -419,6 +433,9 @@ class WorkspaceHomeController extends BaseController
     private function renderWorkspace(string $section)
     {
         $section = $this->normalizeSection($section);
+        if ($section === 'bookmark') {
+            return redirect()->to(route_to('workspace.bookmarks.index'));
+        }
         $role = $this->workspaceRole();
         $userId = $this->userId();
         $db = db_connect();
@@ -638,19 +655,6 @@ class WorkspaceHomeController extends BaseController
                 }
             }
             usort($calendarEvents, static fn($a, $b) => strcmp($a['date'], $b['date']));
-        } elseif ($role === 'operator') {
-            // Operator Real KPIs
-            $pendingVerif = $db->table('profile_verifications')->where('status', 'pending')->countAllResults();
-            $pendingEnroll = $db->table('enrollments')->where('status', 'pending')->countAllResults();
-            $pendingApprov = $db->table('approvals')->where('status', 'pending')->countAllResults();
-            $activeEvents = $db->table('events')->whereIn('status', ['open_registration', 'coming_soon'])->countAllResults();
-
-            $cards = [
-                ['title' => 'Verifikasi Profil', 'value' => sprintf('%02d', $pendingVerif), 'meta' => 'menunggu persetujuan', 'icon' => 'fas fa-id-card'],
-                ['title' => 'Enrollment Kelas', 'value' => sprintf('%02d', $pendingEnroll), 'meta' => 'antrean pendaftaran', 'icon' => 'fas fa-user-plus'],
-                ['title' => 'Antrean Approval', 'value' => sprintf('%02d', $pendingApprov), 'meta' => 'perlu tindakan', 'icon' => 'fas fa-stamp'],
-                ['title' => 'Event Aktif', 'value' => sprintf('%02d', $activeEvents), 'meta' => 'kegiatan operasional', 'icon' => 'fas fa-calendar-check'],
-            ];
         }
 
         // Recent Audit Activities for current actor
@@ -694,10 +698,7 @@ class WorkspaceHomeController extends BaseController
         if (in_array('administrator', $roles, true) || in_array('admin', $roles, true)) {
             return 'admin';
         }
-        if (in_array('operator', $roles, true)) {
-            return 'operator';
-        }
-        if (in_array('trainer', $roles, true)) {
+        if (in_array('trainer', $roles, true) || in_array('instructor', $roles, true)) {
             return 'trainer';
         }
 
@@ -709,9 +710,8 @@ class WorkspaceHomeController extends BaseController
         return [
             'super_administrator' => 'Super Administrator',
             'administrator'       => 'Administrator',
-            'operator'    => 'Operator',
-            'trainer'     => 'Pengajar',
-            'participant' => 'Peserta',
+            'trainer'             => 'Pengajar',
+            'participant'         => 'Peserta',
         ][$role] ?? 'Pengguna';
     }
 
@@ -808,16 +808,14 @@ class WorkspaceHomeController extends BaseController
         $actorRoles = array_map('strtolower', (array) session()->get('roles'));
         $isAdmin    = in_array($actorRole, ['super_administrator', 'administrator', 'admin'], true)
             || ! empty(array_intersect(['super_administrator', 'administrator', 'admin'], $actorRoles));
-        $isOperator = ($actorRole === 'operator')
-            || in_array('operator', $actorRoles, true)
-            || in_array('admin_arenabelajar', $actorRoles, true)
-            || in_array('admin_event', $actorRoles, true);
+        $authPopup  = new \App\Services\Identity\AuthorizationService();
+        $isPrefixAdmin = $authPopup->isPrefixAdmin($actorRoles);
         $isTrainer  = ($actorRole === 'trainer')
             || in_array('trainer', $actorRoles, true)
             || in_array('instructor', $actorRoles, true);
-        $isPriv     = $isAdmin || $isOperator;
+        $isPriv     = $isAdmin || $isPrefixAdmin;
         $isSelf     = ($targetUserId === $actorId);
-        // Admin, Operator, Trainer, dan diri sendiri boleh melihat seluruh data tanpa mask; selain itu wajib di-mask
+        // Admin, Admin Partikel, Trainer, dan diri sendiri boleh melihat seluruh data tanpa mask; selain itu wajib di-mask
         $canViewUnmasked = $isPriv || $isTrainer || $isSelf;
 
         $db = db_connect();
@@ -1065,7 +1063,7 @@ class WorkspaceHomeController extends BaseController
                     'certs'     => $certCount,
                     'teaching'  => $teachingCount,
                 ],
-                'admin_detail_url' => $isAdmin ? site_url('dashboard/akses/pengguna/detail/' . (int) $user['id']) : null,
+                'admin_detail_url' => $isAdmin ? route_to('workspace.admin.access.users.detail', (int) $user['id']) : null,
             ],
         ]);
     }
