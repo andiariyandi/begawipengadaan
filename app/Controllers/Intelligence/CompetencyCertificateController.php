@@ -137,4 +137,26 @@ class CompetencyCertificateController extends BaseController
             'types'         => $types,
         ]);
     }
+
+    /**
+     * Hapus semua data Sertifikat Kompetensi (pembersihan data dummy).
+     */
+    public function purgeAll()
+    {
+        $roles = array_map('strtolower', (array) session()->get('roles'));
+        if (session()->get('isLoggedIn') !== true || empty(array_intersect(['administrator', 'super_administrator'], $roles))) {
+            return redirect()->to(site_url('dashboard/intelligence/sertifikat-kompetensi'))
+                ->with('error', 'Akses ditolak: Hanya Administrator / Super Administrator yang dapat membersihkan seluruh sertifikat kompetensi.');
+        }
+
+        try {
+            $actorId = (int) (session()->get('user_id') ?: 0);
+            $deleted = $this->analyticsService->purgeAllCompetencyCertificates($actorId ?: null);
+            return redirect()->to(site_url('dashboard/intelligence/sertifikat-kompetensi'))
+                ->with('message', $deleted > 0 ? "Berhasil menghapus seluruh {$deleted} data sertifikat kompetensi." : 'Data sertifikat kompetensi sudah kosong.');
+        } catch (\Throwable $e) {
+            return redirect()->to(site_url('dashboard/intelligence/sertifikat-kompetensi'))
+                ->with('error', $e->getMessage());
+        }
+    }
 }

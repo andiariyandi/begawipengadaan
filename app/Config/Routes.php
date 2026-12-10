@@ -273,6 +273,17 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->get('/', 'AdminWorkspaceController::index', ['as' => 'workspace.admin.home']);
         $routes->get('aktivitas-sistem', 'AdminWorkspaceController::activityMonitoring', ['as' => 'workspace.admin.activity']);
 
+        // 0. Approval Hub Terpadu (Universal Waiting Approval - Admin & Super Admin Only)
+        $routes->group('approval-hub', static function ($routes) {
+            $routes->get('/', 'AdminApprovalHubController::index', ['as' => 'workspace.admin.approval-hub']);
+            $routes->get('detail/(:segment)', 'AdminApprovalHubController::detail/$1', ['as' => 'workspace.admin.approval-hub.detail']);
+            $routes->post('aksi-massal', 'AdminApprovalHubController::bulk', ['as' => 'workspace.admin.approval-hub.bulk']);
+            $routes->post('normalisasi', 'AdminApprovalHubController::normalizeOrphans', ['as' => 'workspace.admin.approval-hub.normalize']);
+            $routes->post('(:segment)/setujui', 'AdminApprovalHubController::approve/$1', ['as' => 'workspace.admin.approval-hub.approve']);
+            $routes->post('(:segment)/tolak', 'AdminApprovalHubController::reject/$1', ['as' => 'workspace.admin.approval-hub.reject']);
+            $routes->post('(:segment)/revisi', 'AdminApprovalHubController::revision/$1', ['as' => 'workspace.admin.approval-hub.revision']);
+        });
+
         // 1. Kelola Landing Page (Admin & Super Admin Only via WorkspaceAuthFilter)
         $routes->group('landing', static function ($routes) {
             $routes->get('/', 'AdminLandingController::index', ['as' => 'workspace.admin.landing']);
@@ -864,11 +875,13 @@ $routes->group('dashboard', ['namespace' => 'App\Controllers\Admin'], static fun
         $routes->get('opd-unit/(:segment)', 'OpdController::detail/$1', ['as' => 'dashboard.intelligence.organization-units.detail']);
         $routes->get('sdm-jf-ppbj', 'JfPpbjController::index', ['as' => 'dashboard.intelligence.personnel']);
         $routes->match(['GET', 'POST'], 'sdm-jf-ppbj/tambah', 'JfPpbjController::create', ['as' => 'dashboard.intelligence.personnel.create']);
+        $routes->post('sdm-jf-ppbj/hapus-semua', 'JfPpbjController::purgeAll', ['as' => 'dashboard.intelligence.personnel.purge-all']);
         $routes->get('sdm-jf-ppbj/(:segment)', 'JfPpbjController::detail/$1', ['as' => 'dashboard.intelligence.personnel.detail']);
         $routes->get('riwayat-jf-ppbj', 'JfPpbjController::histories', ['as' => 'dashboard.intelligence.personnel-histories']);
         $routes->get('jenjang-jf-ppbj', 'JfPpbjController::levels', ['as' => 'dashboard.intelligence.personnel-levels']);
         $routes->get('sertifikat-kompetensi', 'CompetencyCertificateController::index', ['as' => 'dashboard.intelligence.competency-certificates']);
         $routes->match(['GET', 'POST'], 'sertifikat-kompetensi/tambah', 'CompetencyCertificateController::create', ['as' => 'dashboard.intelligence.competency-certificates.create']);
+        $routes->post('sertifikat-kompetensi/hapus-semua', 'CompetencyCertificateController::purgeAll', ['as' => 'dashboard.intelligence.competency-certificates.purge-all']);
         $routes->get('sertifikat-kompetensi/(:segment)', 'CompetencyCertificateController::detail/$1', ['as' => 'dashboard.intelligence.competency-certificates.detail']);
         $routes->get('jenis-sertifikat-kompetensi', 'CompetencyCertificateController::types', ['as' => 'dashboard.intelligence.competency-certificate-types']);
         $routes->get('gap-kompetensi', 'IntelligenceDashboardController::competencyGap', ['as' => 'dashboard.intelligence.competency-gap']);

@@ -24,8 +24,13 @@ if ($isSuper) {
                 </a>
             <?php endforeach; ?>
         </div>
-        <a href="<?= route_to('workspace.admin.access.users.create') ?>" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold" style="font-size: 0.78rem;">
-            <i class="fas fa-user-plus me-1"></i>Tambah Pengguna
-        </a>
+        <div class="d-flex flex-wrap gap-1">
+            <a href="<?= route_to('workspace.admin.approval-hub') ?>" class="btn btn-sm btn-warning text-dark rounded-3 px-2.5 py-1.5 fw-semibold" style="font-size: 0.78rem;">
+                <i class="fas fa-tasks me-1"></i>Approval Hub
+            </a>
+            <a href="<?= route_to('workspace.admin.access.users.create') ?>" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold" style="font-size: 0.78rem;">
+                <i class="fas fa-user-plus me-1"></i>Tambah Pengguna
+            </a>
+        </div>
     </div>
 </div>

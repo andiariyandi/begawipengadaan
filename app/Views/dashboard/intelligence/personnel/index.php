@@ -8,6 +8,19 @@
         <p class="text-secondary-light mb-0">Direktori resmi aparatur Jabatan Fungsional Pengelola Pengadaan Barang/Jasa Pemerintah Provinsi Lampung.</p>
     </div>
     <div class="d-flex flex-wrap gap-12">
+        <?php if (! empty($personnelList)): ?>
+            <form action="<?= site_url('dashboard/intelligence/sdm-jf-ppbj/hapus-semua') ?>" method="post" class="d-inline">
+                <?= csrf_field() ?>
+                <button type="submit"
+                        class="btn btn-outline-danger-600 radius-8 px-16 py-9 d-inline-flex align-items-center gap-6"
+                        data-confirm="Hapus permanen seluruh <?= count($personnelList) ?> data Personel SDM JF PPBJ beserta seluruh Sertifikat Kompetensi terkait (data dummy)?"
+                        data-title="Hapus Semua SDM JF PPBJ"
+                        data-type="danger"
+                        data-btn-text="Ya, Hapus Semua">
+                    <iconify-icon icon="solar:trash-bin-trash-bold"></iconify-icon> Hapus Semua (<?= count($personnelList) ?>)
+                </button>
+            </form>
+        <?php endif; ?>
         <a href="<?= site_url('dashboard/intelligence/sdm-jf-ppbj/tambah') ?>" class="btn btn-primary-600 radius-8 px-16 py-9 d-inline-flex align-items-center gap-6"><iconify-icon icon="solar:add-circle-bold"></iconify-icon> Tambah Personel</a>
         <a href="<?= site_url('dashboard/intelligence/jenjang-jf-ppbj') ?>" class="btn btn-outline-primary-600 radius-8 px-16 py-9">
             Jenjang Jabatan

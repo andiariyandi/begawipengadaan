@@ -346,6 +346,14 @@
             </div>
         </div>
         <div class="wsh-actions-grid">
+            <a href="<?= route_to('workspace.admin.approval-hub') ?>" class="wsh-action-tile">
+                <span class="wsh-action-tile__ico is-amber"><iconify-icon icon="solar:checklist-minimalistic-bold-duotone"></iconify-icon></span>
+                <div>
+                    <span class="wsh-action-tile__title">Approval Hub Terpadu</span>
+                    <span class="wsh-action-tile__sub">Semua Antrean Menunggu Persetujuan</span>
+                </div>
+                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+            </a>
             <a href="<?= route_to('workspace.admin.access.users') ?>" class="wsh-action-tile">
                 <span class="wsh-action-tile__ico is-amber"><iconify-icon icon="solar:users-group-rounded-bold-duotone"></iconify-icon></span>
                 <div>
