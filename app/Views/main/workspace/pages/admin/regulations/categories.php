@@ -17,18 +17,10 @@ $coreCategorySlugs = $coreCategorySlugs ?? [];
         <div class="d-flex flex-wrap gap-2">
             <form action="<?= route_to('workspace.admin.regulations.normalize') ?>" method="post" class="d-inline">
                 <?= csrf_field() ?>
-                <button type="submit" class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold"
-                        data-confirm="Selaraskan 9 kategori utama (01–09) dan 12 siklus PBJ secara aman tanpa menghapus regulasi eksisting?"
-                        data-title="Normalisasi Taksonomi" data-type="info" data-btn-text="Normalisasi">
-                    <i class="fas fa-sync-alt me-1"></i>Normalisasi 01–09
-                </button>
-            </form>
-            <form action="<?= route_to('workspace.admin.regulations.reconcile') ?>" method="post" class="d-inline">
-                <?= csrf_field() ?>
-                <input type="hidden" name="force_covers" value="1">
-                <button type="submit" class="btn btn-sm btn-outline-success rounded-3 px-3 fw-semibold"
-                        title="Buat ulang seluruh cover kategori agar menggunakan desain terbaru dan font server terkini">
-                    <i class="fas fa-magic me-1"></i>Generate Cover Default
+                <button type="submit" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold"
+                        data-confirm="Bersihkan seluruh cover kategori sebelumnya, selaraskan 9 kategori utama (01–09) & 12 siklus PBJ tanpa menghapus regulasi, serta generate ulang seluruh cover kategori beresolusi tajam?"
+                        data-title="Generate & Selaraskan Kategori" data-type="info" data-btn-text="Generate & Selaraskan">
+                    <i class="fas fa-magic me-1"></i>Generate Cover & Selaraskan Kategori
                 </button>
             </form>
             <button type="button" class="btn btn-primary btn-sm rounded-3 px-3 fw-semibold" onclick="wsOpenRegCatModal(null)">
