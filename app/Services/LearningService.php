@@ -251,7 +251,7 @@ class LearningService
                     'class_id'      => $classId,
                     'enrollment_id' => $newId,
                     'user_id'       => $userId,
-                    'url'           => route_to('workspace.operator.enrollments'),
+                    'url'           => route_to('workspace.admin.learning.classes.detail', $classId) . '?tab=peserta',
                 ],
                 $userId
             );
@@ -743,7 +743,7 @@ class LearningService
                     'assignment_id' => $assignmentId,
                     'submission_id' => $submissionId,
                     'user_id'       => $userId,
-                    'url'           => route_to('workspace.operator.submission.review', (string) $submissionId),
+                    'url'           => route_to('workspace.trainer.submission.review', (string) $submissionId),
                 ],
                 $userId
             );

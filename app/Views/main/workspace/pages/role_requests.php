@@ -15,7 +15,7 @@ $currentRoleIds = array_map('intval', array_column($currentRoles, 'id'));
             <div class="wsp-hero__main">
                 <h1 class="wsp-hero__title">Pengajuan Peran Tambahan</h1>
                 <p class="wsp-hero__desc">
-                    Ajukan peran fungsional sebagai Pengajar (Trainer) atau Operator PBJ disertai rekam jejak kompetensi Anda.
+                    Ajukan peran fungsional sebagai Pengajar (Trainer) disertai rekam jejak kompetensi Anda.
                 </p>
                 <div class="wsp-hero__metrics">
                     <span class="wsp-hero__metric">Peran Aktif <strong><?= count($currentRoles) ?></strong></span>

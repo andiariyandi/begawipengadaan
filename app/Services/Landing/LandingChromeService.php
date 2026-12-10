@@ -52,31 +52,19 @@ class LandingChromeService
             return self::$chromeMemo[$memoKey];
         }
 
-        $roleLabel = match (true) {
-            in_array('super_administrator', $roles, true) => 'Super Admin',
-            in_array('administrator', $roles, true)       => 'Admin',
-            in_array('admin_arenabelajar', $roles, true)  => 'Admin Arena Belajar',
-            in_array('admin_pembelajaran', $roles, true)  => 'Admin Pembelajaran',
-            in_array('admin_event', $roles, true)         => 'Admin Event',
-            in_array('operator', $roles, true)            => 'Operator',
-            in_array('trainer', $roles, true)             => 'Pengajar',
-            default                                       => 'Peserta',
-        };
-
-        $isAdmin = in_array('super_administrator', $roles, true) || in_array('administrator', $roles, true);
-        $isOperatorDesk = in_array('operator', $roles, true)
-            || in_array('admin_arenabelajar', $roles, true)
-            || in_array('admin_pembelajaran', $roles, true)
-            || in_array('admin_event', $roles, true);
+        $authSvc        = new \App\Services\Identity\AuthorizationService();
+        $roleLabel      = $authSvc->resolveWorkspaceRoleLabel($roles);
+        $isAdmin        = $authSvc->isFullAdmin($roles);
+        $wsAdminTarget  = $authSvc->getFirstAllowedWorkspaceAdminRoute($roles);
 
         $workspaceHome = match (true) {
             $isAdmin                       => route_to('workspace.admin.home'),
-            $isOperatorDesk                => route_to('workspace.operator.home'),
-            in_array('trainer', $roles, true) => route_to('workspace.trainer.home'),
+            $wsAdminTarget !== null        => site_url($wsAdminTarget),
+            in_array('trainer', $roles, true) || in_array('instructor', $roles, true) => route_to('workspace.trainer.home'),
             default                        => route_to('workspace.home'),
         };
 
-        $hasDashboardAccess = (bool) $session->get('dashboard_access') || $isAdmin;
+        $hasDashboardAccess = (bool) $session->get('dashboard_access') || $isAdmin || $authSvc->hasDashboardAccess(null, $roles);
 
         $unreadCount  = 0;
         $latestNotifs = [];
@@ -178,10 +166,7 @@ class LandingChromeService
                 } elseif (
                     in_array('super_administrator', $roles, true)
                     || in_array('administrator', $roles, true)
-                    || in_array('operator', $roles, true)
-                    || in_array('admin_arenabelajar', $roles, true)
-                    || in_array('admin_pembelajaran', $roles, true)
-                    || in_array('admin_event', $roles, true)
+                    || (new \App\Services\Identity\AuthorizationService())->isPrefixAdmin($roles)
                 ) {
                     $defaultRole = 'Pokja Pemilihan / Biro Pengadaan UKPBJ';
                 }

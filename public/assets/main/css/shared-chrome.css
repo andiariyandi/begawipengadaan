@@ -806,6 +806,10 @@ body.workspace-body .bp-topbar .bp-nav-btn--accent:hover {
     :is(body.has-lp-bottombar, body.has-evt-bottombar, body.has-ws-bottombar) .site-footer {
         padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
     }
+
+    body.has-ws-bottombar.has-ws-sticky-dock .site-footer {
+        padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)) !important;
+    }
 }
 
 /* Shared Survey Modal (#modalSurveyKepuasan) Across Landing & Workspace */
@@ -1400,6 +1404,17 @@ body.workspace-body .bp-topbar .bp-nav-btn--accent:hover {
     :is(body.has-lp-bottombar, body.has-evt-bottombar, body.has-ws-bottombar) .scroll-to-top.bp-btt.show {
         right: 14px !important;
         bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    body.has-ws-bottombar.has-ws-sticky-dock .bp-wa-widget {
+        bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important;
+        z-index: 1041 !important;
+    }
+
+    body.has-ws-bottombar.has-ws-sticky-dock .scroll-to-top.bp-btt,
+    body.has-ws-bottombar.has-ws-sticky-dock .scroll-to-top.bp-btt.show {
+        bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important;
+        z-index: 1041 !important;
     }
 }
 

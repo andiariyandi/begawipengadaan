@@ -37,18 +37,20 @@ class AdminFinalPhaseEFTest extends BaseCommand
             $failed++;
         }
 
-        // 2. Mode Presenter & QR Presensi Event
-        $eventDetailPath = APPPATH . 'Views/dashboard/communication/events/detail.php';
-        $eDetail = file_get_contents($eventDetailPath);
+        // 2. Mode Presenter & QR Presensi Event (Workspace Studio)
+        $eventDetailPath    = APPPATH . 'Views/main/workspace/pages/admin/event/detail.php';
+        $eventPresenterPath = APPPATH . 'Views/main/workspace/pages/admin/event/_presenter_modal.php';
+        $eDetail    = file_exists($eventDetailPath) ? file_get_contents($eventDetailPath) : '';
+        $ePresenter = file_exists($eventPresenterPath) ? file_get_contents($eventPresenterPath) : '';
         if (
-            strpos($eDetail, 'qrPresenterModal') !== false &&
-            strpos($eDetail, 'Mode Presenter') !== false &&
-            strpos($eDetail, 'SESI PRESENSI AKTIF') !== false
+            strpos($eDetail, 'Presenter Presensi &amp; QR') !== false &&
+            strpos($ePresenter, 'Mode Presenter QR') !== false &&
+            strpos($ePresenter, 'STATUS: PRESENSI DIBUKA') !== false
         ) {
-            CLI::write(" [PASS] Unified Event Console memiliki Mode Presenter & QR Presensi Layar Penuh di events/detail.php", 'green');
+            CLI::write(" [PASS] Unified Event Console Workspace memiliki Mode Presenter & QR Presensi Layar Penuh", 'green');
             $passed++;
         } else {
-            CLI::error(" [FAIL] Mode Presenter & QR Presensi belum aktif di events/detail.php");
+            CLI::error(" [FAIL] Mode Presenter & QR Presensi belum aktif di Workspace event/detail.php & _presenter_modal.php");
             $failed++;
         }
 

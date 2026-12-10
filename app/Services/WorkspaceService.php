@@ -1,14 +1,14 @@
 <?php
+
 namespace App\Services;
 
 class WorkspaceService
 {
     public function resolveRoleWorkspace(string $role): string
     {
-        return match($role) {
-            'operator' => 'operator',
-            'trainer' => 'trainer',
-            'peserta' => 'peserta',
+        return match ($role) {
+            'trainer', 'instructor' => 'trainer',
+            'peserta', 'participant' => 'peserta',
             default => 'dashboard',
         };
     }

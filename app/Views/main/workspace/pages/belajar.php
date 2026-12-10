@@ -259,7 +259,7 @@ $modulUrl    = (string) ($clsNav['modulUrl'] ?? route_to('workspace.participant.
                 <h3 class="h4 fw-bold mb-2" style="color: #082f5c;">Menunggu Persetujuan Sertifikat</h3>
                 <p class="text-muted small mb-0">
                     Anda telah menuntaskan seluruh proses pembelajaran dengan nilai <strong class="text-dark"><?= (float) ($finalScore ?? 0) ?></strong>.<br>
-                    Sertifikat Anda sedang berada dalam antrean verifikasi Operator/Admin.
+                    Sertifikat Anda sedang dalam antrean verifikasi dan penerbitan oleh Administrator.
                 </p>
 
             <?php elseif ($stateCode === 'completed_failed'): ?>

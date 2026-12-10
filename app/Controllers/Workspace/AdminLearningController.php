@@ -35,10 +35,10 @@ class AdminLearningController extends BaseController
             );
         }
         $userId = (int) session()->get('user_id');
-        $roles  = (array) session()->get('roles');
-        if ($userId < 1 || empty(array_intersect(['administrator', 'super_administrator'], $roles))) {
+        $auth   = new \App\Services\Identity\AuthorizationService();
+        if ($userId < 1 || ! $auth->canAccessWorkspaceModule('learning')) {
             throw new \CodeIgniter\HTTP\Exceptions\RedirectException(
-                redirect()->to(site_url('workspace'))->with('error', 'Akses ditolak: Modul Kelola Arena Belajar hanya untuk Administrator dan Super Administrator.')
+                redirect()->to(site_url('workspace'))->with('error', 'Akses ditolak: Modul Kelola Arena Belajar hanya untuk Administrator atau Admin Arena Belajar.')
             );
         }
         return $userId;
@@ -46,17 +46,20 @@ class AdminLearningController extends BaseController
 
     private function baseViewData(string $title, array $breadcrumbTail = []): array
     {
+        $auth      = new \App\Services\Identity\AuthorizationService();
+        $rootLabel = $auth->isFullAdmin() ? 'Admin' : 'Workspace';
+        $rootUrl   = $auth->isFullAdmin() ? route_to('workspace.admin.home') : route_to('workspace.home');
         return [
             'pageTitle'       => $title . ' | Workspace Admin',
             'breadcrumbTitle' => $title,
             'breadcrumbTail'  => array_merge(
                 [
-                    ['label' => 'Admin', 'url' => route_to('workspace.admin.home')],
+                    ['label' => $rootLabel, 'url' => $rootUrl],
                     ['label' => 'Arena Belajar', 'url' => route_to('workspace.admin.learning')],
                 ],
                 $breadcrumbTail
             ),
-            'userName' => (string) (session()->get('name') ?: session()->get('username') ?: 'Administrator'),
+            'userName' => (string) (session()->get('name') ?: session()->get('username') ?: $auth->resolveWorkspaceRoleLabel()),
         ];
     }
 

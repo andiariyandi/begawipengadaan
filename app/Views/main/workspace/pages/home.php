@@ -110,6 +110,54 @@ $kpiThemes = [
         </div>
     </section>
 
+    <?php
+    $authHome      = new \App\Services\Identity\AuthorizationService();
+    $homeRoles     = $authHome->normalizeRoles();
+    $studioTiles   = [];
+    if (! $authHome->isFullAdmin($homeRoles)) {
+        $tileMeta = [
+            'regulations' => ['title' => 'Kelola Regulasi PBJ',   'sub' => 'DIREL PBJ: Dokumen, Kategori & Relasi', 'icon' => 'solar:scale-bold-duotone',         'tone' => 'is-navy'],
+            'learning'    => ['title' => 'Kelola Arena Belajar',  'sub' => 'Program, Course, Kelas & Kurikulum',   'icon' => 'solar:diploma-bold-duotone',       'tone' => 'is-sky'],
+            'news'        => ['title' => 'Kelola Berita PBJ',     'sub' => 'Artikel, Headline & Kategori Warta',   'icon' => 'solar:document-text-bold-duotone', 'tone' => 'is-gold'],
+            'events'      => ['title' => 'Kelola Event PBJ',      'sub' => 'Agenda, Rundown, Presensi & Peserta',  'icon' => 'solar:calendar-mark-bold-duotone', 'tone' => 'is-sky'],
+            'knowledge'   => ['title' => 'Kelola Bunga Rampai',   'sub' => 'Artikel, Kasus, FAQ, Template & Media','icon' => 'solar:book-2-bold-duotone',        'tone' => 'is-emerald'],
+        ];
+        foreach (\App\Services\Identity\AuthorizationService::WORKSPACE_MODULES as $mKey => $mInfo) {
+            if ($authHome->canAccessWorkspaceModule($mKey, $homeRoles)) {
+                $t = $tileMeta[$mKey] ?? null;
+                if ($t) {
+                    $studioTiles[] = $t + ['url' => route_to($mInfo['route'])];
+                }
+            }
+        }
+    }
+    ?>
+    <?php if (! empty($studioTiles)): ?>
+        <div class="wsh-panel mb-4">
+            <div class="wsh-panel__head">
+                <div>
+                    <h2 class="wsh-panel__title">
+                        <iconify-icon icon="solar:shield-user-bold-duotone" style="color: #0c5aa6;"></iconify-icon>
+                        <span>Studio Admin Modul Anda</span>
+                    </h2>
+                    <span class="wsh-panel__sub">Jalur akses cepat pengelolaan konten sesuai peran admin partikel yang aktif</span>
+                </div>
+            </div>
+            <div class="wsh-actions-grid">
+                <?php foreach ($studioTiles as $st): ?>
+                    <a href="<?= esc($st['url'], 'attr') ?>" class="wsh-action-tile">
+                        <span class="wsh-action-tile__ico <?= esc($st['tone'], 'attr') ?>"><iconify-icon icon="<?= esc($st['icon'], 'attr') ?>"></iconify-icon></span>
+                        <div>
+                            <span class="wsh-action-tile__title"><?= esc($st['title']) ?></span>
+                            <span class="wsh-action-tile__sub"><?= esc($st['sub']) ?></span>
+                        </div>
+                        <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <!-- 2. 4 SLIM KPI MICRO-BLOCKS -->
     <?php if (! empty($kpiCards)): ?>
         <div class="wsh-kpi-grid">

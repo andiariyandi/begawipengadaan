@@ -28,7 +28,7 @@ class RoleRequestController extends BaseController
             ->get()
             ->getResultArray();
 
-        // Daftar role yang dapat diajukan oleh pengguna (Trainer / Operator)
+        // Daftar role yang dapat diajukan oleh pengguna (Trainer)
         $availableRoles = $db->table('roles')
             ->whereIn('key', RoleRequestService::ALLOWED_SELF_REQUEST_ROLES)
             ->orderBy('id', 'ASC')

@@ -3,7 +3,10 @@
 
 <?= view('main/workspace/pages/admin/regulations/_nav', ['activeRegTab' => 'stages']) ?>
 
-<?php $stages = $stages ?? []; ?>
+<?php
+$stages        = $stages ?? [];
+$coreStageKeys = $coreStageKeys ?? [];
+?>
 
 <div class="wsh-panel p-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -32,7 +35,8 @@
                 <?php if (empty($stages)): ?>
                     <tr><td colspan="6" class="text-center text-muted py-4">Belum ada tahapan PBJ.</td></tr>
                 <?php else: foreach ($stages as $stg):
-                    $payload = json_encode($stg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+                    $isCoreStg = in_array((string) ($stg['key'] ?? ''), $coreStageKeys, true);
+                    $payload   = json_encode(array_merge($stg, ['is_core' => $isCoreStg ? 1 : 0]), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
                 ?>
                     <tr>
                         <td data-label="Urutan"><span class="badge bg-light text-dark border">#<?= (int) ($stg['sort_order'] ?? 0) ?></span></td>
@@ -57,13 +61,16 @@
                             </button>
                             <form action="<?= route_to('workspace.admin.regulations.stages.toggle', $stg['id']) ?>" method="post" class="d-inline">
                                 <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-sm btn-outline-warning rounded-2" title="Toggle Aktif">
+                                <button type="submit" class="btn btn-sm btn-outline-warning rounded-2"
+                                        title="<?= $isCoreStg ? '12 Siklus inti PBJ wajib tetap aktif' : 'Toggle Aktif' ?>"
+                                        <?= $isCoreStg ? 'disabled' : '' ?>>
                                     <i class="fas <?= ! empty($stg['is_active']) ? 'fa-eye-slash' : 'fa-eye' ?>"></i>
                                 </button>
                             </form>
                             <form action="<?= route_to('workspace.admin.regulations.stages.delete', $stg['id']) ?>" method="post" class="d-inline">
                                 <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-2" title="Hapus"
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-2" title="<?= $isCoreStg ? '12 Siklus inti PBJ tidak dapat dihapus' : 'Hapus' ?>"
+                                        <?= $isCoreStg ? 'disabled' : '' ?>
                                         data-confirm="Hapus tahapan &quot;<?= esc($stg['name'], 'attr') ?>&quot;?" data-title="Hapus Tahapan" data-type="danger" data-btn-text="Hapus">
                                     <i class="fas fa-trash-alt"></i>
                                 </button>
@@ -77,9 +84,9 @@
 </div>
 
 <!-- Modal Tambah / Ubah Tahapan PBJ -->
-<div class="modal fade" id="wsRegStageModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
-        <form action="<?= route_to('workspace.admin.regulations.stages.save') ?>" method="post" class="modal-content rounded-4 border-0 shadow">
+<div class="modal fade" id="wsRegStageModal" tabindex="-1" aria-labelledby="rsModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form action="<?= route_to('workspace.admin.regulations.stages.save') ?>" method="post" class="modal-content border-0 shadow">
             <?= csrf_field() ?>
             <input type="hidden" name="id" id="rsId" value="">
             <div class="modal-header">
@@ -120,9 +127,12 @@
 
 <script>
 window.wsOpenRegStageModal = function (stg) {
+    var isCore = !!(stg && Number(stg.is_core));
     document.getElementById('rsModalTitle').textContent = stg ? 'Ubah Tahapan Siklus PBJ' : 'Tambah Tahapan PBJ Baru';
     document.getElementById('rsId').value = stg ? stg.id : '';
-    document.getElementById('rsKey').value = stg ? (stg.key || '') : '';
+    var keyInp = document.getElementById('rsKey');
+    keyInp.value = stg ? (stg.key || '') : '';
+    keyInp.readOnly = isCore;
     document.getElementById('rsOrder').value = stg ? (stg.sort_order ?? 0) : 1;
     document.getElementById('rsName').value = stg ? (stg.name || '') : '';
     document.getElementById('rsDesc').value = stg ? (stg.description || '') : '';

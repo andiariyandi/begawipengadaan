@@ -67,10 +67,16 @@ class AuthenticationFilter implements FilterInterface
         $hasDashboard = $authService->hasDashboardAccess($userId, $roleKeys, $permissions, $user['account_status']);
 
         if (! $hasDashboard) {
-            $workspaceRoles = ['peserta', 'participant', 'trainer', 'operator'];
-            if (array_intersect($roleKeys, $workspaceRoles)) {
+            $wsAdminTarget = $authService->getFirstAllowedWorkspaceAdminRoute($roleKeys, $permissions);
+            if ($wsAdminTarget !== null) {
+                return redirect()->to(site_url($wsAdminTarget))
+                    ->with('info', 'Pengelolaan modul telah dialihkan ke Workspace Studio sesuai peran admin Anda.');
+            }
+
+            $workspaceRoles = ['peserta', 'participant', 'trainer', 'instructor'];
+            if (array_intersect($roleKeys, $workspaceRoles) || $authService->isPrefixAdmin($roleKeys)) {
                 return redirect()->to(site_url('workspace'))
-                    ->with('info', 'Anda dialihkan ke Workspace Fistudy sesuai hak akses peran akun Anda.');
+                    ->with('info', 'Anda dialihkan ke Workspace BegawiPengadaan sesuai hak akses peran akun Anda.');
             }
 
             return service('response')->setStatusCode(403)->setBody(view('errors/html/error_403'));
@@ -135,43 +141,13 @@ class AuthenticationFilter implements FilterInterface
                 'perms'   => ['landing.view', 'landing.slider.manage', 'landing.profile.manage', 'landing.portal.manage', 'landing.team.manage', 'landing.announcement.manage'],
                 'label'   => 'Kelola Landing Page',
             ],
-            // 7. Arena Belajar
+            // 7. Komunikasi (Inbox, Helpdesk, Newsletter & Siaran Email)
             [
-                'pattern' => '#^dashboard/pembelajaran#',
+                'pattern' => '#^dashboard/komunikasi/(pesan-masuk|whatsapp-widget|helpdesk|newsletter|email)#',
                 'perms'   => [
-                    'learning.view', 'lms.manage', 'learning.class.view', 'learning.class.create', 'learning.class.update', 'learning.class.delete',
-                    'learning.assessment.view', 'learning.assessment.manage', 'learning.enrollment.view', 'learning.enrollment.verify',
-                    'assessment.evaluate', 'enrollment.verify', 'learning.program.manage', 'learning.course.manage',
-                    'learning.curriculum.manage', 'learning.certificate.manage', 'learning.report.view', 'learning.grading.manage',
+                    'communication.view', 'communication.inbox.manage', 'communication.helpdesk.manage', 'communication.newsletter.manage',
                 ],
-                'label'   => 'Arena Belajar',
-            ],
-            // 8. Bunga Rampai
-            [
-                'pattern' => '#^dashboard/bunga-rampai#',
-                'perms'   => [
-                    'bunga.view', 'kms.manage', 'bunga.article.manage', 'bunga.faq.manage', 'bunga.casestudy.manage',
-                    'bunga.template.manage', 'bunga.media.manage', 'bunga.taxonomy.manage',
-                ],
-                'label'   => 'Bunga Rampai',
-            ],
-            // 9. Regulasi PBJ
-            [
-                'pattern' => '#^dashboard/regulasi#',
-                'perms'   => [
-                    'regulation.view', 'regulation.manage', 'regulation.create', 'regulation.edit', 'regulation.delete',
-                    'regulation.approve', 'regulation.category.manage', 'regulation.stage.manage',
-                ],
-                'label'   => 'Regulasi PBJ',
-            ],
-            // 10. Komunikasi
-            [
-                'pattern' => '#^dashboard/komunikasi#',
-                'perms'   => [
-                    'communication.view', 'communication.news.manage', 'communication.event.view', 'communication.event.manage',
-                    'communication.attendance.manage', 'communication.inbox.manage', 'communication.helpdesk.manage', 'communication.newsletter.manage',
-                ],
-                'label'   => 'Komunikasi & Event',
+                'label'   => 'Komunikasi & Layanan Bantuan',
             ],
             // 11. Sertifikat
             [

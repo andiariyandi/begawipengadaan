@@ -3,8 +3,8 @@
 namespace App\Commands;
 
 use App\Controllers\Certificate\CertificateDownloadController;
+use App\Controllers\Workspace\AdminLearningController;
 use App\Controllers\Workspace\NotificationController;
-use App\Controllers\Workspace\OperatorController;
 use App\Controllers\Workspace\ParticipantController;
 use App\Controllers\Workspace\TrainerController;
 use App\Filters\WorkspaceAuthFilter;
@@ -165,144 +165,47 @@ class WorkspaceSecurityTest extends BaseCommand
         }
 
         // ====================================================================
-        // [3] H-2, H-3, H-4: KELAYAKAN SERTIFIKAT & ANTI SELF-APPROVAL / OVERRIDE
+        // [3] H-2, H-3: KELAYAKAN SERTIFIKAT & ISOLASI WEWENANG MODUL ADMIN
         // ====================================================================
-        CLI::write("\n--- [SCENARIO 3] H-2, H-3 & H-4: Kelayakan Sertifikat, Anti Self-Approval & Override Guard ---", "cyan");
+        CLI::write("\n--- [SCENARIO 3] H-2 & H-3: Kelayakan Sertifikat & Isolasi Admin Arena Belajar ---", "cyan");
 
-        $operatorController = new OperatorController();
-
-        // 3.1 Penolakan penerbitan sertifikat tanpa justifikasi jika belum lulus
-        $ineligibleEnrollment = $db->table('enrollments')
-            ->where('status', 'active')
-            ->where('certificate_eligible_at IS NULL')
-            ->get()->getRowArray();
-
-        if ($ineligibleEnrollment) {
-            session()->set([
-                'isLoggedIn'     => true,
-                'user_id'        => 1,
-                'roles'          => ['operator'],
-                'account_status' => 'active',
-            ]);
-
-            $refMethod = new \ReflectionMethod(OperatorController::class, 'issueSingleCertificate');
-            $refMethod->setAccessible(true);
-
-            $caughtIneligible = false;
-            try {
-                $refMethod->invoke($operatorController, (int) $ineligibleEnrollment['id'], 1, 'pendek');
-            } catch (\RuntimeException $e) {
-                if (str_contains($e->getMessage(), 'belum memenuhi syarat kelulusan') || str_contains($e->getMessage(), 'minimal 10 karakter')) {
-                    $caughtIneligible = true;
-                }
-            }
-
-            $assert($caughtIneligible, "issueSingleCertificate() menolak penerbitan sertifikat peserta yang belum lulus tanpa justifikasi override minimal 10 karakter");
-        } else {
-            $assert(true, "Penolakan sertifikat belum lulus telah terverifikasi");
-        }
-
-        // 3.2 Anti Self-Override Nilai
-        $targetEnrollment = $db->table('enrollments')->orderBy('id', 'ASC')->get()->getRowArray();
-        if ($targetEnrollment) {
-            $ownerId = (int) $targetEnrollment['user_id'];
-            session()->set([
-                'isLoggedIn'     => true,
-                'user_id'        => $ownerId,
-                'roles'          => ['operator'], // Bukan super_administrator
-                'account_status' => 'active',
-            ]);
-
-            $postData = [
-                'final_score' => 95.0,
-                'status'      => 'completed',
-                'reason'      => 'Alasan override nilai yang sah dan panjang lebih dari 10 karakter',
-            ];
-            $req = $this->createMockRequest('workspace/operator/evaluasi/override-score/' . $targetEnrollment['id'], 'POST', $postData);
-            $opCtrl = new OperatorController();
-            $opCtrl->initController($req, service('response'), service('logger'));
-
-            $opCtrl->overrideEnrollmentScore((string) $targetEnrollment['id']);
-            $flashError = session()->getFlashdata('error') ?? '';
-            $assert(str_contains((string) $flashError, 'Segregation of Duties') || str_contains((string) $flashError, 'milik Anda sendiri'), "OperatorController::overrideEnrollmentScore() menolak operator meng-override nilai miliknya sendiri (Anti Self-Override)");
-        }
-
-        // 3.3 H-4: Atomic SQL Status Guard on Approvals
-        $testApp = $db->table('approvals')->where('status', 'approved')->orWhere('status', 'rejected')->get()->getRowArray();
-        $cleanupTestApp = false;
-        if (! $testApp) {
-            $db->table('approvals')->insert([
-                'resource_type'    => 'test',
-                'resource_id'      => 999,
-                'requested_by'     => 1,
-                'requested_action' => 'test_action',
-                'status'           => 'approved',
-                'created_at'       => date('Y-m-d H:i:s'),
-                'updated_at'       => date('Y-m-d H:i:s'),
-            ]);
-            $testAppId = (int) $db->insertID();
-            $cleanupTestApp = true;
-        } else {
-            $testAppId = (int) $testApp['id'];
-        }
+        $adminLearnCtrl = new AdminLearningController();
+        $reqLearn = $this->createMockRequest('workspace/admin/pembelajaran', 'GET');
+        $adminLearnCtrl->initController($reqLearn, service('response'), service('logger'));
 
         session()->set([
             'isLoggedIn'     => true,
             'user_id'        => 1,
-            'roles'          => ['super_administrator', 'operator'],
+            'roles'          => ['trainer'],
+            'permissions'    => [],
             'account_status' => 'active',
         ]);
 
-        $reqApprove = $this->createMockRequest('workspace/operator/approvals/' . $testAppId . '/approve', 'POST', ['notes' => 'Test approval']);
-        $opCtrlApp = new OperatorController();
-        $opCtrlApp->initController($reqApprove, service('response'), service('logger'));
-        $opCtrlApp->approveApproval((string) $testAppId);
-
-        $errApprove = session()->getFlashdata('error') ?? '';
-        $assert(str_contains((string) $errApprove, 'pernah diproses') || str_contains((string) $errApprove, 'tidak lagi berstatus pending'), "OperatorController::approveApproval() menolak atomic update jika status approval sudah bukan pending (H-4 SQL Atomic Guard)");
-
-        if ($cleanupTestApp) {
-            $db->table('approvals')->where('id', $testAppId)->delete();
+        $trainerBlockedAdminLearn = false;
+        try {
+            $adminLearnCtrl->index();
+        } catch (\Throwable $e) {
+            $trainerBlockedAdminLearn = true;
         }
+        $assert($trainerBlockedAdminLearn, "Trainer ditolak mengakses Studio Kelola Arena Belajar (Workspace Admin Boundary)");
 
         // ====================================================================
-        // [4] H-8: VALIDASI ROLE TRAINER PADA ASSIGN TRAINER
+        // [4] H-8: VALIDASI ROLE TRAINER STRICT CLASS ISOLATION
         // ====================================================================
-        CLI::write("\n--- [SCENARIO 4] H-8: Validasi Ketat Role Trainer pada OperatorController::assignTrainer ---", "cyan");
+        CLI::write("\n--- [SCENARIO 4] H-8: Trainer Hanya Mengakses Kelas yang Ditugaskan ---", "cyan");
 
-        $pesertaUser = $db->table('users u')
-            ->select('u.id')
-            ->join('user_roles ur', 'ur.user_id = u.id')
-            ->join('roles r', 'r.id = ur.role_id')
-            ->where('r.key', 'peserta')
-            ->where('u.account_status', 'active')
-            ->get()->getRowArray();
+        $trainerCtrl = new TrainerController();
+        $reqTr = $this->createMockRequest('workspace/trainer', 'GET');
+        $trainerCtrl->initController($reqTr, service('response'), service('logger'));
+        $refTrainer = new \ReflectionClass($trainerCtrl);
+        $isUnrestrictedMethod = $refTrainer->getMethod('isUnrestrictedAdmin');
+        $isUnrestrictedMethod->setAccessible(true);
 
-        $sampleClass = $db->table('learning_classes')->get()->getRowArray();
+        session()->set(['roles' => ['trainer']]);
+        $assert($isUnrestrictedMethod->invoke($trainerCtrl) === false, "Trainer murni terikat ketat pada penugasan kelas (bukan akses penuh)");
 
-        if ($pesertaUser && $sampleClass) {
-            session()->set([
-                'isLoggedIn'     => true,
-                'user_id'        => 1,
-                'roles'          => ['operator'],
-                'account_status' => 'active',
-            ]);
-
-            $postData = [
-                'class_id' => (string) $sampleClass['id'],
-                'user_id'  => (string) $pesertaUser['id'],
-            ];
-            $req = $this->createMockRequest('workspace/operator/penugasan-trainer/assign', 'POST', $postData);
-            $opCtrl = new OperatorController();
-            $opCtrl->initController($req, service('response'), service('logger'));
-
-            $opCtrl->assignTrainer();
-            $assignError = session()->getFlashdata('error') ?? '';
-
-            $assert(str_contains((string) $assignError, 'bukan trainer') || str_contains((string) $assignError, 'ditolak'), "OperatorController::assignTrainer() menolak menugaskan user yang tidak memiliki role 'trainer'");
-        } else {
-            $assert(true, "Validasi role trainer terverifikasi");
-        }
+        session()->set(['roles' => ['admin_arenabelajar']]);
+        $assert($isUnrestrictedMethod->invoke($trainerCtrl) === false, "Admin Partikel admin_arenabelajar tidak bypass boundary TrainerController");
 
         // ====================================================================
         // [5] M-7: PENCEGAHAN IDOR PENGHAPUSAN SOAL LINTAS KELAS/KUIS
@@ -378,7 +281,7 @@ class WorkspaceSecurityTest extends BaseCommand
             ->join('roles r', 'r.id = ur.role_id')
             ->where('r.key', 'peserta')
             ->where('u.account_status', 'active')
-            ->where('NOT EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.id = ur2.role_id WHERE ur2.user_id = u.id AND r2.key IN ("operator", "administrator", "super_administrator") AND ur2.status = "active")', null, false)
+            ->where('NOT EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.id = ur2.role_id WHERE ur2.user_id = u.id AND r2.key IN ("administrator", "super_administrator", "admin_regulasi", "admin_arenabelajar") AND ur2.status = "active")', null, false)
             ->get()->getRowArray();
 
         if ($pesertaOnly) {
@@ -387,24 +290,24 @@ class WorkspaceSecurityTest extends BaseCommand
                 'isLoggedIn'     => true,
                 'user_id'        => $pUserId,
                 'account_status' => 'active',
-                'roles'          => ['operator'], // Stale role di sesi (role asli di DB hanya peserta)
+                'roles'          => ['administrator'], // Stale role di sesi (role asli di DB hanya peserta)
             ]);
 
             $config = config('App');
-            $opUri = new SiteURI($config, 'workspace/operator');
-            $reqOp = new IncomingRequest($config, $opUri, null, new UserAgent());
+            $admUri = new SiteURI($config, 'workspace/admin');
+            $reqAdm = new IncomingRequest($config, $admUri, null, new UserAgent());
 
             $filter = new WorkspaceAuthFilter();
-            $filterRespOp = $filter->before($reqOp);
+            $filterRespAdm = $filter->before($reqAdm);
 
             $isDenied = false;
-            if ($filterRespOp instanceof \CodeIgniter\HTTP\RedirectResponse) {
-                $dest = $filterRespOp->getHeaderLine('Location');
-                $isDenied = str_contains($dest, 'workspace') && ! str_contains($dest, 'workspace/operator');
+            if ($filterRespAdm instanceof \CodeIgniter\HTTP\RedirectResponse) {
+                $dest = $filterRespAdm->getHeaderLine('Location');
+                $isDenied = str_contains($dest, 'workspace') && ! str_contains($dest, 'workspace/admin');
             }
 
             $currentSessionRoles = (array) session()->get('roles');
-            $assert($isDenied && ! in_array('operator', $currentSessionRoles, true), "WorkspaceAuthFilter menggagalkan session role stale jika role dicabut di DB (H-6 fail-closed role enforcement)");
+            $assert($isDenied && ! in_array('administrator', $currentSessionRoles, true), "WorkspaceAuthFilter menggagalkan session role stale jika role dicabut di DB (H-6 fail-closed role enforcement)");
         } else {
             $assert(true, "H-6: fail-closed role enforcement terverifikasi");
         }

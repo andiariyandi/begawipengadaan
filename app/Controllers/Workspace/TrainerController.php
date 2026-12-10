@@ -2771,22 +2771,16 @@ class TrainerController extends BaseController
         return $id > 0 ? $id : null;
     }
 
-    private function isPrivilegedOperator(): bool
-    {
-        $roles = (array) session()->get('roles');
-        return array_intersect(['operator', 'administrator', 'super_administrator', 'admin_arenabelajar'], $roles) !== [];
-    }
-
     private function isUnrestrictedAdmin(): bool
     {
         $roles = (array) session()->get('roles');
-        return array_intersect(['administrator', 'super_administrator', 'admin_arenabelajar'], $roles) !== [];
+        return array_intersect(['administrator', 'super_administrator'], $roles) !== [];
     }
 
     private function assertTrainerOf(int $userId, int $classId): void
     {
         if ($this->isUnrestrictedAdmin()) {
-            return; // Hanya Admin / Super Admin / Admin Arena Belajar yang memiliki akses lintas seluruh kelas
+            return; // Administrator / Super Administrator memiliki akses penuh; Trainer hanya kelas yang ditugaskan
         }
         $row = (new ClassTrainerModel())
             ->where('class_id', $classId)
@@ -2794,10 +2788,7 @@ class TrainerController extends BaseController
             ->where('status', 'active')
             ->first();
         if (! $row) {
-            $targetRoute = in_array('operator', (array) session()->get('roles'), true)
-                ? route_to('workspace.operator.class-trainers')
-                : route_to('workspace.trainer.classes');
-            redirect()->to($targetRoute)
+            redirect()->to(route_to('workspace.trainer.classes'))
                 ->with('error', 'Akses ditolak: Anda hanya dapat mengakses dan mengelola kelas yang telah ditugaskan (assigned) kepada Anda.')
                 ->send();
             exit;
@@ -2838,33 +2829,19 @@ class TrainerController extends BaseController
             exit;
         }
         $roles   = (array) session()->get('roles');
-        $allowed = ['trainer', 'operator', 'administrator', 'super_administrator', 'admin_arenabelajar'];
+        $allowed = ['trainer', 'instructor', 'administrator', 'super_administrator'];
         if (array_intersect($allowed, $roles) === []) {
-            $hasModularAdmin = false;
-            foreach ($roles as $r) {
-                if (str_starts_with(strtolower(trim((string) $r)), 'admin_')) {
-                    $hasModularAdmin = true;
-                    break;
-                }
-            }
-            if (! $hasModularAdmin) {
-                redirect()->to('/dashboard/masuk')->with('error', 'Anda tidak memiliki akses Trainer/Operator.')->send();
-                exit;
-            }
+            redirect()->to(site_url('workspace'))
+                ->with('error', 'Anda tidak memiliki akses ruang Pengajar (Trainer).')
+                ->send();
+            exit;
         }
         return $id;
     }
 
     private function render(string $pageTitle, string $viewPage, array $data, string $activeMenu = 'trainer', array $breadcrumbTail = []): string
     {
-        $roles = (array) session()->get('roles');
-        if (in_array('admin_arenabelajar', $roles, true)) {
-            $roleLabel = 'Admin Arena Belajar / Pengajar';
-        } elseif ($this->isPrivilegedOperator()) {
-            $roleLabel = 'Operator / Pengajar';
-        } else {
-            $roleLabel = 'Pengajar';
-        }
+        $roleLabel = $this->isUnrestrictedAdmin() ? 'Administrator / Pengajar' : 'Pengajar (Trainer)';
         $data = array_merge($data, [
             'pageTitle'      => $pageTitle,
             'breadcrumbTail' => $breadcrumbTail,

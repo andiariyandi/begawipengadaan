@@ -50,7 +50,7 @@ class CertificateDownloadController extends BaseController
             return $this->notFoundResponse('Sertifikat tidak ditemukan.');
         }
 
-        // Cek status wewenang pengguna (Super Admin / Admin / Operator bypass)
+        // Cek status wewenang pengguna (Super Admin / Admin bypass)
         $authService = new \App\Services\Identity\AuthorizationService();
         $isFullAdmin = $authService->isSuperAdmin()
             || $authService->isAdmin()
@@ -64,12 +64,12 @@ class CertificateDownloadController extends BaseController
                 ->join('roles r', 'r.id = ur.role_id')
                 ->where('ur.user_id', $actorId)
                 ->where('ur.status', 'active')
-                ->whereIn('r.key', ['super_administrator', 'superadmin', 'administrator', 'admin', 'operator', 'admin_sertifikat', 'admin_pembelajaran', 'admin_arenabelajar'])
+                ->whereIn('r.key', ['super_administrator', 'superadmin', 'administrator', 'admin', 'admin_sertifikat', 'admin_arenabelajar'])
                 ->countAllResults() > 0;
         }
 
         // Pembatasan status: Peserta biasa hanya boleh mengunduh sertifikat 'issued'.
-        // Administrator/Super Administrator/Operator memiliki wewenang untuk mengunduh arsip dokumen sertifikat apa pun.
+        // Administrator/Super Administrator memiliki wewenang untuk mengunduh arsip dokumen sertifikat apa pun.
         if (! $isFullAdmin && ($certificate['status'] ?? '') !== 'issued') {
             return $this->forbiddenResponse('Sertifikat belum dapat diunduh (status: ' . $certificate['status'] . ').');
         }
@@ -122,11 +122,11 @@ class CertificateDownloadController extends BaseController
     }
 
     /**
-     * Authorization: admin/super_administrator/operator (full bypass) OR pemilik sertifikat sendiri OR trainer kelas.
+     * Authorization: admin/super_administrator (full bypass) OR pemilik sertifikat sendiri OR trainer kelas.
      */
     private function assertDownloadAccess(int $actorId, array $certificate, bool $isFullAdmin = false): void
     {
-        // 1. Full bypass untuk Administrator, Super Administrator, Operator, dan Pengelola
+        // 1. Full bypass untuk Administrator, Super Administrator, dan Pengelola
         if ($isFullAdmin) {
             return;
         }
@@ -166,8 +166,8 @@ class CertificateDownloadController extends BaseController
             ->join('roles r', 'r.id = ur.role_id')
             ->where(['ur.user_id' => $actorId, 'ur.status' => 'active'])
             ->groupStart()
-            ->whereIn('r.key', ['administrator', 'super_administrator', 'operator', 'admin', 'superadmin', 'admin_sertifikat', 'admin_pembelajaran', 'admin_arenabelajar'])
-            ->orWhereIn('r.name', ['Administrator', 'Super Administrator', 'Operator'])
+            ->whereIn('r.key', ['administrator', 'super_administrator', 'admin', 'superadmin', 'admin_sertifikat', 'admin_arenabelajar'])
+            ->orWhereIn('r.name', ['Administrator', 'Super Administrator'])
             ->groupEnd()
             ->countAllResults() > 0;
         if (! $hasPerm) {

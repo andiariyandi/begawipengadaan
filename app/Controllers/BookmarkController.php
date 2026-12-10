@@ -48,7 +48,11 @@ class BookmarkController extends BaseController
      */
     private function safeRedirectBack()
     {
-        $fallback = site_url('/');
+        $fallback  = site_url('/');
+        $returnUrl = trim((string) ($this->request->getPost('return_url') ?? ''));
+        if ($returnUrl !== '' && str_starts_with($returnUrl, base_url())) {
+            return redirect()->to($returnUrl);
+        }
         $ref = $this->request->getHeaderLine('Referer');
         if ($ref !== '' && str_starts_with($ref, base_url())) {
             return redirect()->to($ref);

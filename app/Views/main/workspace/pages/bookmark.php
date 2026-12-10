@@ -38,7 +38,7 @@ foreach ($grouped as $type => $group) {
             'title'       => (string) ($item['title'] ?? '-'),
             'created_at'  => (string) ($item['created_at'] ?? ''),
             'ts'          => ! empty($item['created_at']) ? (int) strtotime((string) $item['created_at']) : 0,
-            'href'        => \App\Models\Knowledge\BookmarkModel::routeFor((string) $type, (int) ($item['resource_id'] ?? 0)),
+            'href'        => \App\Models\Knowledge\BookmarkModel::routeFor((string) $type, (int) ($item['resource_id'] ?? 0), true),
         ];
     }
 }
@@ -73,7 +73,7 @@ $tabs = [
                     <iconify-icon icon="solar:book-bookmark-bold-duotone"></iconify-icon>
                     <span>Kelas Saya</span>
                 </a>
-                <a href="<?= site_url('regulasi') ?>" class="wsp-hero__btn">
+                <a href="<?= route_to('workspace.regulations') ?>" class="wsp-hero__btn">
                     <iconify-icon icon="solar:scale-bold-duotone"></iconify-icon>
                     <span>Regulasi PBJ</span>
                 </a>
@@ -168,7 +168,7 @@ $tabs = [
                                 <span class="btn btn-outline-secondary btn-sm flex-grow-1 disabled">Tersimpan</span>
                             <?php endif; ?>
 
-                            <form method="post" action="<?= route_to('workspace.bookmarks.index') ?>" class="m-0">
+                            <form method="post" action="<?= route_to('workspace.bookmarks.remove') ?>" class="m-0">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="type" value="<?= esc($bm['type']) ?>">
                                 <input type="hidden" name="id" value="<?= $bm['resource_id'] ?>">

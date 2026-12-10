@@ -7252,7 +7252,7 @@ a.wsp-cls-item:hover {
     }
 
     .wsp-hero__aside .wsp-hero__btn {
-        min-height: 38px;
+        min-height: 44px;
         justify-content: center;
     }
 
@@ -7283,7 +7283,8 @@ a.wsp-cls-item:hover {
 
     .wsp-task-card__foot .btn,
     .wsp-panel .btn-sm {
-        min-height: 36px;
+        min-height: 44px;
+        min-width: 44px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -7813,7 +7814,7 @@ a.wsp-cls-item:hover {
         position: fixed;
         left: 10px;
         right: 10px;
-        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
         z-index: 1040;
         background: rgba(255, 255, 255, 0.96);
         backdrop-filter: blur(12px);
@@ -7825,12 +7826,12 @@ a.wsp-cls-item:hover {
     }
 
     body.has-ws-sticky-dock .workspace-shell {
-        padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(154px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     body.has-ws-sticky-dock .bp-wa-widget,
     body.has-ws-sticky-dock .scroll-to-top {
-        bottom: calc(134px + env(safe-area-inset-bottom, 0px)) !important;
+        bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
 
@@ -7912,6 +7913,89 @@ a.wsp-cls-item:hover {
         justify-content: center;
     }
 }
+
+/* Global Horizontal Swipeable Tabbar & Portal Regulasi Workspace */
+.ws-cms-tabbar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+}
+.ws-cms-tabbar__scroll {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+}
+.ws-cms-tabbar__scroll::-webkit-scrollbar {
+    display: none;
+}
+.ws-cms-tabbar__item {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    padding: 0.38rem 0.72rem;
+    line-height: 1.25;
+}
+.ws-cms-tabbar__navbtn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+}
+.wsh-spotlight__actions .wsh-spotlight__cta {
+    width: auto !important;
+    flex: 1 1 auto;
+}
+.ws-reg-pdf-frame {
+    width: 100%;
+    height: 620px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+@media (max-width: 767.98px) {
+    .ws-cms-tabbar__scroll {
+        -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+        mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+        padding-right: 1.25rem;
+    }
+    .ws-cms-tabbar__item {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0.45rem 0.85rem;
+        font-size: 0.8rem;
+    }
+    .ws-cms-tabbar__portal {
+        min-height: 44px !important;
+    }
+    .ws-reg-pdf-frame {
+        height: 420px;
+    }
+    .ws-reg-mob-actions .btn,
+    .ws-reg-mob-actions a.btn,
+    .workspace-body .ws-mob-cell-actions .btn,
+    .workspace-body .ws-mob-cell-actions a.btn {
+        min-height: 44px !important;
+        min-width: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
 
 
 

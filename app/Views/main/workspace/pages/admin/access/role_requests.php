@@ -7,7 +7,7 @@
     <div class="wsh-panel__head">
         <div>
             <h2 class="wsh-panel__title"><iconify-icon icon="solar:user-tag-bold-duotone" style="color:#0c5aa6;"></iconify-icon><span>Antrean Permohonan Penambahan Role (<?= count($items) ?>)</span></h2>
-            <span class="wsh-panel__sub">Review pengajuan elevasi peran pengguna (Trainer / Operator) dengan proteksi Anti Self-Approval.</span>
+            <span class="wsh-panel__sub">Review pengajuan elevasi peran pengguna (Trainer) dengan proteksi Anti Self-Approval.</span>
         </div>
     </div>
 

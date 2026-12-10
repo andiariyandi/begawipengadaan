@@ -620,7 +620,7 @@ class SpotlightHubController extends BaseController
                 'is_featured'      => (int) ($r['featured'] ?? 0),
                 'carousel_order'   => $r['carousel_order'] ?? null,
                 'public_url'       => site_url('program/' . ($r['slug'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/pembelajaran/program/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('workspace/admin/pembelajaran/program/' . $r['id'] . '/ubah'),
             ];
         }, $rows);
     }
@@ -661,7 +661,7 @@ class SpotlightHubController extends BaseController
                 'is_featured'      => (int) ($r['featured'] ?? 0),
                 'carousel_order'   => $r['carousel_order'] ?? null,
                 'public_url'       => site_url('arena-belajar/course/' . ($r['slug'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/pembelajaran/course/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('workspace/admin/pembelajaran/course/' . $r['id'] . '/ubah'),
             ];
         }, $rows);
     }
@@ -701,7 +701,7 @@ class SpotlightHubController extends BaseController
                 'is_featured'      => (int) ($r['featured'] ?? 0),
                 'carousel_order'   => $r['carousel_order'] ?? null,
                 'public_url'       => site_url('arena-belajar/kelas/' . ($r['code'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/pembelajaran/kelas/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('workspace/admin/pembelajaran/kelas/' . $r['id'] . '/ubah'),
             ];
         }, $rows);
     }
@@ -744,11 +744,7 @@ class SpotlightHubController extends BaseController
                 'template'   => site_url('bunga-rampai/template-dokumen/' . ($r['slug'] ?? $r['id'])),
                 default      => site_url('bunga-rampai/artikel/' . ($r['slug'] ?? $r['id'])),
             };
-            $editRoute = match ($r['type'] ?? '') {
-                'case_study' => site_url('dashboard/bunga-rampai/studi-kasus/' . $r['id'] . '/ubah'),
-                'template'   => site_url('dashboard/bunga-rampai/template-dokumen/' . $r['id'] . '/ubah'),
-                default      => site_url('dashboard/bunga-rampai/artikel/' . $r['id'] . '/ubah'),
-            };
+            $editRoute = site_url('workspace/admin/bunga-rampai/' . $r['id'] . '/ubah');
 
             return [
                 'id'               => (int) $r['id'],
@@ -828,7 +824,7 @@ class SpotlightHubController extends BaseController
                 'is_featured'      => (int) ($r['featured'] ?? 0),
                 'carousel_order'   => $r['sort_order'] ?? null,
                 'public_url'       => site_url('bunga-rampai/multimedia'),
-                'edit_url'         => site_url('dashboard/bunga-rampai/media/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('workspace/admin/bunga-rampai/media'),
             ];
         }, $rows);
     }
@@ -873,7 +869,7 @@ class SpotlightHubController extends BaseController
                 'is_featured'      => (int) ($r['is_featured'] ?? 0),
                 'carousel_order'   => $r['carousel_order'] ?? null,
                 'public_url'       => site_url('regulasi/' . ($r['slug'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/regulasi/dokumen/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('workspace/admin/regulasi/' . $r['id'] . '/ubah'),
             ];
         }, $rows);
     }
@@ -918,7 +914,7 @@ class SpotlightHubController extends BaseController
                 'is_featured'      => (int) ($r['is_featured'] ?? 0),
                 'carousel_order'   => $r['carousel_order'] ?? null,
                 'public_url'       => site_url('berita/' . ($r['slug'] ?? $r['id'])),
-                'edit_url'         => site_url('dashboard/komunikasi/berita/' . $r['id'] . '/ubah'),
+                'edit_url'         => site_url('workspace/admin/berita/' . $r['id'] . '/ubah'),
             ];
         }, $rows);
     }

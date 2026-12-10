@@ -513,7 +513,7 @@ $roleSummary = ! empty($userRoles)
                         </div>
                         <div class="col-md-auto">
                             <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-2 shadow-xs w-100"
-                                    data-confirm="Ajukan permohonan perubahan data profil ini? Data akan ditinjau oleh Administrator/Operator sebelum diterapkan ke akun dan sertifikat Anda."
+                                    data-confirm="Ajukan permohonan perubahan data profil ini? Data akan ditinjau oleh Administrator sebelum diterapkan ke akun dan sertifikat Anda."
                                     data-title="Konfirmasi Pengajuan Perubahan Profil"
                                     data-type="primary"
                                     data-btn-text="Ya, Ajukan Perubahan">
@@ -524,7 +524,7 @@ $roleSummary = ! empty($userRoles)
                     </div>
                     <small class="text-muted d-block mt-2" style="font-size: 11px;">
                         <i class="fas fa-shield-alt text-primary me-1"></i>
-                        Perubahan akan diverifikasi oleh Administrator/Operator dan otomatis tersinkronisasi dengan Dashboard Pengguna &amp; Sertifikat.
+                        Perubahan akan diverifikasi oleh Administrator dan otomatis tersinkronisasi dengan Dashboard Pengguna &amp; Sertifikat.
                     </small>
                 </section>
             </form>

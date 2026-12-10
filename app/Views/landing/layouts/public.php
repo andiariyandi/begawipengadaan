@@ -12,7 +12,7 @@
     <link rel="manifest" href="<?= base_url('assets/main/images/favicons/site.webmanifest') ?>" />
     <meta name="description" content="<?= esc($metaDescription ?? 'BegawiPengadaan - Platform informasi, pembelajaran, dan pengadaan barang/jasa Pemerintah Provinsi Lampung.') ?>" />
     <meta name="keywords" content="<?= esc($metaKeywords ?? 'BegawiPengadaan, PBJ, pengadaan barang jasa, Provinsi Lampung') ?>" />
-    <link rel="canonical" href="<?= esc(current_url()) ?>" />
+    <link rel="canonical" href="<?= esc($canonicalUrl ?? current_url()) ?>" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BegawiPengadaan Provinsi Lampung" />
     <meta property="og:title" content="<?= esc($pageTitle ?? $title ?? 'BegawiPengadaan') ?>" />

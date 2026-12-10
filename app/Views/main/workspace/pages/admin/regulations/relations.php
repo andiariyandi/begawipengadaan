@@ -97,9 +97,9 @@ $filterRegId   = (int) ($filterRegId ?? 0);
 </div>
 
 <!-- Modal Tambah & Ubah Relasi -->
-<div class="modal fade" id="wsRegRelationModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="wsRegRelationModal" tabindex="-1" aria-labelledby="rrModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
-        <form action="<?= route_to('workspace.admin.regulations.relations.save') ?>" method="post" class="modal-content rounded-4 border-0 shadow">
+        <form action="<?= route_to('workspace.admin.regulations.relations.save') ?>" method="post" class="modal-content border-0 shadow">
             <?= csrf_field() ?>
             <input type="hidden" name="id" id="rrId" value="">
             <div class="modal-header">
@@ -107,6 +107,10 @@ $filterRegId   = (int) ($filterRegId ?? 0);
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Cari Cepat Regulasi Sumber / Target</label>
+                    <input type="text" id="rrQuickSearch" class="form-control form-control-sm ws-ev-touch-input" placeholder="Ketik nomor atau kata kunci regulasi untuk menyaring daftar...">
+                </div>
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Regulasi Sumber <span class="text-danger">*</span></label>
                     <select name="source_regulation_id" id="rrSource" class="form-select ws-ev-touch-input" required>
@@ -137,6 +141,12 @@ $filterRegId   = (int) ($filterRegId ?? 0);
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div class="form-check p-2 px-3 rounded-3 border bg-warning-subtle mb-3 d-none" id="rrSyncTargetWrap">
+                    <input class="form-check-input ms-0 me-2" type="checkbox" name="sync_target_status" id="rrSyncTarget" value="1">
+                    <label class="form-check-label small fw-semibold text-dark" for="rrSyncTarget">
+                        Otomatis perbarui status hukum regulasi target (Dicabut/Diganti &rarr; Kategori 09 Arsip)
+                    </label>
+                </div>
                 <div>
                     <label class="form-label small fw-bold">Catatan Penjelasan</label>
                     <textarea name="notes" id="rrNotes" rows="3" class="form-control" placeholder="Jelaskan pasal atau konteks keterkaitan antar kedua peraturan..."></textarea>
@@ -151,15 +161,71 @@ $filterRegId   = (int) ($filterRegId ?? 0);
 </div>
 
 <script>
-window.wsOpenRegRelModal = function (rel) {
-    document.getElementById('rrModalTitle').textContent = rel ? 'Ubah Relasi Silsilah Regulasi' : 'Tambah Relasi Silsilah Baru';
-    document.getElementById('rrId').value = rel ? rel.id : '';
-    document.getElementById('rrSource').value = rel ? (rel.source_regulation_id || '') : '<?= $filterRegId > 0 ? $filterRegId : '' ?>';
-    document.getElementById('rrType').value = rel ? (rel.relation_type || 'implements') : 'implements';
-    document.getElementById('rrTarget').value = rel ? (rel.target_regulation_id || '') : '';
-    document.getElementById('rrNotes').value = rel ? (rel.notes || '') : '';
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('wsRegRelationModal')).show();
-};
+(function () {
+    var qsInp  = document.getElementById('rrQuickSearch');
+    var srcSel = document.getElementById('rrSource');
+    var tgtSel = document.getElementById('rrTarget');
+    var typSel = document.getElementById('rrType');
+    var syncW  = document.getElementById('rrSyncTargetWrap');
+    var syncCk = document.getElementById('rrSyncTarget');
+
+    function snapshotOptions(sel) {
+        if (!sel) return [];
+        return Array.prototype.slice.call(sel.options).map(function (o) {
+            return { value: o.value, text: o.textContent };
+        });
+    }
+    var srcCache = snapshotOptions(srcSel);
+    var tgtCache = snapshotOptions(tgtSel);
+
+    function rebuildOptions(sel, cache, query, selectedVal) {
+        if (!sel) return;
+        sel.innerHTML = '';
+        cache.forEach(function (item, idx) {
+            if (idx === 0 || item.value === String(selectedVal || '') || !query || item.text.toLowerCase().indexOf(query) !== -1) {
+                var opt = document.createElement('option');
+                opt.value = item.value;
+                opt.textContent = item.text;
+                if (item.value === String(selectedVal || '')) opt.selected = true;
+                sel.appendChild(opt);
+            }
+        });
+    }
+
+    function filterOpts() {
+        var q = (qsInp && qsInp.value ? qsInp.value : '').trim().toLowerCase();
+        rebuildOptions(srcSel, srcCache, q, srcSel ? srcSel.value : '');
+        rebuildOptions(tgtSel, tgtCache, q, tgtSel ? tgtSel.value : '');
+    }
+    qsInp && qsInp.addEventListener('input', filterOpts);
+
+    function syncTypeWrap() {
+        if (!typSel || !syncW) return;
+        var allow = ['revokes', 'replaces', 'amends'].indexOf(typSel.value) !== -1;
+        syncW.classList.toggle('d-none', !allow);
+        if (!allow && syncCk) syncCk.checked = false;
+    }
+    typSel && typSel.addEventListener('change', syncTypeWrap);
+    syncTypeWrap();
+
+    window.wsOpenRegRelModal = function (rel) {
+        if (qsInp) qsInp.value = '';
+        var srcVal = rel ? (rel.source_regulation_id || '') : '<?= $filterRegId > 0 ? $filterRegId : '' ?>';
+        var tgtVal = rel ? (rel.target_regulation_id || '') : '';
+        rebuildOptions(srcSel, srcCache, '', srcVal);
+        rebuildOptions(tgtSel, tgtCache, '', tgtVal);
+
+        document.getElementById('rrModalTitle').textContent = rel ? 'Ubah Relasi Silsilah Regulasi' : 'Tambah Relasi Silsilah Baru';
+        document.getElementById('rrId').value = rel ? rel.id : '';
+        if (srcSel) srcSel.value = srcVal;
+        if (typSel) typSel.value = rel ? (rel.relation_type || 'implements') : 'implements';
+        if (tgtSel) tgtSel.value = tgtVal;
+        if (syncCk) syncCk.checked = false;
+        document.getElementById('rrNotes').value = rel ? (rel.notes || '') : '';
+        syncTypeWrap();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('wsRegRelationModal')).show();
+    };
+})();
 </script>
 
 <?= $this->endSection() ?>

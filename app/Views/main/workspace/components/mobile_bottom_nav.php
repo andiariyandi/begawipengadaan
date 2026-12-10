@@ -18,11 +18,12 @@ if (str_contains($currentPath, 'kerjakan') || str_contains($currentPath, '/quiz'
 
 $roles    = (array) session()->get('roles');
 $wsUserId = (int) (session()->get('user_id') ?: 0);
+$authSvc  = new \App\Services\Identity\AuthorizationService();
+$wsAdminHomePath = $authSvc->getFirstAllowedWorkspaceAdminRoute($roles);
 
 $wsRoleHomeUrl = match (true) {
-    (in_array('super_administrator', $roles, true) || in_array('administrator', $roles, true)) && str_starts_with($currentPath, 'workspace/admin') => route_to('workspace.admin.home'),
-    (in_array('operator', $roles, true) || in_array('admin_arenabelajar', $roles, true) || in_array('admin_event', $roles, true)) && str_starts_with($currentPath, 'workspace/operator') => route_to('workspace.operator.home'),
-    in_array('trainer', $roles, true) && str_starts_with($currentPath, 'workspace/trainer') => route_to('workspace.trainer.home'),
+    $wsAdminHomePath !== null && str_starts_with($currentPath, 'workspace/admin') => site_url($wsAdminHomePath),
+    (in_array('trainer', $roles, true) || in_array('instructor', $roles, true)) && str_starts_with($currentPath, 'workspace/trainer') => route_to('workspace.trainer.home'),
     default => route_to('workspace.home'),
 };
 
@@ -44,14 +45,14 @@ $isMatch = static function (string $prefix) use ($currentPath): bool {
 $isKelasActive      = $isMatch('workspace/peserta/kelas-saya') || $isMatch('workspace/peserta/pembelajaran') || $isMatch('workspace/peserta/tugas');
 $isEventActive      = $isMatch('workspace/peserta/event-saya') || $isMatch('workspace/peserta/presensi-saya');
 $isSertifikatActive = $isMatch('workspace/peserta/sertifikat') || $isMatch('workspace/peserta/transkrip');
-$isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'workspace/operator', 'workspace/trainer'], true);
+$isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'workspace/trainer'], true);
 ?>
 
 <!-- Popup Menu Beranda (Portal Landing Hub): Landing, Arena Belajar, Bunga Rampai, Regulasi, Event, Berita -->
 <div class="bp-learnhub-backdrop d-lg-none" id="wsLandingHubBackdrop" aria-hidden="true"></div>
 <div class="bp-learnhub-sheet d-lg-none" id="wsLandingHubSheet" role="dialog" aria-modal="true" aria-labelledby="wsLandingHubTitle">
     <div class="bp-learnhub-head">
-        <strong id="wsLandingHubTitle"><i class="fas fa-compass text-primary me-1"></i> Portal Publik BegawiPengadaan</strong>
+        <strong id="wsLandingHubTitle"><i class="fas fa-compass text-primary me-1"></i> Pintasan Portal BegawiPengadaan</strong>
         <button type="button" class="bp-learnhub-close" id="wsLandingHubClose" aria-label="Tutup Menu Portal">
             <i class="fas fa-times" aria-hidden="true"></i>
         </button>
@@ -78,11 +79,11 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
                 <span class="bp-learnhub-item__desc">Artikel &amp; Template</span>
             </div>
         </a>
-        <a href="<?= site_url('regulasi') ?>" class="bp-learnhub-item bp-learnhub-item--compact">
+        <a href="<?= route_to('workspace.regulations') ?>" class="bp-learnhub-item bp-learnhub-item--compact">
             <span class="bp-learnhub-item__ico bp-learnhub-item__ico--amber"><i class="fas fa-balance-scale" aria-hidden="true"></i></span>
             <div class="min-w-0">
                 <span class="bp-learnhub-item__title">Regulasi PBJ</span>
-                <span class="bp-learnhub-item__desc">Peraturan Resmi</span>
+                <span class="bp-learnhub-item__desc">Portal Internal</span>
             </div>
         </a>
         <a href="<?= site_url('event') ?>" class="bp-learnhub-item bp-learnhub-item--compact">

@@ -47,22 +47,13 @@ class NotificationController extends BaseController
 
             // Jika URL mengarah ke dashboard tapi pengguna tidak berhak akses dashboard
             if (str_starts_with($path, 'dashboard') && ! $authService->hasDashboardAccess()) {
-                $hasOperatorAccess = in_array('operator', $roles, true)
-                    || in_array('admin_arenabelajar', $roles, true)
-                    || in_array('admin_event', $roles, true);
-
+                $targetWsAdmin = $authService->getFirstAllowedWorkspaceAdminRoute($roles);
                 if (str_contains($path, 'pesan-masuk') || str_contains($path, 'konsultasi')) {
                     $targetUrl = route_to('workspace.consultation.index');
-                } elseif ($hasOperatorAccess && preg_match('#(?:profile-change-requests|perubahan-profil)(?:/detail)?/(\d+)#i', $path, $m)) {
-                    $targetUrl = route_to('workspace.operator.profile-change-requests.detail', (string) $m[1]);
-                } elseif ($hasOperatorAccess && (str_contains($path, 'profile-change-requests') || str_contains($path, 'perubahan-profil'))) {
-                    $targetUrl = route_to('workspace.operator.profile-change-requests');
-                } elseif ($hasOperatorAccess && str_contains($path, 'verifikasi-profil')) {
-                    $targetUrl = route_to('workspace.operator.profile-verifications');
-                } elseif ($hasOperatorAccess && str_contains($path, 'approval')) {
-                    $targetUrl = route_to('workspace.operator.approvals');
                 } elseif (str_contains($path, 'permohonan-role')) {
                     $targetUrl = route_to('workspace.profile.role-requests');
+                } elseif ($targetWsAdmin !== null) {
+                    $targetUrl = site_url($targetWsAdmin);
                 } else {
                     return redirect()->to(route_to('workspace.notifications'))
                         ->with('message', 'Notifikasi #' . $notifId . ' (' . esc($notif['title']) . ') telah ditandai dibaca.');
@@ -170,8 +161,7 @@ class NotificationController extends BaseController
         $userId   = $this->userId();
         $roles    = (array) session()->get('roles');
 
-        $primaryRole = in_array('operator', $roles, true) ? 'operator'
-            : (in_array('trainer', $roles, true) ? 'trainer' : 'participant');
+        $primaryRole = (in_array('trainer', $roles, true) || in_array('instructor', $roles, true)) ? 'trainer' : 'participant';
 
         $category = trim((string) $this->request->getGet('category'));
         $status   = trim((string) $this->request->getGet('status'));
@@ -277,15 +267,6 @@ class NotificationController extends BaseController
                 ['Assessment', route_to('workspace.trainer.all-quizzes'), 'fas fa-clipboard-check'],
                 ['Peserta', route_to('workspace.trainer.all-participants'), 'fas fa-users'],
                 ['Progress Peserta', route_to('workspace.trainer.all-progress'), 'fas fa-chart-line'],
-            ],
-            'operator' => [
-                ['Approval', route_to('workspace.operator.approvals'), 'fas fa-stamp'],
-                ['Verifikasi User', route_to('workspace.operator.profile-verifications'), 'fas fa-id-card'],
-                ['Kelas & Trainer', route_to('workspace.operator.class-trainers'), 'fas fa-chalkboard-teacher'],
-                ['Operasional Event', route_to('workspace.operator.events'), 'fas fa-calendar-alt'],
-                ['Presensi', route_to('workspace.operator.attendance'), 'fas fa-user-check'],
-                ['Monitoring', route_to('workspace.operator.learning-monitoring'), 'fas fa-chart-line'],
-                ['Evaluasi', route_to('workspace.operator.evaluations'), 'fas fa-clipboard-check'],
             ],
             default => [
                 ['Pembelajaran Saya', route_to('workspace.participant.classes'), 'fas fa-graduation-cap'],

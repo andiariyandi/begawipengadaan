@@ -16,7 +16,7 @@ use App\Services\NotificationService;
  */
 class RoleRequestService
 {
-    public const ALLOWED_SELF_REQUEST_ROLES = ['trainer', 'operator'];
+    public const ALLOWED_SELF_REQUEST_ROLES = ['trainer'];
 
     public function __construct(
         private readonly RoleRequestModel $requests = new RoleRequestModel(),

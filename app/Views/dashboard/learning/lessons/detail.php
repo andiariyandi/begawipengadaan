@@ -1,4 +1,0 @@
-<?= $this->extend('dashboard/layouts/dashboard') ?>
-<?= $this->section('content') ?>
-<div class="d-flex justify-content-between mb-24"><div><h6 class="fw-semibold">Detail Lesson</h6><p>ID: <?= esc($lesson['id']) ?></p></div><a href="<?= route_to('dashboard.learning.lessons.edit', $lesson['id']) ?>" class="btn btn-primary-600">Ubah</a></div><div class="card"><div class="card-body p-24"><h5><?= esc($lesson['title']) ?></h5><p>Modul: <?= esc($lesson['module_title'] ?? '-') ?></p><p>Tipe: <?= esc($lesson['content_type']) ?> · Urutan: <?= esc($lesson['sort_order']) ?> · <?= view('dashboard/components/status_badge', ['status' => $lesson['status']]) ?></p><p>Visibilitas: <?= esc($lesson['visibility']) ?></p><div><?= nl2br(esc($lesson['content'] ?? '-')) ?></div><?php if (! empty($lesson['external_url'])): ?><p><a href="<?= esc($lesson['external_url']) ?>" target="_blank" rel="noopener">Buka materi eksternal</a></p><?php endif; ?></div></div>
-<?= $this->endSection() ?>

@@ -150,6 +150,7 @@ class WorkspaceFullAudit extends BaseCommand
             ['participant', 'workspace/peserta/event-saya', 'Event Saya'],
             ['participant', 'workspace/peserta/presensi-saya', 'Presensi Saya'],
             ['participant', 'workspace/peserta/sertifikat', 'Sertifikat Peserta'],
+            ['participant', 'workspace/regulasi', 'Portal Regulasi PBJ Internal'],
 
             // Trainer
             ['trainer', 'workspace/trainer', 'Beranda Pengajar'],
@@ -160,23 +161,17 @@ class WorkspaceFullAudit extends BaseCommand
             ['trainer', 'workspace/trainer/progres', 'Monitoring Progres Kelas'],
             ['trainer', 'workspace/trainer/submissions', 'Review Pengumpulan Tugas'],
 
-            // Operator
-            ['operator', 'workspace/operator', 'Pusat Operasional'],
-            ['operator', 'workspace/operator/approval', 'Antrean Approval'],
-            ['operator', 'workspace/operator/verifikasi-profil', 'Verifikasi Profil User'],
-            ['operator', 'workspace/operator/perubahan-profil', 'Permohonan Perubahan Profil User'],
-            ['operator', 'workspace/operator/penugasan-trainer', 'Penugasan Trainer Kelas'],
-            ['operator', 'workspace/operator/event', 'Operasional Event'],
-            ['operator', 'workspace/operator/kehadiran', 'Manajemen Presensi'],
-            ['operator', 'workspace/operator/monitoring-pembelajaran', 'Monitoring Pembelajaran'],
-            ['operator', 'workspace/operator/verifikasi-sertifikat', 'Verifikasi Sertifikat'],
-            ['operator', 'workspace/operator/enrollment', 'Manajemen Pendaftaran'],
-            ['operator', 'workspace/operator/evaluasi', 'Evaluasi & Override'],
-            ['operator', 'workspace/operator/monitoring-aktivitas', 'Audit Log Sistem'],
-
-            // Admin / Super Admin
+            // Admin / Super Admin & Modular Studios
             ['admin', 'workspace/admin', 'Pusat Eksekutif Workspace'],
+            ['admin', 'workspace/admin/aktivitas-sistem', 'Audit Aktivitas Sistem'],
+            ['admin', 'workspace/admin/akses/pengguna', 'Admin Manajemen Akses & Pengguna'],
+            ['admin', 'workspace/admin/landing', 'Admin Kelola Landing Page'],
+            ['admin', 'workspace/admin/pembelajaran', 'Admin Arena Belajar Index'],
+            ['admin', 'workspace/admin/event', 'Admin Event PBJ Index'],
+            ['admin', 'workspace/admin/berita', 'Admin Berita PBJ Index'],
+            ['admin', 'workspace/admin/sertifikat', 'Admin Sertifikat PBJ Index'],
             ['admin', 'workspace/admin/regulasi', 'Admin Regulasi PBJ Index'],
+            ['admin', 'workspace/admin/regulasi/pemantauan', 'Admin Pemantauan & Laporan Regulasi'],
             ['admin', 'workspace/admin/regulasi/tambah', 'Admin Regulasi Tambah'],
             ['admin', 'workspace/admin/regulasi/kategori', 'Admin Kategori & Cover Regulasi'],
             ['admin', 'workspace/admin/regulasi/relasi', 'Admin Relasi Hukum Regulasi'],
@@ -206,12 +201,14 @@ class WorkspaceFullAudit extends BaseCommand
 
         if ($sampleEventId > 0) {
             $routesToAudit[] = ['participant', "workspace/peserta/event-saya/{$sampleEventSlug}", "Detail Event Peserta ({$sampleEventSlug})"];
-            $routesToAudit[] = ['operator', "workspace/operator/event/{$sampleEventId}/peserta", "Peserta Event Operator (#{$sampleEventId})"];
+            $routesToAudit[] = ['admin', "workspace/admin/event/{$sampleEventId}", "Studio Event Admin (#{$sampleEventId})"];
         }
 
-        $sampleReg = $db->table('regulations')->select('id')->where('deleted_at', null)->orderBy('id', 'ASC')->get()->getRowArray();
+        $sampleReg = $db->table('regulations')->select('id, slug')->where('deleted_at', null)->where('workflow_status', 'published')->orderBy('id', 'ASC')->get()->getRowArray();
         if ($sampleReg) {
-            $sRegId = (int) $sampleReg['id'];
+            $sRegId   = (int) $sampleReg['id'];
+            $sRegSlug = (string) $sampleReg['slug'];
+            $routesToAudit[] = ['participant', "workspace/regulasi/{$sRegSlug}", "Detail Regulasi Internal ({$sRegSlug})"];
             $routesToAudit[] = ['admin', "workspace/admin/regulasi/{$sRegId}", "Detail Regulasi Admin (#{$sRegId})"];
             $routesToAudit[] = ['admin', "workspace/admin/regulasi/{$sRegId}/ubah", "Ubah Regulasi Admin (#{$sRegId})"];
         }

@@ -24,32 +24,30 @@ class LoginController extends BaseController
             $isFullAdmin = in_array('super_administrator', $loggedRoles, true)
                 || in_array('administrator', $loggedRoles, true);
 
-            // 2. Peran dinamis berprefix admin_{...} (e.g. admin_regulasi, admin_arenabelajar, dll)
-            $isPrefixAdmin = $authService->isPrefixAdmin($loggedRoles);
-
-            // 3. Hak akses dashboard dinamis
-            $hasDashboardAccess = $isFullAdmin || $isPrefixAdmin || $authService->hasDashboardAccess();
+            // 2. Hak akses dashboard yang masih aktif (peran manajemen Akses/Sertifikat/Sistem non-partikel)
+            $hasDashboardAccess = $isFullAdmin || $authService->hasDashboardAccess();
 
             if ($isFullAdmin) {
                 return redirect()->to(site_url('dashboard'));
             }
 
-            if ($isPrefixAdmin || $hasDashboardAccess) {
+            if ($hasDashboardAccess) {
                 $targetRoute = $authService->getFirstAllowedDashboardRoute();
                 return redirect()->to(site_url($targetRoute));
             }
 
+            // 3. Admin Partikel Workspace (admin_regulasi, admin_arenabelajar, admin_berita, admin_event, admin_bungarampai)
+            $wsAdminTarget = $authService->getFirstAllowedWorkspaceAdminRoute($loggedRoles);
+            if ($wsAdminTarget !== null) {
+                return redirect()->to(site_url($wsAdminTarget));
+            }
+
             // 4. Trainer (Pengajar)
-            if (in_array('trainer', $loggedRoles, true)) {
+            if (in_array('trainer', $loggedRoles, true) || in_array('instructor', $loggedRoles, true)) {
                 return redirect()->to(route_to('workspace.trainer.home'));
             }
 
-            // 5. Operator (Asisten Kelas / Admin Operasional)
-            if (in_array('operator', $loggedRoles, true)) {
-                return redirect()->to(route_to('workspace.operator.home'));
-            }
-
-            // 6. Peserta / Default Workspace
+            // 5. Peserta / Default Workspace
             return redirect()->to(route_to('workspace.home'));
         }
 
@@ -172,7 +170,7 @@ class LoginController extends BaseController
             return redirect()->to(site_url('dashboard'))->with('success', 'Berhasil masuk sebagai ' . $userName . '.');
         }
 
-        // 2. Seluruh peran lainnya (admin_{...}, operator, trainer, peserta)
+        // 2. Seluruh peran lainnya (admin_{...}, trainer, peserta)
         // Memiliki peran dasar melekat sebagai Peserta dan direct login masuk ke Workspace
         return redirect()->to(route_to('workspace.home'))->with('success', 'Berhasil masuk sebagai ' . $userName . '.');
     }
