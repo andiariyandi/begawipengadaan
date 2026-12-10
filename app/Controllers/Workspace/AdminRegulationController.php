@@ -313,8 +313,8 @@ class AdminRegulationController extends BaseController
     public function reconcileIntegrity()
     {
         $actorId         = $this->assertAdminOnly();
-        $forceCovers     = (bool) $this->request->getPost('force_covers');
-        $generatedCovers = RegulationService::ensureCategoryCovers($actorId, $forceCovers);
+        $cleanPrevious   = $this->request->getPost('force_covers') === null ? true : (bool) $this->request->getPost('force_covers');
+        $generatedCovers = RegulationService::ensureCategoryCovers($actorId, $cleanPrevious, $cleanPrevious);
         RegulationService::invalidatePublicCache();
 
         // Sinkronkan current_version_id jika kosong tetapi sudah ada file versi
@@ -362,12 +362,14 @@ class AdminRegulationController extends BaseController
     }
 
     /**
-     * Tombol Normalisasi Taksonomi & Data Regulasi PBJ (pengganti Seeder CLI pasca-deploy/migrasi di server).
+     * Tombol Generate Cover & Selaraskan Kategori PBJ:
+     * Membersihkan cover lama/yatim, menyelaraskan 9 kategori (01–09) & 12 siklus PBJ,
+     * membackfill metadata dokumen, serta membuat ulang cover tematik crisp 1:1 per kategori.
      */
     public function normalizeTaxonomy()
     {
         $actorId = $this->assertAdminOnly();
-        $summary = RegulationService::normalizeAndAlignTaxonomy($actorId, false);
+        $summary = RegulationService::normalizeAndAlignTaxonomy($actorId, true, true);
 
         // Sekaligus pulihkan versi aktif & penerbit bila ada yang kosong
         $fixedVersions = 0;
@@ -387,15 +389,29 @@ class AdminRegulationController extends BaseController
             }
         }
 
+        $fixedIssuers = 0;
+        $emptyIssuers = $this->db->table('regulations')
+            ->select('id')
+            ->where('deleted_at', null)
+            ->groupStart()->where('issuer_name', '')->orWhere('issuer_name', null)->groupEnd()
+            ->get()->getResultArray();
+        foreach ($emptyIssuers as $ei) {
+            $this->db->table('regulations')->where('id', (int) $ei['id'])->update(['issuer_name' => 'Instansi Pemerintah']);
+            $fixedIssuers++;
+        }
+
+        RegulationService::invalidatePublicCache();
+
         $this->audit->log($actorId, 'regulation.normalize_taxonomy', 'regulations', 'system', 0, array_merge($summary, [
             'fixed_versions' => $fixedVersions,
+            'fixed_issuers'  => $fixedIssuers,
         ]));
 
         return redirect()->back()->with('ws_status_modal', [
             'type'    => 'success',
-            'title'   => 'Normalisasi Taksonomi Selesai',
-            'badge'   => $summary['categories_aligned'] . ' Kategori · ' . $summary['stages_aligned'] . ' Siklus',
-            'message' => "9 Kategori (01–09) & 12 Siklus PBJ disinkronkan | Regulasi dibackfill: {$summary['regulations_updated']} | Cover kategori: {$summary['covers_generated']} | Versi aktif dipulihkan: {$fixedVersions}.",
+            'title'   => 'Generate & Penyelarasan Kategori Selesai',
+            'badge'   => $summary['categories_aligned'] . ' Kategori · ' . $summary['covers_generated'] . ' Cover',
+            'message' => "Cover lama dibersihkan & dibuat ulang: {$summary['covers_generated']} | 9 Kategori (01–09) & {$summary['stages_aligned']} Siklus PBJ diselaraskan | Regulasi diperbarui: {$summary['regulations_updated']} | Versi dipulihkan: {$fixedVersions}.",
         ]);
     }
 

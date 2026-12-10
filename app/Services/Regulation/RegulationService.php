@@ -737,8 +737,15 @@ class RegulationService
      *
      * @return array<string, int>
      */
-    public static function normalizeAndAlignTaxonomy(?int $actorId = null, bool $regenerateCovers = false): array
-    {
+    /**
+     * Normalisasi & selaraskan taksonomi kategori (01–09), 12 siklus PBJ, metadata dokumen eksisting,
+     * serta (opsional) pembersihan & regenerasi cover kategori secara universal (1 cover/kategori).
+     */
+    public static function normalizeAndAlignTaxonomy(
+        ?int $actorId = null,
+        bool $regenerateCovers = false,
+        bool $cleanPreviousCovers = false
+    ): array {
         $db  = db_connect();
         $now = date('Y-m-d H:i:s');
 
@@ -921,7 +928,8 @@ class RegulationService
             }
         }
 
-        $coversGenerated = self::ensureCategoryCovers($verifierId, $regenerateCovers);
+        $coversGenerated = self::ensureCategoryCovers($verifierId, $regenerateCovers || $cleanPreviousCovers, $cleanPreviousCovers);
+        self::invalidatePublicCache();
 
         return [
             'categories_aligned'  => count($targetCategories),
@@ -936,12 +944,70 @@ class RegulationService
      * untuk kategori regulasi DIREL PBJ Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung.
      * Memanfaatkan kolom eksisting `regulation_categories.icon_file_id` + `file_assets` (Zero Schema-Drift).
      */
-    public static function ensureCategoryCovers(?int $actorId = null, bool $force = false): int
+    public static function ensureCategoryCovers(?int $actorId = null, bool $force = false, bool $cleanPrevious = false): int
     {
         $db   = db_connect();
         $cats = $db->table('regulation_categories')->get()->getResultArray();
         if (empty($cats)) {
             return 0;
+        }
+
+        $uploadDir = WRITEPATH . 'uploads' . DIRECTORY_SEPARATOR . 'regulations' . DIRECTORY_SEPARATOR . 'categories';
+        if (! is_dir($uploadDir)) {
+            @mkdir($uploadDir, 0755, true);
+        }
+
+        $now = date('Y-m-d H:i:s');
+
+        if ($cleanPrevious) {
+            // 1. Hapus seluruh file PNG cover kategori lama di disk agar tidak ada sisa desain/font lama
+            $oldFiles = @glob($uploadDir . DIRECTORY_SEPARATOR . '*.png');
+            if (is_array($oldFiles)) {
+                foreach ($oldFiles as $oldFile) {
+                    if (is_file($oldFile)) {
+                        @unlink($oldFile);
+                    }
+                }
+            }
+
+            // 2. Lepas icon_file_id kategori nonaktif & tandai deleted semua asset icon yatim/nonaktif
+            $activeCatIds = [];
+            foreach ($cats as $c) {
+                if ((int) ($c['is_active'] ?? 1) === 1) {
+                    $activeCatIds[] = (int) $c['id'];
+                }
+            }
+
+            $db->table('regulation_categories')
+                ->where('is_active', 0)
+                ->update(['icon_file_id' => null, 'updated_at' => $now]);
+
+            $oldIconAssets = $db->table('file_assets')
+                ->where('resource_type', 'regulation_category_icon')
+                ->where('deleted_at', null)
+                ->get()->getResultArray();
+            foreach ($oldIconAssets as $oa) {
+                $resId = (int) ($oa['resource_id'] ?? 0);
+                if (! in_array($resId, $activeCatIds, true)) {
+                    $db->table('file_assets')->where('id', (int) $oa['id'])->update([
+                        'lifecycle_status' => 'deleted',
+                        'deleted_at'       => $now,
+                        'updated_at'       => $now,
+                    ]);
+                }
+            }
+
+            // 3. Pastikan regulasi menggunakan konsep universal (reuse cover kategori, tanpa cover duplikat per item)
+            if ($db->fieldExists('cover_file_id', 'regulations')) {
+                $db->table('regulations')
+                    ->where('cover_file_id !=', null)
+                    ->update(['cover_file_id' => null, 'updated_at' => $now]);
+            }
+            if ($db->fieldExists('cover_image_path', 'regulations')) {
+                $db->table('regulations')
+                    ->groupStart()->where('cover_image_path !=', null)->where('cover_image_path !=', '')->groupEnd()
+                    ->update(['cover_image_path' => null, 'updated_at' => $now]);
+            }
         }
 
         $themes = [
@@ -966,15 +1032,12 @@ class RegulationService
         ];
         $defaultTheme = ['badge' => 'DIREL PBJ', 'sub' => 'DOKUMEN HUKUM PBJ', 'icon' => 'solar:document-outline', 'motif' => 'scales', 'bg1' => [12, 54, 108], 'bg2' => [26, 92, 168], 'accent' => [191, 219, 254]];
 
-        $uploadDir = WRITEPATH . 'uploads' . DIRECTORY_SEPARATOR . 'regulations' . DIRECTORY_SEPARATOR . 'categories';
-        if (! is_dir($uploadDir)) {
-            @mkdir($uploadDir, 0755, true);
-        }
-
         $updated = 0;
-        $now     = date('Y-m-d H:i:s');
 
         foreach ($cats as $cat) {
+            if ((int) ($cat['is_active'] ?? 1) !== 1) {
+                continue;
+            }
             $catId    = (int) $cat['id'];
             $slug     = (string) ($cat['slug'] ?? 'kategori-' . $catId);
             $theme    = self::resolveCategoryTheme($slug, (string) ($cat['name'] ?? ''), $themes, $defaultTheme);
@@ -1134,29 +1197,35 @@ class RegulationService
         // 5. Header Instansi Resmi di Kiri Atas
         imagefilledrectangle($im, 96, 86, 108, 158, $gold);
 
-        // Resolusi font sistem + font paket vendor/ (memastikan konsisten di Linux/shared hosting tanpa font OS)
+        // Prioritaskan font TTF bawaan repositori (public/assets/main/fonts/) agar hasil identik antara lokal & server deploy,
+        // lalu lanjut ke font vendor/ dan font OS apabila diperlukan.
+        $publicFonts  = (defined('FCPATH') ? rtrim(FCPATH, '/\\') : rtrim(ROOTPATH, '/\\') . '/public') . '/assets/main/fonts/';
         $vendorDompdf = rtrim(ROOTPATH, '/\\') . '/vendor/dompdf/dompdf/lib/fonts/';
         $vendorQrFont = rtrim(ROOTPATH, '/\\') . '/vendor/endroid/qr-code/assets/open_sans.ttf';
 
         $fontPaths = [
-            'C:/Windows/Fonts/segoeuib.ttf',
-            'C:/Windows/Fonts/arialbd.ttf',
-            'C:/Windows/Fonts/calibrib.ttf',
-            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-            '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
-            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+            $publicFonts . 'direl-sans-bold.ttf',
+            $publicFonts . 'direl-sans.ttf',
             $vendorDompdf . 'DejaVuSans-Bold.ttf',
             $vendorDompdf . 'DejaVuSans.ttf',
             $vendorQrFont,
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+            'C:/Windows/Fonts/segoeuib.ttf',
+            'C:/Windows/Fonts/arialbd.ttf',
+            'C:/Windows/Fonts/calibrib.ttf',
         ];
         $fontRegPaths = [
-            'C:/Windows/Fonts/segoeui.ttf',
-            'C:/Windows/Fonts/arial.ttf',
+            $publicFonts . 'direl-sans.ttf',
+            $publicFonts . 'direl-sans-bold.ttf',
+            $vendorDompdf . 'DejaVuSans.ttf',
+            $vendorQrFont,
             '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
             '/usr/share/fonts/dejavu/DejaVuSans.ttf',
             '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
-            $vendorDompdf . 'DejaVuSans.ttf',
-            $vendorQrFont,
+            'C:/Windows/Fonts/segoeui.ttf',
+            'C:/Windows/Fonts/arial.ttf',
         ];
 
         $canTtf   = function_exists('imagettftext') && function_exists('imagettfbbox');
@@ -1192,8 +1261,9 @@ class RegulationService
                 $pillRight = max(240, min(920, 96 + $txtW + 58));
             }
         } else {
-            $approxW   = (int) round(strlen($badgeTxt) * imagefontwidth(5) * 2.4);
-            $pillRight = max(240, min(920, 96 + $approxW + 58));
+            $approxBadge = self::sanitizeBitmapAscii($badgeTxt);
+            $approxW     = (int) round(strlen($approxBadge) * (imagefontwidth(5) + 1) * 2.7);
+            $pillRight   = max(260, min(920, 96 + $approxW + 56));
         }
         self::drawRoundedRect($im, 96, 206, $pillRight, 274, 22, $pillBg);
         self::drawRoundedRectBorder($im, 96, 206, $pillRight, 274, 22, $cardBorder, 2);
@@ -1236,19 +1306,28 @@ class RegulationService
             @imagettftext($im, $footLeftSize, 0, 96, 855, $gold, $fontBold, 'DIREL PBJ');
             @imagettftext($im, 18, 0, $footSubX, 855, $softText, $fontReg ?? $fontBold, '|   DIREKTORI REGULASI PBJ PROVINSI LAMPUNG');
         } else {
-            // Fallback skala bitmap GD bila ekstensi FreeType tidak tersedia di server
-            self::drawScaledBitmapText($im, 5, 128, 92, 'BIRO PENGADAAN BARANG DAN JASA', $white, 2.3);
-            self::drawScaledBitmapText($im, 4, 128, 132, 'SEKRETARIAT DAERAH PROVINSI LAMPUNG', $accent, 1.9);
-            self::drawScaledBitmapText($im, 5, 125, 224, $badgeTxt, $white, 2.4);
-            self::drawScaledBitmapText($im, 4, 96, 316, $subTxt, $accent, 2.1);
-            $yPos = 382;
+            // Fallback skala bitmap GD tebal & proporsional apabila FreeType tidak dikompilasi ke PHP GD
+            self::drawScaledBitmapText($im, 5, 128, 88, 'BIRO PENGADAAN BARANG DAN JASA', $white, 2.7, true);
+            self::drawScaledBitmapText($im, 4, 128, 134, 'SEKRETARIAT DAERAH PROVINSI LAMPUNG', $accent, 2.2, false);
+            self::drawScaledBitmapText($im, 5, 125, 220, $badgeTxt, $white, 2.7, true);
+            self::drawScaledBitmapText($im, 5, 96, 314, $subTxt, $accent, 2.4, true);
+
+            $titleScale = count($lines) >= 3 ? 4.6 : 5.5;
             foreach ($lines as $ln) {
-                self::drawScaledBitmapText($im, 5, 96, $yPos, $ln, $white, 4.4);
-                $yPos += 82;
+                $len = max(1, strlen(self::sanitizeBitmapAscii($ln)));
+                while ($titleScale > 3.6 && ($len * (imagefontwidth(5) + 1) * $titleScale) > 900) {
+                    $titleScale -= 0.3;
+                }
             }
-            $barY = min(726, $yPos + 12);
+            $lineStep = (int) round(imagefontheight(5) * $titleScale * 1.24);
+            $yPos     = 378;
+            foreach ($lines as $ln) {
+                self::drawScaledBitmapText($im, 5, 96, $yPos, $ln, $white, $titleScale, true);
+                $yPos += $lineStep;
+            }
+            $barY = min(726, $yPos + 14);
             imagefilledrectangle($im, 96, $barY, 276, $barY + 10, $gold);
-            self::drawScaledBitmapText($im, 5, 96, 830, 'DIREL PBJ  |  DIREKTORI REGULASI PBJ PROVINSI LAMPUNG', $gold, 2.1);
+            self::drawScaledBitmapText($im, 5, 96, 826, 'DIREL PBJ  |  DIREKTORI REGULASI PBJ PROVINSI LAMPUNG', $gold, 2.4, true);
         }
 
         // Downsample 2x supersampled canvas ke 800x450 untuk gradien mulus & ukuran PNG ringan
@@ -1319,22 +1398,43 @@ class RegulationService
     }
 
     /**
-     * Render teks bitmap GD terskala besar apabila ekstensi FreeType tidak tersedia pada server.
+     * Normalisasi string UTF-8 menjadi ASCII bersih untuk font bitmap GD (menghindari mojibake "Â·").
      */
-    private static function drawScaledBitmapText($im, int $fontIdx, int $x, int $y, string $text, int $color, float $scale): void
+    private static function sanitizeBitmapAscii(string $text): string
     {
-        $len = strlen($text);
+        $clean = strtr($text, [
+            '·' => '-',
+            '•' => '-',
+            '–' => '-',
+            '—' => '-',
+            '’' => "'",
+            '‘' => "'",
+            '“' => '"',
+            '”' => '"',
+        ]);
+        $ascii = @preg_replace('/[^\x20-\x7E]/', ' ', $clean);
+
+        return trim((string) ($ascii !== null ? $ascii : $clean));
+    }
+
+    /**
+     * Render teks bitmap GD terskala besar & tebal apabila ekstensi FreeType tidak tersedia pada server.
+     */
+    private static function drawScaledBitmapText($im, int $fontIdx, int $x, int $y, string $text, int $color, float $scale, bool $bold = true): void
+    {
+        $clean = self::sanitizeBitmapAscii($text);
+        $len   = strlen($clean);
         if ($len === 0) {
             return;
         }
         $cw = imagefontwidth($fontIdx);
         $ch = imagefontheight($fontIdx);
-        $sw = max(1, $cw * $len);
+        $sw = max(1, ($cw * $len) + ($bold ? 1 : 0));
         $sh = max(1, $ch);
 
         $tmp = @imagecreatetruecolor($sw, $sh);
         if (! $tmp) {
-            imagestring($im, $fontIdx, $x, $y, $text, $color);
+            imagestring($im, $fontIdx, $x, $y, $clean, $color);
             return;
         }
         imagealphablending($tmp, false);
@@ -1344,7 +1444,10 @@ class RegulationService
 
         $rgb = imagecolorsforindex($im, $color);
         $fg  = imagecolorallocatealpha($tmp, $rgb['red'], $rgb['green'], $rgb['blue'], $rgb['alpha'] ?? 0);
-        imagestring($tmp, $fontIdx, 0, 0, $text, $fg);
+        imagestring($tmp, $fontIdx, 0, 0, $clean, $fg);
+        if ($bold) {
+            imagestring($tmp, $fontIdx, 1, 0, $clean, $fg);
+        }
 
         $dw = (int) round($sw * $scale);
         $dh = (int) round($sh * $scale);

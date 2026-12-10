@@ -136,8 +136,10 @@ $kpis = [
         </div>
         <form action="<?= route_to('workspace.admin.regulations.normalize') ?>" method="post" class="d-inline">
             <?= csrf_field() ?>
-            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">
-                <i class="fas fa-magic me-1"></i>Normalisasi Taksonomi Sekarang
+            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold"
+                    data-confirm="Bersihkan cover kategori sebelumnya, selaraskan 9 kategori utama (01–09) & 12 siklus PBJ tanpa menghapus regulasi eksisting, serta generate ulang seluruh cover?"
+                    data-title="Generate & Selaraskan Kategori" data-type="info" data-btn-text="Generate & Selaraskan">
+                <i class="fas fa-magic me-1"></i>Generate & Selaraskan Sekarang
             </button>
         </form>
     </div>
