@@ -312,8 +312,10 @@ class AdminRegulationController extends BaseController
 
     public function reconcileIntegrity()
     {
-        $actorId = $this->assertAdminOnly();
-        $generatedCovers = RegulationService::ensureCategoryCovers($actorId);
+        $actorId         = $this->assertAdminOnly();
+        $forceCovers     = (bool) $this->request->getPost('force_covers');
+        $generatedCovers = RegulationService::ensureCategoryCovers($actorId, $forceCovers);
+        RegulationService::invalidatePublicCache();
 
         // Sinkronkan current_version_id jika kosong tetapi sudah ada file versi
         $regsWithoutVer = $this->db->table('regulations')

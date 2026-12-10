@@ -25,7 +25,9 @@ $coreCategorySlugs = $coreCategorySlugs ?? [];
             </form>
             <form action="<?= route_to('workspace.admin.regulations.reconcile') ?>" method="post" class="d-inline">
                 <?= csrf_field() ?>
-                <button type="submit" class="btn btn-sm btn-outline-success rounded-3 px-3 fw-semibold">
+                <input type="hidden" name="force_covers" value="1">
+                <button type="submit" class="btn btn-sm btn-outline-success rounded-3 px-3 fw-semibold"
+                        title="Buat ulang seluruh cover kategori agar menggunakan desain terbaru dan font server terkini">
                     <i class="fas fa-magic me-1"></i>Generate Cover Default
                 </button>
             </form>
