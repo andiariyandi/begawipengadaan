@@ -149,7 +149,7 @@ $filterRegId   = (int) ($filterRegId ?? 0);
                 </div>
                 <div>
                     <label class="form-label small fw-bold">Catatan Penjelasan</label>
-                    <textarea name="notes" id="rrNotes" rows="3" class="form-control" placeholder="Jelaskan pasal atau konteks keterkaitan antar kedua peraturan..."></textarea>
+                    <textarea name="notes" id="rrNotes" rows="3" class="form-control ws-ev-touch-input" placeholder="Jelaskan pasal atau konteks keterkaitan antar kedua peraturan..."></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -201,7 +201,7 @@ $filterRegId   = (int) ($filterRegId ?? 0);
 
     function syncTypeWrap() {
         if (!typSel || !syncW) return;
-        var allow = ['revokes', 'replaces', 'amends'].indexOf(typSel.value) !== -1;
+        var allow = ['revokes', 'replaces', 'amends', 'revoked_by', 'replaced_by', 'superseded_by', 'amended_by'].indexOf(typSel.value) !== -1;
         syncW.classList.toggle('d-none', !allow);
         if (!allow && syncCk) syncCk.checked = false;
     }

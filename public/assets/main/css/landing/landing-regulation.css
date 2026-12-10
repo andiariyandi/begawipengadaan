@@ -813,8 +813,10 @@
 
     .reg-stage__mediawrap .evt-stage__media,
     .reg-stage__mediawrap .evt-stage__media img {
-        min-height: 150px;
-        max-height: 190px;
+        aspect-ratio: 16 / 9;
+        height: auto;
+        min-height: 0;
+        max-height: none;
     }
 
     .reg-folio__main {
@@ -1022,6 +1024,26 @@
         border: 0 !important;
         box-shadow: none !important;
     }
+    /* Keep single semantic H1 visibly rendered on mobile for SEO + hierarchy */
+    body.landing-public #regulation-gallery-section .evt-gal-head .col-lg-7 {
+        display: block !important;
+    }
+    body.landing-public #regulation-gallery-section .evt-gal-head__title {
+        font-size: 1.24rem !important;
+        line-height: 1.26 !important;
+        margin-bottom: 2px !important;
+    }
+    body.landing-public #regulation-gallery-section .evt-gal-head__count {
+        font-size: 12px !important;
+    }
+    body.landing-public #regulation-gallery-section .evt-gal-head__lead {
+        font-size: 12.5px !important;
+        line-height: 1.45 !important;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
     #regulation-gallery-section .evt-mob-appbar__pill {
         min-height: 44px;
         display: inline-flex;
@@ -1038,6 +1060,50 @@
         height: 44px !important;
         min-width: 44px !important;
         min-height: 44px !important;
+    }
+    #regulation-gallery-section .evt-gal-card__footer {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    #regulation-gallery-section .reg-gal-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+    .reg-inline-chip {
+        min-height: 44px;
+        padding: 6px 12px;
+        margin: 4px 2px;
+    }
+    .reg-pdf-source-switch .btn {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+    .reg-stage .evt-tool-ico {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .reg-quick-preview-modal .modal-dialog {
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100%;
+        min-height: 100%;
+        align-items: flex-end !important;
+    }
+    .reg-quick-preview-modal .modal-content {
+        border-radius: 22px 22px 0 0 !important;
+        max-height: 92dvh !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .reg-quick-preview-modal .modal-footer .btn,
+    .reg-quick-preview-modal .modal-header .btn-close {
+        min-height: 44px;
+        min-width: 44px;
     }
 }
 

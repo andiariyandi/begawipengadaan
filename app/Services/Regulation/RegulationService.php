@@ -33,7 +33,7 @@ class RegulationService
         'approved'          => ['published', 'archived'],
         'published'         => ['archived'],
         'rejected'          => ['archived'],
-        'archived'          => [],
+        'archived'          => ['draft', 'published'],
     ];
 
     public const DOCUMENT_TYPES = [
@@ -150,7 +150,9 @@ class RegulationService
 
     public function create(array $data, ?int $actorId = null): int
     {
-        $data['slug']                = $data['slug'] ?? $this->generateSlug($data['title']);
+        $rawSlug                     = trim((string) ($data['slug'] ?? ''));
+        $slugSource                  = $rawSlug !== '' ? $rawSlug : trim((string) (($data['document_number'] ?? '') . ' ' . ($data['title'] ?? '')));
+        $data['slug']                = $this->generateSlug($slugSource !== '' ? $slugSource : (string) ($data['title'] ?? 'regulasi'));
         $data['workflow_status']     = $data['workflow_status'] ?? 'draft';
         $data['legal_status']        = $data['legal_status'] ?? 'active';
         $data['verification_status'] = $data['verification_status'] ?? 'unverified';
@@ -485,7 +487,21 @@ class RegulationService
             return false;
         }
         return $this->transition($id, 'archived', 'regulation.archive', $actorId, $notes, [
-            'archived_at' => date('Y-m-d H:i:s'),
+            'archived_at'      => date('Y-m-d H:i:s'),
+            'is_featured'      => 0,
+            'carousel_enabled' => 0,
+            'carousel_order'   => null,
+        ]);
+    }
+
+    public function restore(int $id, ?int $actorId = null, ?string $notes = null): bool
+    {
+        $current = $this->regulations->find($id);
+        if (! $current) {
+            return false;
+        }
+        return $this->transition($id, 'draft', 'regulation.restore', $actorId, $notes ?: 'Dikembalikan dari arsip ke draft', [
+            'archived_at' => null,
         ]);
     }
 
@@ -522,6 +538,7 @@ class RegulationService
                 'regulation_id' => $regulationId,
                 'version_number' => $nextNumber,
             ]);
+            self::invalidatePublicCache();
         }
 
         return $versionId;
@@ -532,6 +549,7 @@ class RegulationService
         $ok = $this->versions->setCurrent($regulationId, $versionId);
         if ($ok) {
             $this->audit->log($actorId, 'regulation.version.set_current', 'regulation_versions', 'regulation_version', $versionId);
+            self::invalidatePublicCache();
         }
         return $ok;
     }
@@ -646,18 +664,33 @@ class RegulationService
         }
     }
 
-    private function generateSlug(string $title): string
+    public function makeUniqueSlug(string $source, ?int $ignoreId = null): string
+    {
+        return $this->generateSlug($source, $ignoreId);
+    }
+
+    private function generateSlug(string $title, ?int $ignoreId = null): string
     {
         $slug = strtolower(trim($title));
         $slug = preg_replace('/[^a-z0-9]+/', '-', $slug);
         $slug = trim($slug, '-');
+        if (strlen($slug) > 140) {
+            $slug = rtrim(substr($slug, 0, 140), '-');
+        }
         if ($slug === '') {
             $slug = 'regulation-' . date('YmdHis');
         }
         // Ensure uniqueness
         $base = $slug;
         $i = 1;
-        while ($this->regulations->withDeleted()->where('slug', $slug)->first()) {
+        while (true) {
+            $q = $this->regulations->withDeleted()->where('slug', $slug);
+            if ($ignoreId !== null && $ignoreId > 0) {
+                $q->where('id !=', $ignoreId);
+            }
+            if (! $q->first()) {
+                break;
+            }
             $slug = $base . '-' . (++$i);
         }
         return $slug;

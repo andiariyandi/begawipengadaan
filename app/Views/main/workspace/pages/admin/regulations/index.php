@@ -102,9 +102,9 @@ $kpis = [
         'tone'  => 'is-amber',
     ],
     [
-        'title' => 'Total Unduhan Naskah',
+        'title' => 'Total Unduhan & Dilihat',
         'val'   => (int) ($stats['downloads'] ?? 0),
-        'sub'   => (int) ($stats['verified'] ?? 0) . ' naskah terverifikasi sumber',
+        'sub'   => number_format((int) ($stats['views'] ?? 0)) . 'x dilihat · ' . (int) ($stats['verified'] ?? 0) . ' terverifikasi',
         'ico'   => 'solar:download-minimalistic-bold-duotone',
         'tone'  => 'is-sky',
     ],
@@ -162,7 +162,10 @@ $regExtraLink = ($monTotal > 0)
             <h2 class="h6 fw-bold text-navy mb-0">DIREL PBJ — Direktori Regulasi PBJ (<?= count($items) ?> Naskah)</h2>
             <p class="small text-muted mb-0">Urutan: Unggulan Galeri &rarr; Terbaru. Klik <strong>Detail</strong> untuk Versi Dokumen, Workflow, Verifikasi Sumber &amp; Relasi Silsilah.</p>
         </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 ws-reg-mob-actions">
+            <button type="button" id="wsRegMobSelectAll" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold d-md-none" title="Pilih semua regulasi di tampilan saat ini">
+                <i class="fas fa-check-double me-1"></i>Pilih Semua
+            </button>
             <?php if ($monTotal > 0): ?>
                 <a href="<?= route_to('workspace.admin.regulations.monitoring') ?>"
                    class="btn btn-sm btn-outline-warning text-dark rounded-3 fw-semibold"
@@ -440,6 +443,7 @@ $regExtraLink = ($monTotal > 0)
                                 <?php if (! empty($r['current_version_number'])): ?>
                                     <span>&middot; v<?= (int) $r['current_version_number'] ?></span>
                                 <?php endif; ?>
+                                <span>&middot; <?= number_format((int) ($r['view_count'] ?? 0)) ?> lihat</span>
                                 <span>&middot; <?= number_format((int) ($r['download_count'] ?? 0)) ?> unduhan</span>
                             </div>
                         </td>
@@ -480,6 +484,9 @@ $regExtraLink = ($monTotal > 0)
                             </form>
                             <a href="<?= route_to('workspace.admin.regulations.detail', $rid) ?>" class="btn btn-sm btn-primary rounded-2" title="Detail, Versi Dokumen, Workflow &amp; Relasi Silsilah">
                                 <i class="fas fa-sliders-h me-1"></i>Kelola
+                            </a>
+                            <a href="<?= route_to('workspace.admin.regulations.detail', $rid) . '?tab=interaktif' ?>" class="btn btn-sm btn-outline-dark rounded-2" title="Kelola Panduan Mode Buku Interaktif">
+                                <i class="fas fa-book-reader text-warning"></i>
                             </a>
                             <a href="<?= route_to('workspace.admin.regulations.edit', $rid) ?>" class="btn btn-sm btn-outline-primary rounded-2" title="Ubah Info Regulasi">
                                 <i class="fas fa-edit"></i>
@@ -536,7 +543,21 @@ document.addEventListener('DOMContentLoaded', function () {
             selAll.checked = vis.length > 0 && visChecked.length === vis.length;
             selAll.indeterminate = visChecked.length > 0 && visChecked.length < vis.length;
         }
+        var mobBtn = document.getElementById('wsRegMobSelectAll');
+        if (mobBtn) {
+            var visM = visibleRowChecks();
+            var allSel = visM.length > 0 && visM.every(function (c) { return c.checked; });
+            mobBtn.innerHTML = allSel ? '<i class="fas fa-times-circle me-1"></i>Batal Pilih' : '<i class="fas fa-check-double me-1"></i>Pilih Semua';
+        }
     }
+
+    var mobSelBtn = document.getElementById('wsRegMobSelectAll');
+    mobSelBtn && mobSelBtn.addEventListener('click', function () {
+        var vis = visibleRowChecks();
+        var allChecked = vis.length > 0 && vis.every(function (c) { return c.checked; });
+        vis.forEach(function (c) { c.checked = !allChecked; });
+        syncBulk();
+    });
 
     selAll && selAll.addEventListener('change', function () {
         visibleRowChecks().forEach(function (c) { c.checked = selAll.checked; });

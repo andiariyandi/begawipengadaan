@@ -66,6 +66,14 @@ $kpiThemes = [
                 <p class="wsh-hero__desc">
                     Pantau kemajuan modul kelas PBJ, selesaikan tugas dan ujian kompetensi tepat waktu, catat kehadiran agenda, dan unduh sertifikat kelulusan resmi Anda di satu tempat.
                 </p>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <a href="<?= route_to('workspace.regulations') ?>" class="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold d-inline-flex align-items-center" style="min-height: 36px;">
+                        <iconify-icon icon="solar:scale-bold-duotone" class="me-1"></iconify-icon>Portal Regulasi PBJ (DIREL)
+                    </a>
+                    <a href="<?= route_to('workspace.bookmarks.regulations') ?>" class="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold d-inline-flex align-items-center" style="min-height: 36px;">
+                        <iconify-icon icon="solar:bookmark-bold-duotone" class="me-1"></iconify-icon>Bookmark Regulasi
+                    </a>
+                </div>
             </div>
 
             <div>

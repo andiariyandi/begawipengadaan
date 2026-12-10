@@ -177,6 +177,11 @@ class AdminRegulationController extends BaseController
             ->where('verification_status', 'verified')
             ->countAllResults();
 
+        $viewsRow = $this->db->table('regulations')
+            ->selectSum('view_count', 'total_views')
+            ->where('deleted_at', null)
+            ->get()->getRowArray();
+
         $stats = [
             'total'       => (int) $this->db->table('regulations')->where('deleted_at', null)->countAllResults(),
             'published'   => (int) $this->db->table('regulations')->where('deleted_at', null)->where('workflow_status', 'published')->countAllResults(),
@@ -187,6 +192,7 @@ class AdminRegulationController extends BaseController
             'stages'      => (int) $this->db->table('procurement_stages')->where('is_active', 1)->countAllResults(),
             'relations'   => (int) $this->db->table('regulation_relations')->countAllResults(),
             'downloads'   => (int) $this->db->table('regulation_downloads')->countAllResults(),
+            'views'       => (int) ($viewsRow['total_views'] ?? 0),
             'needs_review'=> $needsReview,
         ];
 
@@ -530,6 +536,7 @@ class AdminRegulationController extends BaseController
         $legalList = implode(',', array_keys(RegulationService::LEGAL_STATUSES));
         $rules     = [
             'title'               => 'required|min_length[3]|max_length[255]',
+            'slug'                => 'permit_empty|max_length[160]',
             'document_code'       => 'permit_empty|max_length[32]',
             'document_number'     => 'required|max_length[255]',
             'document_year'       => 'required|integer|greater_than_equal_to[1945]|less_than_equal_to[2100]',
@@ -640,6 +647,8 @@ class AdminRegulationController extends BaseController
 
         $now        = date('Y-m-d H:i:s');
         $visibility = (string) $this->request->getPost('visibility');
+        $rawSlug    = trim((string) $this->request->getPost('slug'));
+        $isArchived = $workflowStatus === 'archived';
         $data = [
             'category_id'         => $categoryId,
             'document_code'       => ($dc = trim((string) $this->request->getPost('document_code'))) !== '' ? mb_substr(strtoupper($dc), 0, 32) : ($existing['document_code'] ?? null),
@@ -665,12 +674,21 @@ class AdminRegulationController extends BaseController
             'consolidated_note'   => ($cn = trim((string) $this->request->getPost('consolidated_note'))) !== '' ? $cn : null,
             'legal_status'        => $legalStatus,
             'visibility'          => $visibility,
-            'is_featured'         => $isFeatured,
+            'is_featured'         => $isArchived ? 0 : $isFeatured,
             'carousel_enabled'    => 0,
-            'carousel_order'      => $orderVal,
+            'carousel_order'      => $isArchived ? null : $orderVal,
             'cover_file_id'       => null,
             'cover_image_path'    => null,
         ];
+        if ($isArchived) {
+            $data['archived_at'] = ($existing['archived_at'] ?? null) ?: $now;
+        }
+        if ($rawSlug !== '') {
+            $cleanSlug = $this->service->makeUniqueSlug($rawSlug, $isEdit ? $id : null);
+            if (! $isEdit || $cleanSlug !== (string) ($existing['slug'] ?? '')) {
+                $data['slug'] = $cleanSlug;
+            }
+        }
 
         $removeCons = (bool) $this->request->getPost('remove_consolidated') && ! $hasCons;
         if ($isEdit && $removeCons && ! empty($existing['consolidated_file_id'])) {
@@ -783,7 +801,7 @@ class AdminRegulationController extends BaseController
             return redirect()->back()->withInput()->with('error', $e->getMessage() ?: 'Terjadi kesalahan saat menyimpan regulasi.');
         }
 
-        $this->service->syncAssetVisibility($regId, $visibility);
+        $this->service->syncAssetVisibility($regId, $assetVis);
 
         return redirect()->to(route_to('workspace.admin.regulations.detail', $regId))->with('ws_status_modal', [
             'type'    => 'success',
@@ -817,14 +835,14 @@ class AdminRegulationController extends BaseController
 
     public function detail(int $id)
     {
-        $this->assertAdminOnly();
-        $row = $this->regulations->withDetail($id);
+        $actorId = $this->assertAdminOnly();
+        $row     = $this->regulations->withDetail($id);
         if (! $row) {
             return redirect()->to(route_to('workspace.admin.regulations'))->with('error', 'Regulasi tidak ditemukan.');
         }
 
         $activeTab = trim((string) ($this->request->getGet('tab') ?: 'ringkasan'));
-        if (! in_array($activeTab, ['ringkasan', 'versi', 'relasi', 'kompetensi', 'log'], true)) {
+        if (! in_array($activeTab, ['ringkasan', 'versi', 'relasi', 'kompetensi', 'interaktif', 'log'], true)) {
             $activeTab = 'ringkasan';
         }
 
@@ -860,10 +878,13 @@ class AdminRegulationController extends BaseController
             ->limit(50)
             ->get()->getResultArray();
 
-        $allOtherRegs = array_values(array_filter(
-            $this->regulations->listAll(),
-            static fn ($r) => (int) $r['id'] !== $id
-        ));
+        $allOtherRegs = [];
+        if ($activeTab === 'relasi') {
+            $allOtherRegs = array_values(array_filter(
+                $this->regulations->listAll(),
+                static fn ($r) => (int) $r['id'] !== $id
+            ));
+        }
 
         $consolidatedFile = null;
         if (! empty($row['consolidated_file_id'])) {
@@ -877,30 +898,44 @@ class AdminRegulationController extends BaseController
             ->where('regulation_id', $id)
             ->countAllResults();
 
+        $isBookmarked = false;
+        if ($actorId > 0) {
+            try {
+                $isBookmarked = (new \App\Models\Knowledge\BookmarkModel())->exists($actorId, 'regulation', $id);
+            } catch (\Throwable) {
+                $isBookmarked = false;
+            }
+        }
+
         return view('main/workspace/pages/admin/regulations/detail', array_merge(
             $this->baseViewData('Detail Regulasi', [
                 ['label' => 'Regulasi PBJ', 'url' => route_to('workspace.admin.regulations')],
                 ['label' => (string) ($row['document_number'] ?: 'Detail'), 'url' => ''],
             ]),
             [
-                'item'              => $row,
-                'activeTab'         => $activeTab,
-                'attachedComps'     => $attachedComps,
-                'availableComps'    => $availableComps,
-                'regRelations'      => $regRelations,
-                'otherRegs'         => $allOtherRegs,
-                'downloads'         => $downloads,
-                'totalDownloads'    => $totalDownloads,
-                'transitions'       => $transitions,
-                'consolidatedFile'  => $consolidatedFile,
-                'relationTypes'     => self::RELATION_TYPES,
-                'legalLabels'       => self::LEGAL_STATUSES,
-                'verifLabels'       => RegulationService::VERIFICATION_STATUSES,
-                'documentTypes'     => RegulationService::DOCUMENT_TYPES,
-                'documentNatures'   => RegulationService::DOCUMENT_NATURES,
-                'ownerUnits'        => RegulationService::OWNER_UNITS,
-                'applicationScopes' => RegulationService::APPLICATION_SCOPES,
-                'workflowLabels'    => self::WORKFLOW_LABELS,
+                'item'                => $row,
+                'activeTab'           => $activeTab,
+                'attachedComps'       => $attachedComps,
+                'availableComps'      => $availableComps,
+                'regRelations'        => $regRelations,
+                'otherRegs'           => $allOtherRegs,
+                'downloads'           => $downloads,
+                'totalDownloads'      => $totalDownloads,
+                'transitions'         => $transitions,
+                'consolidatedFile'    => $consolidatedFile,
+                'relationTypes'       => self::RELATION_TYPES,
+                'legalLabels'         => self::LEGAL_STATUSES,
+                'verifLabels'         => RegulationService::VERIFICATION_STATUSES,
+                'documentTypes'       => RegulationService::DOCUMENT_TYPES,
+                'documentNatures'     => RegulationService::DOCUMENT_NATURES,
+                'ownerUnits'          => RegulationService::OWNER_UNITS,
+                'applicationScopes'   => RegulationService::APPLICATION_SCOPES,
+                'workflowLabels'      => self::WORKFLOW_LABELS,
+                'readerOverview'      => (new \App\Services\Regulation\RegulationReaderService())->adminOverview($id, $activeTab === 'interaktif'),
+                'readerTypes'         => \App\Services\Regulation\RegulationReaderService::ANNOTATION_TYPES,
+                'readerColors'        => \App\Services\Regulation\RegulationReaderService::COLOR_TAGS,
+                'isBookmarked'        => $isBookmarked,
+                'autoOpenInteractive' => trim((string) $this->request->getGet('mode')) === 'interaktif',
             ]
         ));
     }
@@ -919,6 +954,7 @@ class AdminRegulationController extends BaseController
                 'revision' => $this->service->requestRevision($id, $notes ?: 'Mohon periksa ulang kelengkapan metadata regulasi.', $actorId),
                 'reject'   => $this->service->reject($id, $notes ?: 'Tidak memenuhi kriteria publikasi.', $actorId),
                 'archive'  => $this->service->archive($id, $actorId, $notes ?: null),
+                'restore'  => $this->service->restore($id, $actorId, $notes ?: null),
                 default    => false,
             };
         } catch (\Throwable $e) {
@@ -927,6 +963,13 @@ class AdminRegulationController extends BaseController
 
         if (! $ok) {
             return redirect()->back()->with('error', 'Transisi status regulasi tidak valid untuk kondisi saat ini.');
+        }
+
+        if ($updatedRow = $this->regulations->find($id)) {
+            $wfNow    = (string) ($updatedRow['workflow_status'] ?? 'draft');
+            $visNow   = (string) ($updatedRow['visibility'] ?? 'internal');
+            $assetVis = ($wfNow === 'published') ? $visNow : ($visNow === 'restricted' ? 'restricted' : 'internal');
+            $this->service->syncAssetVisibility($id, $assetVis);
         }
 
         return redirect()->back()->with('success', 'Status workflow regulasi berhasil diperbarui.');
@@ -963,6 +1006,7 @@ class AdminRegulationController extends BaseController
             $msg = 'Status Unggulan regulasi dinonaktifkan.';
         }
 
+        RegulationService::invalidatePublicCache();
         $this->audit->log($actorId, 'regulation.toggle_featured', 'regulations', 'regulation', $id, ['is_featured' => $next]);
         return redirect()->back()->with('success', $msg);
     }
@@ -1044,6 +1088,7 @@ class AdminRegulationController extends BaseController
         if (! empty($ver['file_id'])) {
             $this->softDeleteFileAsset((int) $ver['file_id']);
         }
+        RegulationService::invalidatePublicCache();
         $this->audit->log($actorId, 'regulation.version.delete', 'regulation_versions', 'regulation_version', $versionId, ['regulation_id' => $id]);
         return redirect()->to(route_to('workspace.admin.regulations.detail', $id) . '?tab=versi')
             ->with('success', 'Riwayat versi dokumen berhasil dihapus.');
@@ -1268,6 +1313,7 @@ class AdminRegulationController extends BaseController
             $this->softDeleteFileAsset((int) $row['icon_file_id']);
         }
         $this->categories->delete($id);
+        RegulationService::invalidatePublicCache();
         $this->audit->log($actorId, 'regulation.category.delete', 'regulation_categories', 'regulation_category', $id);
         return redirect()->back()->with('success', 'Kategori regulasi dihapus.');
     }
@@ -1412,6 +1458,7 @@ class AdminRegulationController extends BaseController
             return redirect()->back()->with('error', 'Relasi tidak ditemukan.');
         }
         $this->relations->delete($id);
+        RegulationService::invalidatePublicCache();
         $this->audit->log($actorId, 'regulation.relation.delete', 'regulation_relations', 'regulation_relation', $id);
         return redirect()->back()->with('success', 'Relasi silsilah regulasi dihapus.');
     }
@@ -1490,6 +1537,7 @@ class AdminRegulationController extends BaseController
             $stageId = (int) $this->stages->insert($payload, true);
         }
 
+        RegulationService::invalidatePublicCache();
         $this->audit->log($actorId, $isEdit ? 'regulation.stage.update' : 'regulation.stage.create', 'procurement_stages', 'procurement_stage', $stageId, ['key' => $key]);
         return redirect()->to(route_to('workspace.admin.regulations.stages'))->with('success', 'Tahapan siklus PBJ berhasil disimpan.');
     }
@@ -1530,6 +1578,7 @@ class AdminRegulationController extends BaseController
         }
         $this->db->table('regulation_procurement_stages')->where('procurement_stage_id', $id)->delete();
         $this->stages->delete($id);
+        RegulationService::invalidatePublicCache();
         $this->audit->log($actorId, 'regulation.stage.delete', 'procurement_stages', 'procurement_stage', $id);
         return redirect()->back()->with('success', 'Tahapan PBJ berhasil dihapus.');
     }
@@ -1816,8 +1865,13 @@ class AdminRegulationController extends BaseController
                 if ($wf === 'published' && empty($row['published_at'])) {
                     $upd['published_by'] = $actorId;
                     $upd['published_at'] = date('Y-m-d H:i:s');
-                } elseif ($wf === 'archived' && empty($row['archived_at'])) {
-                    $upd['archived_at'] = date('Y-m-d H:i:s');
+                } elseif ($wf === 'archived') {
+                    if (empty($row['archived_at'])) {
+                        $upd['archived_at'] = date('Y-m-d H:i:s');
+                    }
+                    $upd['is_featured']      = 0;
+                    $upd['carousel_enabled'] = 0;
+                    $upd['carousel_order']   = null;
                 }
                 $wfChanged = true;
             }
@@ -1835,7 +1889,10 @@ class AdminRegulationController extends BaseController
                     'Pembaruan cepat status dari detail admin'
                 );
             }
-            $this->service->syncAssetVisibility($id, (string) ($upd['visibility'] ?? ($row['visibility'] ?? 'internal')));
+            $wfEff    = (string) ($upd['workflow_status'] ?? $prevWf);
+            $visEff   = (string) ($upd['visibility'] ?? ($row['visibility'] ?? 'internal'));
+            $assetVis = ($wfEff === 'published') ? $visEff : ($visEff === 'restricted' ? 'restricted' : 'internal');
+            $this->service->syncAssetVisibility($id, $assetVis);
         }
 
         return redirect()->back()->with('success', 'Status & akses regulasi berhasil diperbarui.');
@@ -1957,7 +2014,7 @@ class AdminRegulationController extends BaseController
             $from = $validFrom;
             $to   = $validTo;
         }
-        if ($accessType !== '' && ! in_array($accessType, ['download', 'preview'], true)) {
+        if ($accessType !== '' && ! in_array($accessType, ['public_download', 'workspace_internal', 'download', 'preview'], true)) {
             $accessType = '';
         }
 
@@ -2001,5 +2058,157 @@ class AdminRegulationController extends BaseController
             'deleted_at'       => $now,
             'updated_at'       => $now,
         ]);
+    }
+
+    public function readerCatalog()
+    {
+        $actorId = $this->assertAdminOnly();
+        $keyword = trim((string) $this->request->getGet('q'));
+        $items   = (new \App\Services\Regulation\RegulationReaderService())
+            ->catalogForInteractivePicker($actorId, $keyword, ['public', 'internal', 'restricted'], 'admin', true, 100);
+
+        return $this->response->setJSON([
+            'ok'        => true,
+            'csrf_hash' => csrf_hash(),
+            'items'     => $items,
+        ]);
+    }
+
+    public function readerState(int $id)
+    {
+        $actorId = $this->assertAdminOnly();
+        $row     = $this->regulations->find($id);
+        if (! $row) {
+            return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'message' => 'Regulasi tidak ditemukan.', 'csrf_hash' => csrf_hash()]);
+        }
+        $state = (new \App\Services\Regulation\RegulationReaderService())->getState($id, $actorId, true);
+
+        return $this->response->setJSON([
+            'ok'        => true,
+            'csrf_hash' => csrf_hash(),
+            'data'      => $state,
+        ]);
+    }
+
+    public function saveReaderNote(int $id)
+    {
+        $actorId = $this->assertAdminOnly();
+        if (! $this->regulations->find($id)) {
+            return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'message' => 'Regulasi tidak ditemukan.', 'csrf_hash' => csrf_hash()]);
+        }
+        $input = $this->request->getJSON(true);
+        if (! is_array($input) || empty($input)) {
+            $input = (array) $this->request->getPost();
+        }
+        try {
+            $res = (new \App\Services\Regulation\RegulationReaderService())->saveAnnotation($id, $actorId, true, $input);
+
+            return $this->response->setJSON([
+                'ok'        => true,
+                'csrf_hash' => csrf_hash(),
+                'saved_id'  => $res['saved_id'],
+                'data'      => $res['state'],
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => $e->getMessage(), 'csrf_hash' => csrf_hash()]);
+        } catch (\RuntimeException $e) {
+            return $this->response->setStatusCode(403)->setJSON(['ok' => false, 'message' => $e->getMessage(), 'csrf_hash' => csrf_hash()]);
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(500)->setJSON(['ok' => false, 'message' => 'Gagal menyimpan catatan.', 'csrf_hash' => csrf_hash()]);
+        }
+    }
+
+    public function deleteReaderNote(int $id, int $noteId)
+    {
+        $actorId = $this->assertAdminOnly();
+        if (! $this->regulations->find($id)) {
+            return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'message' => 'Regulasi tidak ditemukan.', 'csrf_hash' => csrf_hash()]);
+        }
+        try {
+            $res = (new \App\Services\Regulation\RegulationReaderService())->deleteAnnotation($id, $noteId, $actorId, true);
+
+            return $this->response->setJSON([
+                'ok'         => true,
+                'csrf_hash'  => csrf_hash(),
+                'deleted_id' => $res['deleted_id'],
+                'data'       => $res['state'],
+            ]);
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(403)->setJSON(['ok' => false, 'message' => $e->getMessage(), 'csrf_hash' => csrf_hash()]);
+        }
+    }
+
+    public function saveReaderProgress(int $id)
+    {
+        $actorId = $this->assertAdminOnly();
+        if (! $this->regulations->find($id)) {
+            return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'message' => 'Regulasi tidak ditemukan.', 'csrf_hash' => csrf_hash()]);
+        }
+        $input = $this->request->getJSON(true);
+        if (! is_array($input) || empty($input)) {
+            $input = (array) $this->request->getPost();
+        }
+        try {
+            $prog = (new \App\Services\Regulation\RegulationReaderService())->saveProgress($id, $actorId, $input);
+
+            return $this->response->setJSON([
+                'ok'        => true,
+                'csrf_hash' => csrf_hash(),
+                'progress'  => $prog,
+            ]);
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(500)->setJSON(['ok' => false, 'message' => 'Gagal menyimpan progres.', 'csrf_hash' => csrf_hash()]);
+        }
+    }
+
+    public function saveInteractiveGuidePost(int $id)
+    {
+        $actorId = $this->assertAdminOnly();
+        $regRow  = $this->regulations->find($id);
+        if (! $regRow) {
+            return redirect()->to(route_to('workspace.admin.regulations'))->with('error', 'Regulasi tidak ditemukan.');
+        }
+
+        $input          = (array) $this->request->getPost();
+        $input['scope'] = 'public';
+        $isUpdate       = ! empty($input['id']);
+        $srcMode        = (($input['source_mode'] ?? 'main') === 'consolidated') ? 'consolidated' : 'main';
+        if ($srcMode === 'consolidated' && empty($regRow['consolidated_file_id'])) {
+            return redirect()
+                ->to(route_to('workspace.admin.regulations.detail', $id) . '?tab=interaktif')
+                ->with('error', 'Naskah konsolidasi belum diunggah untuk regulasi ini. Pilih Naskah Utama atau unggah naskah konsolidasi terlebih dahulu.');
+        }
+
+        try {
+            (new \App\Services\Regulation\RegulationReaderService())->saveAnnotation($id, $actorId, true, $input);
+
+            return redirect()
+                ->to(route_to('workspace.admin.regulations.detail', $id) . '?tab=interaktif')
+                ->with('success', $isUpdate ? 'Panduan Interaktif Resmi berhasil diperbarui.' : 'Panduan Interaktif Resmi berhasil ditambahkan.');
+        } catch (\Throwable $e) {
+            return redirect()
+                ->to(route_to('workspace.admin.regulations.detail', $id) . '?tab=interaktif')
+                ->with('error', $e->getMessage());
+        }
+    }
+
+    public function deleteInteractiveGuidePost(int $id, int $noteId)
+    {
+        $actorId = $this->assertAdminOnly();
+        if (! $this->regulations->find($id)) {
+            return redirect()->to(route_to('workspace.admin.regulations'))->with('error', 'Regulasi tidak ditemukan.');
+        }
+
+        try {
+            (new \App\Services\Regulation\RegulationReaderService())->deleteAnnotation($id, $noteId, $actorId, true);
+
+            return redirect()
+                ->to(route_to('workspace.admin.regulations.detail', $id) . '?tab=interaktif')
+                ->with('success', 'Panduan Interaktif Resmi berhasil dihapus.');
+        } catch (\Throwable $e) {
+            return redirect()
+                ->to(route_to('workspace.admin.regulations.detail', $id) . '?tab=interaktif')
+                ->with('error', $e->getMessage());
+        }
     }
 }

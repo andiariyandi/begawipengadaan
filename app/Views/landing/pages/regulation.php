@@ -12,6 +12,7 @@
 $regulations         = $regulations ?? [];
 $categories          = $categories ?? [];
 $stages              = $stages ?? [];
+$competencies        = $competencies ?? [];
 $stats               = $stats ?? ['total' => 0, 'categories' => 0, 'downloaded' => 0, 'published' => 0, 'active_count' => 0];
 $years               = $years ?? [];
 $issuers             = $issuers ?? [];
@@ -27,6 +28,7 @@ $selectedCategoryObj = $selectedCategoryObj ?? null;
 $selectedStatus      = (string) ($selectedStatus ?? '');
 $selectedYear        = $selectedYear ?? null;
 $selectedStage       = $selectedStage ?? null;
+$selectedCompetency  = $selectedCompetency ?? null;
 $selectedDocType     = (string) ($selectedDocType ?? '');
 $selectedOwner       = (string) ($selectedOwner ?? '');
 $selectedIssuer      = (string) ($selectedIssuer ?? '');
@@ -36,12 +38,13 @@ $selectedSort        = (string) ($selectedSort ?? 'newest');
 $totalRegulations    = (int) ($totalRegulations ?? count($regulations));
 $currentPage         = (int) ($currentPage ?? 1);
 $totalPages          = (int) ($totalPages ?? 1);
+$isUserLoggedIn      = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
 
 $basePath = ! empty($selectedCategoryObj['slug'])
     ? 'regulasi/kategori/' . $selectedCategoryObj['slug']
     : 'regulasi';
 
-$buildRegUrl = static function (array $overrides = [], ?string $targetPath = null) use ($basePath, $keyword, $selectedCategory, $selectedCategoryObj, $selectedStatus, $selectedYear, $selectedStage, $selectedDocType, $selectedOwner, $selectedIssuer, $selectedVerif, $includeArchive, $selectedSort): string {
+$buildRegUrl = static function (array $overrides = [], ?string $targetPath = null) use ($basePath, $keyword, $selectedCategory, $selectedCategoryObj, $selectedStatus, $selectedYear, $selectedStage, $selectedCompetency, $selectedDocType, $selectedOwner, $selectedIssuer, $selectedVerif, $includeArchive, $selectedSort): string {
     $path = $targetPath ?? $basePath;
     $params = [
         'q'                   => $keyword,
@@ -49,6 +52,7 @@ $buildRegUrl = static function (array $overrides = [], ?string $targetPath = nul
         'status'              => $selectedStatus,
         'year'                => $selectedYear ?? '',
         'stage_id'            => $selectedStage ?? '',
+        'competency_id'       => $selectedCompetency ?? '',
         'document_type'       => $selectedDocType,
         'owner_unit'          => $selectedOwner,
         'issuer'              => $selectedIssuer,
@@ -109,10 +113,21 @@ if (! empty($selectedStage)) {
     }
 }
 
+$activeCompLabel = 'Semua Kompetensi';
+if (! empty($selectedCompetency)) {
+    foreach ($competencies as $cp) {
+        if ((int) ($cp['id'] ?? 0) === (int) $selectedCompetency) {
+            $activeCompLabel = (string) ($cp['name'] ?? ('Kompetensi #' . (int) $selectedCompetency));
+            break;
+        }
+    }
+}
+
 $sortOptions = [
     'newest'    => 'Terbaru',
     'year_desc' => 'Tahun Terbit',
-    'downloads' => 'Terpopuler',
+    'views'     => 'Terbanyak Dilihat',
+    'downloads' => 'Terpopuler (Unduh)',
     'number'    => 'Nomor Dokumen',
     'title'     => 'Judul (A–Z)',
 ];
@@ -137,6 +152,9 @@ if (! empty($selectedYear)) {
 }
 if (! empty($selectedStage)) {
     $activeFilterChips[] = ['label' => 'Siklus: ' . $activeStageLabel, 'url' => $buildRegUrl(['stage_id' => '', 'page' => null])];
+}
+if (! empty($selectedCompetency)) {
+    $activeFilterChips[] = ['label' => 'Kompetensi: ' . $activeCompLabel, 'url' => $buildRegUrl(['competency_id' => '', 'page' => null])];
 }
 if ($selectedDocType !== '') {
     $activeFilterChips[] = ['label' => 'Jenis: ' . $activeDocTypeLabel, 'url' => $buildRegUrl(['document_type' => '', 'page' => null])];
@@ -227,6 +245,9 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                         <?php if (! empty($selectedStage)): ?>
                             <input type="hidden" name="stage_id" value="<?= (int) $selectedStage ?>">
                         <?php endif; ?>
+                        <?php if (! empty($selectedCompetency)): ?>
+                            <input type="hidden" name="competency_id" value="<?= (int) $selectedCompetency ?>">
+                        <?php endif; ?>
                         <?php if ($selectedSort !== '' && $selectedSort !== 'newest'): ?>
                             <input type="hidden" name="sort" value="<?= esc($selectedSort) ?>">
                         <?php endif; ?>
@@ -257,7 +278,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
         </div>
 
         <!-- Single-Line Control Strip: Status Tabs + 1 Kategori Dropdown & Compact Filter Bar -->
-        <?php $advCount = ($selectedOwner !== '' ? 1 : 0) + ($selectedIssuer !== '' ? 1 : 0) + ($selectedVerif !== '' ? 1 : 0) + ($includeArchive ? 1 : 0); ?>
+        <?php $advCount = ($selectedOwner !== '' ? 1 : 0) + ($selectedIssuer !== '' ? 1 : 0) + ($selectedVerif !== '' ? 1 : 0) + (! empty($selectedCompetency) ? 1 : 0) + ($includeArchive ? 1 : 0); ?>
         <div class="evt-gal-controls">
             <div class="evt-view-tabs reg-gal-tabs" role="navigation" aria-label="Filter status keberlakuan">
                 <a href="<?= esc($buildRegUrl(['status' => '', 'page' => null]), 'attr') ?>" class="evt-view-tab <?= $selectedStatus === '' ? 'active' : '' ?>">
@@ -474,6 +495,20 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                                 </li>
                             <?php endforeach; ?>
                         <?php endif; ?>
+                        <?php if (! empty($competencies)): ?>
+                            <li><hr class="dropdown-divider my-1"></li>
+                            <li class="px-3 py-1 text-uppercase text-muted fw-bold" style="font-size: 10px;">Kompetensi PBJ</li>
+                            <?php foreach ($competencies as $cp):
+                                $cpId = (int) ($cp['id'] ?? 0);
+                            ?>
+                                <li>
+                                    <a class="evt-dd-item <?= (int) $selectedCompetency === $cpId ? 'is-active' : '' ?>" href="<?= esc($buildRegUrl(['competency_id' => (int) $selectedCompetency === $cpId ? '' : $cpId, 'page' => null]), 'attr') ?>">
+                                        <span class="text-truncate" style="max-width: 195px;"><?= esc(($cp['key'] ?? '') ? '[' . $cp['key'] . '] ' : '') ?><?= esc($cp['name'] ?? '') ?></span>
+                                        <?php if ((int) $selectedCompetency === $cpId): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?>
+                                    </a>
+                                </li>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </ul>
                 </div>
 
@@ -558,13 +593,24 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                     $hasPrimary  = ! empty($reg['current_file_id']);
                     $hasCons     = ! empty($reg['consolidated_file_id']);
                     $hasFile     = $hasPrimary || $hasCons;
-                    $downloadUrl = site_url('regulasi/' . $regSlug . '/unduh') . (! $hasPrimary && $hasCons ? '?file=consolidated' : '');
-                    $previewUrl  = site_url('regulasi/' . $regSlug . '/preview') . (! $hasPrimary && $hasCons ? '?file=consolidated' : '');
-                    $fileSizeKb  = ! empty($reg['file_size']) ? number_format((float) $reg['file_size'] / 1024, 0) : null;
                     $rawExt      = trim((string) ($reg['file_ext'] ?? ''));
                     $mimeStr     = strtolower((string) ($reg['file_mime'] ?? ''));
-                    $fileExtLbl  = $rawExt !== '' ? strtoupper($rawExt) : ($mimeStr === 'application/pdf' ? 'PDF' : ($hasCons && ! $hasPrimary ? 'PDF' : 'DOK'));
-                    $isPdfDoc    = ($fileExtLbl === 'PDF' || $mimeStr === 'application/pdf' || ($hasCons && ! $hasPrimary));
+                    $isMainPdf   = $hasPrimary && (strtolower($rawExt) === 'pdf' || $mimeStr === 'application/pdf');
+                    $consExt     = trim((string) ($reg['consolidated_file_ext'] ?? ''));
+                    $consMime    = strtolower((string) ($reg['consolidated_file_mime'] ?? ''));
+                    $isConsPdf   = $hasCons && (strtolower($consExt) === 'pdf' || $consMime === 'application/pdf');
+                    $isPdfDoc    = $isMainPdf || $isConsPdf;
+                    $useConsPdf  = ! $isMainPdf && $isConsPdf;
+                    $activeFileParam = ($useConsPdf || (! $hasPrimary && $hasCons)) ? '?file=consolidated' : '';
+                    $downloadUrl = site_url('regulasi/' . $regSlug . '/unduh') . $activeFileParam;
+                    $previewUrl  = site_url('regulasi/' . $regSlug . '/preview') . $activeFileParam;
+                    $bytesMain   = (float) ($reg['file_size'] ?? 0);
+                    $bytesCons   = (float) ($reg['consolidated_file_size'] ?? 0);
+                    $activeBytes = ($useConsPdf || (! $hasPrimary && $hasCons)) ? $bytesCons : $bytesMain;
+                    $fileSizeKb  = $activeBytes > 0 ? number_format($activeBytes / 1024, 0) : null;
+                    $fileExtLbl  = ($useConsPdf || (! $hasPrimary && $hasCons))
+                        ? ($consExt !== '' ? strtoupper($consExt) : ($isConsPdf ? 'PDF' : 'DOK'))
+                        : ($rawExt !== '' ? strtoupper($rawExt) : ($mimeStr === 'application/pdf' ? 'PDF' : 'DOK'));
                     $catCoverId  = (int) ($reg['category_cover_file_id'] ?? 0);
                     $coverImg    = $catCoverId > 0
                         ? site_url('file/' . $catCoverId)
@@ -599,6 +645,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                         : (! empty($reg['official_date']) ? \App\Services\Regulation\RegulationPublicService::formatIndonesianDate((string) $reg['official_date']) : 'Tahun ' . $docYear);
                     $verNum    = (string) ($reg['current_version_number'] ?? '1');
                     $dlCount   = (int) ($reg['download_count'] ?? 0);
+                    $viewCount = (int) ($reg['view_count'] ?? 0);
 
                     $modalPayload = json_encode([
                         'document_number' => $reg['document_number'] ?? '',
@@ -617,6 +664,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                         'is_pdf'          => $isPdfDoc,
                         'file_size'       => $fileSizeKb ? $fileSizeKb . ' KB ' . $fileExtLbl : $fileExtLbl,
                         'detail_url'      => $detailUrl,
+                        'interactive_url' => site_url('regulasi/' . $regSlug . '/mode-interaktif'),
                         'preview_url'     => $previewUrl,
                         'download_url'    => $downloadUrl,
                     ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
@@ -626,7 +674,9 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                             <?php if ($coverImg): ?>
                                 <a href="<?= esc($detailUrl, 'attr') ?>" class="evt-gal-card__media">
                                     <img src="<?= esc($coverImg, 'attr') ?>"
-                                        alt="<?= esc($reg['document_number'] ?? $reg['title'] ?? 'Regulasi PBJ') ?>"
+                                        alt="<?= esc(($reg['document_number'] ?? '') . ' — ' . ($reg['title'] ?? $catLabel)) ?>"
+                                        width="800"
+                                        height="450"
                                         loading="lazy"
                                         onerror="this.parentElement.style.display='none';this.parentElement.nextElementSibling.style.display='flex';">
                                 </a>
@@ -691,14 +741,19 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                                         <span class="text-truncate"><?= $highlightMatch($issuer, $keyword) ?> &middot; <?= esc($effDate) ?></span>
                                     </div>
                                     <div class="evt-gal-card__fact">
-                                        <i class="fas fa-download text-success"></i>
-                                        <span class="text-truncate">v<?= esc($verNum) ?> &middot; <?= number_format($dlCount) ?>x unduh</span>
+                                        <i class="fas fa-eye text-info"></i>
+                                        <span class="text-truncate">v<?= esc($verNum) ?> &middot; <?= number_format($viewCount) ?>x dilihat &middot; <?= number_format($dlCount) ?>x unduh</span>
                                     </div>
                                 </div>
 
                                 <div class="evt-gal-card__footer">
                                     <span class="evt-gal-card__quota"><?= $hasFile ? esc(($fileSizeKb ? $fileSizeKb . ' KB ' : '') . $fileExtLbl) : 'Naskah DIREL PBJ' ?></span>
                                     <div class="reg-gal-actions">
+                                        <?php if ($isPdfDoc): ?>
+                                            <a href="<?= esc(site_url('regulasi/' . $regSlug . '/mode-interaktif'), 'attr') ?>" class="reg-gal-iconbtn" title="Buka Mode Buku Interaktif" aria-label="Buka Mode Buku Interaktif">
+                                                <i class="fas fa-book-reader text-primary"></i>
+                                            </a>
+                                        <?php endif; ?>
                                         <button type="button"
                                             class="reg-gal-iconbtn"
                                             data-reg="<?= esc((string) $modalPayload, 'attr') ?>"
@@ -708,7 +763,7 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                                             <i class="fas fa-eye"></i>
                                         </button>
                                         <?php if ($hasFile): ?>
-                                            <a href="<?= esc($downloadUrl, 'attr') ?>" class="reg-gal-iconbtn is-dl" title="Unduh Berkas <?= esc($fileExtLbl, 'attr') ?>" aria-label="Unduh Berkas <?= esc($fileExtLbl, 'attr') ?>">
+                                            <a href="<?= esc($downloadUrl, 'attr') ?>" rel="nofollow" class="reg-gal-iconbtn is-dl" title="Unduh Berkas <?= esc($fileExtLbl, 'attr') ?>" aria-label="Unduh Berkas <?= esc($fileExtLbl, 'attr') ?>">
                                                 <i class="fas fa-download"></i>
                                             </a>
                                         <?php endif; ?>
@@ -868,8 +923,8 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
 </section>
 
 <!-- Quick Preview Modal -->
-<div class="modal fade" id="regulationQuickPreviewModal" tabindex="-1" aria-labelledby="regulationQuickPreviewModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+<div class="modal fade reg-quick-preview-modal" id="regulationQuickPreviewModal" tabindex="-1" aria-labelledby="regulationQuickPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg lp-cmodal-dialog">
         <div class="modal-content lp-cmodal__content">
             <div class="lp-cmodal__bar lp-cmodal__bar--primary"></div>
             <div class="modal-header text-white p-3 px-4 border-0" style="background: linear-gradient(135deg, #052244 0%, #082f5c 100%);">
@@ -914,10 +969,13 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                     <a href="#" id="modalDetailBtn" class="btn btn-outline-primary radius-8 px-3 fw-semibold">
                         Detail Lengkap
                     </a>
+                    <a href="#" id="modalInteractiveBtn" class="btn btn-dark radius-8 px-3 fw-semibold" style="display: none; background: #082f5c; border-color: #082f5c;">
+                        <i class="fas fa-book-reader text-warning me-1"></i> Mode Interaktif<?= ! $isUserLoggedIn ? ' (Login)' : '' ?>
+                    </a>
                     <a href="#" id="modalPreviewBtn" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success radius-8 px-3 fw-semibold" style="display: none;">
                         <i class="fas fa-book-open me-1"></i> Baca PDF
                     </a>
-                    <a href="#" id="modalDownloadBtn" class="btn btn-primary radius-8 px-3 fw-semibold d-inline-flex align-items-center gap-1">
+                    <a href="#" id="modalDownloadBtn" rel="nofollow" class="btn btn-primary radius-8 px-3 fw-semibold d-inline-flex align-items-center gap-1" style="min-height: 44px;">
                         <i class="fas fa-download"></i> Unduh (<span id="modalFileSize">PDF</span>)
                     </a>
                 </div>
@@ -935,15 +993,17 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
     </div>
     <div class="offcanvas-body pb-4">
-        <form method="get" action="<?= site_url('regulasi') ?>" class="row g-3" id="regMobileFilterForm">
+        <form method="get" action="<?= esc(site_url($basePath), 'attr') ?>" class="row g-3" id="regMobileFilterForm" data-default-action="<?= esc(site_url('regulasi'), 'attr') ?>">
             <?php if ($keyword !== ''): ?><input type="hidden" name="q" value="<?= esc($keyword) ?>"><?php endif; ?>
             <?php if ($selectedStatus !== ''): ?><input type="hidden" name="status" value="<?= esc($selectedStatus) ?>"><?php endif; ?>
             <div class="col-12">
-                <label for="mobFilterCat" class="form-label small fw-bold mb-1">Kategori Regulasi (01–09)</label>
-                <select id="mobFilterCat" name="category_id" class="form-select" style="min-height: 44px; font-size: 16px;">
-                    <option value="">Semua Kategori</option>
-                    <?php foreach ($visibleCategories as $vc): ?>
-                        <option value="<?= (int) $vc['id'] ?>" <?= (int) $selectedCategory === (int) $vc['id'] ? 'selected' : '' ?>>
+                <label for="mobFilterCat" class="form-label small fw-bold mb-1">Kategori Regulasi (01–10)</label>
+                <select id="mobFilterCat" name="<?= empty($selectedCategoryObj) ? 'category_id' : '' ?>" class="form-select" style="min-height: 44px; font-size: 16px;" data-current-cat="<?= (int) ($selectedCategory ?? 0) ?>">
+                    <option value="" data-cat-url="<?= esc(site_url('regulasi'), 'attr') ?>">Semua Kategori</option>
+                    <?php foreach ($visibleCategories as $vc):
+                        $vcUrl = ! empty($vc['slug']) ? site_url('regulasi/kategori/' . $vc['slug']) : site_url('regulasi?category_id=' . (int) $vc['id']);
+                    ?>
+                        <option value="<?= (int) $vc['id'] ?>" data-cat-url="<?= esc($vcUrl, 'attr') ?>" <?= (int) $selectedCategory === (int) $vc['id'] ? 'selected' : '' ?>>
                             <?= ! empty($vc['code']) ? '[' . esc($vc['code']) . '] ' : '' ?><?= esc($vc['name']) ?>
                         </option>
                     <?php endforeach; ?>
@@ -1011,9 +1071,22 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php if (! empty($competencies)): ?>
+                <div class="col-12">
+                    <label for="mobFilterComp" class="form-label small fw-bold mb-1">Kompetensi PBJ</label>
+                    <select id="mobFilterComp" name="competency_id" class="form-select" style="min-height: 44px; font-size: 16px;">
+                        <option value="">Semua Kompetensi</option>
+                        <?php foreach ($competencies as $cp): ?>
+                            <option value="<?= (int) ($cp['id'] ?? 0) ?>" <?= (int) $selectedCompetency === (int) ($cp['id'] ?? 0) ? 'selected' : '' ?>>
+                                <?= esc(($cp['key'] ?? '') ? '[' . $cp['key'] . '] ' : '') ?><?= esc($cp['name'] ?? '') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            <?php endif; ?>
             <div class="col-12">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" name="include_archive" id="mobRegIncArch" value="1" <?= $includeArchive ? 'checked' : '' ?>>
+                <div class="form-check form-switch d-flex align-items-center gap-2 ps-0" style="min-height: 44px;">
+                    <input class="form-check-input ms-0 flex-shrink-0" type="checkbox" name="include_archive" id="mobRegIncArch" value="1" <?= $includeArchive ? 'checked' : '' ?> style="width: 2.5em; height: 1.35em;">
                     <label class="form-check-label small" for="mobRegIncArch">Tampilkan Arsip Historis (Dicabut/Diganti)</label>
                 </div>
             </div>
@@ -1026,25 +1099,54 @@ $activeCountTotal = (int) ($stats['active_count'] ?? $stats['published'] ?? 0);
 </div>
 
 <?php
+$itemListElements = [];
+foreach (array_slice($regulations, 0, 12) as $idx => $regItemLd) {
+    if (empty($regItemLd['slug'])) {
+        continue;
+    }
+    $itemListElements[] = [
+        '@type'    => 'ListItem',
+        'position' => $idx + 1,
+        'url'      => site_url('regulasi/' . $regItemLd['slug']),
+        'name'     => trim((string) (($regItemLd['document_number'] ?? '') . ' — ' . ($regItemLd['title'] ?? ''))),
+    ];
+}
 $collectionLd = [
     '@context' => 'https://schema.org',
     '@type'    => 'CollectionPage',
-    'name'     => ! empty($selectedCategoryObj['name']) ? 'Regulasi ' . $selectedCategoryObj['name'] : 'Galeri Regulasi & Hukum PBJ Lampung',
-    'url'      => site_url($basePath),
-    'isPartOf' => ['@type' => 'WebSite', 'name' => 'BegawiPengadaan Provinsi Lampung', 'url' => site_url('/')],
+    'name'     => ! empty($selectedCategoryObj['name']) ? 'Regulasi ' . $selectedCategoryObj['name'] . ' — DIREL PBJ' : 'Direktori Regulasi PBJ (DIREL PBJ) Provinsi Lampung',
+    'url'      => $canonicalUrl ?? site_url($basePath),
+    'description' => $metaDescription ?? 'Katalog resmi peraturan dan dokumen hukum Pengadaan Barang/Jasa Provinsi Lampung.',
+    'isPartOf' => [
+        '@type' => 'WebSite',
+        'name'  => 'BegawiPengadaan — Biro PBJ Provinsi Lampung',
+        'url'   => site_url('/'),
+        'potentialAction' => [
+            '@type'       => 'SearchAction',
+            'target'      => site_url('regulasi') . '?q={search_term_string}',
+            'query-input' => 'required name=search_term_string',
+        ],
+    ],
 ];
+if (! empty($itemListElements)) {
+    $collectionLd['mainEntity'] = [
+        '@type'           => 'ItemList',
+        'numberOfItems'   => count($itemListElements),
+        'itemListElement' => $itemListElements,
+    ];
+}
 $breadcrumbLd = [
     '@context'        => 'https://schema.org',
     '@type'           => 'BreadcrumbList',
     'itemListElement' => array_values(array_filter([
         ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => site_url('/')],
-        ['@type' => 'ListItem', 'position' => 2, 'name' => 'Regulasi PBJ', 'item' => site_url('regulasi')],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => 'DIREL PBJ', 'item' => site_url('regulasi')],
         ! empty($selectedCategoryObj['name']) ? ['@type' => 'ListItem', 'position' => 3, 'name' => $selectedCategoryObj['name'], 'item' => site_url($basePath)] : null,
     ])),
 ];
 ?>
-<script type="application/ld+json"><?= json_encode($collectionLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
-<script type="application/ld+json"><?= json_encode($breadcrumbLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/ld+json"><?= json_encode($collectionLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
+<script type="application/ld+json"><?= json_encode($breadcrumbLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
 
 <?= $this->endSection() ?>
 
@@ -1096,6 +1198,15 @@ $breadcrumbLd = [
         }
 
         document.getElementById('modalDetailBtn').href = data.detail_url || '#';
+        var interBtn = document.getElementById('modalInteractiveBtn');
+        if (interBtn) {
+            if (data.has_file && data.is_pdf && data.interactive_url) {
+                interBtn.href = data.interactive_url;
+                interBtn.style.display = 'inline-flex';
+            } else {
+                interBtn.style.display = 'none';
+            }
+        }
         var pvBtn = document.getElementById('modalPreviewBtn');
         if (pvBtn) {
             if (data.has_file && data.is_pdf && data.preview_url) {
@@ -1119,6 +1230,28 @@ $breadcrumbLd = [
             modal.show();
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var mobForm = document.getElementById('regMobileFilterForm');
+        var mobCat  = document.getElementById('mobFilterCat');
+        if (mobForm && mobCat) {
+            mobCat.addEventListener('change', function () {
+                var opt = mobCat.options[mobCat.selectedIndex];
+                var slugUrl = opt ? (opt.getAttribute('data-cat-url') || '') : '';
+                if (slugUrl && slugUrl.indexOf('/kategori/') !== -1) {
+                    mobForm.setAttribute('action', slugUrl.split('?')[0]);
+                    mobCat.removeAttribute('name');
+                } else {
+                    mobForm.setAttribute('action', mobForm.getAttribute('data-default-action') || '<?= site_url('regulasi') ?>');
+                    if (mobCat.value) {
+                        mobCat.setAttribute('name', 'category_id');
+                    } else {
+                        mobCat.removeAttribute('name');
+                    }
+                }
+            });
+        }
+    });
 
     function copyRegulationModalUrl() {
         var target = currentModalDetailUrl || window.location.href;

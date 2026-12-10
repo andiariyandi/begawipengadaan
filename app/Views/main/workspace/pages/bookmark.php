@@ -161,6 +161,11 @@ $tabs = [
 
                         <div class="d-flex align-items-center gap-2">
                             <?php if ($bm['href'] !== null): ?>
+                                <?php if (($bm['type'] ?? '') === 'regulation'): ?>
+                                    <a href="<?= esc($bm['href']) . '?mode=interaktif' ?>" class="btn btn-outline-primary btn-sm px-3" title="Buka Mode Buku Interaktif">
+                                        <i class="fas fa-book-reader"></i>
+                                    </a>
+                                <?php endif; ?>
                                 <a href="<?= esc($bm['href']) ?>" class="btn btn-primary btn-sm flex-grow-1">
                                     <i class="fas fa-external-link-alt me-1"></i> Buka
                                 </a>

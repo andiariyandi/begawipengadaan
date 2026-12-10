@@ -14,7 +14,7 @@ $coreCategorySlugs = $coreCategorySlugs ?? [];
             <h1 class="h5 fw-bold text-navy mb-0">Kategori &amp; Cover Regulasi PBJ (<?= count($categories) ?>)</h1>
             <p class="small text-muted mb-0">Setiap kategori memiliki cover banner resmi (otomatis diwarisi oleh seluruh regulasi dalam kategori tersebut di Workspace &amp; Landing Page).</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-wrap gap-2 ws-reg-mob-actions">
             <form action="<?= route_to('workspace.admin.regulations.normalize') ?>" method="post" class="d-inline">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold"
@@ -164,8 +164,12 @@ $coreCategorySlugs = $coreCategorySlugs ?? [];
                             </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label small fw-bold">Deskripsi Kategori</label>
-                            <textarea name="description" id="rcDesc" rows="3" class="form-control" placeholder="Penjelasan singkat ruang lingkup hukum kategori ini..."></textarea>
+                            <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+                                <label class="form-label small fw-bold mb-0">Deskripsi Kategori (Meta Description SEO)</label>
+                                <span id="rcDescCounter" class="badge bg-light text-muted border">0 / 160 kar</span>
+                            </div>
+                            <textarea name="description" id="rcDesc" rows="3" class="form-control ws-ev-touch-input" placeholder="Penjelasan singkat ruang lingkup hukum kategori ini..."></textarea>
+                            <div class="small text-muted mt-1" id="rcSerpTip">Disarankan 90–160 karakter agar optimal di Google Search.</div>
                         </div>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" name="is_active" id="rcActive" value="1" checked>
@@ -235,10 +239,21 @@ $coreCategorySlugs = $coreCategorySlugs ?? [];
         r.readAsDataURL(f);
     });
 
+    var descInp = document.getElementById('rcDesc');
+    var descCnt = document.getElementById('rcDescCounter');
+    function syncDescCnt() {
+        if (!descInp || !descCnt) return;
+        var len = (descInp.value || '').trim().length;
+        descCnt.textContent = len + ' / 160 kar';
+        descCnt.className = 'badge border ' + (len >= 90 && len <= 165 ? 'bg-success-subtle text-success' : 'bg-light text-muted');
+    }
+    descInp && descInp.addEventListener('input', syncDescCnt);
+
     window.wsOpenRegCatModal = function (cat) {
         slugManuallyEdited = !!cat;
         document.getElementById('rcModalTitle').textContent = cat ? 'Ubah Kategori & Cover Regulasi' : 'Tambah Kategori Regulasi Baru';
         document.getElementById('rcId').value = cat ? cat.id : '';
+        setTimeout(syncDescCnt, 20);
         document.getElementById('rcCode').value = cat ? (cat.code || '') : '';
         document.getElementById('rcSortOrder').value = cat ? (cat.sort_order ?? 0) : 0;
         document.getElementById('rcArchiveBucket').checked = cat ? !!Number(cat.is_archive_bucket) : false;

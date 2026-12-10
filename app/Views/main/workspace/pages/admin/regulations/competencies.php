@@ -91,7 +91,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Deskripsi</label>
-                    <textarea name="description" id="rcmpDesc" rows="3" class="form-control" placeholder="Penjelasan singkat kompetensi PBJ..."></textarea>
+                    <textarea name="description" id="rcmpDesc" rows="3" class="form-control ws-ev-touch-input" placeholder="Penjelasan singkat kompetensi PBJ..."></textarea>
                 </div>
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" name="is_active" id="rcmpActive" value="1" checked>

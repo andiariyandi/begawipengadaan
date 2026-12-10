@@ -57,6 +57,7 @@ class WorkspaceRegulationController extends BaseController
         $legalStatus      = trim((string) ($this->request->getGet('status') ?: $this->request->getGet('legal_status') ?: '')) ?: null;
         $year             = (int) ($this->request->getGet('year') ?: 0) ?: null;
         $stageId          = (int) ($this->request->getGet('stage_id') ?: 0) ?: null;
+        $competencyId     = (int) ($this->request->getGet('competency_id') ?: 0) ?: null;
         $sort             = trim((string) ($this->request->getGet('sort') ?: 'newest'));
         $documentType     = trim((string) ($this->request->getGet('document_type') ?: '')) ?: null;
         $ownerUnit        = trim((string) ($this->request->getGet('owner_unit') ?: '')) ?: null;
@@ -85,7 +86,8 @@ class WorkspaceRegulationController extends BaseController
             $verifStatus,
             $includeArchive,
             $visibilities,
-            $visibilityFilter
+            $visibilityFilter,
+            $competencyId
         );
 
         $bmRows        = db_connect()->table('bookmarks')->select('bookmarkable_id')->where('user_id', $userId)->where('bookmarkable_type', 'regulation')->get()->getResultArray();
@@ -100,6 +102,7 @@ class WorkspaceRegulationController extends BaseController
             'totalPages'           => $result['totalPages'],
             'categories'           => $this->svc->categoriesWithCount($visibilities, $includeArchive),
             'stages'               => $this->svc->stages(),
+            'competencies'         => $this->svc->competenciesActive(),
             'years'                => $this->svc->distinctYears($visibilities),
             'issuers'              => $this->svc->distinctIssuers($visibilities),
             'stats'                => $this->svc->stats($visibilities, $includeArchive),
@@ -110,6 +113,7 @@ class WorkspaceRegulationController extends BaseController
             'verifLabels'          => RegulationService::VERIFICATION_STATUSES,
             'selectedCategory'     => $categoryId,
             'selectedStage'        => $stageId,
+            'selectedCompetency'   => $competencyId,
             'selectedStatus'       => $legalStatus,
             'selectedYear'         => $year,
             'selectedSort'         => $sort,
@@ -140,17 +144,25 @@ class WorkspaceRegulationController extends BaseController
         }
 
         $regId     = (int) $regulation['id'];
+        $ua        = ($this->request instanceof \CodeIgniter\HTTP\IncomingRequest) ? (string) $this->request->getUserAgent()->getAgentString() : '';
+        $regulation['view_count'] = (new \App\Services\Regulation\RegulationReaderService())
+            ->incrementViewCount($regId, (int) ($regulation['view_count'] ?? 0), $ua);
+
         $versions  = $this->svc->versions($regId);
         $relations = $this->svc->relations($regId, $visibilities);
         $related   = $this->svc->relatedRegulations($regId, (int) $regulation['category_id'], 4, $visibilities);
 
-        $db = db_connect();
         $consolidatedFile = null;
         if (! empty($regulation['consolidated_file_id'])) {
-            $consolidatedFile = $db->table('file_assets')
-                ->where('id', (int) $regulation['consolidated_file_id'])
-                ->where('deleted_at', null)
-                ->get()->getRowArray();
+            $consolidatedFile = [
+                'id'        => (int) $regulation['consolidated_file_id'],
+                'path'      => (string) ($regulation['consolidated_file_path'] ?? ''),
+                'mime_type' => (string) ($regulation['consolidated_file_mime'] ?? ''),
+                'size_bytes' => (int) ($regulation['consolidated_file_size'] ?? 0),
+            ];
+            if ($consolidatedFile['path'] === '') {
+                $consolidatedFile = null;
+            }
         }
 
         $isBookmarked = (new \App\Models\Knowledge\BookmarkModel())->exists($userId, 'regulation', $regId);
@@ -182,6 +194,7 @@ class WorkspaceRegulationController extends BaseController
             'consolidatedFile'  => $consolidatedFile,
             'replacementReg'    => $replacementReg,
             'isBookmarked'      => $isBookmarked,
+            'autoOpenInteractive' => ($this->request->getGet('mode') === 'interaktif'),
             'relationTypes'     => RegulationService::RELATION_TYPES,
             'legalLabels'       => RegulationService::LEGAL_STATUSES,
             'verifLabels'       => RegulationService::VERIFICATION_STATUSES,
@@ -283,18 +296,23 @@ class WorkspaceRegulationController extends BaseController
             }
         }
 
-        $mime        = ! empty($fileRow['mime_type']) ? $fileRow['mime_type'] : 'application/octet-stream';
-        $ext         = ! empty($fileRow['extension']) ? $fileRow['extension'] : pathinfo($fullPath, PATHINFO_EXTENSION);
-        $safeNumber  = preg_replace('/[^\w.\-]/', '_', (string) ($reg['document_number'] ?? 'regulasi'));
-        $safeExt     = preg_replace('/[^\w]/', '', (string) $ext);
-        $filename    = $safeNumber . '-' . $verNumLog . ($safeExt !== '' ? '.' . $safeExt : '');
-        $disposition = $asAttachment ? 'attachment' : 'inline';
+        $mime       = ! empty($fileRow['mime_type']) ? (string) $fileRow['mime_type'] : (mime_content_type($fullPath) ?: 'application/octet-stream');
+        $ext        = ! empty($fileRow['extension']) ? $fileRow['extension'] : pathinfo($fullPath, PATHINFO_EXTENSION);
+        $safeNumber = preg_replace('/[^\w.\-]/', '_', (string) ($reg['document_number'] ?? 'regulasi'));
+        $safeExt    = preg_replace('/[^\w]/', '', (string) $ext);
+        $filename   = $safeNumber . '-' . $verNumLog . ($safeExt !== '' ? '.' . $safeExt : '');
+        $etag       = $asAttachment ? null : ('"regws-' . $id . '-' . ((int) (@filemtime($fullPath) ?: 0)) . '-' . ((int) (@filesize($fullPath) ?: 0)) . '"');
 
-        return $this->response->download($fullPath, null)
-            ->setFileName($filename)
-            ->setHeader('Content-Type', $mime)
-            ->setHeader('Content-Disposition', $disposition . '; filename="' . $filename . '"')
-            ->setHeader('X-Content-Type-Options', 'nosniff');
+        return \App\Libraries\HttpFileStreamer::stream(
+            $this->request,
+            $this->response,
+            $fullPath,
+            $mime,
+            $filename,
+            $asAttachment,
+            $etag,
+            $asAttachment ? 0 : 300
+        );
     }
 
     private function resolveSafePath(string $relativePath): ?string
@@ -310,5 +328,154 @@ class WorkspaceRegulationController extends BaseController
         }
 
         return $candidate;
+    }
+
+    public function readerCatalog()
+    {
+        $userId = (int) (session()->get('user_id') ?: 0);
+        if ($userId < 1 || ! session()->get('isLoggedIn')) {
+            return $this->wsReaderError('Silakan masuk terlebih dahulu.', 401);
+        }
+
+        $keyword = trim((string) $this->request->getGet('q'));
+        $items   = (new \App\Services\Regulation\RegulationReaderService())
+            ->catalogForInteractivePicker($userId, $keyword, $this->allowedVisibilities(), 'workspace', false, 80);
+
+        return $this->response->setJSON([
+            'ok'        => true,
+            'csrf_hash' => csrf_hash(),
+            'items'     => $items,
+        ]);
+    }
+
+    public function readerState(int $id)
+    {
+        $userId = (int) (session()->get('user_id') ?: 0);
+        if ($userId < 1 || ! session()->get('isLoggedIn')) {
+            return $this->wsReaderError('Silakan masuk terlebih dahulu.', 401);
+        }
+
+        $reg = $this->svc->detail((string) $id, $this->allowedVisibilities());
+        if (! $reg) {
+            return $this->wsReaderError('Regulasi tidak ditemukan atau akses dibatasi.', 404);
+        }
+
+        $isManager = \App\Services\Regulation\RegulationReaderService::canManagePublicNotes();
+        $state     = (new \App\Services\Regulation\RegulationReaderService())->getState((int) $reg['id'], $userId, $isManager);
+
+        return $this->response->setJSON([
+            'ok'        => true,
+            'csrf_hash' => csrf_hash(),
+            'data'      => $state,
+        ]);
+    }
+
+    public function saveReaderNote(int $id)
+    {
+        $userId = (int) (session()->get('user_id') ?: 0);
+        if ($userId < 1 || ! session()->get('isLoggedIn')) {
+            return $this->wsReaderError('Sesi berakhir atau belum login.', 401);
+        }
+
+        $reg = $this->svc->detail((string) $id, $this->allowedVisibilities());
+        if (! $reg) {
+            return $this->wsReaderError('Regulasi tidak ditemukan atau akses dibatasi.', 404);
+        }
+
+        $input = $this->request->getJSON(true);
+        if (! is_array($input) || empty($input)) {
+            $input = (array) $this->request->getPost();
+        }
+        $isManager = \App\Services\Regulation\RegulationReaderService::canManagePublicNotes();
+
+        try {
+            $result = (new \App\Services\Regulation\RegulationReaderService())
+                ->saveAnnotation((int) $reg['id'], $userId, $isManager, $input);
+
+            return $this->response->setJSON([
+                'ok'        => true,
+                'csrf_hash' => csrf_hash(),
+                'saved_id'  => $result['saved_id'],
+                'data'      => $result['state'],
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return $this->wsReaderError($e->getMessage(), 422);
+        } catch (\RuntimeException $e) {
+            return $this->wsReaderError($e->getMessage(), 403);
+        } catch (\Throwable $e) {
+            log_message('error', '[WorkspaceReader] saveReaderNote failed: ' . $e->getMessage());
+            return $this->wsReaderError('Gagal menyimpan catatan reader.', 500);
+        }
+    }
+
+    public function deleteReaderNote(int $id, int $noteId)
+    {
+        $userId = (int) (session()->get('user_id') ?: 0);
+        if ($userId < 1 || ! session()->get('isLoggedIn')) {
+            return $this->wsReaderError('Sesi berakhir atau belum login.', 401);
+        }
+
+        $reg = $this->svc->detail((string) $id, $this->allowedVisibilities());
+        if (! $reg) {
+            return $this->wsReaderError('Regulasi tidak ditemukan atau akses dibatasi.', 404);
+        }
+
+        $isManager = \App\Services\Regulation\RegulationReaderService::canManagePublicNotes();
+        try {
+            $result = (new \App\Services\Regulation\RegulationReaderService())
+                ->deleteAnnotation((int) $reg['id'], $noteId, $userId, $isManager);
+
+            return $this->response->setJSON([
+                'ok'         => true,
+                'csrf_hash'  => csrf_hash(),
+                'deleted_id' => $result['deleted_id'],
+                'data'       => $result['state'],
+            ]);
+        } catch (\RuntimeException $e) {
+            return $this->wsReaderError($e->getMessage(), 403);
+        } catch (\Throwable $e) {
+            log_message('error', '[WorkspaceReader] deleteReaderNote failed: ' . $e->getMessage());
+            return $this->wsReaderError('Gagal menghapus catatan reader.', 500);
+        }
+    }
+
+    public function saveReaderProgress(int $id)
+    {
+        $userId = (int) (session()->get('user_id') ?: 0);
+        if ($userId < 1 || ! session()->get('isLoggedIn')) {
+            return $this->wsReaderError('Sesi berakhir atau belum login.', 401);
+        }
+
+        $reg = $this->svc->detail((string) $id, $this->allowedVisibilities());
+        if (! $reg) {
+            return $this->wsReaderError('Regulasi tidak ditemukan atau akses dibatasi.', 404);
+        }
+
+        $input = $this->request->getJSON(true);
+        if (! is_array($input) || empty($input)) {
+            $input = (array) $this->request->getPost();
+        }
+        try {
+            $prog = (new \App\Services\Regulation\RegulationReaderService())
+                ->saveProgress((int) $reg['id'], $userId, $input);
+
+            return $this->response->setJSON([
+                'ok'        => true,
+                'csrf_hash' => csrf_hash(),
+                'progress'  => $prog,
+            ]);
+        } catch (\Throwable $e) {
+            log_message('warning', '[WorkspaceReader] saveReaderProgress failed: ' . $e->getMessage());
+            return $this->wsReaderError('Gagal menyimpan progres baca.', 500);
+        }
+    }
+
+    private function wsReaderError(string $message, int $status = 400)
+    {
+        return $this->response->setStatusCode($status)->setJSON([
+            'ok'        => false,
+            'message'   => $message,
+            'csrf_hash' => csrf_hash(),
+        ]);
     }
 }

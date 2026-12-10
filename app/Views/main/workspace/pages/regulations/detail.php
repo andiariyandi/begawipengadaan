@@ -37,13 +37,13 @@ $activeExt  = $hasMain ? $fileExt : $consExt;
 $canInlinePdf = $isMainPdf || $isConsPdf;
 $catCoverId = (int) ($reg['category_cover_file_id'] ?? 0);
 
-$previewMainUrl  = route_to('workspace.regulations.preview', $rid);
-$downloadMainUrl = route_to('workspace.regulations.download', $rid);
-$previewConsUrl  = $previewMainUrl . '?file=consolidated';
-$downloadConsUrl = $downloadMainUrl . '?file=consolidated';
-$activePreviewUrl  = $hasMain ? $previewMainUrl : $previewConsUrl;
-$activeDownloadUrl = $hasMain ? $downloadMainUrl : $downloadConsUrl;
+$previewMainUrl    = route_to('workspace.regulations.preview', $rid);
+$downloadMainUrl   = route_to('workspace.regulations.download', $rid);
+$previewConsUrl    = $previewMainUrl . '?file=consolidated';
+$downloadConsUrl   = $downloadMainUrl . '?file=consolidated';
 $initialPdfUrl     = $isMainPdf ? $previewMainUrl : $previewConsUrl;
+$activePreviewUrl  = $canInlinePdf ? $initialPdfUrl : ($hasMain ? $previewMainUrl : $previewConsUrl);
+$activeDownloadUrl = $isMainPdf ? $downloadMainUrl : ($isConsPdf ? $downloadConsUrl : ($hasMain ? $downloadMainUrl : $downloadConsUrl));
 $canonicalUrl   = current_url();
 $citationText   = ($reg['document_number'] ?? '') . ' Tahun ' . ($reg['document_year'] ?? '') . ' tentang ' . ($reg['title'] ?? '') . ' (' . ($legalLabels[$leg] ?? $leg) . ', BegawiPengadaan)';
 
@@ -95,6 +95,11 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
         <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 fw-semibold" onclick="wsRegCopyText(<?= json_encode($citationText) ?>, 'Sitasi resmi disalin!')">
             <i class="fas fa-quote-right me-1"></i>Salin Sitasi
         </button>
+        <?php if ($canInlinePdf): ?>
+            <button type="button" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="background: linear-gradient(135deg, #082f5c 0%, #0c5aa6 100%); border-color: #082f5c;" onclick="openInteractiveRegReader()">
+                <i class="fas fa-book-reader text-warning me-1"></i>Mode Buku Interaktif
+            </button>
+        <?php endif; ?>
         <?php if ($hasMain): ?>
             <a href="<?= esc($downloadMainUrl, 'attr') ?>" class="btn btn-sm btn-primary rounded-3 fw-semibold d-none d-lg-inline-flex align-items-center">
                 <i class="fas fa-download me-1"></i>Unduh <?= esc($fileExt) ?>
@@ -108,6 +113,21 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
     </div>
 </div>
 
+<?php
+$legLower    = strtolower($leg);
+$isAmberLeg  = in_array($legLower, ['amended', 'diubah', 'under_review', 'not_yet_effective'], true);
+$amendingReg = null;
+if ($legLower === 'amended' || $legLower === 'diubah') {
+    foreach ($relations as $relCandidate) {
+        $rDir  = (string) ($relCandidate['direction'] ?? 'outgoing');
+        $rType = (string) ($relCandidate['relation_type'] ?? '');
+        if (($rDir === 'outgoing' && $rType === 'amended_by') || ($rDir === 'incoming' && $rType === 'amends')) {
+            $amendingReg = $relCandidate;
+            break;
+        }
+    }
+}
+?>
 <?php if ($isHistoric): ?>
     <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
@@ -115,8 +135,23 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
             <div class="small">Dokumen ini tidak lagi menjadi acuan hukum utama. Gunakan sebagai arsip historis atau referensi silsilah transisi.</div>
         </div>
         <?php if (! empty($replacementReg['related_slug'])): ?>
-            <a href="<?= route_to('workspace.regulations.detail', $replacementReg['related_slug']) ?>" class="btn btn-sm btn-danger rounded-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">
+            <a href="<?= route_to('workspace.regulations.detail', $replacementReg['related_slug']) ?>" class="btn btn-sm btn-danger rounded-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items-center;">
                 Lihat Pengganti: <?= esc($replacementReg['related_document_number'] ?? 'Buka') ?>
+            </a>
+        <?php endif; ?>
+    </div>
+<?php elseif ($legLower === 'amended' || $legLower === 'diubah'): ?>
+    <div class="alert alert-warning border-0 border-start border-4 border-warning rounded-4 shadow-sm mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+        <div class="d-flex align-items-start gap-2">
+            <i class="fas fa-history text-warning-emphasis mt-1"></i>
+            <div>
+                <div class="fw-bold text-dark">Dokumen Ini Mengalami Perubahan</div>
+                <div class="small text-secondary">Sebagian ketentuan dalam regulasi ini telah diubah. Periksa naskah perubahannya atau gunakan salinan konsolidasi jika tersedia.</div>
+            </div>
+        </div>
+        <?php if (! empty($amendingReg['related_slug'])): ?>
+            <a href="<?= route_to('workspace.regulations.detail', $amendingReg['related_slug']) ?>" class="btn btn-sm btn-outline-warning text-dark border-warning rounded-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">
+                Lihat Perubahan: <?= esc($amendingReg['related_document_number'] ?? 'Buka') ?>
             </a>
         <?php endif; ?>
     </div>
@@ -125,9 +160,9 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
 <div class="wsh-panel overflow-hidden mb-3">
     <div class="row g-0 align-items-stretch">
         <?php if ($catCoverId > 0): ?>
-            <div class="col-12 col-md-4 col-lg-3 bg-light border-end">
-                <div class="h-100 d-flex align-items-center justify-content-center" style="min-height: 150px; max-height: 220px;">
-                    <img src="<?= site_url('file/' . $catCoverId) ?>" alt="Cover Kategori" class="w-100 h-100 object-fit-cover">
+            <div class="col-12 col-md-4 col-lg-3 bg-light border-bottom border-md-bottom-0 border-md-end">
+                <div class="d-flex align-items-center justify-content-center h-100" style="aspect-ratio: 16 / 9; max-height: 220px;">
+                    <img src="<?= site_url('file/' . $catCoverId) ?>" alt="<?= esc(($reg['document_number'] ?? '') . ' — ' . ($reg['category_name'] ?? 'Cover Kategori')) ?>" width="800" height="450" class="w-100 h-100 object-fit-cover" onerror="this.style.display='none';">
                 </div>
             </div>
         <?php endif; ?>
@@ -137,7 +172,7 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                     <span class="badge bg-dark text-white"><?= esc($reg['document_code']) ?></span>
                 <?php endif; ?>
                 <span class="badge bg-primary-subtle text-primary"><?= esc($reg['category_name'] ?? 'Regulasi PBJ') ?></span>
-                <span class="badge <?= $isHistoric ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success' ?>"><?= esc($legalLabels[$leg] ?? $leg) ?></span>
+                <span class="badge <?= $isHistoric ? 'bg-danger-subtle text-danger' : ($isAmberLeg ? 'bg-warning-subtle text-warning-emphasis' : 'bg-success-subtle text-success') ?>"><?= esc($legalLabels[$leg] ?? $leg) ?></span>
                 <span class="badge <?= $vis === 'internal' ? 'bg-primary text-white' : ($vis === 'restricted' ? 'bg-danger text-white' : 'bg-light text-secondary border') ?>">
                     Akses: <?= $vis === 'internal' ? 'Internal Workspace' : ($vis === 'restricted' ? 'Terbatas' : 'Publik') ?>
                 </span>
@@ -146,7 +181,11 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                 <?php endif; ?>
             </div>
             <h1 class="h4 fw-bold text-navy mb-2" style="overflow-wrap: anywhere;"><?= esc($reg['document_number']) ?> (<?= (int) $reg['document_year'] ?>)</h1>
-            <p class="lead fs-6 text-dark mb-0" style="overflow-wrap: anywhere;"><?= esc($reg['title']) ?></p>
+            <p class="lead fs-6 text-dark mb-2" style="overflow-wrap: anywhere;"><?= esc($reg['title']) ?></p>
+            <div class="d-flex flex-wrap gap-3 small text-muted">
+                <span><i class="fas fa-eye text-info me-1"></i><?= number_format((int) ($reg['view_count'] ?? 0)) ?>x dilihat</span>
+                <span><i class="fas fa-download text-success me-1"></i><?= number_format((int) ($reg['download_count'] ?? 0)) ?>x diunduh</span>
+            </div>
         </div>
     </div>
 </div>
@@ -201,7 +240,7 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                                 <div class="small fw-bold text-navy"><i class="fas fa-layer-group text-info me-1"></i>Naskah Konsolidasi / Salinan Kerja</div>
                                 <div class="small text-muted"><?= esc((string) ($reg['consolidated_note'] ?: 'Salinan kerja konsolidasi tersedia untuk kemudahan telaah internal.')) ?></div>
                             </div>
-                            <div class="d-flex flex-wrap gap-1">
+                            <div class="d-flex flex-wrap gap-1 ws-reg-mob-actions">
                                 <a href="<?= esc($previewConsUrl, 'attr') ?>" target="_blank" class="btn btn-sm btn-outline-info rounded-3 fw-semibold">Pratinjau</a>
                                 <a href="<?= esc($downloadConsUrl, 'attr') ?>" class="btn btn-sm btn-info text-white rounded-3 fw-semibold">Unduh</a>
                             </div>
@@ -228,12 +267,17 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                                 <i class="fas fa-book-open text-primary me-1"></i>Pembaca Naskah Tersemat
                             </div>
                             <div class="d-flex flex-wrap gap-1 ws-reg-mob-actions">
+                                <?php if ($canInlinePdf): ?>
+                                    <button type="button" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="background: #082f5c; border-color: #082f5c;" onclick="openInteractiveRegReader()">
+                                        <i class="fas fa-book-reader text-warning me-1"></i>Mode Interaktif
+                                    </button>
+                                <?php endif; ?>
                                 <?php if ($isMainPdf && $isConsPdf): ?>
                                     <button type="button" id="wsRegBtnSwitchMain" class="btn btn-sm btn-primary rounded-3" onclick="wsRegSwitchSource('<?= esc($previewMainUrl, 'js') ?>', true)">Naskah Resmi</button>
                                     <button type="button" id="wsRegBtnSwitchCons" class="btn btn-sm btn-outline-info rounded-3" onclick="wsRegSwitchSource('<?= esc($previewConsUrl, 'js') ?>', false)">Salinan Konsolidasi</button>
                                 <?php endif; ?>
                                 <?php if ($hasMain || $hasCons): ?>
-                                    <a href="<?= esc($activePreviewUrl, 'attr') ?>" target="_blank" class="btn btn-sm btn-outline-secondary rounded-3">Buka Tab Baru</a>
+                                    <a href="<?= esc($activePreviewUrl, 'attr') ?>" id="wsRegTabNewBtn" target="_blank" class="btn btn-sm btn-outline-secondary rounded-3">Buka Tab Baru</a>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -241,7 +285,7 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                         <?php if ($canInlinePdf): ?>
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 p-2 rounded-3 bg-light border d-md-none">
                                 <span class="small text-muted">Jika PDF tidak tampil di ponsel:</span>
-                                <a href="<?= esc($initialPdfUrl, 'attr') ?>" target="_blank" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">
+                                <a href="<?= esc($initialPdfUrl, 'attr') ?>" id="wsRegMobFullBtn" target="_blank" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">
                                     <i class="fas fa-external-link-alt me-1"></i>Buka PDF Penuh
                                 </a>
                             </div>
@@ -298,7 +342,7 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                                                     <?php endif; ?>
                                                 </div>
                                                 <?php if (! empty($rel['related_slug'])): ?>
-                                                    <a href="<?= route_to('workspace.regulations.detail', $rel['related_slug']) ?>" class="btn btn-sm btn-outline-primary rounded-2 flex-shrink-0">Buka</a>
+                                                    <a href="<?= route_to('workspace.regulations.detail', $rel['related_slug']) ?>" class="btn btn-sm btn-outline-primary rounded-2 flex-shrink-0 d-inline-flex align-items-center" style="min-height: 40px;">Buka</a>
                                                 <?php endif; ?>
                                             </div>
                                         <?php endforeach; ?>
@@ -316,21 +360,34 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                     <h2 class="h6 fw-bold text-navy mb-2"><i class="fas fa-history text-primary me-1"></i>Riwayat Versi Naskah (<?= count($versions) ?>)</h2>
                     <?php if (empty($versions)): ?>
                         <p class="small text-muted mb-0">Belum ada file versi terlampir.</p>
-                    <?php else: foreach ($versions as $v): ?>
+                    <?php else: foreach ($versions as $v):
+                        $vHasFile = ! empty($v['file_id']);
+                        $vSizeKb  = ! empty($v['size_bytes']) ? number_format((float) $v['size_bytes'] / 1024, 0) . ' KB' : '';
+                    ?>
                         <div class="p-2 rounded-3 border bg-light-subtle mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
                             <div class="small min-w-0 flex-grow-1">
                                 <strong>v<?= (int) $v['version_number'] ?></strong>
                                 <?php if (! empty($v['is_current'])): ?><span class="badge bg-success ms-1">Aktif</span><?php endif; ?>
+                                <?php if (! empty($v['created_at'])): ?>
+                                    <span class="text-muted ms-1" style="font-size: 0.72rem;">&middot; <?= \App\Services\Regulation\RegulationPublicService::formatIndonesianDate($v['created_at'], true) ?></span>
+                                <?php endif; ?>
                                 <div class="text-muted" style="font-size: 0.76rem;"><?= esc($v['changelog'] ?: 'Dokumen resmi') ?></div>
+                                <?php if (! empty($v['original_name'])): ?>
+                                    <div class="text-muted text-truncate" style="font-size: 0.72rem; max-width: 320px;">
+                                        <?= esc($v['original_name']) ?><?= $vSizeKb !== '' ? ' (' . esc($vSizeKb) . ')' : '' ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
-                            <div class="d-flex gap-1 flex-shrink-0 ws-reg-mob-actions">
-                                <a href="<?= route_to('workspace.regulations.preview', $rid) . '?version_id=' . (int) $v['id'] ?>" target="_blank" class="btn btn-sm btn-outline-secondary rounded-2" title="Pratinjau Versi">
-                                    <i class="fas fa-eye"></i>
-                                </a>
-                                <a href="<?= route_to('workspace.regulations.download', $rid) . '?version_id=' . (int) $v['id'] ?>" class="btn btn-sm btn-outline-primary rounded-2" title="Unduh Versi">
-                                    <i class="fas fa-download"></i>
-                                </a>
-                            </div>
+                            <?php if ($vHasFile): ?>
+                                <div class="d-flex gap-1 flex-shrink-0 ws-reg-mob-actions">
+                                    <a href="<?= route_to('workspace.regulations.preview', $rid) . '?version_id=' . (int) $v['id'] ?>" target="_blank" class="btn btn-sm btn-outline-secondary rounded-2" title="Pratinjau Versi">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="<?= route_to('workspace.regulations.download', $rid) . '?version_id=' . (int) $v['id'] ?>" class="btn btn-sm btn-outline-primary rounded-2" title="Unduh Versi">
+                                        <i class="fas fa-download"></i>
+                                    </a>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     <?php endforeach; endif; ?>
                 </div>
@@ -352,7 +409,7 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
                 <div class="small text-muted mb-2"><?= esc($reg['verification_notes']) ?></div>
             <?php endif; ?>
             <?php if (\App\Services\Regulation\RegulationService::isSafeExternalUrl($reg['official_source_url'] ?? null)): ?>
-                <a href="<?= esc((string) $reg['official_source_url'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success rounded-3 w-100 fw-semibold">
+                <a href="<?= esc((string) $reg['official_source_url'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success rounded-3 w-100 fw-semibold d-inline-flex align-items-center justify-content-center" style="min-height: 44px;">
                     <i class="fas fa-external-link-alt me-1"></i>Buka Tautan Sumber Resmi
                 </a>
             <?php endif; ?>
@@ -362,9 +419,9 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
         <?php if (! empty($reg['stages'])): ?>
             <div class="wsh-panel p-3 mb-3">
                 <h2 class="h6 fw-bold text-navy mb-2"><i class="fas fa-stream text-primary me-1"></i>Tahapan Siklus PBJ</h2>
-                <div class="d-flex flex-wrap gap-1">
+                <div class="d-flex flex-wrap gap-2">
                     <?php foreach ($reg['stages'] as $st): ?>
-                        <a href="<?= route_to('workspace.regulations') . '?stage_id=' . (int) $st['id'] ?>" class="badge bg-primary-subtle text-primary text-decoration-none py-1 px-2">
+                        <a href="<?= route_to('workspace.regulations') . '?stage_id=' . (int) $st['id'] ?>" class="badge bg-primary-subtle text-primary text-decoration-none py-2 px-3">
                             <?= esc($st['name']) ?>
                         </a>
                     <?php endforeach; ?>
@@ -375,11 +432,11 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
         <?php if (! empty($competencies)): ?>
             <div class="wsh-panel p-3 mb-3">
                 <h2 class="h6 fw-bold text-navy mb-2"><i class="fas fa-medal text-warning me-1"></i>Bidang Kompetensi Terkait</h2>
-                <div class="d-flex flex-wrap gap-1">
+                <div class="d-flex flex-wrap gap-2">
                     <?php foreach ($competencies as $comp): ?>
-                        <span class="badge bg-light text-dark border py-1 px-2">
+                        <a href="<?= route_to('workspace.regulations') . '?competency_id=' . (int) ($comp['id'] ?? 0) ?>" class="badge bg-light text-dark border text-decoration-none py-2 px-3">
                             <strong><?= esc($comp['key'] ?? '') ?></strong> &middot; <?= esc($comp['name'] ?? '') ?>
-                        </span>
+                        </a>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -410,6 +467,11 @@ $resolveRelationLabel = static function (string $relType, bool $isIncoming) use 
         </button>
     </form>
     <?php if ($hasMain || $hasCons): ?>
+        <?php if ($canInlinePdf): ?>
+            <button type="button" class="btn btn-dark rounded-3 fw-semibold ws-ev-touch-input px-3" style="background: #082f5c; border-color: #082f5c;" onclick="openInteractiveRegReader()" title="Mode Buku Interaktif" aria-label="Mode Buku Interaktif">
+                <i class="fas fa-book-reader text-warning"></i>
+            </button>
+        <?php endif; ?>
         <a href="<?= esc($activeDownloadUrl, 'attr') ?>" class="btn btn-primary rounded-3 fw-semibold flex-grow-1 ws-ev-touch-input d-inline-flex align-items-center justify-content-center">
             <i class="fas fa-download me-1"></i>Unduh <?= esc($activeExt ?: 'Dokumen') ?>
         </a>
@@ -447,6 +509,10 @@ window.wsRegSwitchSource = function (url, isMain) {
         fr.setAttribute('data-src', url);
         fr.setAttribute('src', url);
     }
+    var tabNew = document.getElementById('wsRegTabNewBtn');
+    var mobFull = document.getElementById('wsRegMobFullBtn');
+    if (tabNew && url) tabNew.setAttribute('href', url);
+    if (mobFull && url) mobFull.setAttribute('href', url);
     var btnMain = document.getElementById('wsRegBtnSwitchMain');
     var btnCons = document.getElementById('wsRegBtnSwitchCons');
     if (btnMain && btnCons && typeof isMain === 'boolean') {
@@ -484,5 +550,19 @@ window.wsRegCopyText = function (txt, msg) {
     }
 };
 </script>
+
+<?= view('landing/components/regulation_interactive_reader', [
+    'regulation'          => $reg,
+    'hasMainPdf'          => $isMainPdf,
+    'hasConsPdf'          => $isConsPdf,
+    'mainPreviewUrl'      => $previewMainUrl,
+    'consPreviewUrl'      => $previewConsUrl,
+    'mainDownloadUrl'     => $downloadMainUrl,
+    'consDownloadUrl'     => $downloadConsUrl,
+    'statusLabel'         => $legalLabels[$leg] ?? $leg,
+    'context'             => 'workspace',
+    'isBookmarked'        => $isBookmarked,
+    'autoOpenInteractive' => ! empty($autoOpenInteractive),
+]) ?>
 
 <?= $this->endSection() ?>

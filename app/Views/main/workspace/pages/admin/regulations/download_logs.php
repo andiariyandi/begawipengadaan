@@ -32,8 +32,8 @@ $hasLogFilter     = $filterRegId > 0 || $filterAccessType !== '' || $filterKeywo
             <label for="dlAccessType" class="form-label small fw-bold text-navy mb-1">Tipe Akses</label>
             <select id="dlAccessType" name="access_type" class="form-select form-select-sm ws-ev-touch-input">
                 <option value="">Semua Tipe</option>
-                <option value="download" <?= $filterAccessType === 'download' ? 'selected' : '' ?>>Unduh (download)</option>
-                <option value="preview" <?= $filterAccessType === 'preview' ? 'selected' : '' ?>>Pratinjau (preview)</option>
+                <option value="public_download" <?= $filterAccessType === 'public_download' ? 'selected' : '' ?>>Unduh Publik (public_download)</option>
+                <option value="workspace_internal" <?= $filterAccessType === 'workspace_internal' ? 'selected' : '' ?>>Unduh Internal Workspace (workspace_internal)</option>
             </select>
         </div>
         <div class="col-6 col-sm-6 col-lg-2">

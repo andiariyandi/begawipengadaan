@@ -439,6 +439,257 @@ class RegulationLandingTest extends BaseCommand
             CLI::error('  [FAIL] Regression Tahap 2 error: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
         }
 
+        // 11. SEO Infrastructure (Sitemap, Robots, Meta Canonical/OG, JSON-LD, SERP Preview & Competency Filter)
+        CLI::write(">>> TEST 11: SEO Infra, Sitemap, Schema.org, SERP Preview & Competency Filter", 'cyan');
+        try {
+            $seoUri  = new \CodeIgniter\HTTP\SiteURI(config('App'), 'sitemap.xml');
+            $seoReq  = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), $seoUri, null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+            \Config\Services::injectMock('request', $seoReq);
+            $seoCtrl = new \App\Controllers\Landing\SeoController();
+            $seoCtrl->initController($seoReq, \Config\Services::response(), \Config\Services::logger());
+            $sitemapResp = $seoCtrl->sitemap();
+            $sitemapXml  = (string) $sitemapResp->getBody();
+            $sitemapOk   = str_contains($sitemapXml, '<urlset') && str_contains($sitemapXml, '/regulasi');
+
+            $robotsPath = FCPATH . 'robots.txt';
+            $robotsTxt  = is_file($robotsPath) ? (string) file_get_contents($robotsPath) : '';
+            $robotsOk   = str_contains($robotsTxt, 'Disallow: /workspace/') && str_contains($robotsTxt, 'Sitemap:');
+
+            $pubSeoReq  = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'regulasi'), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+            \Config\Services::injectMock('request', $pubSeoReq);
+            $pubCtrl = new RegulationPublicController();
+            $pubCtrl->initController($pubSeoReq, \Config\Services::response(), \Config\Services::logger());
+            $pubIdxHtml = (string) $pubCtrl->index();
+            $pubSeoOk   = str_contains($pubIdxHtml, '<link rel="canonical"')
+                && str_contains($pubIdxHtml, 'property="og:url"')
+                && str_contains($pubIdxHtml, 'CollectionPage')
+                && str_contains($pubIdxHtml, 'BreadcrumbList')
+                && str_contains($pubIdxHtml, 'SearchAction');
+
+            $detSeoOk = true;
+            if ($sample) {
+                $pubDetReq = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'regulasi/' . $sample['slug']), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+                \Config\Services::injectMock('request', $pubDetReq);
+                $pubDetCtrl = new RegulationPublicController();
+                $pubDetCtrl->initController($pubDetReq, \Config\Services::response(), \Config\Services::logger());
+                $pubDetHtml = (string) $pubDetCtrl->detail((string) $sample['slug']);
+                $detSeoOk   = str_contains($pubDetHtml, '"Legislation"')
+                    && str_contains($pubDetHtml, '"BreadcrumbList"')
+                    && str_contains($pubDetHtml, 'legislationLegalForce')
+                    && str_contains($pubDetHtml, 'og:url');
+            }
+
+            $pubSvcComp = new \App\Services\Regulation\RegulationPublicService();
+            $compSample = $db->table('competencies')->where('is_active', 1)->get()->getRowArray();
+            $compFilterRes = $pubSvcComp->list(1, 5, null, null, null, null, null, 'newest', null, null, null, null, true, ['public'], null, $compSample ? (int) $compSample['id'] : 999999);
+            $compFilterOk  = isset($compFilterRes['items']) && is_array($compFilterRes['items']);
+
+            $admSerpReq = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/regulasi/tambah'), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+            \Config\Services::injectMock('request', $admSerpReq);
+            $admSerpCtrl = new \App\Controllers\Workspace\AdminRegulationController();
+            $admSerpCtrl->initController($admSerpReq, \Config\Services::response(), \Config\Services::logger());
+            $admSerpHtml = (string) $admSerpCtrl->create();
+            $admLogsHtml = (string) $admSerpCtrl->downloadLogs();
+            $admSerpOk   = str_contains($admSerpHtml, 'wsSerpTitle')
+                && str_contains($admSerpHtml, 'wsRegSlugInp')
+                && str_contains($admLogsHtml, 'public_download');
+
+            if ($sitemapOk && $robotsOk && $pubSeoOk && $detSeoOk && $compFilterOk && $admSerpOk) {
+                $passed++;
+                CLI::write('  [OK] Sitemap XML, robots.txt, SEO meta/JSON-LD, competency filter & Admin SERP preview verified', 'green');
+            } else {
+                $failed++;
+                CLI::error("  [FAIL] SEO & Integration check failed (sitemap={$sitemapOk}, robots={$robotsOk}, pubSeo={$pubSeoOk}, detSeo={$detSeoOk}, compFilter={$compFilterOk}, admSerp={$admSerpOk})");
+            }
+        } catch (\Throwable $e) {
+            $failed++;
+            CLI::error('  [FAIL] Test 11 SEO error: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+        }
+
+        // 12. DIREL PBJ Interactive Reader (Login Gate, Public Bawaan Admin vs Private User & View Counter)
+        CLI::write(">>> TEST 12: Interactive Reader (Login Gate, Admin Public vs User Private & View Counter)", 'cyan');
+        $createdAnnIds = [];
+        try {
+            $readerOk = true;
+            if ($sample) {
+                $regId   = (int) $sample['id'];
+                $regSlug = (string) $sample['slug'];
+                $rSvc    = new \App\Services\Regulation\RegulationReaderService();
+
+                // 12a. Guest access blocked (401) & interactiveGate redirects with ?mode=interaktif
+                session()->remove(['user_id', 'isLoggedIn', 'roles']);
+                $guestReq = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'regulasi/' . $regSlug . '/reader/state'), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+                \Config\Services::injectMock('request', $guestReq);
+                $gCtrl = new RegulationPublicController();
+                $gCtrl->initController($guestReq, \Config\Services::response(), \Config\Services::logger());
+                $guestStateResp = $gCtrl->readerState($regSlug);
+                $guestBlockedOk = $guestStateResp->getStatusCode() === 401;
+
+                $gateResp = $gCtrl->interactiveGate($regSlug);
+                $gateOk   = $gateResp->getStatusCode() >= 300 && str_contains((string) session()->get('redirect_url'), '?mode=interaktif');
+
+                // 12b. View counter increment
+                $beforeViews = (int) ($db->table('regulations')->select('view_count')->where('id', $regId)->get()->getRowArray()['view_count'] ?? 0);
+                session()->remove('reg_viewed_ts_' . $regId);
+                $afterViews = $rSvc->incrementViewCount($regId, $beforeViews, 'Mozilla/5.0 Chrome/120.0');
+                $viewIncOk  = $afterViews === ($beforeViews + 1);
+                // Restore original view_count cleanly so test doesn't pollute real metrics
+                $db->table('regulations')->where('id', $regId)->update(['view_count' => $beforeViews]);
+
+                // 12c. Admin (`admin_regulasi`) creates public locked guide; regular user (`peserta`) cannot delete it & creates private item
+                $adminUserId = (int) ($sample['created_by'] ?? 14) ?: 14;
+                $pesertaId   = 999991;
+                $pubRes = $rSvc->saveAnnotation($regId, $adminUserId, true, [
+                    'scope'       => 'public',
+                    'item_type'   => 'bab',
+                    'source_mode' => 'main',
+                    'page_number' => 2,
+                    'title'       => 'QA Test Bab II Panduan Resmi',
+                    'note'        => 'Catatan bawaan admin regulasi',
+                    'link_url'    => 'https://jdih.lkpp.go.id/',
+                    'link_label'  => 'Portal JDIH',
+                ]);
+                $pubAnnId = (int) ($pubRes['saved_id'] ?? 0);
+                if ($pubAnnId > 0) $createdAnnIds[] = $pubAnnId;
+
+                $privRes = $rSvc->saveAnnotation($regId, $pesertaId, false, [
+                    'scope'       => 'public', // Harus dipaksa jadi private untuk user biasa!
+                    'item_type'   => 'note',
+                    'source_mode' => 'main',
+                    'page_number' => 3,
+                    'title'       => 'QA Test Catatan Privat User',
+                    'note'        => 'Catatan pribadi user biasa',
+                ]);
+                $privAnnId = (int) ($privRes['saved_id'] ?? 0);
+                if ($privAnnId > 0) $createdAnnIds[] = $privAnnId;
+
+                $userState = $rSvc->getState($regId, $pesertaId, false);
+                $foundPub  = array_values(array_filter($userState['public_items'], static fn ($x) => (int) $x['id'] === $pubAnnId));
+                $foundPrv  = array_values(array_filter($userState['private_items'], static fn ($x) => (int) $x['id'] === $privAnnId));
+                $rbacAnnOk = ! empty($foundPub) && $foundPub[0]['is_locked'] === true && $foundPub[0]['can_delete'] === false
+                    && ! empty($foundPrv) && $foundPrv[0]['scope'] === 'private' && $foundPrv[0]['can_delete'] === true;
+
+                // User mencoba menghapus item public harus gagal dengan exception
+                $deleteBlocked = false;
+                try {
+                    $rSvc->deleteAnnotation($regId, $pubAnnId, $pesertaId, false);
+                } catch (\RuntimeException $re) {
+                    $deleteBlocked = true;
+                }
+
+                // Detail page markup contains interactive button + view counter
+                $detViewReq = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'regulasi/' . $regSlug), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+                \Config\Services::injectMock('request', $detViewReq);
+                $detCtrl = new RegulationPublicController();
+                $detCtrl->initController($detViewReq, \Config\Services::response(), \Config\Services::logger());
+                $detMarkup = (string) $detCtrl->detail($regSlug);
+                $markupOk  = str_contains($detMarkup, 'Lihat Mode Interaktif')
+                    && str_contains($detMarkup, 'regInteractiveReader')
+                    && str_contains($detMarkup, 'rrToastContainer')
+                    && str_contains($detMarkup, 'rrSelectionQuoteBtn')
+                    && str_contains($detMarkup, 'rrTocFilterInput')
+                    && str_contains($detMarkup, 'rrSideTypeChips')
+                    && str_contains($detMarkup, 'rrLoaderError')
+                    && str_contains($detMarkup, 'rrSheetBar')
+                    && str_contains($detMarkup, 'rrAddRegTabBtn')
+                    && str_contains($detMarkup, 'rrPickerModal')
+                    && str_contains($detMarkup, 'rrPickerSearchInput')
+                    && str_contains($detMarkup, 'rrPickerList')
+                    && str_contains($detMarkup, 'x dilihat');
+
+                // 12d. Admin overview, Studio ?tab=interaktif CRUD view, scope preservation & HTTP 206 Range streaming
+                $admOv = $rSvc->adminOverview($regId);
+                $admOvOk = is_array($admOv['public_items'] ?? null)
+                    && array_key_exists('public_count', $admOv)
+                    && array_key_exists('private_count', $admOv)
+                    && array_key_exists('progress_count', $admOv);
+
+                // Manager editing own private note without passing `scope` must keep `scope = 'private'`
+                $mgrPrivRes = $rSvc->saveAnnotation($regId, $adminUserId, true, [
+                    'scope'       => 'private',
+                    'item_type'   => 'note',
+                    'source_mode' => 'main',
+                    'page_number' => 1,
+                    'title'       => 'QA Private Note Manager',
+                ]);
+                $mgrPrivId = (int) ($mgrPrivRes['saved_id'] ?? 0);
+                if ($mgrPrivId > 0) $createdAnnIds[] = $mgrPrivId;
+                $rSvc->saveAnnotation($regId, $adminUserId, true, [
+                    'id'          => $mgrPrivId,
+                    'page_number' => 2,
+                    'title'       => 'QA Private Note Manager Edited',
+                ]);
+                $editedRow = $db->table('regulation_reader_annotations')->where('id', $mgrPrivId)->get()->getRowArray();
+                $scopeKeepOk = $editedRow && ($editedRow['scope'] ?? '') === 'private';
+
+                // HTTP 206 Range streaming verification
+                $tmpPdf = WRITEPATH . 'uploads/qa_range_probe_' . uniqid() . '.pdf';
+                @file_put_contents($tmpPdf, '%PDF-1.4 qa range stream probe payload');
+                $rangeOk = false;
+                try {
+                    $rngReq = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), new \CodeIgniter\HTTP\SiteURI(config('App'), 'file/probe'), null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+                    $rngReq->setHeader('Range', 'bytes=0-4');
+                    $rngResp = \App\Libraries\HttpFileStreamer::stream($rngReq, \Config\Services::response(config('App'), false), $tmpPdf, 'application/pdf', 'probe.pdf', false);
+                    $rangeOk = $rngResp->getStatusCode() === 206
+                        && $rngResp->getHeaderLine('Accept-Ranges') === 'bytes'
+                        && str_starts_with($rngResp->getHeaderLine('Content-Range'), 'bytes 0-4/')
+                        && (string) $rngResp->getBody() === '%PDF-';
+                } finally {
+                    @unlink($tmpPdf);
+                }
+
+                session()->set([
+                    'user_id'        => $adminUserId,
+                    'username'       => 'test_admin_reg',
+                    'name'           => 'Test Admin Regulasi',
+                    'email'          => 'regadmin@begawipengadaan.test',
+                    'isLoggedIn'     => true,
+                    'account_status' => 'active',
+                    'roles'          => ['admin_regulasi'],
+                ]);
+                $admIntUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/regulasi/' . $regId);
+                $admIntReq = (new \CodeIgniter\HTTP\IncomingRequest(config('App'), $admIntUri, null, new \CodeIgniter\HTTP\UserAgent()))->withMethod('GET');
+                $admIntReq->setGlobal('get', ['tab' => 'interaktif']);
+                \Config\Services::injectMock('request', $admIntReq);
+                $admIntCtrl = new \App\Controllers\Workspace\AdminRegulationController();
+                $admIntCtrl->initController($admIntReq, \Config\Services::response(), \Config\Services::logger());
+                $admIntHtml = (string) $admIntCtrl->detail($regId);
+                $admIntOk   = str_contains($admIntHtml, 'wsRegGuideModal')
+                    && str_contains($admIntHtml, 'Panduan Resmi Mode Buku Interaktif')
+                    && str_contains($admIntHtml, 'QA Test Bab II Panduan Resmi')
+                    && str_contains($admIntHtml, 'Mode Buku Interaktif (Panduan Resmi)')
+                    && str_contains($admIntHtml, "onclick=\"openInteractiveRegReader('");
+
+                // 12e. Multi-tab catalog picker query (landing, workspace, admin) & search filter
+                $catLanding = $rSvc->catalogForInteractivePicker($adminUserId, '', ['public'], 'landing', false, 20);
+                $catWs      = $rSvc->catalogForInteractivePicker($adminUserId, (string) ($sample['document_number'] ?? ''), ['public', 'internal'], 'workspace', false, 20);
+                $catAdm     = $rSvc->catalogForInteractivePicker($adminUserId, '', ['public', 'internal', 'restricted'], 'admin', true, 20);
+                $catOk      = is_array($catLanding) && is_array($catWs) && is_array($catAdm) && ! empty($catAdm)
+                    && ! empty($catAdm[0]['endpoints']['catalog'])
+                    && ! empty($catAdm[0]['pdf_sources']);
+
+                $readerOk = $guestBlockedOk && $gateOk && $viewIncOk && $rbacAnnOk && $deleteBlocked && $markupOk && $admOvOk && $scopeKeepOk && $rangeOk && $admIntOk && $catOk;
+                if (! $readerOk) {
+                    CLI::error("  [DETAIL] guestBlocked={$guestBlockedOk}, gate={$gateOk}, viewInc={$viewIncOk}, rbacAnn={$rbacAnnOk}, delBlock={$deleteBlocked}, markup={$markupOk}, admOv={$admOvOk}, scopeKeep={$scopeKeepOk}, range={$rangeOk}, admInt={$admIntOk}, catOk={$catOk}");
+                }
+            }
+
+            if ($readerOk) {
+                $passed++;
+                CLI::write('  [OK] Interactive Reader (login gate, public locked vs private user notes, view_count & UI) verified', 'green');
+            } else {
+                $failed++;
+                CLI::error('  [FAIL] Interactive Reader check failed.');
+            }
+        } catch (\Throwable $e) {
+            $failed++;
+            CLI::error('  [FAIL] Test 12 error: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+        } finally {
+            if (! empty($createdAnnIds)) {
+                $db->table('regulation_reader_annotations')->whereIn('id', $createdAnnIds)->delete();
+            }
+        }
+
         CLI::newLine();
         CLI::write("==================================================================", 'yellow');
         CLI::write("TEST RESULTS: {$passed} Passed, {$failed} Failed", $failed > 0 ? 'red' : 'green');

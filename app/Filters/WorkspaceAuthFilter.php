@@ -21,6 +21,9 @@ class WorkspaceAuthFilter implements FilterInterface
     public function before(RequestInterface $request, $arguments = null)
     {
         if (session()->get('isLoggedIn') !== true) {
+            if ($request instanceof \CodeIgniter\HTTP\IncomingRequest && strtolower($request->getMethod()) === 'get' && ! $request->isAJAX()) {
+                session()->set('redirect_url', (string) current_url(true));
+            }
             return redirect()->to(site_url('dashboard/masuk'))
                 ->with('error', 'Silakan masuk terlebih dahulu untuk mengakses Workspace.');
         }

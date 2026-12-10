@@ -27,29 +27,31 @@ $flashSpec   = [
     'warning'            => ['mode' => 'toast', 'type' => 'warning', 'title' => 'Perhatian', 'badge' => 'Peringatan'],
     'info'               => ['mode' => 'toast', 'type' => 'info',    'title' => 'Informasi', 'badge' => 'Info'],
 ];
-foreach ($flashSpec as $fKey => $cfg) {
-    $rawVal = $lpSession->getFlashdata($fKey);
-    if (! is_string($rawVal) || trim($rawVal) === '') {
-        continue;
+if (! isset($GLOBALS['__begawi_workspace_flash_rendered']) && ! isset($GLOBALS['__begawi_dashboard_flash_rendered'])) {
+    foreach ($flashSpec as $fKey => $cfg) {
+        $rawVal = $lpSession->getFlashdata($fKey);
+        if (! is_string($rawVal) || trim($rawVal) === '') {
+            continue;
+        }
+        $msgText = trim($rawVal);
+        $mode    = $cfg['mode'];
+        if ($fKey === 'success' && (str_starts_with($msgText, 'Ditambahkan ke bookmark:') || (($_GET['mode'] ?? '') === 'interaktif'))) {
+            $mode = 'toast';
+        }
+        $detail = '';
+        if ($fKey === 'survey_success' && $lpTicketNum !== '' && ! str_contains($msgText, $lpTicketNum)) {
+            $detail = 'Nomor Tiket Survei: ' . $lpTicketNum;
+        }
+        $lpFlashList[] = [
+            'key'     => $fKey,
+            'mode'    => $mode,
+            'type'    => $cfg['type'],
+            'title'   => $cfg['title'],
+            'badge'   => $cfg['badge'],
+            'message' => $msgText,
+            'detail'  => $detail,
+        ];
     }
-    $msgText = trim($rawVal);
-    $mode    = $cfg['mode'];
-    if ($fKey === 'success' && str_starts_with($msgText, 'Ditambahkan ke bookmark:')) {
-        $mode = 'toast';
-    }
-    $detail = '';
-    if ($fKey === 'survey_success' && $lpTicketNum !== '' && ! str_contains($msgText, $lpTicketNum)) {
-        $detail = 'Nomor Tiket Survei: ' . $lpTicketNum;
-    }
-    $lpFlashList[] = [
-        'key'     => $fKey,
-        'mode'    => $mode,
-        'type'    => $cfg['type'],
-        'title'   => $cfg['title'],
-        'badge'   => $cfg['badge'],
-        'message' => $msgText,
-        'detail'  => $detail,
-    ];
 }
 if (! empty($GLOBALS['lp_pending_feedback']) && is_array($GLOBALS['lp_pending_feedback'])) {
     foreach ($GLOBALS['lp_pending_feedback'] as $pf) {

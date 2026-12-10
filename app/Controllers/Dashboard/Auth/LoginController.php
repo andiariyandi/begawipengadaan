@@ -155,11 +155,18 @@ class LoginController extends BaseController
         $userName    = (string) session()->get('name');
         $authService = new AuthorizationService();
 
-        // Cek jika terdapat target redirection yang disimpan (misal: scan QR presensi atau registrasi event)
+        // Cek jika terdapat target redirection yang disimpan (misal: scan QR presensi, registrasi event, atau Mode Buku Interaktif)
         $redirectUrl = (string) session()->get('redirect_url');
         if ($redirectUrl !== '') {
             session()->remove('redirect_url');
-            return redirect()->to($redirectUrl)->with('success', 'Berhasil masuk sebagai ' . $userName . '.');
+            $isSafeRedirect = str_starts_with($redirectUrl, site_url())
+                || str_starts_with($redirectUrl, base_url())
+                || (str_starts_with($redirectUrl, '/') && ! str_starts_with($redirectUrl, '//'));
+            if ($isSafeRedirect) {
+                // Gunakan flash 'info' saat membuka Mode Interaktif agar modal feedback tidak bertabrakan dengan overlay reader
+                $flashKey = str_contains($redirectUrl, 'mode=interaktif') ? 'info' : 'success';
+                return redirect()->to($redirectUrl)->with($flashKey, 'Berhasil masuk sebagai ' . $userName . '.');
+            }
         }
 
         // 1. Super Administrator & Administrator penuh (Dasbor Eksekutif Steril)

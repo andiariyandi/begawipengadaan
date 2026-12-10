@@ -24,7 +24,7 @@ $curOwner   = (string) old('owner_unit', $item['owner_unit'] ?? 'pengelolaan_pbj
 $curScope   = (string) old('application_scope', $item['application_scope'] ?? 'pemprov_lampung');
 $curVerif   = (string) old('verification_status', $item['verification_status'] ?? 'unverified');
 $curLeg     = (string) old('legal_status', $item['legal_status'] ?? 'active');
-$curWf      = (string) old('workflow_status', $item['workflow_status'] ?? 'published');
+$curWf      = (string) old('workflow_status', $item['workflow_status'] ?? ($isEdit ? 'published' : 'draft'));
 $curVis     = (string) old('visibility', $item['visibility'] ?? 'public');
 $curFeat    = old('is_featured', $item['is_featured'] ?? 0);
 $curPrio    = old('priority_order', $item['carousel_order'] ?? '');
@@ -126,10 +126,24 @@ $expiredVal      = old('expired_at', ! empty($item['expired_at']) ? date('Y-m-d'
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label small fw-bold text-navy">Judul Lengkap / Tentang <span class="text-danger">*</span></label>
-                        <input type="text" name="title" class="form-control ws-ev-touch-input" required maxlength="255"
+                        <label for="wsRegTitleInp" class="form-label small fw-bold text-navy">Judul Lengkap / Tentang <span class="text-danger">*</span></label>
+                        <input id="wsRegTitleInp" type="text" name="title" class="form-control ws-ev-touch-input" required maxlength="255"
                                value="<?= esc((string) old('title', $item['title'] ?? '')) ?>"
                                placeholder="Contoh: Perubahan Kedua atas Peraturan Presiden No. 16 Tahun 2018 tentang PBJ Pemerintah">
+                    </div>
+
+                    <div class="col-12">
+                        <label for="wsRegSlugInp" class="form-label small fw-bold text-navy">Slug URL SEO (DIREL PBJ)</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light text-muted d-none d-sm-inline-flex"><?= esc(rtrim(site_url('regulasi'), '/') . '/') ?></span>
+                            <input id="wsRegSlugInp" type="text" name="slug" class="form-control ws-ev-touch-input font-monospace" maxlength="160"
+                                   value="<?= esc((string) old('slug', $item['slug'] ?? '')) ?>"
+                                   placeholder="otomatis-dari-nomor-dan-judul-regulasi">
+                            <button type="button" id="wsRegGenSlugBtn" class="btn btn-outline-secondary" title="Buat Slug Otomatis dari Nomor &amp; Judul">
+                                <i class="fas fa-magic me-1"></i>Otomatis
+                            </button>
+                        </div>
+                        <div class="form-text">Kosongkan untuk generasi otomatis dari Nomor + Judul regulasi agar ramah pencarian Google.</div>
                     </div>
 
                     <div class="col-12 col-md-4">
@@ -180,14 +194,30 @@ $expiredVal      = old('expired_at', ! empty($item['expired_at']) ? date('Y-m-d'
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label small fw-bold text-navy">Ringkasan Pokok Muatan Regulasi</label>
-                        <textarea name="summary" rows="3" class="form-control"
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-1">
+                            <label for="wsRegSummaryInp" class="form-label small fw-bold text-navy mb-0">Ringkasan Pokok Muatan / Deskripsi SEO</label>
+                            <span id="wsRegDescCounter" class="badge bg-light text-muted border">0 / 160 karakter ideal SEO</span>
+                        </div>
+                        <textarea id="wsRegSummaryInp" name="summary" rows="3" class="form-control ws-ev-touch-input"
                                   placeholder="Jelaskan ruang lingkup, substansi utama, dan perubahan kunci dalam regulasi ini..."><?= esc((string) old('summary', $item['summary'] ?? '')) ?></textarea>
+                    </div>
+
+                    <!-- Live Google SERP Snippet Preview -->
+                    <div class="col-12">
+                        <div class="p-3 rounded-3 border bg-white shadow-sm">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span class="small fw-bold text-navy"><i class="fab fa-google text-primary me-1"></i>Pratinjau Hasil Pencarian Google (SERP)</span>
+                                <span id="wsRegTitleCounter" class="badge bg-light text-muted border">Judul SERP: 0 / 60 kar</span>
+                            </div>
+                            <div class="small text-muted text-truncate mb-1" id="wsSerpUrl"><?= esc(site_url('regulasi/' . ($item['slug'] ?? 'slug-regulasi'))) ?></div>
+                            <div class="fw-semibold mb-1" style="color: #1a0dab; font-size: 1rem; line-height: 1.3;" id="wsSerpTitle">Judul Regulasi &mdash; DIREL PBJ Lampung</div>
+                            <div class="small text-secondary" style="line-height: 1.45;" id="wsSerpDesc">Ringkasan muatan regulasi akan muncul sebagai meta description pada hasil penelusuran mesin pencari...</div>
+                        </div>
                     </div>
 
                     <div class="col-12">
                         <label class="form-label small fw-bold text-navy">Pasal / Ketentuan / Lampiran Penting</label>
-                        <textarea name="key_provisions" rows="3" class="form-control"
+                        <textarea name="key_provisions" rows="3" class="form-control ws-ev-touch-input"
                                   placeholder="Catat pasal krusial (mis. Pasal 38 metode pemilihan, TKDN minimal 40%, Lampiran II template kontrak)..."><?= esc((string) old('key_provisions', $item['key_provisions'] ?? '')) ?></textarea>
                     </div>
 
@@ -392,7 +422,7 @@ $expiredVal      = old('expired_at', ! empty($item['expired_at']) ? date('Y-m-d'
 
                 <div class="d-none d-lg-grid gap-2">
                     <button type="submit" class="btn btn-primary rounded-3 fw-semibold py-2">
-                        <i class="fas fa-save me-1"></i><?= $isEdit ? 'Simpan Perubahan Regulasi' : 'Simpan & Publikasikan' ?>
+                        <i class="fas fa-save me-1"></i><?= $isEdit ? 'Simpan Perubahan Regulasi' : 'Simpan Regulasi' ?>
                     </button>
                     <a href="<?= route_to('workspace.admin.regulations') ?>" class="btn btn-light border rounded-3">Batal</a>
                 </div>
@@ -501,6 +531,71 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         window.open(val, '_blank', 'noopener,noreferrer');
     });
+
+    // Live Google SERP Snippet Preview & Slug Builder
+    var docNumInp  = document.querySelector('input[name="document_number"]');
+    var docTitleIn = document.getElementById('wsRegTitleInp');
+    var slugIn     = document.getElementById('wsRegSlugInp');
+    var genSlugBtn = document.getElementById('wsRegGenSlugBtn');
+    var sumInp     = document.getElementById('wsRegSummaryInp');
+    var issuerInp  = document.querySelector('input[name="issuer_name"]');
+    var serpUrlEl  = document.getElementById('wsSerpUrl');
+    var serpTitEl  = document.getElementById('wsSerpTitle');
+    var serpDescEl = document.getElementById('wsSerpDesc');
+    var titleCntEl = document.getElementById('wsRegTitleCounter');
+    var descCntEl  = document.getElementById('wsRegDescCounter');
+    var slugBase   = <?= json_encode(rtrim(site_url('regulasi'), '/') . '/') ?>;
+    var slugDirty  = <?= $isEdit || old('slug') ? 'true' : 'false' ?>;
+
+    function toSlug(s) {
+        return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 140);
+    }
+
+    function updateSerpPreview() {
+        var num   = (docNumInp && docNumInp.value ? docNumInp.value : '').trim();
+        var ttl   = (docTitleIn && docTitleIn.value ? docTitleIn.value : '').trim();
+        var iss   = (issuerInp && issuerInp.value ? issuerInp.value : '').trim();
+        var sum   = (sumInp && sumInp.value ? sumInp.value : '').replace(/\s+/g, ' ').trim();
+        var catNm = '';
+        if (catSel && catSel.selectedIndex >= 0) {
+            catNm = catSel.options[catSel.selectedIndex].getAttribute('data-cat-name') || '';
+        }
+        if (!slugDirty && slugIn) {
+            slugIn.value = toSlug((num ? num + ' ' : '') + ttl);
+        }
+        var curSlug = (slugIn && slugIn.value ? slugIn.value : '').trim() || 'slug-regulasi';
+        var composedTitle = (num ? num + ' — ' : '') + (ttl || 'Judul Regulasi PBJ') + ' | DIREL PBJ Lampung';
+        var composedDesc  = sum || ((num || 'Regulasi') + ' tentang ' + (ttl || 'Pengadaan Barang dan Jasa') + (catNm ? ' (' + catNm + ')' : '') + (iss ? ' oleh ' + iss : '') + '. Naskah resmi & status hukum terverifikasi di DIREL PBJ Lampung.');
+
+        if (serpUrlEl)  serpUrlEl.textContent  = slugBase + curSlug;
+        if (serpTitEl)  serpTitEl.textContent  = composedTitle.length > 68 ? composedTitle.slice(0, 65) + '...' : composedTitle;
+        if (serpDescEl) serpDescEl.textContent = composedDesc.length > 160 ? composedDesc.slice(0, 157) + '...' : composedDesc;
+
+        if (titleCntEl) {
+            var tLen = composedTitle.length;
+            titleCntEl.textContent = 'Judul SERP: ' + tLen + ' / 60 kar';
+            titleCntEl.className = 'badge border ' + (tLen >= 35 && tLen <= 65 ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis');
+        }
+        if (descCntEl) {
+            var dLen = composedDesc.length;
+            descCntEl.textContent = dLen + ' / 160 kar ideal SEO';
+            descCntEl.className = 'badge border ' + (dLen >= 110 && dLen <= 165 ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis');
+        }
+    }
+
+    slugIn && slugIn.addEventListener('input', function () {
+        slugDirty = slugIn.value.trim() !== '';
+        updateSerpPreview();
+    });
+    genSlugBtn && genSlugBtn.addEventListener('click', function () {
+        slugDirty = false;
+        updateSerpPreview();
+    });
+    [docNumInp, docTitleIn, sumInp, issuerInp, catSel].forEach(function (el) {
+        el && el.addEventListener('input', updateSerpPreview);
+        el && el.addEventListener('change', updateSerpPreview);
+    });
+    updateSerpPreview();
 });
 </script>
 

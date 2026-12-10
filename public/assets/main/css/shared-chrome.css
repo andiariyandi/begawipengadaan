@@ -2144,10 +2144,13 @@ body.ws-focus-mode {
         display: none !important;
     }
 
-    /* Hide WhatsApp floating FAB while Bootstrap modal or fullscreen sheet is active */
+    /* Hide WhatsApp floating FAB while Bootstrap modal, offcanvas drawer, or fullscreen sheet is active */
     body.modal-open .bp-wa-widget,
     body.modal-open .scroll-to-top,
-    body.modal-open .bp-promo-float {
+    body.modal-open .bp-promo-float,
+    body:has(.offcanvas.show) .bp-wa-widget,
+    body:has(.offcanvas.show) .scroll-to-top,
+    body:has(.offcanvas.show) .bp-promo-float {
         opacity: 0;
         pointer-events: none;
     }

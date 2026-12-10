@@ -118,12 +118,16 @@ class BookmarkModel extends Model
                 if ($r['bookmarkable_type'] !== $type) {
                     continue;
                 }
+                $resId = (int) $r['bookmarkable_id'];
+                if ($type === 'regulation' && ! isset($titles[$resId])) {
+                    continue;
+                }
                 $items[] = [
                     'id'         => (int) $r['id'],
                     'type'       => $type,
                     'label'      => $label,
-                    'resource_id'=> (int) $r['bookmarkable_id'],
-                    'title'      => $titles[(int) $r['bookmarkable_id']] ?? ('Item #' . (int) $r['bookmarkable_id']),
+                    'resource_id'=> $resId,
+                    'title'      => $titles[$resId] ?? ('Item #' . $resId),
                     'created_at' => $r['created_at'],
                 ];
             }
@@ -166,12 +170,16 @@ class BookmarkModel extends Model
                 break;
             case 'regulation':
                 $rows = $this->db->table('regulations')
-                    ->select('id, title')
+                    ->select('id, document_number, document_year, title')
                     ->whereIn('id', $ids)
                     ->where('deleted_at', null)
                     ->where('workflow_status', 'published')
+                    ->whereIn('visibility', ['public', 'internal'])
                     ->get()->getResultArray();
-                foreach ($rows as $r) { $map[(int) $r['id']] = $r['title']; }
+                foreach ($rows as $r) {
+                    $num = trim((string) ($r['document_number'] ?? ''));
+                    $map[(int) $r['id']] = $num !== '' ? ($num . ' — ' . $r['title']) : $r['title'];
+                }
                 break;
             case 'news':
                 $rows = $this->db->table('news')->select('id, title')->whereIn('id', $ids)->get()->getResultArray();

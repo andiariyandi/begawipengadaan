@@ -20,6 +20,24 @@ $visLabelsMap  = [
     'restricted' => 'Terbatas Admin',
 ];
 $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'Terbatas';
+$curVerRow = null;
+foreach ($versions as $verCand) {
+    if (! empty($verCand['is_current'])) {
+        $curVerRow = $verCand;
+        break;
+    }
+}
+if ($curVerRow === null && ! empty($versions)) {
+    $curVerRow = $versions[0];
+}
+$mainFileIdAdm = ! empty($item['current_file_id']) ? (int) $item['current_file_id'] : (int) ($curVerRow['file_id'] ?? 0);
+$mainPathAdm   = (string) ($curVerRow['file_path'] ?? ($curVerRow['path'] ?? ''));
+$mainExtAdm    = strtolower((string) ($curVerRow['file_ext'] ?? ($curVerRow['extension'] ?? pathinfo($mainPathAdm, PATHINFO_EXTENSION))));
+$mainMimeAdm   = strtolower((string) ($curVerRow['file_mime'] ?? ($curVerRow['mime_type'] ?? '')));
+$hasMainPdfAdm = $mainFileIdAdm > 0 && ($mainExtAdm === 'pdf' || $mainMimeAdm === 'application/pdf');
+$consExtAdm    = ! empty($consolidatedFile['extension']) ? strtolower((string) $consolidatedFile['extension']) : (! empty($consolidatedFile['path']) ? strtolower((string) pathinfo((string) $consolidatedFile['path'], PATHINFO_EXTENSION)) : '');
+$consMimeAdm   = strtolower((string) ($consolidatedFile['mime_type'] ?? ''));
+$hasConsPdfAdm = ! empty($consolidatedFile['id']) && ($consExtAdm === 'pdf' || $consMimeAdm === 'application/pdf');
 ?>
 
 <?= view('main/workspace/pages/admin/regulations/_nav', ['activeRegTab' => 'detail', 'item' => $item]) ?>
@@ -27,7 +45,7 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
 <!-- Header Banner dengan Cover Kategori -->
 <div class="wsh-panel overflow-hidden mb-3">
     <div class="row g-0 align-items-stretch">
-        <div class="col-12 col-md-4 col-lg-3 bg-light border-end">
+        <div class="col-12 col-md-4 col-lg-3 bg-light border-bottom border-md-bottom-0 border-md-end">
             <div class="h-100 d-flex align-items-center justify-content-center" style="min-height: 150px; max-height: 220px;">
                 <?php if ($catCoverId > 0): ?>
                     <img src="<?= site_url('file/' . $catCoverId) ?>" alt="Cover Kategori" class="w-100 h-100 object-fit-cover">
@@ -67,11 +85,11 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                 <div class="small text-muted">
                     <i class="fas fa-landmark me-1"></i><?= esc($item['issuer_name']) ?>
                     <?php if (! empty($item['owner_unit'])): ?> &middot; <?= esc(($ownerUnits ?? [])[$item['owner_unit']] ?? $item['owner_unit']) ?><?php endif; ?>
-                    &middot; Tahun <?= (int) $item['document_year'] ?> &middot; <?= number_format((int) ($totalDownloads ?? count($downloads))) ?> total unduhan
+                    &middot; Tahun <?= (int) $item['document_year'] ?> &middot; <?= number_format((int) ($item['view_count'] ?? 0)) ?>x dilihat &middot; <?= number_format((int) ($totalDownloads ?? count($downloads))) ?> total unduhan
                 </div>
             </div>
 
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top ws-reg-mob-actions">
                 <div class="d-flex flex-wrap gap-2">
                     <a href="<?= route_to('workspace.admin.regulations.edit', $rid) ?>" class="btn btn-sm btn-outline-warning rounded-3 fw-semibold">
                         <i class="fas fa-edit me-1"></i>Ubah Metadata
@@ -95,6 +113,11 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                     <a href="<?= route_to('workspace.regulations.detail', $item['slug']) ?>" class="btn btn-sm btn-outline-dark rounded-3 fw-semibold">
                         <i class="fas fa-book-open me-1"></i>Portal Internal
                     </a>
+                    <?php if ($hasMainPdfAdm || $hasConsPdfAdm): ?>
+                        <button type="button" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="background: linear-gradient(135deg, #082f5c 0%, #0c5aa6 100%); border-color: #082f5c;" onclick="openInteractiveRegReader()" title="Buka Mode Buku Interaktif &amp; atur panduan/Bab/Hyperlink resmi bawaan regulasi">
+                            <i class="fas fa-book-reader text-warning me-1"></i>Mode Buku Interaktif (Panduan Resmi)
+                        </button>
+                    <?php endif; ?>
                     <button type="button" class="btn btn-sm btn-outline-info rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#wsRegVerifyModal">
                         <i class="fas fa-shield-alt me-1"></i>Verifikasi Sumber
                     </button>
@@ -152,6 +175,15 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                                 <i class="fas fa-archive"></i>
                             </button>
                         </form>
+                    <?php elseif ($wf === 'archived'): ?>
+                        <form action="<?= route_to('workspace.admin.regulations.workflow', $rid) ?>" method="post" class="d-inline">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="restore">
+                            <button type="submit" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold"
+                                    data-confirm="Pulihkan regulasi ini dari arsip ke status Draft agar dapat ditinjau atau diterbitkan kembali?" data-title="Pulihkan ke Draft" data-type="info" data-btn-text="Pulihkan">
+                                <i class="fas fa-undo me-1"></i>Pulihkan ke Draft
+                            </button>
+                        </form>
                     <?php endif; ?>
                 </div>
             </div>
@@ -163,11 +195,17 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
 <div class="wsh-panel p-2 mb-3">
     <div class="ws-cms-tabbar__scroll">
         <?php
+        $readerOv       = $readerOverview ?? ['public_items' => [], 'public_count' => 0, 'private_count' => 0, 'progress_count' => 0];
+        $readerPubItems = is_array($readerOv['public_items'] ?? null) ? $readerOv['public_items'] : [];
+        $readerPubTotal = (int) ($readerOv['public_count'] ?? count($readerPubItems));
+        $readerTypesMap = $readerTypes ?? \App\Services\Regulation\RegulationReaderService::ANNOTATION_TYPES;
+        $readerColorMap = $readerColors ?? \App\Services\Regulation\RegulationReaderService::COLOR_TAGS;
         $subTabs = [
             'ringkasan'  => ['label' => 'Ringkasan & Tahapan', 'icon' => 'fas fa-info-circle'],
             'versi'      => ['label' => 'Riwayat Versi (' . count($versions) . ')', 'icon' => 'fas fa-history'],
             'relasi'     => ['label' => 'Relasi Silsilah (' . count($regRelations) . ')', 'icon' => 'fas fa-project-diagram'],
             'kompetensi' => ['label' => 'Kompetensi (' . count($attachedComps) . ')', 'icon' => 'fas fa-medal'],
+            'interaktif' => ['label' => 'Panduan Interaktif (' . $readerPubTotal . ')', 'icon' => 'fas fa-book-reader'],
             'log'        => ['label' => 'Log Unduhan (' . (int) ($totalDownloads ?? count($downloads)) . ')', 'icon' => 'fas fa-download'],
         ];
         foreach ($subTabs as $sk => $st):
@@ -275,8 +313,9 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                                     <span class="fw-bold text-navy"><?= esc($fromLbl) ?> &rarr; <?= esc($toLbl) ?></span>
                                     <span class="text-muted" style="font-size: 0.7rem;"><?= ! empty($tr['created_at']) ? date('d M Y H:i', strtotime((string) $tr['created_at'])) : '-' ?></span>
                                 </div>
-                                <?php if (! empty($tr['note'])): ?>
-                                    <div class="text-dark mb-1" style="font-size: 0.78rem;"><?= esc((string) $tr['note']) ?></div>
+                                <?php $trNote = trim((string) ($tr['notes'] ?? $tr['note'] ?? $tr['reason'] ?? '')); ?>
+                                <?php if ($trNote !== ''): ?>
+                                    <div class="text-dark mb-1" style="font-size: 0.78rem;"><?= esc($trNote) ?></div>
                                 <?php endif; ?>
                                 <?php if (! empty($tr['actor_id']) && $trActorName !== ''): ?>
                                     <button type="button" class="ws-user-trigger border-0 bg-transparent p-0 text-decoration-none fw-semibold text-primary text-start" style="font-size: 0.74rem;" data-ws-user-id="<?= (int) $tr['actor_id'] ?>">
@@ -326,9 +365,10 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                             </td>
                             <td data-label="Berkas">
                                 <div class="small fw-semibold text-navy"><?= esc($v['file_original_name'] ?: ('Dokumen #' . (int) $v['file_id'])) ?></div>
+                                <?php $verFileExt = (string) ($v['file_ext'] ?? ($v['extension'] ?? '')); ?>
                                 <div class="small text-muted">
                                     <?= number_format(((float) ($v['file_size'] ?? 0)) / 1024, 0) ?> KB
-                                    <?php if (! empty($v['extension'])): ?> &middot; <?= esc(strtoupper((string) $v['extension'])) ?><?php endif; ?>
+                                    <?php if ($verFileExt !== ''): ?> &middot; <?= esc(strtoupper($verFileExt)) ?><?php endif; ?>
                                 </div>
                             </td>
                             <td data-label="Catatan" class="small"><?= esc($v['changelog'] ?: '-') ?></td>
@@ -468,7 +508,7 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
         </div>
     </div>
 
-<?php else: ?>
+<?php elseif ($activeTab === 'log'): ?>
     <div class="wsh-panel p-3">
         <h2 class="h6 fw-bold text-navy mb-2">Riwayat Log Unduhan Dokumen</h2>
         <div class="table-responsive">
@@ -505,6 +545,132 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
             </table>
         </div>
     </div>
+<?php elseif ($activeTab === 'interaktif'): ?>
+    <?php
+        $guideColorClassMap = [
+            'navy'    => 'bg-primary-subtle text-primary border-primary-subtle',
+            'emerald' => 'bg-success-subtle text-success border-success-subtle',
+            'amber'   => 'bg-warning-subtle text-warning border-warning-subtle',
+            'rose'    => 'bg-danger-subtle text-danger border-danger-subtle',
+            'indigo'  => 'bg-info-subtle text-info border-info-subtle',
+        ];
+    ?>
+    <div class="ws-section-card p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h2 class="h6 fw-bold text-navy mb-1">Panduan Resmi Mode Buku Interaktif (Publik)</h2>
+                <div class="small text-muted">Penanda Bab/Pasal, catatan telaah, &amp; hyperlink resmi di sini tampil otomatis untuk seluruh pembaca dan terkunci agar tidak dapat diubah/dihapus peserta.</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 ws-reg-mob-actions">
+                <?php if ($hasMainPdfAdm || $hasConsPdfAdm): ?>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" onclick="openInteractiveRegReader('<?= $hasConsPdfAdm && ! $hasMainPdfAdm ? 'consolidated' : 'main' ?>')">
+                        <i class="fas fa-book-open me-1"></i>Buka Mode Interaktif
+                    </button>
+                <?php endif; ?>
+                <button type="button" class="btn btn-sm btn-primary rounded-3 fw-semibold" data-ws-guide-add="1">
+                    <i class="fas fa-plus me-1"></i>Tambah Panduan / Bab / Link
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-2 g-md-3 mb-3">
+            <div class="col-4">
+                <div class="border rounded-3 p-2 p-md-3 bg-light h-100">
+                    <div class="small text-muted">Panduan Resmi</div>
+                    <div class="h5 fw-bold text-navy mb-0"><?= $readerPubTotal ?></div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="border rounded-3 p-2 p-md-3 bg-light h-100">
+                    <div class="small text-muted">Catatan Privat User</div>
+                    <div class="h5 fw-bold text-primary mb-0"><?= (int) ($readerOv['private_count'] ?? 0) ?></div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="border rounded-3 p-2 p-md-3 bg-light h-100">
+                    <div class="small text-muted">Pembaca Aktif</div>
+                    <div class="h5 fw-bold text-success mb-0"><?= (int) ($readerOv['progress_count'] ?? 0) ?></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 ws-mob-card-table" data-page-size="10" data-ws-title="Panduan Interaktif Regulasi #<?= $rid ?>">
+                <thead>
+                    <tr>
+                        <th>Hal.</th>
+                        <th>Urut</th>
+                        <th>Jenis &amp; Sumber</th>
+                        <th>Judul, Catatan &amp; Hyperlink</th>
+                        <th>Kurator</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($readerPubItems)): ?>
+                        <tr><td colspan="6" class="text-center text-muted py-4">Belum ada panduan resmi bawaan regulasi. Klik &ldquo;Tambah Panduan / Bab / Link&rdquo; atau kelola langsung dari Mode Interaktif.</td></tr>
+                    <?php else: foreach ($readerPubItems as $gi): ?>
+                        <?php
+                            $gType  = (string) ($gi['item_type'] ?? 'note');
+                            $gColor = (string) ($gi['color_tag'] ?? 'navy');
+                            $gSrc   = (string) ($gi['source_mode'] ?? 'main');
+                            $gBadge = $guideColorClassMap[$gColor] ?? $guideColorClassMap['navy'];
+                            $gPayload = json_encode([
+                                'id'          => (int) $gi['id'],
+                                'page_number' => (int) $gi['page_number'],
+                                'source_mode' => $gSrc,
+                                'item_type'   => $gType,
+                                'color_tag'   => $gColor,
+                                'sort_order'  => (int) $gi['sort_order'],
+                                'title'       => (string) $gi['title'],
+                                'note'        => (string) $gi['note'],
+                                'link_url'    => (string) $gi['link_url'],
+                                'link_label'  => (string) $gi['link_label'],
+                            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                        ?>
+                        <tr>
+                            <td data-label="Halaman" data-order="<?= (int) $gi['page_number'] ?>">
+                                <span class="badge bg-dark text-white">Hal. <?= (int) $gi['page_number'] ?></span>
+                            </td>
+                            <td data-label="Urutan" data-order="<?= (int) $gi['sort_order'] ?>" class="small fw-semibold text-muted">#<?= (int) $gi['sort_order'] ?></td>
+                            <td data-label="Jenis &amp; Sumber">
+                                <span class="badge border <?= esc($gBadge, 'attr') ?> mb-1"><?= esc($readerTypesMap[$gType] ?? $gType) ?></span>
+                                <div class="small text-muted"><?= $gSrc === 'consolidated' ? 'Naskah Konsolidasi' : 'Naskah Utama' ?></div>
+                            </td>
+                            <td data-label="Isi Panduan">
+                                <div class="fw-bold text-navy small"><?= esc($gi['title']) ?></div>
+                                <?php if (! empty($gi['note'])): ?>
+                                    <div class="small text-muted mt-1"><?= nl2br(esc(mb_strimwidth((string) $gi['note'], 0, 220, '...'))) ?></div>
+                                <?php endif; ?>
+                                <?php if (! empty($gi['link_url'])): ?>
+                                    <div class="small mt-1">
+                                        <a href="<?= esc($gi['link_url'], 'attr') ?>" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
+                                            <i class="fas fa-link me-1"></i><?= esc($gi['link_label'] ?: $gi['link_url']) ?>
+                                        </a>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
+                            <td data-label="Kurator" class="small text-muted">
+                                <i class="fas fa-lock text-warning me-1" title="Resmi &amp; Terkunci"></i><?= esc($gi['author_name'] ?: 'Admin DIREL PBJ') ?>
+                            </td>
+                            <td data-label="Aksi" class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-3 me-1" data-ws-guide-edit="<?= esc((string) $gPayload, 'attr') ?>" title="Edit Panduan">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <form action="<?= route_to('workspace.admin.regulations.reader.guide.delete', $rid, (int) $gi['id']) ?>" method="post" class="d-inline"
+                                    data-confirm="Hapus panduan resmi &quot;<?= esc($gi['title'], 'attr') ?>&quot; dari Mode Buku Interaktif?" data-title="Hapus Panduan Resmi" data-type="danger" data-btn-text="Hapus">
+                                    <?= csrf_field() ?>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-3" title="Hapus Panduan">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
 <?php endif; ?>
 
 <!-- Modal Catatan Revisi / Penolakan -->
@@ -519,7 +685,7 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
             </div>
             <div class="modal-body">
                 <label for="wsRegNoteTextarea" class="form-label small fw-bold">Catatan Perbaikan <span class="text-danger">*</span></label>
-                <textarea id="wsRegNoteTextarea" name="notes" rows="4" class="form-control" required placeholder="Tuliskan catatan perbaikan yang diperlukan..."></textarea>
+                <textarea id="wsRegNoteTextarea" name="notes" rows="4" class="form-control ws-ev-touch-input" required placeholder="Tuliskan catatan perbaikan yang diperlukan..."></textarea>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light border rounded-3" data-bs-dismiss="modal">Batal</button>
@@ -546,7 +712,7 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                 </div>
                 <div>
                     <label for="wsRegVersionChangelog" class="form-label small fw-bold">Catatan Perubahan (Changelog)</label>
-                    <textarea id="wsRegVersionChangelog" name="changelog" rows="3" class="form-control" placeholder="Contoh: Konsolidasi lampiran resmi..."></textarea>
+                    <textarea id="wsRegVersionChangelog" name="changelog" rows="3" class="form-control ws-ev-touch-input" placeholder="Contoh: Konsolidasi lampiran resmi..."></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -579,7 +745,7 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                 </div>
                 <div class="mb-3">
                     <label for="rrDetailTarget" class="form-label small fw-bold">Regulasi Target <span class="text-danger">*</span></label>
-                    <input type="search" id="rrDetailSearch" class="form-control form-control-sm mb-2" placeholder="Cari nomor atau judul regulasi target...">
+                    <input type="search" id="rrDetailSearch" class="form-control form-control-sm ws-ev-touch-input mb-2" placeholder="Cari nomor atau judul regulasi target...">
                     <select id="rrDetailTarget" name="target_regulation_id" class="form-select ws-ev-touch-input" required>
                         <option value="">— Pilih Regulasi Target —</option>
                         <?php foreach ($otherRegs as $or): ?>
@@ -593,7 +759,7 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                 </div>
                 <div>
                     <label for="rrDetailNotes" class="form-label small fw-bold">Catatan Penjelasan</label>
-                    <textarea id="rrDetailNotes" name="notes" rows="3" class="form-control" placeholder="Contoh: Melaksanakan Pasal 91 ayat (2)..."></textarea>
+                    <textarea id="rrDetailNotes" name="notes" rows="3" class="form-control ws-ev-touch-input" placeholder="Contoh: Melaksanakan Pasal 91 ayat (2)..."></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -624,12 +790,88 @@ $visBadgeNote  = $visLabelsMap[(string) ($item['visibility'] ?? 'public')] ?? 'T
                 </div>
                 <div>
                     <label class="form-label small fw-bold">Catatan Verifikasi</label>
-                    <textarea name="verification_notes" rows="3" class="form-control" placeholder="Contoh: Diverifikasi sesuai JDIH LKPP / JDIH Lampung..."><?= esc((string) ($item['verification_notes'] ?? '')) ?></textarea>
+                    <textarea name="verification_notes" rows="3" class="form-control ws-ev-touch-input" placeholder="Contoh: Diverifikasi sesuai JDIH LKPP / JDIH Lampung..."><?= esc((string) ($item['verification_notes'] ?? '')) ?></textarea>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light border rounded-3" data-bs-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-primary fw-semibold rounded-3">Simpan Verifikasi</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Panduan Mode Buku Interaktif Resmi (CRUD) -->
+<div class="modal fade" id="wsRegGuideModal" tabindex="-1" aria-labelledby="wsRegGuideModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form action="<?= route_to('workspace.admin.regulations.reader.guide.save', $rid) ?>" method="post" class="modal-content border-0 shadow">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" id="wsRegGuideId" value="">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-navy" id="wsRegGuideModalTitle">Tambah Panduan Interaktif Resmi</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info py-2 px-3 small mb-3">
+                    <i class="fas fa-globe me-1"></i>Panduan ini berstatus <strong>Resmi &amp; Publik</strong>: tampil langsung di Mode Buku Interaktif bagi seluruh pengguna dan tidak dapat diubah/dihapus peserta biasa.
+                </div>
+                <div class="row g-2 g-md-3 mb-3">
+                    <div class="col-6 col-md-3">
+                        <label for="wsRegGuidePage" class="form-label small fw-bold">Nomor Halaman <span class="text-danger">*</span></label>
+                        <input type="number" min="1" max="99999" name="page_number" id="wsRegGuidePage" class="form-control ws-ev-touch-input" value="1" required>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="wsRegGuideOrder" class="form-label small fw-bold">Urutan Tampil</label>
+                        <input type="number" min="0" max="9999" name="sort_order" id="wsRegGuideOrder" class="form-control ws-ev-touch-input" value="0">
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="wsRegGuideSource" class="form-label small fw-bold">Naskah Target</label>
+                        <select name="source_mode" id="wsRegGuideSource" class="form-select ws-ev-touch-input">
+                            <option value="main">Naskah Utama<?= $hasMainPdfAdm ? ' (PDF Aktif)' : '' ?></option>
+                            <option value="consolidated" <?= empty($consolidatedFile['id']) ? 'disabled' : '' ?>>Naskah Konsolidasi<?= empty($consolidatedFile['id']) ? ' (Belum Diunggah)' : ($hasConsPdfAdm ? ' (PDF)' : '') ?></option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 g-md-3 mb-3">
+                    <div class="col-12 col-md-6">
+                        <label for="wsRegGuideType" class="form-label small fw-bold">Jenis Penanda <span class="text-danger">*</span></label>
+                        <select name="item_type" id="wsRegGuideType" class="form-select ws-ev-touch-input" required>
+                            <?php foreach ($readerTypesMap as $tk => $tl): ?>
+                                <option value="<?= esc($tk, 'attr') ?>"><?= esc($tl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="wsRegGuideColor" class="form-label small fw-bold">Warna Tag</label>
+                        <select name="color_tag" id="wsRegGuideColor" class="form-select ws-ev-touch-input">
+                            <?php foreach ($readerColorMap as $ck => $cl): ?>
+                                <option value="<?= esc($ck, 'attr') ?>"><?= esc($cl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="wsRegGuideTitle" class="form-label small fw-bold">Judul Bab / Penanda / Info <span class="text-danger">*</span></label>
+                    <input type="text" maxlength="180" name="title" id="wsRegGuideTitle" class="form-control ws-ev-touch-input" required placeholder="Contoh: Bab III Pelaku Pengadaan (Pasal 8-17)">
+                </div>
+                <div class="mb-3">
+                    <label for="wsRegGuideNote" class="form-label small fw-bold">Uraian Catatan Telaah</label>
+                    <textarea name="note" id="wsRegGuideNote" rows="3" maxlength="5000" class="form-control ws-ev-touch-input" placeholder="Ringkasan ketentuan penting atau panduan bagi pembaca pada halaman ini..."></textarea>
+                </div>
+                <div class="row g-2 g-md-3">
+                    <div class="col-12 col-md-7">
+                        <label for="wsRegGuideLinkUrl" class="form-label small fw-bold">Hyperlink Rujukan (Opsional)</label>
+                        <input type="text" maxlength="1000" name="link_url" id="wsRegGuideLinkUrl" class="form-control ws-ev-touch-input" placeholder="https://... atau /regulasi/...">
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label for="wsRegGuideLinkLabel" class="form-label small fw-bold">Label Tautan</label>
+                        <input type="text" maxlength="120" name="link_label" id="wsRegGuideLinkLabel" class="form-control ws-ev-touch-input" placeholder="Buka Dokumen Rujukan">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light border rounded-3" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary fw-semibold rounded-3"><i class="fas fa-save me-1"></i>Simpan Panduan Resmi</button>
             </div>
         </form>
     </div>
@@ -745,9 +987,14 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
     }
+    var activeSubTab = document.querySelector('.ws-cms-tabbar__item.btn-primary');
+    if (activeSubTab && typeof activeSubTab.scrollIntoView === 'function') {
+        activeSubTab.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+    }
+
     var syncDetailWrap = function () {
         if (!rrType || !rrSyncWrp) return;
-        var allow = ['revokes', 'amends', 'replaces'].indexOf(rrType.value) !== -1;
+        var allow = ['revokes', 'amends', 'replaces', 'revoked_by', 'amended_by', 'replaced_by'].indexOf(rrType.value) !== -1;
         rrSyncWrp.classList.toggle('d-none', !allow);
         if (!allow && rrSyncChk) rrSyncChk.checked = false;
     };
@@ -809,7 +1056,71 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
     }
+    // 4. Interactive Guide Studio Modal (Create & Edit CRUD)
+    var guideModalEl = document.getElementById('wsRegGuideModal');
+    if (guideModalEl) {
+        var gmTitle   = document.getElementById('wsRegGuideModalTitle');
+        var gmId      = document.getElementById('wsRegGuideId');
+        var gmPage    = document.getElementById('wsRegGuidePage');
+        var gmOrder   = document.getElementById('wsRegGuideOrder');
+        var gmSrc     = document.getElementById('wsRegGuideSource');
+        var gmType    = document.getElementById('wsRegGuideType');
+        var gmColor   = document.getElementById('wsRegGuideColor');
+        var gmHeading = document.getElementById('wsRegGuideTitle');
+        var gmNote    = document.getElementById('wsRegGuideNote');
+        var gmUrl     = document.getElementById('wsRegGuideLinkUrl');
+        var gmLabel   = document.getElementById('wsRegGuideLinkLabel');
+
+        var openGuideModal = function (data) {
+            data = data || {};
+            if (gmTitle) gmTitle.textContent = data.id ? 'Edit Panduan Interaktif Resmi' : 'Tambah Panduan Interaktif Resmi';
+            if (gmId) gmId.value = data.id ? String(data.id) : '';
+            if (gmPage) gmPage.value = String(data.page_number || 1);
+            if (gmOrder) gmOrder.value = String(data.sort_order != null ? data.sort_order : 0);
+            if (gmSrc) gmSrc.value = data.source_mode || '<?= $hasConsPdfAdm && ! $hasMainPdfAdm ? 'consolidated' : 'main' ?>';
+            if (gmType) gmType.value = data.item_type || 'bab';
+            if (gmColor) gmColor.value = data.color_tag || 'navy';
+            if (gmHeading) gmHeading.value = data.title || '';
+            if (gmNote) gmNote.value = data.note || '';
+            if (gmUrl) gmUrl.value = data.link_url || '';
+            if (gmLabel) gmLabel.value = data.link_label || '';
+            bootstrap.Modal.getOrCreateInstance(guideModalEl).show();
+        };
+
+        document.querySelectorAll('[data-ws-guide-add]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                openGuideModal({});
+            });
+        });
+
+        document.addEventListener('click', function (ev) {
+            var editBtn = ev.target && ev.target.closest ? ev.target.closest('[data-ws-guide-edit]') : null;
+            if (!editBtn) return;
+            try {
+                var parsed = JSON.parse(editBtn.getAttribute('data-ws-guide-edit') || '{}');
+                openGuideModal(parsed);
+            } catch (err) {
+                openGuideModal({});
+            }
+        });
+    }
 });
 </script>
+
+<?php if ($hasMainPdfAdm || $hasConsPdfAdm): ?>
+    <?= view('landing/components/regulation_interactive_reader', [
+        'regulation'          => $item,
+        'hasMainPdf'          => $hasMainPdfAdm,
+        'hasConsPdf'          => $hasConsPdfAdm,
+        'mainPreviewUrl'      => $mainFileIdAdm > 0 ? site_url('file/' . $mainFileIdAdm) : '',
+        'consPreviewUrl'      => ! empty($consolidatedFile['id']) ? site_url('file/' . (int) $consolidatedFile['id']) : '',
+        'mainDownloadUrl'     => $mainFileIdAdm > 0 ? site_url('file/' . $mainFileIdAdm . '?download=1') : '',
+        'consDownloadUrl'     => ! empty($consolidatedFile['id']) ? site_url('file/' . (int) $consolidatedFile['id'] . '?download=1') : '',
+        'statusLabel'         => $legalLabels[$leg] ?? $leg,
+        'context'             => 'admin',
+        'isBookmarked'        => (bool) ($isBookmarked ?? false),
+        'autoOpenInteractive' => (bool) ($autoOpenInteractive ?? false),
+    ]) ?>
+<?php endif; ?>
 
 <?= $this->endSection() ?>

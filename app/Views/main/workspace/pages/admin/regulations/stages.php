@@ -110,7 +110,7 @@ $coreStageKeys = $coreStageKeys ?? [];
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Deskripsi</label>
-                    <textarea name="description" id="rsDesc" rows="3" class="form-control" placeholder="Ruang lingkup kegiatan pada tahapan ini..."></textarea>
+                    <textarea name="description" id="rsDesc" rows="3" class="form-control ws-ev-touch-input" placeholder="Ruang lingkup kegiatan pada tahapan ini..."></textarea>
                 </div>
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" name="is_active" id="rsActive" value="1" checked>
