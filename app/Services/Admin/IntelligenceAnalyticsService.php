@@ -48,97 +48,71 @@ class IntelligenceAnalyticsService
             $this->db->table('competency_certificate_types')->insertBatch($types);
         }
 
-        // 3. Inisialisasi Personel JF PPBJ jika belum ada
-        $recordCount = $this->db->table('jf_ppbj_records')->countAllResults();
-        if ($recordCount === 0) {
-            // Ambil OPD pertama yang tersedia
-            $opdBiro = $this->db->table('organization_units')->where('code', 'BPPBJ')->get()->getRowArray()
-                ?: $this->db->table('organization_units')->orderBy('id', 'ASC')->limit(1)->get()->getRowArray();
-            $opdDinasPu = $this->db->table('organization_units')->where('code', 'BMBK')->get()->getRowArray()
-                ?: $opdBiro;
+        // Catatan: Personel JF PPBJ (`jf_ppbj_records`) dan Sertifikat Kompetensi (`competency_certificates`)
+        // tidak lagi di-seed otomatis saat kosong agar data dummy yang dibersihkan Admin tidak muncul kembali.
+    }
 
-            $biroId = (int) ($opdBiro['id'] ?? 6);
-            $puId   = (int) ($opdDinasPu['id'] ?? 15);
-
-            // Hubungkan dengan ASN profiles eksisting
-            $asnUsers = $this->db->table('asn_profiles ap')
-                ->select('ap.*, u.name AS user_name, u.email')
-                ->join('users u', 'u.id = ap.user_id')
-                ->get()
-                ->getResultArray();
-
-            $recordsToInsert = [];
-            $levelKeys = [1, 2, 3, 2, 1, 2, 3, 1]; // Distribusi level Pertama, Muda, Madya
-            $i = 0;
-
-            foreach ($asnUsers as $asn) {
-                $uid     = (int) $asn['user_id'];
-                $levelId = $levelKeys[$i % count($levelKeys)];
-                $opdId   = ($i % 2 === 0) ? $biroId : $puId;
-                $nip     = $asn['employee_identifier'] ?: ('19850101' . str_pad((string) $uid, 10, '0', STR_PAD_LEFT));
-
-                $recordsToInsert[] = [
-                    'user_id'              => $uid,
-                    'organization_unit_id' => $opdId,
-                    'employee_identifier'  => $nip,
-                    'name_snapshot'        => $asn['user_name'],
-                    'level_id'             => $levelId,
-                    'status'               => 'active',
-                    'effective_at'         => '2023-01-02 08:00:00',
-                    'change_type'          => 'addition',
-                    'created_by'           => 13,
-                    'created_at'           => $now,
-                    'updated_at'           => $now,
-                ];
-                $i++;
-            }
-
-            if (! empty($recordsToInsert)) {
-                $this->db->table('jf_ppbj_records')->insertBatch($recordsToInsert);
-
-                // Tambahkan sertifikat kompetensi sampel untuk personel tersebut
-                $insertedRecords = $this->db->table('jf_ppbj_records')->get()->getResultArray();
-                $certsToInsert = [];
-                $certNum = 100;
-
-                foreach ($insertedRecords as $rec) {
-                    $recId = (int) $rec['id'];
-                    $certNum++;
-                    $certsToInsert[] = [
-                        'jf_ppbj_record_id'   => $recId,
-                        'certificate_type_id' => ($certNum % 5) + 1,
-                        'certificate_number'  => 'SKKNI-PBJ/LPG/' . date('Y') . '/' . str_pad((string) $certNum, 5, '0', STR_PAD_LEFT),
-                        'issued_at'           => '2024-03-15',
-                        'expires_at'          => '2027-03-15',
-                        'status'              => 'verified',
-                        'verified_by'         => 13,
-                        'verified_at'         => $now,
-                        'created_at'          => $now,
-                        'updated_at'          => $now,
-                    ];
-                    // Tambah sertifikat kedua untuk beberapa personel
-                    if ($recId % 2 === 0) {
-                        $certNum++;
-                        $certsToInsert[] = [
-                            'jf_ppbj_record_id'   => $recId,
-                            'certificate_type_id' => (($certNum + 1) % 5) + 1,
-                            'certificate_number'  => 'SKKNI-PBJ/LPG/' . date('Y') . '/' . str_pad((string) $certNum, 5, '0', STR_PAD_LEFT),
-                            'issued_at'           => '2023-08-20',
-                            'expires_at'          => '2026-08-20',
-                            'status'              => 'verified',
-                            'verified_by'         => 13,
-                            'verified_at'         => $now,
-                            'created_at'          => $now,
-                            'updated_at'          => $now,
-                        ];
-                    }
-                }
-
-                if (! empty($certsToInsert)) {
-                    $this->db->table('competency_certificates')->insertBatch($certsToInsert);
-                }
-            }
+    /**
+     * Hapus seluruh data Sertifikat Kompetensi (`competency_certificates`).
+     */
+    public function purgeAllCompetencyCertificates(?int $actorId = null): int
+    {
+        $total = (int) $this->db->table('competency_certificates')->countAllResults();
+        if ($total === 0) {
+            return 0;
         }
+
+        $this->db->transStart();
+        $this->db->table('competency_certificates')->where('id >', 0)->delete();
+        $this->db->transComplete();
+
+        if ($this->db->transStatus() === false) {
+            throw new \RuntimeException('Gagal menghapus seluruh data sertifikat kompetensi.');
+        }
+
+        try {
+            (new \App\Services\AuditService())->log($actorId, 'intelligence.competency_certificates.purge_all', 'competency_certificates', 'system', 0, ['deleted' => $total]);
+        } catch (\Throwable) {
+        }
+
+        return $total;
+    }
+
+    /**
+     * Hapus seluruh data Personel SDM JF PPBJ (`jf_ppbj_records`) beserta child `competency_certificates` terkait.
+     *
+     * @return array{personnel_deleted: int, certificates_deleted: int}
+     */
+    public function purgeAllPersonnel(?int $actorId = null): array
+    {
+        $totalCert = (int) $this->db->table('competency_certificates')->countAllResults();
+        $totalRec  = (int) $this->db->table('jf_ppbj_records')->countAllResults();
+        if ($totalCert === 0 && $totalRec === 0) {
+            return ['personnel_deleted' => 0, 'certificates_deleted' => 0];
+        }
+
+        $this->db->transStart();
+        if ($totalCert > 0) {
+            $this->db->table('competency_certificates')->where('id >', 0)->delete();
+        }
+        if ($totalRec > 0) {
+            $this->db->table('jf_ppbj_records')->where('id >', 0)->delete();
+        }
+        $this->db->transComplete();
+
+        if ($this->db->transStatus() === false) {
+            throw new \RuntimeException('Gagal menghapus seluruh data personel SDM JF PPBJ.');
+        }
+
+        try {
+            (new \App\Services\AuditService())->log($actorId, 'intelligence.jf_ppbj_records.purge_all', 'jf_ppbj_records', 'system', 0, [
+                'personnel_deleted'    => $totalRec,
+                'certificates_deleted' => $totalCert,
+            ]);
+        } catch (\Throwable) {
+        }
+
+        return ['personnel_deleted' => $totalRec, 'certificates_deleted' => $totalCert];
     }
 
     /**

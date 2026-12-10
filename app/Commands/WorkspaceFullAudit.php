@@ -163,6 +163,7 @@ class WorkspaceFullAudit extends BaseCommand
 
             // Admin / Super Admin & Modular Studios
             ['admin', 'workspace/admin', 'Pusat Eksekutif Workspace'],
+            ['admin', 'workspace/admin/approval-hub', 'Admin Approval Hub Terpadu'],
             ['admin', 'workspace/admin/aktivitas-sistem', 'Audit Aktivitas Sistem'],
             ['admin', 'workspace/admin/akses/pengguna', 'Admin Manajemen Akses & Pengguna'],
             ['admin', 'workspace/admin/landing', 'Admin Kelola Landing Page'],

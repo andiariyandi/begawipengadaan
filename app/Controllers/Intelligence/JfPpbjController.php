@@ -146,4 +146,30 @@ class JfPpbjController extends BaseController
             'levels'        => $levels,
         ]);
     }
+
+    /**
+     * Hapus semua data personel SDM JF PPBJ beserta sertifikat kompetensi terkait (pembersihan data dummy).
+     */
+    public function purgeAll()
+    {
+        $roles = array_map('strtolower', (array) session()->get('roles'));
+        if (session()->get('isLoggedIn') !== true || empty(array_intersect(['administrator', 'super_administrator'], $roles))) {
+            return redirect()->to(site_url('dashboard/intelligence/sdm-jf-ppbj'))
+                ->with('error', 'Akses ditolak: Hanya Administrator / Super Administrator yang dapat membersihkan seluruh data SDM JF PPBJ.');
+        }
+
+        try {
+            $actorId = (int) (session()->get('user_id') ?: 0);
+            $res     = $this->analyticsService->purgeAllPersonnel($actorId ?: null);
+            $msg     = ($res['personnel_deleted'] + $res['certificates_deleted']) > 0
+                ? "Berhasil menghapus {$res['personnel_deleted']} data personel SDM JF PPBJ beserta {$res['certificates_deleted']} sertifikat kompetensi terkait."
+                : 'Data personel SDM JF PPBJ sudah kosong.';
+
+            return redirect()->to(site_url('dashboard/intelligence/sdm-jf-ppbj'))
+                ->with('message', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->to(site_url('dashboard/intelligence/sdm-jf-ppbj'))
+                ->with('error', $e->getMessage());
+        }
+    }
 }

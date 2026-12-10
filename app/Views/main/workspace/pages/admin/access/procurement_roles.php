@@ -10,7 +10,21 @@
             <h2 class="wsh-panel__title"><iconify-icon icon="solar:user-check-rounded-bold-duotone" style="color:#d97706;"></iconify-icon><span>Penugasan &amp; Verifikasi Peran Pengadaan (<?= count($assignments) ?>)</span></h2>
             <span class="wsh-panel__sub">Penetapan PA, KPA, PPK, Pokja, Pejabat Pengadaan &amp; APIP (terpisah dari hak akses RBAC).</span>
         </div>
-        <button type="button" class="btn btn-success btn-sm rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#wsNewProcAssignModal"><i class="fas fa-plus me-1"></i> Tugaskan Pengguna</button>
+        <div class="d-flex flex-wrap gap-2">
+            <form action="<?= route_to('workspace.admin.approval-hub.normalize') ?>" method="post" class="d-inline">
+                <?= csrf_field() ?>
+                <input type="hidden" name="return_to" value="procurement">
+                <button type="submit"
+                        class="btn btn-warning text-dark btn-sm rounded-3 px-3 fw-semibold"
+                        data-confirm="Periksa seluruh pengajuan Verifikasi Peran Pengadaan PBJ: hapus dan bersihkan pengajuan dummy yang user-nya tidak ditemukan atau sudah terhapus?"
+                        data-title="Normalisasi Peran Pengadaan"
+                        data-type="warning"
+                        data-btn-text="Normalisasi &amp; Bersihkan">
+                    <i class="fas fa-broom me-1"></i> Normalisasi Data Dummy
+                </button>
+            </form>
+            <button type="button" class="btn btn-success btn-sm rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#wsNewProcAssignModal"><i class="fas fa-plus me-1"></i> Tugaskan Pengguna</button>
+        </div>
     </div>
 
     <div class="table-responsive">

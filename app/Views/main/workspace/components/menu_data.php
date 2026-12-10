@@ -75,7 +75,12 @@ if ($wsUserId > 0) {
             $badgeMap['verifications']       = (int) $db->table('profile_verifications')->whereIn('status', ['pending', 'in_review'])->countAllResults();
             $badgeMap['profile_changes']     = (int) $db->table('profile_change_requests')->whereIn('status', ['submitted', 'in_review'])->countAllResults();
             $badgeMap['role_requests']       = (int) $db->table('role_requests')->whereIn('status', ['submitted', 'in_review'])->countAllResults();
-            $badgeMap['procurement_pending'] = (int) $db->table('user_procurement_roles')->where('verification_status', 'pending')->countAllResults();
+            $badgeMap['procurement_pending'] = (int) $db->table('user_procurement_roles upr')
+                ->join('users u', 'u.id = upr.user_id', 'inner')
+                ->where('u.deleted_at IS NULL', null, false)
+                ->where('upr.verification_status', 'pending')
+                ->countAllResults();
+            $badgeMap['approval_hub']        = (int) ((new \App\Services\Workspace\ApprovalHubService($db))->getPendingCounts()['general'] ?? 0);
         }
         if ($isTrainer) {
             $tClassRows = $db->table('class_trainers')
@@ -276,9 +281,10 @@ $studioNewsItems = [
 ];
 
 if ($isAdmin) {
-    // 1. Admin Executive Command (tanpa duplikat menu Approval)
+    // 1. Admin Executive Command
     $addGroup('admin-exec', 'Komando Eksekutif', 'fas fa-crown', [
         ['Pusat Eksekutif', route_to('workspace.admin.home'), 'fas fa-crown', null, 'bg-primary'],
+        ['Approval Hub Terpadu', route_to('workspace.admin.approval-hub'), 'fas fa-tasks', $badgeMap['approval_hub'] ?? 0, 'bg-warning text-dark'],
         ['Audit Aktivitas Sistem', route_to('workspace.admin.activity'), 'fas fa-history', null, 'bg-secondary'],
     ], true);
 

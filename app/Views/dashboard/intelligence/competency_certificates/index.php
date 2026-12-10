@@ -8,6 +8,19 @@
         <p class="text-secondary-light mb-0">Direktori sertifikasi keahlian pengadaan barang/jasa resmi yang diakui secara nasional.</p>
     </div>
     <div class="d-flex flex-wrap gap-12">
+        <?php if (! empty($certificates)): ?>
+            <form action="<?= site_url('dashboard/intelligence/sertifikat-kompetensi/hapus-semua') ?>" method="post" class="d-inline">
+                <?= csrf_field() ?>
+                <button type="submit"
+                        class="btn btn-outline-danger-600 radius-8 px-16 py-9 d-inline-flex align-items-center gap-6"
+                        data-confirm="Hapus permanen seluruh <?= count($certificates) ?> data Sertifikat Kompetensi PBJ (data dummy)?"
+                        data-title="Hapus Semua Sertifikat Kompetensi"
+                        data-type="danger"
+                        data-btn-text="Ya, Hapus Semua">
+                    <iconify-icon icon="solar:trash-bin-trash-bold"></iconify-icon> Hapus Semua (<?= count($certificates) ?>)
+                </button>
+            </form>
+        <?php endif; ?>
         <a href="<?= site_url('dashboard/intelligence/sertifikat-kompetensi/tambah') ?>" class="btn btn-primary-600 radius-8 px-16 py-9 d-inline-flex align-items-center gap-6"><iconify-icon icon="solar:add-circle-bold"></iconify-icon> Catat Sertifikat</a>
         <a href="<?= site_url('dashboard/intelligence/jenis-sertifikat-kompetensi') ?>" class="btn btn-outline-primary-600 radius-8 px-16 py-9">
             Standar Jenis Sertifikat
