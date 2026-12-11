@@ -352,11 +352,18 @@
             return Promise.resolve();
         }
         return new Promise(function (resolve, reject) {
+            var fb = cfg.pdfjs_fallback || {};
             if (cfg.pdfjs_css_url && !document.querySelector('link[data-rr-pdfcss]')) {
                 var lnk = document.createElement('link');
                 lnk.rel = 'stylesheet';
                 lnk.href = cfg.pdfjs_css_url;
                 lnk.setAttribute('data-rr-pdfcss', '1');
+                lnk.onerror = function () {
+                    if (fb.css && lnk.href !== fb.css) {
+                        lnk.onerror = null;
+                        lnk.href = fb.css;
+                    }
+                };
                 document.head.appendChild(lnk);
             }
             if (window.pdfjsLib) {
@@ -365,21 +372,32 @@
                 resolve();
                 return;
             }
-            var sc = document.createElement('script');
-            sc.src = cfg.pdfjs_url;
-            sc.onload = function () {
-                if (!window.pdfjsLib) {
-                    reject(new Error('Library PDF.js tidak terinisialisasi.'));
-                    return;
-                }
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = cfg.pdfjs_worker_url;
-                state.pdfLibLoaded = true;
-                resolve();
+            var attachScript = function (srcUrl, workerUrl, allowFallback) {
+                var sc = document.createElement('script');
+                sc.src = srcUrl;
+                sc.onload = function () {
+                    if (!window.pdfjsLib) {
+                        if (allowFallback && fb.js) {
+                            attachScript(fb.js, fb.worker || workerUrl, false);
+                            return;
+                        }
+                        reject(new Error('Library PDF.js tidak terinisialisasi.'));
+                        return;
+                    }
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl || cfg.pdfjs_worker_url;
+                    state.pdfLibLoaded = true;
+                    resolve();
+                };
+                sc.onerror = function () {
+                    if (allowFallback && fb.js && srcUrl !== fb.js) {
+                        attachScript(fb.js, fb.worker || cfg.pdfjs_worker_url, false);
+                        return;
+                    }
+                    reject(new Error('Gagal memuat berkas pembaca PDF interaktif.'));
+                };
+                document.body.appendChild(sc);
             };
-            sc.onerror = function () {
-                reject(new Error('Gagal memuat berkas pembaca PDF interaktif.'));
-            };
-            document.body.appendChild(sc);
+            attachScript(cfg.pdfjs_url, cfg.pdfjs_worker_url, true);
         });
     }
 
