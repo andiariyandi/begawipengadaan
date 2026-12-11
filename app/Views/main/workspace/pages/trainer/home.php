@@ -226,6 +226,14 @@ $trainerRoleLabel = static function (?string $role): string {
                 </div>
                 <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
             </a>
+            <a href="<?= route_to('workspace.regulations') ?>" class="wsh-action-tile">
+                <span class="wsh-action-tile__ico is-navy"><iconify-icon icon="solar:scale-bold-duotone"></iconify-icon></span>
+                <div>
+                    <span class="wsh-action-tile__title">Portal Regulasi PBJ</span>
+                    <span class="wsh-action-tile__sub">DIREL PBJ &amp; SOP internal</span>
+                </div>
+                <iconify-icon icon="solar:alt-arrow-right-linear" class="wsh-action-tile__chev"></iconify-icon>
+            </a>
         </div>
     </div>
 

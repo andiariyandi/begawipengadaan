@@ -21,7 +21,7 @@ class RegulationModel extends Model
         'official_source_url', 'source_checked_at', 'source_http_status',
         'workflow_status', 'legal_status', 'verification_status', 'verified_by', 'verified_at', 'verification_notes',
         'visibility', 'is_featured', 'carousel_enabled', 'carousel_order',
-        'current_version_id', 'consolidated_file_id', 'consolidated_note',
+        'current_version_id', 'consolidated_file_id', 'consolidated_note', 'view_count',
         'cover_file_id', 'cover_image_path',
         'created_by', 'reviewed_by', 'reviewed_at',
         'published_by', 'published_at', 'archived_at',

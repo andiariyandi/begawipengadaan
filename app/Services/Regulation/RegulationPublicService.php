@@ -44,7 +44,8 @@ class RegulationPublicService
         ?string $verifStatus = null,
         bool $includeArchive = true,
         array $visibilities = ['public'],
-        ?string $visibilityFilter = null
+        ?string $visibilityFilter = null,
+        ?int $competencyId = null
     ): array {
         $db      = db_connect();
         $builder = $db->table('regulations r')
@@ -55,7 +56,7 @@ class RegulationPublicService
                       r.summary, r.key_provisions, r.keywords,
                       r.official_source_url, r.legal_status, r.verification_status, r.verified_at,
                       r.workflow_status, r.visibility,
-                      r.cover_file_id, r.cover_image_path, r.consolidated_file_id, r.consolidated_note,
+                      r.cover_file_id, r.cover_image_path, r.consolidated_file_id, r.consolidated_note, r.view_count,
                       r.is_featured, r.carousel_enabled, r.carousel_order,
                       r.published_at, r.published_by, r.created_at,
                       rc.id AS category_id, rc.code AS category_code, rc.name AS category_name,
@@ -63,10 +64,12 @@ class RegulationPublicService
                       rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
                       v.version_number AS current_version_number, v.file_id AS current_file_id,
                       fa.size_bytes AS file_size, fa.extension AS file_ext, fa.mime_type AS file_mime,
+                      fa_cons.size_bytes AS consolidated_file_size, fa_cons.extension AS consolidated_file_ext, fa_cons.mime_type AS consolidated_file_mime,
                       COALESCE(rdc.dl_count, 0) AS download_count', false)
             ->join('regulation_categories rc', 'rc.id = r.category_id', 'left')
             ->join('regulation_versions v', 'v.id = r.current_version_id', 'left')
             ->join('file_assets fa', "fa.id = v.file_id AND fa.deleted_at IS NULL AND fa.lifecycle_status = 'available'", 'left', false)
+            ->join('file_assets fa_cons', "fa_cons.id = r.consolidated_file_id AND fa_cons.deleted_at IS NULL AND fa_cons.lifecycle_status = 'available'", 'left', false)
             ->join('(SELECT regulation_id, COUNT(id) AS dl_count FROM regulation_downloads GROUP BY regulation_id) rdc', 'rdc.regulation_id = r.id', 'left')
             ->where('r.workflow_status', 'published')
             ->whereIn('r.visibility', $visibilities ?: ['public'])
@@ -87,6 +90,7 @@ class RegulationPublicService
                 ->orLike('r.document_code', $keyword)
                 ->orLike('r.subcategory', $keyword)
                 ->orLike('r.summary', $keyword)
+                ->orLike('r.key_provisions', $keyword)
                 ->orLike('r.keywords', $keyword)
                 ->orLike('r.issuer_name', $keyword)
                 ->groupEnd();
@@ -140,10 +144,15 @@ class RegulationPublicService
             $builder->where("EXISTS (SELECT 1 FROM regulation_procurement_stages rps WHERE rps.regulation_id = r.id AND rps.procurement_stage_id = " . (int) $stageId . ")", null, false);
         }
 
+        if ($competencyId !== null && $competencyId > 0) {
+            $builder->where("EXISTS (SELECT 1 FROM regulation_competencies rcomp WHERE rcomp.regulation_id = r.id AND rcomp.competency_id = " . (int) $competencyId . ")", null, false);
+        }
+
         // Sorting: memprioritaskan regulasi unggulan lalu kriteria urut terpilih
         match ($sort) {
             'year_desc' => $builder->orderBy('r.is_featured', 'DESC')->orderBy('r.document_year', 'DESC')->orderBy('r.document_number', 'DESC'),
             'downloads' => $builder->orderBy('download_count', 'DESC')->orderBy('r.published_at', 'DESC'),
+            'views'     => $builder->orderBy('r.view_count', 'DESC')->orderBy('r.published_at', 'DESC'),
             'title'     => $builder->orderBy('r.title', 'ASC'),
             'number'    => $builder->orderBy('r.document_number', 'ASC')->orderBy('r.document_year', 'DESC'),
             default     => $builder
@@ -240,11 +249,15 @@ class RegulationPublicService
         }
         $dlCount = (int) $dlQuery->countAllResults();
 
+        $viewsRow = (clone $base)->selectSum('r.view_count', 'total_views')->get()->getRowArray();
+        $viewSum  = (int) ($viewsRow['total_views'] ?? 0);
+
         $out = [
             'total'            => $totalPublished,
             'categories'       => (clone $this->categories)->where('is_active', 1)->countAllResults(),
             'published'        => $totalPublished,
             'downloaded'       => $dlCount,
+            'total_views'      => $viewSum,
             'active_count'     => $activeCount,
             'amended_count'    => $amendedCount,
             'revoked_count'    => $revokedCount,
@@ -384,7 +397,7 @@ class RegulationPublicService
         return db_connect()->table('regulations r')
             ->select('r.id, r.slug, r.title, r.document_number, r.document_year, r.legal_status,
                       r.issuer_name, r.official_date, r.effective_date, r.summary,
-                      r.cover_file_id, r.cover_image_path, r.consolidated_file_id, r.consolidated_note,
+                      r.cover_file_id, r.cover_image_path, r.consolidated_file_id, r.consolidated_note, r.view_count,
                       r.is_featured, r.carousel_enabled, r.carousel_order,
                       rc.name AS category_name, rc.icon_file_id AS category_cover_file_id, rc.icon_class AS category_icon_class,
                       COALESCE(rdc.dl_count, 0) AS download_count', false)
@@ -673,6 +686,19 @@ class RegulationPublicService
         ];
         $base = date('d', $ts) . ' ' . ($months[(int) date('n', $ts)] ?? date('F', $ts)) . ' ' . date('Y', $ts);
         return $withTime ? $base . ', ' . date('H:i', $ts) : $base;
+    }
+
+    /**
+     * Daftar kompetensi PBJ aktif untuk filter dropdown katalog.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function competenciesActive(): array
+    {
+        return $this->competencies
+            ->where('is_active', 1)
+            ->orderBy('name', 'ASC')
+            ->findAll();
     }
 
     /**

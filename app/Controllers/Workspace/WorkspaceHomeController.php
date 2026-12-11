@@ -214,7 +214,7 @@ class WorkspaceHomeController extends BaseController
                 'url'      => route_to('workspace.regulations'),
                 'icon'     => 'fas fa-balance-scale',
                 'badge'    => 'Referensi PBJ',
-                'roles'    => ['peserta', 'participant', 'trainer', 'instructor', 'admin_regulasi', 'admin_arenabelajar', 'admin_berita', 'admin_event', 'admin_bungarampai', 'administrator', 'super_administrator'],
+                'roles'    => '*',
             ],
             // Executive Admin
             [
@@ -245,7 +245,7 @@ class WorkspaceHomeController extends BaseController
         }
         $matchedNav = [];
         foreach ($navShortcuts as $item) {
-            if (empty(array_intersect($sessionRoles, $item['roles']))) {
+            if ($item['roles'] !== '*' && empty(array_intersect($sessionRoles, (array) $item['roles']))) {
                 continue;
             }
             if ($q !== '') {
@@ -336,10 +336,11 @@ class WorkspaceHomeController extends BaseController
             ];
         }
 
-        // 4. Regulasi PBJ & Dokumen Acuan (Publik + Internal, serta Terbatas untuk Admin/Operator)
+        // 4. Regulasi PBJ & Dokumen Acuan (Publik + Internal, serta Terbatas untuk Admin/Pengelola Regulasi)
         if ($q !== '') {
-            $spotRoles        = array_map(static fn ($r): string => strtolower(trim((string) $r)), (array) session()->get('roles'));
-            $spotVisibilities = ! empty(array_intersect($spotRoles, ['super_administrator', 'administrator', 'admin', 'admin_regulasi', 'operator']))
+            $authSpot         = new \App\Services\Identity\AuthorizationService();
+            $spotRoles        = $authSpot->normalizeRoles();
+            $spotVisibilities = ($authSpot->isFullAdmin($spotRoles) || $authSpot->canAccessWorkspaceModule('regulations', $spotRoles))
                 ? ['public', 'internal', 'restricted']
                 : ['public', 'internal'];
 

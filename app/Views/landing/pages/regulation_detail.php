@@ -87,6 +87,8 @@ $ownerUnit       = (string) (\App\Services\Regulation\RegulationService::OWNER_U
 $appScope        = (string) (\App\Services\Regulation\RegulationService::APPLICATION_SCOPES[$regulation['application_scope'] ?? ''] ?? ($regulation['application_scope'] ?? ''));
 $verNum          = (string) ($regulation['current_version_number'] ?? ($latestVersion['version_number'] ?? '1'));
 $dlCount         = (int) ($regulation['download_count'] ?? 0);
+$viewCount       = (int) ($regulation['view_count'] ?? 0);
+$isUserLoggedIn  = (session()->get('isLoggedIn') === true) && (int) (session()->get('user_id') ?: 0) > 0;
 $officialDate    = $formatDateId($regulation['official_date'] ?? null);
 $promulDate      = $formatDateId($regulation['promulgation_date'] ?? null);
 $effectiveDate   = $formatDateId($regulation['effective_date'] ?? null);
@@ -104,8 +106,19 @@ $isMainPdf       = $hasPrimaryFile && ($fileExt === 'PDF' || $mainMime === 'appl
 $consExt         = $hasConsolidated ? strtoupper((string) (pathinfo((string) $regulation['consolidated_file_path'], PATHINFO_EXTENSION) ?: 'PDF')) : '';
 $consMime        = strtolower((string) ($regulation['consolidated_file_mime'] ?? ''));
 $isConsPdf       = $hasConsolidated && ($consExt === 'PDF' || $consMime === 'application/pdf');
-$isPdf           = $isMainPdf || (! $hasPrimaryFile && $isConsPdf);
+$isPdf           = $isMainPdf || $isConsPdf;
 $activeExt       = $hasPrimaryFile ? $fileExt : $consExt;
+$readerToolbarExt  = $isMainPdf ? $fileExt : ($isConsPdf ? $consExt : $activeExt);
+$readerToolbarSize = ($isMainPdf || (! $isConsPdf && $rawBytes > 0))
+    ? ($rawBytes > 0 ? number_format($rawBytes / 1024, 0) . ' KB' : $fileSize)
+    : ($consBytes > 0 ? number_format($consBytes / 1024, 0) . ' KB' : $fileSize);
+$readerToolbarName = $isMainPdf
+    ? (string) ($regulation['current_file_name'] ?? ($latestVersion['original_name'] ?? $docNumber . '.pdf'))
+    : ($isConsPdf
+        ? (string) ($regulation['consolidated_file_name'] ?? ($docNumber . '-konsolidasi.pdf'))
+        : ($hasPrimaryFile
+            ? (string) ($regulation['current_file_name'] ?? ($latestVersion['original_name'] ?? $docNumber . '.' . strtolower($fileExt)))
+            : (string) ($regulation['consolidated_file_name'] ?? ($docNumber . '-konsolidasi.' . strtolower($consExt ?: 'pdf')))));
 $fileName        = $hasPrimaryFile
     ? (string) ($regulation['current_file_name'] ?? ($latestVersion['original_name'] ?? $docNumber . '.' . strtolower($fileExt)))
     : (string) ($regulation['consolidated_file_name'] ?? ($docNumber . '-konsolidasi.' . strtolower($consExt ?: 'pdf')));
@@ -113,6 +126,8 @@ $downloadUrl     = site_url('regulasi/' . $regSlug . '/unduh') . (! $hasPrimaryF
 $previewUrl      = site_url('regulasi/' . $regSlug . '/preview') . (! $hasPrimaryFile && $hasConsolidated ? '?file=consolidated' : '');
 $consPreviewUrl  = site_url('regulasi/' . $regSlug . '/preview?file=consolidated');
 $consDownloadUrl = site_url('regulasi/' . $regSlug . '/unduh?file=consolidated');
+$readerPdfSrc    = ($hasPrimaryFile && $isMainPdf) ? $previewUrl : ($isConsPdf ? $consPreviewUrl : $previewUrl);
+$readerDlSrc     = ($hasPrimaryFile && $isMainPdf) ? $downloadUrl : ($isConsPdf ? $consDownloadUrl : $downloadUrl);
 $safeSourceUrl   = \App\Services\Regulation\RegulationService::isSafeExternalUrl($regulation['official_source_url'] ?? null)
     ? (string) $regulation['official_source_url']
     : '';
@@ -218,13 +233,30 @@ foreach ($categories as $cIt) {
             </div>
         <?php endif; ?>
 
+        <?php if (! empty($autoOpenInteractive) && ! $isPdf): ?>
+            <div class="alert alert-info border-0 border-start border-4 border-info rounded-3 shadow-sm mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+                <div class="d-flex align-items-start gap-2">
+                    <i class="fas fa-info-circle text-info-emphasis mt-1"></i>
+                    <div>
+                        <div class="fw-bold text-dark">Mode Buku Interaktif Belum Tersedia untuk Berkas <?= esc($activeExt ?: 'Non-PDF') ?></div>
+                        <div class="small text-secondary">Dokumen regulasi ini tersedia dalam format <?= esc($activeExt ?: 'DOKUMEN') ?> (non-PDF). Anda dapat mengunduh naskah aslinya secara langsung.</div>
+                    </div>
+                </div>
+                <?php if ($hasFile): ?>
+                    <a href="<?= esc($downloadUrl, 'attr') ?>" rel="nofollow" class="reg-btn reg-btn--primary reg-btn--sm">
+                        <i class="fas fa-download"></i> Unduh <?= esc($activeExt ?: 'Dokumen') ?>
+                    </a>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+
         <!-- COMPACT APP-STYLE FOLIO CARD (Clean Mobile App Header Card) -->
         <div class="evt-stage reg-stage <?= $stageToneCls ?> mb-3">
             <div class="row g-0 align-items-stretch">
                 <?php if ($resolvedCover): ?>
                     <div class="col-lg-5 evt-stage__mediacol evt-stage__mediacol--rich reg-stage__mediawrap">
                         <div class="evt-stage__media">
-                            <img src="<?= esc($resolvedCover, 'attr') ?>" alt="<?= esc($docNumber) ?>" loading="eager">
+                            <img src="<?= esc($resolvedCover, 'attr') ?>" alt="<?= esc($docNumber . ' — ' . $catName) ?>" width="800" height="450" loading="eager">
                         </div>
                     </div>
                 <?php endif; ?>
@@ -245,6 +277,8 @@ foreach ($categories as $cIt) {
                             <span class="sep d-none d-sm-inline">&middot;</span>
                             <span class="text-success fw-bold d-none d-sm-inline"><i class="fas fa-shield-alt me-1"></i>Terverifikasi</span>
                         <?php endif; ?>
+                        <span class="sep d-none d-sm-inline">&middot;</span>
+                        <span class="text-muted d-none d-sm-inline"><?= number_format($viewCount) ?>x dilihat</span>
                         <span class="sep d-none d-sm-inline">&middot;</span>
                         <span class="text-muted d-none d-sm-inline"><?= number_format($dlCount) ?>x unduh</span>
                     </div>
@@ -289,7 +323,7 @@ foreach ($categories as $cIt) {
                             <?php if ($hasFile): ?>
                                 <div class="d-grid gap-2">
                                     <div class="reg-action-duo reg-action-duo--even">
-                                        <a href="<?= esc($downloadUrl, 'attr') ?>" class="reg-btn reg-btn--primary">
+                                        <a href="<?= esc($downloadUrl, 'attr') ?>" rel="nofollow" class="reg-btn reg-btn--primary">
                                             <i class="fas fa-download"></i>
                                             <span>Unduh (<?= esc($fileSize) ?>)</span>
                                         </a>
@@ -298,7 +332,13 @@ foreach ($categories as $cIt) {
                                             <span><?= $isPdf ? 'Baca PDF' : 'Info ' . esc($activeExt) ?></span>
                                         </button>
                                     </div>
-                                    <div class="reg-action-row justify-content-between">
+                                    <?php if ($isPdf): ?>
+                                        <button type="button" class="reg-btn reg-btn--primary reg-btn--full" style="background: linear-gradient(135deg, #082f5c 0%, #0c5aa6 100%); border-color: #082f5c;" onclick="openInteractiveRegReader()">
+                                            <i class="fas fa-book-reader text-warning"></i>
+                                            <span>Lihat Mode Interaktif<?= ! $isUserLoggedIn ? ' (Login)' : '' ?></span>
+                                        </button>
+                                    <?php endif; ?>
+                                    <div class="reg-action-row flex-wrap justify-content-between gap-2">
                                         <div class="d-flex align-items-center gap-2">
                                             <a href="<?= esc($previewUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--neutral reg-btn--sm">
                                                 <i class="fas fa-external-link-alt"></i>
@@ -361,12 +401,17 @@ foreach ($categories as $cIt) {
                 <div class="p-3 border-top bg-light reg-cover-actions d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div class="reg-action-row flex-wrap">
                         <?php if ($hasFile): ?>
-                            <a href="<?= esc($downloadUrl, 'attr') ?>" class="reg-btn reg-btn--primary">
+                            <a href="<?= esc($downloadUrl, 'attr') ?>" rel="nofollow" class="reg-btn reg-btn--primary">
                                 <i class="fas fa-download"></i> Unduh <?= esc($activeExt) ?> (<?= esc($fileSize) ?>)
                             </a>
                             <button type="button" class="reg-btn reg-btn--soft" onclick="openInlinePdfTab()">
                                 <i class="fas <?= $isPdf ? 'fa-book-open' : 'fa-file-alt' ?>"></i> <?= $isPdf ? 'Baca PDF' : 'Info ' . esc($activeExt) ?>
                             </button>
+                            <?php if ($isPdf): ?>
+                                <button type="button" class="reg-btn reg-btn--primary" style="background: linear-gradient(135deg, #082f5c 0%, #0c5aa6 100%); border-color: #082f5c;" onclick="openInteractiveRegReader()">
+                                    <i class="fas fa-book-reader text-warning"></i> Lihat Mode Interaktif<?= ! $isUserLoggedIn ? ' (Login)' : '' ?>
+                                </button>
+                            <?php endif; ?>
                             <a href="<?= esc($previewUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--neutral">
                                 <i class="fas fa-external-link-alt"></i> Tab Baru
                             </a>
@@ -455,10 +500,10 @@ foreach ($categories as $cIt) {
                                     <div class="small text-muted"><?= esc((string) ($regulation['consolidated_note'] ?: 'Salinan kerja konsolidasi tersedia untuk kemudahan telaah.')) ?></div>
                                 </div>
                                 <div class="d-flex flex-wrap gap-1">
-                                    <a href="<?= esc($previewUrl . '?file=consolidated', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--soft reg-btn--sm">
+                                    <a href="<?= esc($consPreviewUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--soft reg-btn--sm">
                                         <i class="fas fa-eye"></i><span>Pratinjau</span>
                                     </a>
-                                    <a href="<?= esc($downloadUrl . '?file=consolidated', 'attr') ?>" class="reg-btn reg-btn--primary reg-btn--sm">
+                                    <a href="<?= esc($consDownloadUrl, 'attr') ?>" rel="nofollow" class="reg-btn reg-btn--primary reg-btn--sm">
                                         <i class="fas fa-download"></i><span>Unduh</span>
                                     </a>
                                 </div>
@@ -532,31 +577,34 @@ foreach ($categories as $cIt) {
                                 <div class="d-flex align-items-center gap-2 min-w-0">
                                     <i class="fas fa-file-pdf text-danger fs-5 flex-shrink-0"></i>
                                     <div class="min-w-0">
-                                        <div class="fw-bold text-dark text-truncate" style="font-size: 13px;"><?= esc($fileName) ?></div>
-                                        <div class="text-muted" style="font-size: 11px;">Format <?= esc($activeExt) ?> &middot; <?= esc($fileSize) ?> &middot; v<?= esc($verNum) ?></div>
+                                        <div class="fw-bold text-dark text-truncate" style="font-size: 13px;"><?= esc($readerToolbarName) ?></div>
+                                        <div class="text-muted" style="font-size: 11px;">Format <?= esc($readerToolbarExt) ?> &middot; <?= esc($readerToolbarSize) ?> &middot; v<?= esc($verNum) ?></div>
                                     </div>
                                 </div>
                                 <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
                                     <?php if ($hasPrimaryFile && $hasConsolidated && $isMainPdf && $isConsPdf): ?>
-                                        <div class="btn-group btn-group-sm" role="group" aria-label="Pilih naskah">
-                                            <button type="button" class="btn btn-primary" id="regBtnSwitchMain" onclick="switchPubPdfSource(<?= json_encode($previewUrl . '#toolbar=1&navpanes=0') ?>, true)">Asli</button>
-                                            <button type="button" class="btn btn-outline-primary" id="regBtnSwitchCons" onclick="switchPubPdfSource(<?= json_encode($consPreviewUrl . '#toolbar=1&navpanes=0') ?>, false)">Konsolidasi</button>
+                                        <div class="btn-group btn-group-sm reg-pdf-source-switch" role="group" aria-label="Pilih naskah">
+                                            <button type="button" class="btn btn-primary" id="regBtnSwitchMain" onclick="switchPubPdfSource(<?= json_encode($previewUrl) ?>, <?= json_encode($downloadUrl) ?>, true)">Asli</button>
+                                            <button type="button" class="btn btn-outline-primary" id="regBtnSwitchCons" onclick="switchPubPdfSource(<?= json_encode($consPreviewUrl) ?>, <?= json_encode($consDownloadUrl) ?>, false)">Konsolidasi</button>
                                         </div>
                                     <?php endif; ?>
-                                    <a href="<?= esc($previewUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--soft reg-btn--sm">
+                                    <?php if ($isPdf): ?>
+                                        <button type="button" class="reg-btn reg-btn--primary reg-btn--sm" style="background: linear-gradient(135deg, #082f5c 0%, #0c5aa6 100%); border-color: #082f5c;" onclick="openInteractiveRegReader()">
+                                            <i class="fas fa-book-reader text-warning"></i> Mode Interaktif
+                                        </button>
+                                    <?php endif; ?>
+                                    <a href="<?= esc($readerPdfSrc, 'attr') ?>" id="regPdfFullBtn" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--soft reg-btn--sm">
                                         <i class="fas fa-external-link-alt"></i> Layar Penuh
                                     </a>
-                                    <a href="<?= esc($downloadUrl, 'attr') ?>" class="reg-btn reg-btn--primary reg-btn--sm">
+                                    <a href="<?= esc($readerDlSrc, 'attr') ?>" id="regPdfDlBtn" rel="nofollow" class="reg-btn reg-btn--primary reg-btn--sm">
                                         <i class="fas fa-download"></i> Unduh
                                     </a>
                                 </div>
                             </div>
-                            <?php if ($isPdf):
-                                $readerPdfSrc = ($hasPrimaryFile && $isMainPdf) ? $previewUrl : $consPreviewUrl;
-                            ?>
+                            <?php if ($isPdf): ?>
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 p-2 rounded-3 bg-light border d-md-none">
                                     <span class="small text-muted">Jika PDF tidak tampil di ponsel:</span>
-                                    <a href="<?= esc($readerPdfSrc, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="min-height: 40px; display: inline-flex; align-items: center;">
+                                    <a href="<?= esc($readerPdfSrc, 'attr') ?>" id="regPdfMobFullBtn" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary rounded-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">
                                         <i class="fas fa-external-link-alt me-1"></i>Buka PDF Penuh
                                     </a>
                                 </div>
@@ -722,10 +770,10 @@ foreach ($categories as $cIt) {
                                                 <td class="text-end text-nowrap">
                                                     <?php if ($verHasFile): ?>
                                                         <div class="d-inline-flex gap-1">
-                                                            <a href="<?= esc($previewUrl . '?version_id=' . (int) ($ver['id'] ?? 0), 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--neutral reg-btn--sm" title="Pratinjau Versi">
+                                                            <a href="<?= esc(site_url('regulasi/' . $regSlug . '/preview?version_id=' . (int) ($ver['id'] ?? 0)), 'attr') ?>" target="_blank" rel="noopener noreferrer" class="reg-btn reg-btn--neutral reg-btn--sm" title="Pratinjau Versi">
                                                                 <i class="fas fa-eye"></i>
                                                             </a>
-                                                            <a href="<?= esc($downloadUrl . '?version_id=' . (int) ($ver['id'] ?? 0), 'attr') ?>" class="reg-btn reg-btn--soft reg-btn--sm">
+                                                            <a href="<?= esc(site_url('regulasi/' . $regSlug . '/unduh?version_id=' . (int) ($ver['id'] ?? 0)), 'attr') ?>" rel="nofollow" class="reg-btn reg-btn--soft reg-btn--sm">
                                                                 <i class="fas fa-download"></i>
                                                                 <span><?= $isCurrent ? 'Unduh' : 'Arsip' ?></span>
                                                             </a>
@@ -771,9 +819,10 @@ foreach ($categories as $cIt) {
                             </h3>
                             <div class="d-flex flex-wrap gap-2">
                                 <?php foreach ($competencies as $comp): ?>
-                                    <span class="evt-d-pill evt-d-pill--blue">
-                                        <strong><?= esc($comp['key'] ?? '') ?></strong> &middot; <?= esc($comp['name'] ?? '') ?>
-                                    </span>
+                                    <a href="<?= site_url('regulasi?competency_id=' . (int) ($comp['id'] ?? 0)) ?>" class="reg-stage-chip">
+                                        <i class="fas fa-user-graduate text-success"></i>
+                                        <span><strong><?= esc($comp['key'] ?? '') ?></strong> &middot; <?= esc($comp['name'] ?? '') ?></span>
+                                    </a>
                                 <?php endforeach; ?>
                             </div>
                         <?php endif; ?>
@@ -816,6 +865,7 @@ foreach ($categories as $cIt) {
                         <div class="reg-meta-row"><span>Status</span><span class="evt-d-pill <?= $statusPillCls ?>"><?= esc($statusLabel) ?></span></div>
                         <div class="reg-meta-row"><span>Verifikasi</span><strong><?= esc($verStatusLbl) ?></strong></div>
                         <div class="reg-meta-row"><span>Versi / Unduh</span><strong>v<?= esc($verNum) ?> &middot; <?= number_format($dlCount) ?>x</strong></div>
+                        <div class="reg-meta-row"><span>Total Dilihat</span><strong><?= number_format($viewCount) ?>x dilihat</strong></div>
                     </div>
                 </div>
 
@@ -858,9 +908,23 @@ foreach ($categories as $cIt) {
                             <div class="evt-d-orgcard__name">Helpdesk Biro PBJ Lampung</div>
                         </div>
                     </div>
+                    <?php
+                    $hdEmail = (string) setting('organization.email', 'biropbj@lampungprov.go.id');
+                    $hdPhone = (string) setting('helpdesk.wa_phone', '+62 851-1777-9783');
+                    $hdWaDigits = preg_replace('/[^0-9]/', '', $hdPhone);
+                    if (str_starts_with($hdWaDigits, '0')) {
+                        $hdWaDigits = '62' . substr($hdWaDigits, 1);
+                    }
+                    ?>
                     <div class="text-xs text-slate-600 mb-3 d-grid gap-1">
-                        <div><i class="far fa-envelope me-1 text-primary"></i> <?= esc((string) setting('organization.email', 'biropbj@lampungprov.go.id')) ?></div>
-                        <div><i class="fas fa-phone me-1 text-success"></i> <?= esc((string) setting('helpdesk.wa_phone', '+62 851-1777-9783')) ?></div>
+                        <div>
+                            <i class="far fa-envelope me-1 text-primary"></i>
+                            <a href="mailto:<?= esc($hdEmail, 'attr') ?>" class="text-slate-600 text-decoration-none"><?= esc($hdEmail) ?></a>
+                        </div>
+                        <div>
+                            <i class="fas fa-phone me-1 text-success"></i>
+                            <a href="<?= $hdWaDigits !== '' ? esc('https://wa.me/' . $hdWaDigits, 'attr') : esc('tel:' . preg_replace('/\s+/', '', $hdPhone), 'attr') ?>" target="_blank" rel="noopener noreferrer" class="text-slate-600 text-decoration-none"><?= esc($hdPhone) ?></a>
+                        </div>
                     </div>
                     <div class="d-grid gap-2">
                         <a href="<?= site_url('arena-belajar') ?>" class="reg-btn reg-btn--neutral reg-btn--sm reg-btn--full">
@@ -886,7 +950,7 @@ foreach ($categories as $cIt) {
                         Lihat Semua <i class="fas fa-arrow-right"></i>
                     </a>
                 </div>
-                <div class="row g-3">
+                <div class="row g-3 evt-related-mob-scroll">
                     <?php foreach (array_slice($related, 0, 3) as $rel):
                         $relCatCoverId = (int) ($rel['category_cover_file_id'] ?? 0);
                         $relCover = $relCatCoverId > 0
@@ -905,7 +969,7 @@ foreach ($categories as $cIt) {
                             <a href="<?= site_url('regulasi/' . ($rel['slug'] ?? '')) ?>" class="evt-d-relposter">
                                 <div class="evt-d-relposter__media">
                                     <?php if ($relCover): ?>
-                                        <img src="<?= esc($relCover, 'attr') ?>" alt="<?= esc($rel['document_number'] ?? '') ?>" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                        <img src="<?= esc($relCover, 'attr') ?>" alt="<?= esc(($rel['document_number'] ?? '') . ' — ' . $relCat) ?>" width="800" height="450" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
                                         <div class="evt-d-relposter__ph" style="display: none;">
                                             <i class="fas fa-balance-scale"></i>
                                             <span><?= esc($relCat) ?></span>
@@ -934,22 +998,6 @@ foreach ($categories as $cIt) {
                     <?php endforeach; ?>
                 </div>
             </div>
-        <?php elseif ($legalStatus === 'amended' || $legalStatus === 'diubah'): ?>
-            <div class="alert alert-warning border-0 border-start border-4 border-warning rounded-3 shadow-sm mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
-                <div class="d-flex align-items-start gap-2">
-                    <i class="fas fa-history text-warning-emphasis mt-1"></i>
-                    <div>
-                        <div class="fw-bold text-dark">Dokumen Ini Mengalami Perubahan</div>
-                        <div class="small text-secondary">Sebagian ketentuan dalam regulasi ini telah diubah. Silakan periksa naskah perubahannya atau gunakan salinan konsolidasi jika tersedia.</div>
-                    </div>
-                </div>
-                <?php if (! empty($amendingRel['related_slug'])): ?>
-                    <a href="<?= site_url('regulasi/' . $amendingRel['related_slug']) ?>" class="reg-btn reg-btn--soft reg-btn--sm">
-                        <span>Lihat Perubahan: <?= esc($amendingRel['related_document_number'] ?? 'Regulasi') ?></span>
-                        <i class="fas fa-arrow-right"></i>
-                    </a>
-                <?php endif; ?>
-            </div>
         <?php endif; ?>
 
     </div>
@@ -960,7 +1008,7 @@ if ($hasFile && $isPdf) {
     $GLOBALS['bp_mob_slot5'] = [
         'label'   => 'Baca PDF',
         'icon'    => 'fas fa-book-open',
-        'url'     => $previewUrl,
+        'url'     => $readerPdfSrc,
         'target'  => '_blank',
         'variant' => 'cta',
     ];
@@ -987,18 +1035,66 @@ if ($hasFile && $isPdf) {
         'variant' => 'cta',
     ];
 }
+$ldSummary = trim(strip_tags((string) ($regulation['summary'] ?? '')));
+if ($ldSummary === '') {
+    $ldSummary = $docNumber . ' tentang ' . $docTitle . ' — ' . $catName . ' (' . $statusLabel . ').';
+}
+$legalForceSchema = $isHistoric
+    ? 'https://schema.org/NotInForce'
+    : (in_array($legalStatus, ['amended', 'diubah'], true) ? 'https://schema.org/PartiallyInForce' : 'https://schema.org/InForce');
 $legislationLd = [
-    '@context'           => 'https://schema.org',
-    '@type'              => 'Legislation',
-    'name'               => $docTitle,
+    '@context'              => 'https://schema.org',
+    '@type'                 => 'Legislation',
+    'name'                  => $docTitle,
     'legislationIdentifier' => $docNumber,
-    'datePublished'      => ! empty($regulation['official_date']) ? date('Y-m-d', strtotime((string) $regulation['official_date'])) : $docYear . '-01-01',
-    'legislationPassedBy' => ['@type' => 'GovernmentOrganization', 'name' => $issuerName],
-    'url'                => $shareUrl,
-    'inLanguage'         => 'id',
+    'description'           => mb_strimwidth($ldSummary, 0, 260, '...'),
+    'legislationType'       => $docTypeLbl !== '' ? $docTypeLbl : $catName,
+    'legislationLegalForce' => $legalForceSchema,
+    'datePublished'         => ! empty($regulation['official_date']) ? date('Y-m-d', strtotime((string) $regulation['official_date'])) : $docYear . '-01-01',
+    'dateModified'          => ! empty($regulation['updated_at']) ? date('c', strtotime((string) $regulation['updated_at'])) : (! empty($regulation['official_date']) ? date('c', strtotime((string) $regulation['official_date'])) : null),
+    'legislationPassedBy'   => ['@type' => 'GovernmentOrganization', 'name' => $issuerName],
+    'url'                   => $shareUrl,
+    'inLanguage'            => 'id',
+];
+if ($resolvedCover) {
+    $legislationLd['image'] = $resolvedCover;
+}
+if ($hasFile) {
+    $legislationLd['encoding'] = [
+        '@type'          => 'MediaObject',
+        'contentUrl'     => $downloadUrl,
+        'encodingFormat' => $isPdf ? 'application/pdf' : ($mainMime ?: 'application/octet-stream'),
+    ];
+}
+$detailBreadcrumbLd = [
+    '@context'        => 'https://schema.org',
+    '@type'           => 'BreadcrumbList',
+    'itemListElement' => array_values(array_filter([
+        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => site_url('/')],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => 'DIREL PBJ', 'item' => site_url('regulasi')],
+        $catName !== '' && $catSlug !== ''
+            ? ['@type' => 'ListItem', 'position' => 3, 'name' => $catName, 'item' => site_url('regulasi/kategori/' . $catSlug)]
+            : null,
+        ['@type' => 'ListItem', 'position' => ($catName !== '' && $catSlug !== '') ? 4 : 3, 'name' => $docNumber, 'item' => $shareUrl],
+    ])),
 ];
 ?>
-<script type="application/ld+json"><?= json_encode($legislationLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/ld+json"><?= json_encode(array_filter($legislationLd, static fn ($v) => $v !== null && $v !== ''), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
+<script type="application/ld+json"><?= json_encode($detailBreadcrumbLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
+
+<?= view('landing/components/regulation_interactive_reader', [
+    'regulation'          => $regulation,
+    'hasMainPdf'          => $isMainPdf,
+    'hasConsPdf'          => $isConsPdf,
+    'mainPreviewUrl'      => site_url('regulasi/' . $regSlug . '/preview'),
+    'consPreviewUrl'      => $consPreviewUrl,
+    'mainDownloadUrl'     => site_url('regulasi/' . $regSlug . '/unduh'),
+    'consDownloadUrl'     => $consDownloadUrl,
+    'statusLabel'         => $statusLabel,
+    'context'             => 'landing',
+    'isBookmarked'        => $isBookmarked ?? false,
+    'autoOpenInteractive' => ! empty($autoOpenInteractive),
+]) ?>
 
 <?= $this->endSection() ?>
 
@@ -1015,12 +1111,19 @@ $legislationLd = [
         }
     }
 
-    function switchPubPdfSource(src, isMain) {
+    function switchPubPdfSource(previewUrl, downloadUrl, isMain) {
+        var iframeUrl = previewUrl ? previewUrl + '#toolbar=1&navpanes=0' : '';
         var frame = document.getElementById('regPdfFrame');
-        if (frame) {
-            frame.setAttribute('data-src', src);
-            frame.setAttribute('src', src);
+        if (frame && iframeUrl) {
+            frame.setAttribute('data-src', iframeUrl);
+            frame.setAttribute('src', iframeUrl);
         }
+        var fullBtn = document.getElementById('regPdfFullBtn');
+        var mobFullBtn = document.getElementById('regPdfMobFullBtn');
+        var dlBtn = document.getElementById('regPdfDlBtn');
+        if (fullBtn && previewUrl) fullBtn.setAttribute('href', previewUrl);
+        if (mobFullBtn && previewUrl) mobFullBtn.setAttribute('href', previewUrl);
+        if (dlBtn && downloadUrl) dlBtn.setAttribute('href', downloadUrl);
         var btnMain = document.getElementById('regBtnSwitchMain');
         var btnCons = document.getElementById('regBtnSwitchCons');
         if (btnMain && btnCons) {

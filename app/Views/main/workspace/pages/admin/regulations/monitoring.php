@@ -135,7 +135,7 @@ $currentItems = $queueMeta[$activeQueue]['items'] ?? [];
             <input id="monKeyword" type="search" name="keyword" maxlength="100" class="form-control form-control-sm ws-ev-touch-input" placeholder="Nomor / Judul...">
         </div>
 
-        <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2">
+        <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2 ws-reg-mob-actions">
             <button type="submit" name="format" value="xlsx" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold">
                 <i class="fas fa-file-excel me-1"></i>Unduh Excel (.xlsx)
             </button>
@@ -244,18 +244,23 @@ $currentItems = $queueMeta[$activeQueue]['items'] ?? [];
                                     </button>
                                 </form>
                             <?php elseif ($activeQueue === 'needs_relation'): ?>
-                                <form action="<?= route_to('workspace.admin.regulations.quick-update', $rid) ?>" method="post" class="d-inline">
-                                    <?= csrf_field() ?>
-                                    <input type="hidden" name="legal_status" value="<?= esc((string) ($row['legal_status'] ?? 'revoked'), 'attr') ?>">
-                                    <input type="hidden" name="visibility" value="<?= esc((string) ($row['visibility'] ?? 'public'), 'attr') ?>">
-                                    <input type="hidden" name="workflow_status" value="<?= esc((string) ($row['workflow_status'] ?? 'published'), 'attr') ?>">
-                                    <input type="hidden" name="move_to_archive" value="1">
-                                    <button type="submit" class="btn btn-sm btn-outline-secondary rounded-2" title="Pindahkan ke Kategori 09 (Arsip)"
-                                            data-confirm="Pindahkan &quot;<?= esc($row['document_number'], 'attr') ?>&quot; ke Kategori 09 (Arsip Historis)?"
-                                            data-title="Arsipkan ke Kategori 09" data-type="warning" data-btn-text="Pindahkan">
-                                        <i class="fas fa-archive"></i>
-                                    </button>
-                                </form>
+                                <a href="<?= route_to('workspace.admin.regulations.detail', $rid) . '?tab=relasi' ?>" class="btn btn-sm btn-outline-primary rounded-2" title="Atur Relasi Silsilah Hukum">
+                                    <i class="fas fa-project-diagram"></i>
+                                </a>
+                                <?php if ((string) ($row['category_code'] ?? '') !== '09'): ?>
+                                    <form action="<?= route_to('workspace.admin.regulations.quick-update', $rid) ?>" method="post" class="d-inline">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="legal_status" value="<?= esc((string) ($row['legal_status'] ?? 'revoked'), 'attr') ?>">
+                                        <input type="hidden" name="visibility" value="<?= esc((string) ($row['visibility'] ?? 'public'), 'attr') ?>">
+                                        <input type="hidden" name="workflow_status" value="<?= esc((string) ($row['workflow_status'] ?? 'published'), 'attr') ?>">
+                                        <input type="hidden" name="move_to_archive" value="1">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary rounded-2" title="Pindahkan ke Kategori 09 (Arsip)"
+                                                data-confirm="Pindahkan &quot;<?= esc($row['document_number'], 'attr') ?>&quot; ke Kategori 09 (Arsip Historis)?"
+                                                data-title="Arsipkan ke Kategori 09" data-type="warning" data-btn-text="Pindahkan">
+                                            <i class="fas fa-archive"></i>
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
                             <?php endif; ?>
                         </td>
                     </tr>

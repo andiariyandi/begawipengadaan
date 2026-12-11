@@ -4,21 +4,38 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title><?= esc($pageTitle ?? $title ?? 'BegawiPengadaan') ?></title>
+    <?php
+    $resolvedSeoTitle = (string) ($seoTitle ?? $title ?? $pageTitle ?? 'BegawiPengadaan');
+    $resolvedDesc     = (string) ($metaDescription ?? 'BegawiPengadaan - Platform informasi, regulasi PBJ, pembelajaran, dan pengadaan barang/jasa Pemerintah Provinsi Lampung.');
+    $resolvedKeywords = (string) ($metaKeywords ?? 'BegawiPengadaan, DIREL PBJ, Regulasi PBJ, Pengadaan Barang dan Jasa, Biro PBJ, Provinsi Lampung');
+    $resolvedCanon    = (string) ($canonicalUrl ?? current_url());
+    $resolvedOgUrl    = (string) ($ogUrl ?? $resolvedCanon);
+    $resolvedOgType   = (string) ($ogType ?? 'website');
+    $resolvedOgImage  = (string) ($ogImage ?? base_url('assets/main/images/backgrounds/slider-1-1.png'));
+    $resolvedRobots   = (string) ($metaRobots ?? 'index, follow');
+    ?>
+    <title><?= esc($resolvedSeoTitle) ?></title>
 
     <link rel="apple-touch-icon" sizes="180x180" href="<?= base_url('assets/main/images/favicons/apple-touch-icon.png') ?>" />
     <link rel="icon" type="image/png" sizes="32x32" href="<?= base_url('assets/main/images/favicons/favicon-32x32.png') ?>" />
     <link rel="icon" type="image/png" sizes="16x16" href="<?= base_url('assets/main/images/favicons/favicon-16x16.png') ?>" />
     <link rel="manifest" href="<?= base_url('assets/main/images/favicons/site.webmanifest') ?>" />
-    <meta name="description" content="<?= esc($metaDescription ?? 'BegawiPengadaan - Platform informasi, pembelajaran, dan pengadaan barang/jasa Pemerintah Provinsi Lampung.') ?>" />
-    <meta name="keywords" content="<?= esc($metaKeywords ?? 'BegawiPengadaan, PBJ, pengadaan barang jasa, Provinsi Lampung') ?>" />
-    <link rel="canonical" href="<?= esc($canonicalUrl ?? current_url()) ?>" />
-    <meta property="og:type" content="website" />
+    <meta name="description" content="<?= esc($resolvedDesc) ?>" />
+    <meta name="keywords" content="<?= esc($resolvedKeywords) ?>" />
+    <meta name="robots" content="<?= esc($resolvedRobots) ?>" />
+    <link rel="canonical" href="<?= esc($resolvedCanon) ?>" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:type" content="<?= esc($resolvedOgType) ?>" />
     <meta property="og:site_name" content="BegawiPengadaan Provinsi Lampung" />
-    <meta property="og:title" content="<?= esc($pageTitle ?? $title ?? 'BegawiPengadaan') ?>" />
-    <meta property="og:description" content="<?= esc($metaDescription ?? 'BegawiPengadaan - Platform informasi, pembelajaran, dan pengadaan barang/jasa Pemerintah Provinsi Lampung.') ?>" />
-    <meta property="og:url" content="<?= esc(current_url()) ?>" />
-    <meta property="og:image" content="<?= esc($ogImage ?? base_url('assets/main/images/backgrounds/slider-1-1.png')) ?>" />
+    <meta property="og:title" content="<?= esc($resolvedSeoTitle) ?>" />
+    <meta property="og:description" content="<?= esc($resolvedDesc) ?>" />
+    <meta property="og:url" content="<?= esc($resolvedOgUrl) ?>" />
+    <meta property="og:image" content="<?= esc($resolvedOgImage) ?>" />
+    <meta property="og:image:alt" content="<?= esc($ogImageAlt ?? $resolvedSeoTitle) ?>" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<?= esc($resolvedSeoTitle) ?>" />
+    <meta name="twitter:description" content="<?= esc($resolvedDesc) ?>" />
+    <meta name="twitter:image" content="<?= esc($resolvedOgImage) ?>" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -19,7 +19,7 @@ class RegulationVersionModel extends Model
     {
         return $this->select('regulation_versions.*, users.username AS uploader_name,
                               fa.original_name AS file_original_name, fa.size_bytes AS file_size,
-                              fa.extension AS file_ext, fa.mime_type AS file_mime')
+                              fa.path AS file_path, fa.extension AS file_ext, fa.mime_type AS file_mime')
             ->join('users', 'users.id = regulation_versions.uploaded_by', 'left')
             ->join('file_assets fa', 'fa.id = regulation_versions.file_id AND fa.deleted_at IS NULL', 'left', false)
             ->where('regulation_id', $regulationId)

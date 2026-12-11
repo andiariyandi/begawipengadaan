@@ -6,6 +6,7 @@ use CodeIgniter\Router\RouteCollection;
 
 $routes->group('', ['namespace' => 'App\Controllers\Landing'], static function ($routes) {
     $routes->get('/', 'HomeController::index', ['as' => 'public.home']);
+    $routes->get('sitemap.xml', 'SeoController::sitemap', ['as' => 'public.sitemap']);
     $routes->get('file/(:segment)', 'FileController::show/$1', ['as' => 'public.file.show']);
     $routes->get('tentang', 'HomeController::about', ['as' => 'public.about']);
     $routes->get('kontak', 'HomeController::contact', ['as' => 'public.contact']);
@@ -47,7 +48,13 @@ $routes->group('', ['namespace' => 'App\Controllers\Landing'], static function (
 
     $routes->group('regulasi', static function ($routes) {
         $routes->get('/', 'RegulationPublicController::index', ['as' => 'public.regulations.index']);
+        $routes->get('reader/catalog', 'RegulationPublicController::readerCatalog', ['as' => 'public.regulations.reader.catalog']);
         $routes->get('kategori/(:segment)', 'RegulationPublicController::category/$1', ['as' => 'public.regulations.category']);
+        $routes->get('(:segment)/mode-interaktif', 'RegulationPublicController::interactiveGate/$1', ['as' => 'public.regulations.interactive']);
+        $routes->get('(:segment)/reader/state', 'RegulationPublicController::readerState/$1', ['as' => 'public.regulations.reader.state']);
+        $routes->post('(:segment)/reader/notes', 'RegulationPublicController::saveReaderNote/$1', ['as' => 'public.regulations.reader.notes.save']);
+        $routes->post('(:segment)/reader/notes/(:num)/hapus', 'RegulationPublicController::deleteReaderNote/$1/$2', ['as' => 'public.regulations.reader.notes.delete']);
+        $routes->post('(:segment)/reader/progress', 'RegulationPublicController::saveReaderProgress/$1', ['as' => 'public.regulations.reader.progress']);
         $routes->get('(:segment)/versi', 'RegulationPublicController::versions/$1', ['as' => 'public.regulations.versions']);
         $routes->get('(:segment)/relasi', 'RegulationPublicController::relations/$1', ['as' => 'public.regulations.relations']);
         $routes->get('(:segment)/preview', 'RegulationPublicController::preview/$1', ['as' => 'public.regulations.preview']);
@@ -147,8 +154,13 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
     // Portal Regulasi PBJ Internal & Publik Terpadu (Semua Role Terautentikasi)
     $routes->group('regulasi', static function ($routes) {
         $routes->get('/', 'WorkspaceRegulationController::index', ['as' => 'workspace.regulations']);
+        $routes->get('reader/catalog', 'WorkspaceRegulationController::readerCatalog', ['as' => 'workspace.regulations.reader.catalog']);
         $routes->get('(:num)/preview', 'WorkspaceRegulationController::preview/$1', ['as' => 'workspace.regulations.preview']);
         $routes->get('(:num)/unduh', 'WorkspaceRegulationController::download/$1', ['as' => 'workspace.regulations.download']);
+        $routes->get('(:num)/reader/state', 'WorkspaceRegulationController::readerState/$1', ['as' => 'workspace.regulations.reader.state']);
+        $routes->post('(:num)/reader/notes', 'WorkspaceRegulationController::saveReaderNote/$1', ['as' => 'workspace.regulations.reader.notes.save']);
+        $routes->post('(:num)/reader/notes/(:num)/hapus', 'WorkspaceRegulationController::deleteReaderNote/$1/$2', ['as' => 'workspace.regulations.reader.notes.delete']);
+        $routes->post('(:num)/reader/progress', 'WorkspaceRegulationController::saveReaderProgress/$1', ['as' => 'workspace.regulations.reader.progress']);
         $routes->get('(:segment)', 'WorkspaceRegulationController::detail/$1', ['as' => 'workspace.regulations.detail']);
     });
 
@@ -575,6 +587,13 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
             $routes->post('kompetensi/(:num)/hapus', 'AdminRegulationController::deleteCompetency/$1', ['as' => 'workspace.admin.regulations.competencies.delete']);
 
             $routes->get('log-unduhan', 'AdminRegulationController::downloadLogs', ['as' => 'workspace.admin.regulations.download-logs']);
+            $routes->get('reader/catalog', 'AdminRegulationController::readerCatalog', ['as' => 'workspace.admin.regulations.reader.catalog']);
+            $routes->get('(:num)/reader/state', 'AdminRegulationController::readerState/$1');
+            $routes->post('(:num)/reader/notes', 'AdminRegulationController::saveReaderNote/$1');
+            $routes->post('(:num)/reader/notes/(:num)/hapus', 'AdminRegulationController::deleteReaderNote/$1/$2');
+            $routes->post('(:num)/reader/progress', 'AdminRegulationController::saveReaderProgress/$1');
+            $routes->post('(:num)/interaktif/simpan', 'AdminRegulationController::saveInteractiveGuidePost/$1', ['as' => 'workspace.admin.regulations.reader.guide.save']);
+            $routes->post('(:num)/interaktif/(:num)/hapus', 'AdminRegulationController::deleteInteractiveGuidePost/$1/$2', ['as' => 'workspace.admin.regulations.reader.guide.delete']);
             $routes->get('(:num)', 'AdminRegulationController::detail/$1', ['as' => 'workspace.admin.regulations.detail']);
         });
 

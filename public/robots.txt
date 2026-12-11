@@ -1,2 +1,9 @@
 User-agent: *
-Disallow: 
+Allow: /
+Disallow: /workspace/
+Disallow: /dashboard/
+Disallow: /bookmark/
+Disallow: /regulasi/*/unduh
+Disallow: /regulasi/*/preview
+
+Sitemap: https://begawipengadaan.id/sitemap.xml

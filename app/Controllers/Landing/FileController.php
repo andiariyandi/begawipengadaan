@@ -17,10 +17,31 @@ class FileController extends Controller
 
         $userId = (int) (session()->get('user_id') ?: 0);
         $isLoggedIn = (bool) (session()->get('isLoggedIn') || session()->get('logged_in') || $userId > 0);
-        $roles = array_values(array_filter(array_unique(array_merge(
-            (array) (session()->get('roles') ?: []),
-            [(string) (session()->get('role') ?: '')]
-        ))));
+        $roles = [];
+        if ($isLoggedIn && $userId > 0) {
+            $userStatus = $db->table('users')
+                ->select('account_status')
+                ->where('id', $userId)
+                ->where('deleted_at', null)
+                ->get()->getRowArray();
+            if (! $userStatus || ($userStatus['account_status'] ?? 'active') !== 'active') {
+                $isLoggedIn = false;
+                $userId     = 0;
+            } else {
+                $dbRoles = $db->table('user_roles ur')
+                    ->select('r.name')
+                    ->join('roles r', 'r.id = ur.role_id', 'inner')
+                    ->where('ur.user_id', $userId)
+                    ->get()->getResultArray();
+                $roles = array_values(array_filter(array_unique(array_column($dbRoles, 'name'))));
+                if (empty($roles)) {
+                    $roles = array_values(array_filter(array_unique(array_merge(
+                        (array) (session()->get('roles') ?: []),
+                        [(string) (session()->get('role') ?: '')]
+                    ))));
+                }
+            }
+        }
 
         // C-1: Hanya aset publik yang sah, berstatus available, dan belum dihapus yang boleh diakses publik
         $publicRow = $id > 0 ? $db->table('file_assets')
@@ -82,34 +103,54 @@ class FileController extends Controller
         $isStrict   = (bool) ($this->request->getGet('strict'));
         $resType    = (string) ($row['resource_type'] ?? '');
 
-        // If physical file exists and is strictly contained, stream it
+        // If physical file exists and is strictly contained, stream it (with HTTP Range 206 support)
         if ($fullPath !== null && is_file($fullPath)) {
             if (empty($mime)) {
                 $mime = mime_content_type($fullPath) ?: 'application/octet-stream';
             }
-            $disposition = ($isDownload ? 'attachment' : 'inline') . '; filename="' . $originalName . '"';
 
-            $resp = $this->response
-                ->setStatusCode(200)
-                ->setHeader('Content-Type', $mime)
-                ->setHeader('Content-Disposition', $disposition)
-                ->setHeader('X-Content-Type-Options', 'nosniff');
-
-            if (! $isDownload && $resType === 'regulation_category_icon') {
-                $mtime = (int) (@filemtime($fullPath) ?: 0);
-                $fsize = (int) (@filesize($fullPath) ?: 0);
-                $etag  = '"catcov-' . $id . '-' . $mtime . '-' . $fsize . '"';
-                if (trim((string) $this->request->getHeaderLine('If-None-Match')) === $etag) {
-                    return $this->response
-                        ->setStatusCode(304)
-                        ->setHeader('ETag', $etag)
-                        ->setHeader('Cache-Control', 'public, max-age=86400');
+            if ($isDownload && in_array($resType, ['regulations', 'regulations/consolidated'], true) && ! empty($row['resource_id'])) {
+                $ua    = (string) ($this->request->getUserAgent()->getAgentString());
+                $isBot = $ua !== '' && (bool) preg_match('/Googlebot|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|SemrushBot|AhrefsBot|crawler|spider|\bbot\b/i', $ua);
+                if (! $isBot) {
+                    try {
+                        $db->table('regulation_downloads')->insert([
+                            'regulation_id' => (int) $row['resource_id'],
+                            'version_id'    => null,
+                            'file_id'       => $id,
+                            'user_id'       => $userId > 0 ? $userId : null,
+                            'access_type'   => 'admin_studio',
+                            'created_at'    => date('Y-m-d H:i:s'),
+                        ]);
+                    } catch (\Throwable) {
+                    }
                 }
-                $resp->setHeader('ETag', $etag)
-                    ->setHeader('Cache-Control', 'public, max-age=86400');
             }
 
-            return $resp->setBody((string) file_get_contents($fullPath));
+            $etag        = null;
+            $cacheMaxAge = 0;
+            if (! $isDownload && $resType === 'regulation_category_icon') {
+                $mtime       = (int) (@filemtime($fullPath) ?: 0);
+                $fsize       = (int) (@filesize($fullPath) ?: 0);
+                $etag        = '"catcov-' . $id . '-' . $mtime . '-' . $fsize . '"';
+                $cacheMaxAge = 86400;
+            } elseif (! $isDownload && in_array($resType, ['regulations', 'regulations/consolidated'], true)) {
+                $mtime       = (int) (@filemtime($fullPath) ?: 0);
+                $fsize       = (int) (@filesize($fullPath) ?: 0);
+                $etag        = '"regf-' . $id . '-' . $mtime . '-' . $fsize . '"';
+                $cacheMaxAge = 300;
+            }
+
+            return \App\Libraries\HttpFileStreamer::stream(
+                $this->request,
+                $this->response,
+                $fullPath,
+                (string) $mime,
+                $originalName,
+                $isDownload,
+                $etag,
+                $cacheMaxAge
+            );
         }
 
         // --- FALLBACK LOGIC ---
@@ -155,14 +196,45 @@ class FileController extends Controller
             return false;
         }
 
-        // 1. Peran administratif selalu berhak mengakses seluruh berkas sistem
-        if (array_intersect($roles, ['super_administrator', 'administrator', 'admin', 'operator'])) {
+        // 1. Peran administratif / admin regulasi untuk aset regulasi selalu berhak mengakses seluruh berkas domain terkait
+        $authSvc = new \App\Services\Identity\AuthorizationService();
+        if ($authSvc->isFullAdmin($roles) || in_array('operator', array_map('strtolower', $roles), true)) {
             return true;
         }
 
-        $visibility = (string) ($row['visibility'] ?? 'restricted');
+        $resourceType = (string) ($row['resource_type'] ?? '');
+        $visibility   = (string) ($row['visibility'] ?? 'restricted');
+        $fileId       = (int) ($row['id'] ?? 0);
+        $db           = db_connect();
 
-        // 2. Berkas berstatus internal dapat diakses oleh seluruh pengguna yang login
+        // 1B. Pengetatan berkas regulasi: cegah kebocoran naskah draft / non-published / terhapus ke user biasa
+        if (in_array($resourceType, ['regulations', 'regulations/consolidated'], true)) {
+            if ($authSvc->canAccessWorkspaceModule('regulations', $roles)) {
+                return true;
+            }
+            $regId  = (int) ($row['resource_id'] ?? 0);
+            $regRow = $regId > 0
+                ? $db->table('regulations')->select('workflow_status, visibility, deleted_at')->where('id', $regId)->get()->getRowArray()
+                : null;
+            if (! $regRow && $fileId > 0) {
+                $verRow = $db->table('regulation_versions rv')
+                    ->select('r.workflow_status, r.visibility, r.deleted_at')
+                    ->join('regulations r', 'r.id = rv.regulation_id', 'inner')
+                    ->where('rv.file_id', $fileId)
+                    ->get()->getRowArray();
+                $regRow = $verRow ?: null;
+            }
+            if (! $regRow || ! empty($regRow['deleted_at']) || ($regRow['workflow_status'] ?? '') !== 'published') {
+                return false;
+            }
+            $regVis = (string) ($regRow['visibility'] ?? 'internal');
+            if ($regVis === 'restricted') {
+                return false;
+            }
+            return in_array($regVis, ['public', 'internal'], true);
+        }
+
+        // 2. Berkas berstatus internal (non-regulasi) dapat diakses oleh seluruh pengguna yang login
         if ($visibility === 'internal') {
             return true;
         }
@@ -171,10 +243,6 @@ class FileController extends Controller
         if (! empty($row['uploaded_by']) && (int) $row['uploaded_by'] === $userId) {
             return true;
         }
-
-        $resourceType = (string) ($row['resource_type'] ?? '');
-        $fileId = (int) ($row['id'] ?? 0);
-        $db = db_connect();
 
         // 4. Aset Materi Lesson Kelas (trainer & peserta harus terikat pada kelasnya)
         if ($resourceType === 'lesson') {
