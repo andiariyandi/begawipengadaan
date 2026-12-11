@@ -85,7 +85,8 @@ php_errors.log
 #-------------------------
 # Composer
 #-------------------------
-vendor/
+/vendor/
+!/public/assets/main/vendor/
 
 #-------------------------
 # IDE / Development Files

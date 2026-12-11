@@ -96,9 +96,14 @@ $readerConfig = [
         'name' => csrf_token(),
         'hash' => csrf_hash(),
     ],
-    'pdfjs_url'         => base_url('assets/main/vendor/pdfjs/pdf.min.js'),
-    'pdfjs_worker_url'  => base_url('assets/main/vendor/pdfjs/pdf.worker.min.js'),
-    'pdfjs_css_url'     => base_url('assets/main/vendor/pdfjs/pdf_viewer.css'),
+    'pdfjs_url'         => base_url('assets/main/inc/pdfjs/pdf.min.js'),
+    'pdfjs_worker_url'  => base_url('assets/main/inc/pdfjs/pdf.worker.min.js'),
+    'pdfjs_css_url'     => base_url('assets/main/inc/pdfjs/pdf_viewer.css'),
+    'pdfjs_fallback'    => [
+        'js'     => 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+        'worker' => 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+        'css'    => 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf_viewer.min.css',
+    ],
 ];
 ?>
 <link rel="stylesheet" href="<?= base_url('assets/main/css/landing/regulation-interactive-reader.css') ?>?v=<?= file_exists(FCPATH . 'assets/main/css/landing/regulation-interactive-reader.css') ? filemtime(FCPATH . 'assets/main/css/landing/regulation-interactive-reader.css') : '1.0' ?>" />
