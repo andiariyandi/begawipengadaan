@@ -173,3 +173,11 @@ jobs:
           echo "======================================"
           echo "Production Deployment Successful!"
           echo "======================================"
+
+          echo "======================================"
+          echo "STEP 8: Run Database Migrations"
+          echo "======================================"
+
+          docker exec begawi-app php spark migrate
+
+          echo "Database migrations completed successfully!"
