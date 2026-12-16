@@ -326,11 +326,11 @@
 
     function exportTableToPDF(table, headers, visibleRows, exportableCols, title) {
         var now = new Date();
-        var printedAt = now.toLocaleDateString('id-ID', {
-            day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
-        });
+        var monthsId = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+        var printedAt = pad2(now.getDate()) + ' ' + (monthsId[now.getMonth()] || '') + ' ' + now.getFullYear() + ', ' + pad2(now.getHours()) + '.' + pad2(now.getMinutes()) + ' WIB';
 
-        var thHtml = '<th style="width:36px;text-align:center;">No</th>';
+        var thHtml = '<th style="width:32px;text-align:center;">No</th>';
         exportableCols.forEach(function (colIdx) {
             thHtml += '<th>' + escapeHtml(headers[colIdx] || '') + '</th>';
         });
@@ -347,29 +347,58 @@
         });
 
         var html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">' +
-            '<title>Cetak PDF - ' + escapeHtml(title) + '</title>' +
+            '<title>Cetak PDF A4 - ' + escapeHtml(title) + '</title>' +
             '<style>' +
-            'body{font-family:Arial,Helvetica,sans-serif;color:#111827;margin:20px;font-size:10pt;}' +
-            '.kop{text-align:center;border-bottom:3px double #082f5c;padding-bottom:10px;margin-bottom:14px;}' +
-            '.kop h4{margin:0;font-size:10pt;font-weight:700;color:#334155;letter-spacing:.5px;text-transform:uppercase;}' +
-            '.kop h2{margin:3px 0;font-size:13pt;font-weight:800;color:#082f5c;text-transform:uppercase;}' +
-            '.kop p{margin:2px 0 0;font-size:8.5pt;color:#475569;}' +
-            '.meta{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;font-size:9.5pt;}' +
-            '.meta h3{margin:0;font-size:11.5pt;color:#082f5c;}' +
-            'table{width:100%;border-collapse:collapse;margin-top:6px;}' +
-            'th,td{border:1px solid #94a3b8;padding:6px 8px;font-size:8.8pt;text-align:left;vertical-align:top;word-break:break-word;}' +
+            'body{font-family:Arial,Helvetica,sans-serif;color:#111827;background:#f1f5f9;margin:0;padding:16px;font-size:9.5pt;}' +
+            '.pdf-toolbar{max-width:210mm;margin:0 auto 12px;background:#fff;padding:10px 14px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}' +
+            '.pdf-btn{border:1px solid #cbd5e1;background:#fff;color:#0f172a;padding:6px 12px;border-radius:999px;font-size:8.5pt;font-weight:600;cursor:pointer;}' +
+            '.pdf-btn.active{background:#082f5c;color:#fff;border-color:#082f5c;}' +
+            '.pdf-btn.print{background:#0c5aa6;color:#fff;border-color:#0c5aa6;}' +
+            '.pdf-sheet{max-width:210mm;margin:0 auto;background:#fff;padding:12mm;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.07);box-sizing:border-box;}' +
+            '.kop{text-align:center;border-bottom:3px double #082f5c;padding-bottom:8px;margin-bottom:12px;}' +
+            '.kop h4{margin:0;font-size:9.5pt;font-weight:700;color:#334155;letter-spacing:.5px;text-transform:uppercase;}' +
+            '.kop h2{margin:3px 0;font-size:12pt;font-weight:800;color:#082f5c;text-transform:uppercase;}' +
+            '.kop p{margin:2px 0 0;font-size:8pt;color:#475569;}' +
+            '.meta{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;font-size:9pt;}' +
+            '.meta h3{margin:0;font-size:10.5pt;color:#082f5c;}' +
+            'table{width:100%;border-collapse:collapse;margin-top:6px;table-layout:auto;}' +
+            'th,td{border:1px solid #94a3b8;padding:5px 6px;font-size:8pt;line-height:1.3;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;}' +
             'th{background:#082f5c;color:#fff;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+            'tr{break-inside:avoid;page-break-inside:avoid;}' +
+            'thead{display:table-header-group;}' +
             'tr:nth-child(even) td{background:#f8fafc;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
-            '@media print{@page{size:A4 landscape;margin:10mm;}body{margin:0;}}' +
-            '</style></head><body>' +
+            '@media print{body{background:#fff;padding:0;margin:0;}.no-print{display:none!important;}.pdf-sheet{max-width:100%!important;padding:0!important;box-shadow:none!important;border-radius:0!important;}}' +
+            '</style>' +
+            '<style id="wspOrientationStyle">@page{size:A4 portrait;margin:12mm;}</style>' +
+            '</head><body>' +
+            '<div class="pdf-toolbar no-print">' +
+            '<div style="display:flex;gap:6px;align-items:center;">' +
+            '<span style="font-size:8.5pt;color:#475569;font-weight:600;">Orientasi:</span>' +
+            '<button type="button" class="pdf-btn active" id="btnPort" onclick="setWspOrient(\'portrait\')">A4 Portrait</button>' +
+            '<button type="button" class="pdf-btn" id="btnLand" onclick="setWspOrient(\'landscape\')">A4 Landscape</button>' +
+            '</div>' +
+            '<button type="button" class="pdf-btn print" onclick="window.print()">Cetak / Simpan PDF (A4)</button>' +
+            '</div>' +
+            '<div class="pdf-sheet" id="wspPdfSheet">' +
             '<div class="kop">' +
             '<h4>Pemerintah Provinsi Lampung</h4>' +
             '<h2>Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung</h2>' +
-            '<p>Portal BegawiPengadaan &bull; Dicetak pada: ' + escapeHtml(printedAt) + ' WIB</p>' +
+            '<p>Portal BegawiPengadaan &bull; Dicetak pada: ' + escapeHtml(printedAt) + '</p>' +
             '</div>' +
             '<div class="meta"><div><h3>' + escapeHtml(title) + '</h3></div><div>Total: <strong>' + visibleRows.length + ' Data</strong></div></div>' +
             '<table><thead><tr>' + thHtml + '</tr></thead><tbody>' + trHtml + '</tbody></table>' +
-            '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
+            '</div>' +
+            '<script>' +
+            'function setWspOrient(mode){' +
+            'var st=document.getElementById("wspOrientationStyle");' +
+            'var sh=document.getElementById("wspPdfSheet");' +
+            'var bp=document.getElementById("btnPort");var bl=document.getElementById("btnLand");' +
+            'if(st){st.textContent="@page{size:A4 "+(mode==="landscape"?"landscape":"portrait")+";margin:12mm;}";}' +
+            'if(sh){sh.style.maxWidth=(mode==="landscape"?"297mm":"210mm");}' +
+            'if(bp)bp.classList.toggle("active",mode!=="landscape");' +
+            'if(bl)bl.classList.toggle("active",mode==="landscape");' +
+            '}' +
+            'window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
             '</body></html>';
 
         var win = window.open('', '_blank');
@@ -625,6 +654,7 @@
             leftBar.appendChild(searchWrap);
 
             // Render Filter Show selects
+            var filterSelectBindings = [];
             filterConfigs.forEach(function (cfg) {
                 var sel = document.createElement('select');
                 sel.className = 'ws-dt-select ws-dt-filter-select';
@@ -639,6 +669,7 @@
                 cfg.options.forEach(function (optVal) {
                     var o = document.createElement('option');
                     o.value = optVal.toLowerCase();
+                    o.dataset.rawLabel = optVal;
                     o.textContent = optVal + ' (' + cfg.counts[optVal] + ')';
                     sel.appendChild(o);
                 });
@@ -649,8 +680,41 @@
                     refreshTable();
                 });
 
+                filterSelectBindings.push({ cfg: cfg, sel: sel });
                 leftBar.appendChild(sel);
             });
+
+            function recomputeFilterSelectCounts() {
+                if (filterSelectBindings.length === 0) return;
+                filterSelectBindings.forEach(function (binding) {
+                    var cfg = binding.cfg;
+                    var counts = {};
+                    dataRows.forEach(function (tr) {
+                        if (tr.dataset.wsExtHidden === '1') return;
+                        if (cfg.colIdx === -1) {
+                            tr.querySelectorAll('.badge').forEach(function (b) {
+                                var t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+                                if (t && t.length >= 2 && t.length <= 32 && !/^\d+$/.test(t) && !/^#/.test(t)) {
+                                    counts[t] = (counts[t] || 0) + 1;
+                                }
+                            });
+                        } else {
+                            var cell = tr.querySelectorAll('td, th')[cfg.colIdx];
+                            if (cell) {
+                                extractCellFilterValues(cell).forEach(function (v) {
+                                    counts[v] = (counts[v] || 0) + 1;
+                                });
+                            }
+                        }
+                    });
+                    Array.from(binding.sel.options).forEach(function (opt) {
+                        if (!opt.value) return;
+                        var lbl = opt.dataset.rawLabel || opt.textContent;
+                        var cnt = counts[lbl] || 0;
+                        opt.textContent = lbl + ' (' + cnt + ')';
+                    });
+                });
+            }
 
             // Mobile Sort selector (since thead is hidden on <768px card view)
             var mobSortSelect = document.createElement('select');
@@ -1007,6 +1071,7 @@
 
             table.addEventListener('ws:refresh', function () {
                 state.currentPage = 1;
+                recomputeFilterSelectCounts();
                 refreshTable();
             });
 

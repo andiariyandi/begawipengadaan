@@ -133,9 +133,29 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                         <i class="fas fa-broadcast-tower me-1"></i>Pantau Live Attendance (<?= (int) ($meetingLiveSummary['total_present'] ?? 0) ?> Hadir)
                     </a>
                     <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold"
-                            onclick="navigator.clipboard && navigator.clipboard.writeText(<?= json_encode($meetingEntryUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>); if(window.showWorkspaceToast) showWorkspaceToast('Tautan QR Rapat disalin!', 'success');">
+                            onclick="wsCopyQrEntryUrl(<?= esc(json_encode($meetingEntryUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), 'attr') ?>)">
                         <i class="fas fa-link me-1"></i>Salin Tautan QR Rapat
                     </button>
+                    <script>
+                    window.wsCopyQrEntryUrl = function (txt) {
+                        var done = function () { if (window.showWorkspaceToast) window.showWorkspaceToast('Tautan QR Rapat disalin ke papan klip!', 'success'); };
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            navigator.clipboard.writeText(txt).then(done).catch(function () {
+                                var ta = document.createElement('textarea');
+                                ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+                                document.body.appendChild(ta); ta.select();
+                                try { document.execCommand('copy'); done(); } catch (e) {}
+                                document.body.removeChild(ta);
+                            });
+                        } else {
+                            var ta = document.createElement('textarea');
+                            ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+                            document.body.appendChild(ta); ta.select();
+                            try { document.execCommand('copy'); done(); } catch (e) {}
+                            document.body.removeChild(ta);
+                        }
+                    };
+                    </script>
                     <?php if (! empty($event['slug'])): ?>
                         <button type="button" class="btn btn-sm btn-outline-success rounded-3 fw-semibold"
                                 data-bs-toggle="modal" data-bs-target="#wsMeetingShareCaptionModal">
@@ -259,8 +279,43 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
         <?= csrf_field() ?>
     </form>
 
+    <form id="wsStudioManualInvForm" action="<?= route_to('workspace.admin.events.meeting.invitations.manual', $eventId) ?>" method="post" class="wsh-panel p-3 mb-3 border border-info-subtle bg-info-subtle bg-opacity-10">
+        <?= csrf_field() ?>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div>
+                <h3 class="h6 fw-bold text-navy mb-0"><i class="fas fa-user-tag me-2 text-info"></i>Tambah Undangan Manual (Non-Akun Begawi)</h3>
+                <p class="small text-muted mb-0">Daftarkan tamu eksternal, narasumber, atau pejabat yang belum memiliki akun BEGAWI ke dalam daftar undangan resmi.</p>
+            </div>
+        </div>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4 col-sm-6">
+                <label class="form-label small fw-semibold mb-1">Nama Lengkap <span class="text-danger">*</span></label>
+                <input type="text" name="manual_name" value="<?= esc((string) old('manual_name', ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" required placeholder="Misal: Ir. Budi Santoso, M.Si">
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <label class="form-label small fw-semibold mb-1">Instansi / OPD / Lembaga</label>
+                <input type="text" name="manual_institution" value="<?= esc((string) old('manual_institution', ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" placeholder="Misal: Kejati / BPKP Lampung">
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label small fw-semibold mb-1">Jabatan / Peran</label>
+                <input type="text" name="role_label" value="<?= esc((string) old('role_label', ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" placeholder="Narasumber / Undangan">
+            </div>
+            <div class="col-md-3 col-sm-6 d-flex gap-2 align-items-end">
+                <div class="flex-grow-1">
+                    <label class="form-label small fw-semibold mb-1">Kontak (Email/WA)</label>
+                    <input type="text" name="manual_contact" value="<?= esc((string) old('manual_contact', ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" placeholder="Opsional">
+                </div>
+                <button type="submit" class="btn btn-sm btn-info text-white fw-semibold rounded-3 flex-shrink-0" style="min-height: 44px;">
+                    <i class="fas fa-plus me-1"></i>Tambah
+                </button>
+            </div>
+        </div>
+    </form>
+
     <div class="wsh-panel p-3">
-        <h3 class="h6 fw-bold text-navy mb-2">Daftar Undangan Aktif Saat Ini (<?= count($meetingInvitations) ?> Entri)</h3>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h3 class="h6 fw-bold text-navy mb-0">Daftar Undangan Aktif Saat Ini (<?= count($meetingInvitations) ?> Entri)</h3>
+        </div>
         <div class="table-responsive">
             <table class="table align-middle mb-0 ws-mob-card-table" data-page-size="15">
                 <thead>
@@ -274,19 +329,31 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                 <tbody>
                     <?php if (empty($meetingInvitations)): ?>
                         <tr><td colspan="4" class="text-center text-muted py-4">Belum ada daftar undangan khusus ditetapkan (semua peserta sah masuk tanpa form tambahan).</td></tr>
-                    <?php else: foreach ($meetingInvitations as $inv): ?>
+                    <?php else: foreach ($meetingInvitations as $inv):
+                        $invType = (string) ($inv['target_type'] ?? 'user');
+                    ?>
                         <tr>
                             <td data-label="Tipe Target">
-                                <?php if (($inv['target_type'] ?? '') === 'opd'): ?>
+                                <?php if ($invType === 'opd'): ?>
                                     <span class="badge bg-primary-subtle text-primary"><i class="fas fa-building me-1"></i>Perangkat Daerah (OPD)</span>
+                                <?php elseif ($invType === 'manual'): ?>
+                                    <span class="badge bg-secondary-subtle text-dark border"><i class="fas fa-user-tag me-1"></i>Manual (Non-Akun)</span>
                                 <?php else: ?>
                                     <span class="badge bg-success-subtle text-success"><i class="fas fa-user me-1"></i>Individu (User)</span>
                                 <?php endif; ?>
                             </td>
                             <td data-label="Target Undangan">
-                                <?php if (($inv['target_type'] ?? '') === 'opd'): ?>
+                                <?php if ($invType === 'opd'): ?>
                                     <strong class="text-navy"><?= esc($inv['opd_name'] ?? '-') ?></strong>
                                     <div class="small text-muted"><?= (int) ($inv['opd_member_count'] ?? 0) ?> akun ASN aktif terhubung</div>
+                                <?php elseif ($invType === 'manual'): ?>
+                                    <strong class="text-navy"><?= esc($inv['manual_name'] ?? '-') ?></strong>
+                                    <div class="small text-muted">
+                                        <?= esc(($inv['manual_institution'] ?? '') ?: 'Tamu / Eksternal') ?>
+                                        <?php if (! empty($inv['manual_contact'])): ?>
+                                            &middot; <?= esc((string) $inv['manual_contact']) ?>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php else: ?>
                                     <button type="button" class="ws-user-trigger text-start" data-ws-user-id="<?= (int) $inv['user_id'] ?>">
                                         <?= esc($inv['user_name'] ?? $inv['username'] ?? '-') ?> <i class="fas fa-id-card ws-user-trigger-caret"></i>
@@ -296,20 +363,36 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                             </td>
                             <td data-label="Peran" class="small">
                                 <?php
-                                $roleInputKey = ($inv['target_type'] ?? '') === 'opd'
-                                    ? ('opd_' . (int) ($inv['organization_unit_id'] ?? 0))
-                                    : ('user_' . (int) ($inv['user_id'] ?? 0));
-                                $defaultRolePh = ($inv['target_type'] ?? '') === 'opd' ? 'Perwakilan OPD' : 'Peserta Undangan';
+                                $roleInputKey = match ($invType) {
+                                    'opd'    => 'opd_' . (int) ($inv['organization_unit_id'] ?? 0),
+                                    'manual' => 'manual_' . (int) ($inv['id'] ?? 0),
+                                    default  => 'user_' . (int) ($inv['user_id'] ?? 0),
+                                };
+                                $defaultRolePh = match ($invType) {
+                                    'opd'    => 'Perwakilan OPD',
+                                    'manual' => 'Undangan Eksternal',
+                                    default  => 'Peserta Undangan',
+                                };
                                 ?>
                                 <input type="text"
                                        form="wsStudioInviteForm"
                                        name="invite_role_labels[<?= esc($roleInputKey, 'attr') ?>]"
                                        value="<?= esc((string) ($inv['role_label'] ?? ''), 'attr') ?>"
-                                       class="form-control form-control-sm ws-ev-touch-input"
-                                       style="min-width: 150px;"
+                                       class="form-control form-control-sm ws-ev-touch-input w-100"
                                        placeholder="<?= esc($defaultRolePh, 'attr') ?>">
                             </td>
-                            <td data-label="Aksi" class="text-end">
+                            <td data-label="Aksi" class="text-end text-nowrap">
+                                <?php if ($invType === 'manual'): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-2 me-1 ws-edit-manual-inv-btn"
+                                            data-action="<?= esc(route_to('workspace.admin.events.meeting.invitations.manual.update', $eventId, (int) $inv['id']), 'attr') ?>"
+                                            data-name="<?= esc((string) ($inv['manual_name'] ?? ''), 'attr') ?>"
+                                            data-institution="<?= esc((string) ($inv['manual_institution'] ?? ''), 'attr') ?>"
+                                            data-role="<?= esc((string) ($inv['role_label'] ?? ''), 'attr') ?>"
+                                            data-contact="<?= esc((string) ($inv['manual_contact'] ?? ''), 'attr') ?>"
+                                            title="Edit Undangan Manual">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                <?php endif; ?>
                                 <form action="<?= route_to('workspace.admin.events.meeting.invitations.delete', $eventId, (int) $inv['id']) ?>" method="post" class="d-inline">
                                     <?= csrf_field() ?>
                                     <button type="submit" class="btn btn-sm btn-outline-danger rounded-2" data-confirm="Hapus target undangan ini dari daftar?" data-title="Hapus Undangan" data-type="danger" data-btn-text="Hapus"><i class="fas fa-trash-alt"></i></button>
@@ -320,7 +403,80 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                 </tbody>
             </table>
         </div>
+        <?php if (! empty($meetingInvitations)): ?>
+            <div class="d-flex justify-content-end pt-3 border-top mt-3">
+                <button type="submit" form="wsStudioInviteForm" class="btn btn-sm btn-primary rounded-3 fw-semibold px-3">
+                    <i class="fas fa-save me-1"></i>Simpan Peran &amp; Daftar Undangan
+                </button>
+            </div>
+        <?php endif; ?>
     </div>
+    <div class="modal fade" id="wsStudioEditManualInvModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <form id="wsStudioEditManualInvForm" action="" method="post">
+                    <?= csrf_field() ?>
+                    <div class="modal-header ws-modal-head--navy py-3 px-4">
+                        <h5 class="modal-title h6 fw-bold mb-0"><i class="fas fa-user-edit me-2 text-warning"></i>Edit Undangan Manual (Non-Akun)</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Nama Lengkap <span class="text-danger">*</span></label>
+                            <input type="text" name="manual_name" id="wsEditManInvName" class="form-control form-control-sm ws-ev-touch-input" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Instansi / OPD / Lembaga</label>
+                            <input type="text" name="manual_institution" id="wsEditManInvInst" class="form-control form-control-sm ws-ev-touch-input">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Jabatan / Peran</label>
+                            <input type="text" name="role_label" id="wsEditManInvRole" class="form-control form-control-sm ws-ev-touch-input">
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-1">Kontak (Email / No. WA)</label>
+                            <input type="text" name="manual_contact" id="wsEditManInvContact" class="form-control form-control-sm ws-ev-touch-input">
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light py-2 px-4">
+                        <button type="button" class="btn btn-sm btn-light border rounded-3" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var manForm = document.getElementById('wsStudioManualInvForm');
+        var invForm = document.getElementById('wsStudioInviteForm');
+        if (manForm && invForm) {
+            manForm.addEventListener('submit', function (ev) {
+                var dirtyInv = Array.from(invForm.querySelectorAll('input[type="checkbox"], input[type="text"]')).some(function (el) {
+                    if (el.type === 'checkbox') return el.checked !== el.defaultChecked;
+                    return el.value !== el.defaultValue;
+                });
+                if (dirtyInv && !window.confirm('Terdapat centang/peran pada form utama Daftar Undangan yang belum disimpan. Lanjutkan menambah undangan manual tanpa menyimpan perubahan di atas?')) {
+                    ev.preventDefault();
+                }
+            });
+        }
+        document.querySelectorAll('.ws-edit-manual-inv-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var frm = document.getElementById('wsStudioEditManualInvForm');
+                if (frm) frm.action = btn.getAttribute('data-action') || '';
+                var nm = document.getElementById('wsEditManInvName'); if (nm) nm.value = btn.getAttribute('data-name') || '';
+                var ins = document.getElementById('wsEditManInvInst'); if (ins) ins.value = btn.getAttribute('data-institution') || '';
+                var rl = document.getElementById('wsEditManInvRole'); if (rl) rl.value = btn.getAttribute('data-role') || '';
+                var ct = document.getElementById('wsEditManInvContact'); if (ct) ct.value = btn.getAttribute('data-contact') || '';
+                var mdl = document.getElementById('wsStudioEditManualInvModal');
+                if (mdl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                    bootstrap.Modal.getOrCreateInstance(mdl).show();
+                }
+            });
+        });
+    })();
+    </script>
     <script>
     (function () {
         function bindSearch(inpId, rowSel) {
@@ -477,6 +633,9 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                     </div>
                 </div>
 
+                <div class="mb-2">
+                    <input type="search" id="wsMtgLiveSearchInput" class="form-control form-control-sm ws-ev-touch-input" placeholder="Cari cepat nama atau instansi di 3 kolom Live Attendance..." autocomplete="off">
+                </div>
                 <div class="row g-2" id="wsMeetingLiveColumns">
                     <div class="col-md-4">
                         <div class="p-2 rounded-3 border bg-light h-100">
@@ -484,12 +643,19 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                             <div class="d-flex flex-column gap-1 overflow-auto" style="max-height: 220px;" id="wsMtgLivePresentBox">
                                 <?php if (empty($presentList)): ?>
                                     <div class="small text-muted fst-italic">Belum ada peserta hadir.</div>
-                                <?php else: foreach ($presentList as $pr): ?>
-                                    <div class="p-2 rounded-2 bg-white border small" data-uid="<?= (int) ($pr['user_id'] ?? 0) ?>">
+                                <?php else: foreach ($presentList as $pr):
+                                    $prUid  = (int) ($pr['user_id'] ?? 0);
+                                    $prName = $pr['user_full_name'] ?: ($pr['guest_name'] ?? $pr['username'] ?? 'Peserta');
+                                ?>
+                                    <div class="p-2 rounded-2 bg-white border small ws-mtg-live-item" data-uid="reg_<?= (int) ($pr['id'] ?? 0) ?>" data-search="<?= esc(strtolower($prName . ' ' . ($pr['resolved_instansi'] ?? '')), 'attr') ?>">
                                         <div class="d-flex justify-content-between gap-1">
-                                            <button type="button" class="ws-user-trigger text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="<?= (int) ($pr['user_id'] ?? 0) ?>">
-                                                <?= esc($pr['user_full_name'] ?: $pr['username']) ?>
-                                            </button>
+                                            <?php if ($prUid > 0): ?>
+                                                <button type="button" class="ws-user-trigger text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="<?= $prUid ?>">
+                                                    <?= esc($prName) ?>
+                                                </button>
+                                            <?php else: ?>
+                                                <strong class="text-navy text-truncate"><?= esc($prName) ?> <span class="badge bg-secondary-subtle text-dark border" style="font-size:9px;">Non-Akun</span></strong>
+                                            <?php endif; ?>
                                             <span class="text-success font-monospace flex-shrink-0" style="font-size:11px;"><?= ! empty($pr['attendance_recorded_at']) ? date('H:i', strtotime((string) $pr['attendance_recorded_at'])) : '' ?></span>
                                         </div>
                                         <div class="text-muted text-truncate" style="font-size:11px;"><?= esc($pr['resolved_instansi'] ?? '-') ?></div>
@@ -507,17 +673,43 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                                     <div class="small text-success fst-italic">Seluruh daftar undangan sudah terwakili/hadir.</div>
                                 <?php else: ?>
                                     <?php foreach ($notArrivedOpd as $opdMiss): ?>
-                                        <div class="p-2 rounded-2 bg-white border small">
+                                        <div class="p-2 rounded-2 bg-white border small ws-mtg-live-item" data-search="<?= esc(strtolower($opdMiss['opd_name'] ?? ''), 'attr') ?>">
                                             <span class="badge bg-primary-subtle text-primary mb-1" style="font-size:10px;">OPD Belum Hadir</span>
                                             <strong class="d-block text-navy text-truncate"><?= esc($opdMiss['opd_name']) ?></strong>
                                         </div>
                                     <?php endforeach; ?>
-                                    <?php foreach ($notArrivedUser as $uMiss): ?>
-                                        <div class="p-2 rounded-2 bg-white border small">
-                                            <button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="<?= (int) ($uMiss['user_id'] ?? 0) ?>">
-                                                <?= esc($uMiss['name']) ?>
-                                            </button>
-                                            <div class="text-muted text-truncate" style="font-size:11px;"><?= esc($uMiss['institution']) ?></div>
+                                    <?php foreach ($notArrivedUser as $uMiss):
+                                        $isMissManual = (($uMiss['source'] ?? 'user') === 'manual') || ((int) ($uMiss['user_id'] ?? 0) <= 0);
+                                    ?>
+                                        <div class="p-2 rounded-2 bg-white border small d-flex align-items-center justify-content-between gap-2 ws-mtg-live-item" data-search="<?= esc(strtolower(($uMiss['name'] ?? '') . ' ' . ($uMiss['institution'] ?? '')), 'attr') ?>">
+                                            <div class="min-w-0">
+                                                <?php if ($isMissManual): ?>
+                                                    <span class="badge bg-secondary-subtle text-dark border mb-1" style="font-size:10px;">Undangan Manual</span>
+                                                    <strong class="d-block text-navy text-truncate"><?= esc($uMiss['name']) ?></strong>
+                                                <?php else: ?>
+                                                    <button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="<?= (int) ($uMiss['user_id'] ?? 0) ?>">
+                                                        <?= esc($uMiss['name']) ?>
+                                                    </button>
+                                                <?php endif; ?>
+                                                <div class="text-muted text-truncate" style="font-size:11px;"><?= esc($uMiss['institution']) ?></div>
+                                            </div>
+                                            <?php if ($isMissManual): ?>
+                                                <button type="button" class="btn btn-xs btn-outline-success rounded-2 flex-shrink-0 ws-mtg-quick-guest-present-btn"
+                                                        data-guest-name="<?= esc((string) ($uMiss['name'] ?? ''), 'attr') ?>"
+                                                        data-guest-institution="<?= esc((string) ($uMiss['institution'] ?? ''), 'attr') ?>"
+                                                        data-guest-position="<?= esc((string) ($uMiss['role_label'] ?? ''), 'attr') ?>"
+                                                        data-guest-contact="<?= esc((string) ($uMiss['contact'] ?? ''), 'attr') ?>"
+                                                        data-manual-inv-id="<?= (int) ($uMiss['invitation_id'] ?? 0) ?>"
+                                                        title="Tandai Hadir Peserta Manual Ini">
+                                                    <i class="fas fa-check"></i> Hadir
+                                                </button>
+                                            <?php elseif ((int) ($uMiss['user_id'] ?? 0) > 0): ?>
+                                                <button type="button" class="btn btn-xs btn-outline-success rounded-2 flex-shrink-0 ws-mtg-quick-present-btn"
+                                                        data-user-id="<?= (int) $uMiss['user_id'] ?>"
+                                                        title="Tandai Hadir Sekarang">
+                                                    <i class="fas fa-check"></i> Hadir
+                                                </button>
+                                            <?php endif; ?>
                                         </div>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
@@ -531,11 +723,18 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                             <div class="d-flex flex-column gap-1 overflow-auto" style="max-height: 220px;" id="wsMtgLiveUninvitedBox">
                                 <?php if (empty($uninvitedList)): ?>
                                     <div class="small text-muted fst-italic">Tidak ada peserta di luar undangan.</div>
-                                <?php else: foreach ($uninvitedList as $un): ?>
-                                    <div class="p-2 rounded-2 bg-white border small">
-                                        <button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="<?= (int) ($un['user_id'] ?? 0) ?>">
-                                            <?= esc($un['user_full_name'] ?: $un['username']) ?>
-                                        </button>
+                                <?php else: foreach ($uninvitedList as $un):
+                                    $unUid  = (int) ($un['user_id'] ?? 0);
+                                    $unName = $un['user_full_name'] ?: ($un['guest_name'] ?? $un['username'] ?? 'Peserta');
+                                ?>
+                                    <div class="p-2 rounded-2 bg-white border small ws-mtg-live-item" data-search="<?= esc(strtolower($unName . ' ' . ($un['resolved_instansi'] ?? '')), 'attr') ?>">
+                                        <?php if ($unUid > 0): ?>
+                                            <button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="<?= $unUid ?>">
+                                                <?= esc($unName) ?>
+                                            </button>
+                                        <?php else: ?>
+                                            <strong class="d-block text-navy text-truncate"><?= esc($unName) ?> <span class="badge bg-secondary-subtle text-dark border" style="font-size:9px;">Non-Akun</span></strong>
+                                        <?php endif; ?>
                                         <div class="text-muted text-truncate" style="font-size:11px;"><?= esc($un['resolved_instansi'] ?? '-') ?></div>
                                         <?php if (! empty($un['participation_reason'])): ?>
                                             <div class="text-info-emphasis mt-1" style="font-size:11px;">&ldquo;<?= esc($un['participation_reason']) ?>&rdquo;</div>
@@ -558,7 +757,7 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                 <p class="small text-muted mb-0">Atur angka urutan prioritas (<strong>1, 2, 3, ...</strong>) untuk pejabat/pimpinan tertentu. Peserta yang dikosongkan urutannya otomatis ditempatkan di bawah sesuai waktu registrasi/hadir.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#wsAddParticipantModal">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#wsAddParticipantModal" data-default-mode="guest">
                     <i class="fas fa-user-plus me-1"></i>Tambah Manual
                 </button>
                 <a href="<?= route_to('workspace.admin.events.peserta.export-csv', $eventId) ?>" class="btn btn-sm btn-outline-success rounded-3 fw-semibold">
@@ -596,11 +795,13 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                         <?php else: foreach ($orderedRegs as $idx => $pr):
                             $invStat = (string) ($pr['invitation_status'] ?? 'general');
                             $attSt   = strtolower((string) ($pr['attendance_status'] ?? ''));
+                            $isGuestPr = ! empty($pr['is_guest']) || (int) ($pr['user_id'] ?? 0) <= 0;
                             $invBadge = match ($invStat) {
-                                'invited_user' => '<span class="badge bg-success-subtle text-success">Undangan (User)</span>',
-                                'invited_opd'  => '<span class="badge bg-primary-subtle text-primary">Undangan (OPD)</span>',
-                                'uninvited'    => '<span class="badge bg-warning-subtle text-warning-emphasis">Non-Undangan</span>',
-                                default        => '<span class="badge bg-light text-dark border">Umum</span>',
+                                'invited_user'   => '<span class="badge bg-success-subtle text-success">Undangan (User)</span>',
+                                'invited_opd'    => '<span class="badge bg-primary-subtle text-primary">Undangan (OPD)</span>',
+                                'invited_manual' => '<span class="badge bg-info-subtle text-info-emphasis border">Undangan (Manual)</span>',
+                                'uninvited'      => '<span class="badge bg-warning-subtle text-warning-emphasis">Non-Undangan</span>',
+                                default          => '<span class="badge bg-light text-dark border">Umum</span>',
                             };
                         ?>
                             <tr>
@@ -616,10 +817,18 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                                     </div>
                                 </td>
                                 <td data-label="Nama Peserta">
-                                    <button type="button" class="ws-user-trigger text-start" data-ws-user-id="<?= (int) $pr['user_id'] ?>">
-                                        <?= esc($pr['user_full_name'] ?: $pr['username']) ?> <i class="fas fa-id-card ws-user-trigger-caret"></i>
-                                    </button>
-                                    <div class="small text-muted"><?= esc($pr['email'] ?? '-') ?></div>
+                                    <?php if (! $isGuestPr): ?>
+                                        <button type="button" class="ws-user-trigger text-start" data-ws-user-id="<?= (int) $pr['user_id'] ?>">
+                                            <?= esc($pr['user_full_name'] ?: $pr['username']) ?> <i class="fas fa-id-card ws-user-trigger-caret"></i>
+                                        </button>
+                                        <div class="small text-muted"><?= esc($pr['email'] ?? '-') ?></div>
+                                    <?php else: ?>
+                                        <div class="fw-bold text-navy">
+                                            <?= esc($pr['user_full_name'] ?: ($pr['guest_name'] ?? 'Peserta Manual')) ?>
+                                            <span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">Non-Akun</span>
+                                        </div>
+                                        <div class="small text-muted"><?= esc(($pr['email'] ?? '') ?: (($pr['guest_phone'] ?? '') ?: (($pr['nip'] ?? '') ?: '-'))) ?></div>
+                                    <?php endif; ?>
                                 </td>
                                 <td data-label="Instansi / Jabatan" class="small">
                                     <div class="fw-semibold text-dark"><?= esc($pr['resolved_instansi'] ?? '-') ?></div>
@@ -664,6 +873,29 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                                             class="btn btn-xs <?= $attSt === 'absent' ? 'btn-danger text-white' : 'btn-outline-danger' ?> rounded-2 ws-mtg-att-btn" title="Tandai Tidak Hadir">
                                         <i class="fas fa-times"></i>
                                     </button>
+                                    <?php if ($isGuestPr): ?>
+                                        <button type="button"
+                                                class="btn btn-xs btn-outline-primary rounded-2 ws-mtg-edit-guest-btn"
+                                                data-action="<?= esc(route_to('workspace.admin.events.peserta.update-manual', $eventId, (int) $pr['id']), 'attr') ?>"
+                                                data-guest-name="<?= esc((string) ($pr['guest_name'] ?? $pr['user_full_name'] ?? ''), 'attr') ?>"
+                                                data-guest-identifier="<?= esc((string) ($pr['nip'] ?? ''), 'attr') ?>"
+                                                data-guest-email="<?= esc((string) ($pr['email'] ?? ''), 'attr') ?>"
+                                                data-guest-phone="<?= esc((string) ($pr['guest_phone'] ?? $pr['phone'] ?? ''), 'attr') ?>"
+                                                data-institution="<?= esc((string) ($pr['resolved_instansi'] ?? ''), 'attr') ?>"
+                                                data-position="<?= esc((string) ($pr['resolved_jabatan'] ?? ''), 'attr') ?>"
+                                                data-invitation-status="<?= esc($invStat, 'attr') ?>"
+                                                data-reason="<?= esc((string) ($pr['participation_reason'] ?? ''), 'attr') ?>"
+                                                title="Edit Data Peserta Non-Akun">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                    <?php endif; ?>
+                                    <button type="button"
+                                            class="btn btn-xs btn-outline-danger rounded-2 ws-mtg-del-part-btn"
+                                            data-del-url="<?= esc(route_to('workspace.admin.events.peserta.delete', $eventId, (int) $pr['id']), 'attr') ?>"
+                                            data-del-name="<?= esc((string) ($pr['user_full_name'] ?: ($pr['guest_name'] ?? 'Peserta')), 'attr') ?>"
+                                            title="Hapus dari Daftar Hadir">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
                                 </td>
                             </tr>
                         <?php endforeach; endif; ?>
@@ -688,6 +920,26 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
             <?= csrf_field() ?>
             <input type="hidden" name="attendance_status" id="wsMtgIsolatedAttVal" value="present">
         </form>
+        <form id="wsMtgQuickAddPresentForm" action="<?= route_to('workspace.admin.events.peserta.add', $eventId) ?>" method="post" class="d-none">
+            <?= csrf_field() ?>
+            <input type="hidden" name="entry_mode" value="user">
+            <input type="hidden" name="user_id" id="wsMtgQuickAddPresentUid" value="">
+            <input type="hidden" name="mark_present" value="1">
+        </form>
+        <form id="wsMtgQuickAddGuestForm" action="<?= route_to('workspace.admin.events.peserta.add', $eventId) ?>" method="post" class="d-none">
+            <?= csrf_field() ?>
+            <input type="hidden" name="entry_mode" value="guest">
+            <input type="hidden" name="guest_name" id="wsMtgQuickGuestName" value="">
+            <input type="hidden" name="attendance_institution" id="wsMtgQuickGuestInst" value="">
+            <input type="hidden" name="attendance_position" id="wsMtgQuickGuestPos" value="">
+            <input type="hidden" name="guest_phone" id="wsMtgQuickGuestPhone" value="">
+            <input type="hidden" name="manual_invitation_id" id="wsMtgQuickGuestInvId" value="0">
+            <input type="hidden" name="invitation_status" value="invited_manual">
+            <input type="hidden" name="attendance_status" value="present">
+        </form>
+        <form id="wsMtgDeletePartForm" action="" method="post" class="d-none">
+            <?= csrf_field() ?>
+        </form>
     </div>
 
     <?php
@@ -698,7 +950,6 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
         'event'              => $event,
         'attCode'            => (string) ($event['meeting_code'] ?? 'RAPAT'),
         'attendanceState'    => $isMtgClosedState ? 'closed' : 'open',
-        'stateBadge'         => ['cls' => $isMtgClosedState ? 'bg-secondary text-white' : 'bg-success text-white', 'label' => $isMtgClosedState ? strtoupper($mtgStatusLower) : 'RAPAT AKTIF'],
         'attendanceSnapshot' => $attendanceSnapshot ?? [],
         'checkinDirectUrl'   => $meetingEntryUrl,
         'presenterQrDataUri' => $presenterQrDataUri ?? '',
@@ -739,14 +990,16 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                     pBox.innerHTML = '<div class="small text-muted fst-italic">Belum ada peserta hadir.</div>';
                 } else {
                     pBox.innerHTML = ml.present_list.map(function (pr) {
-                        var nm = pr.user_full_name || pr.username || 'Peserta';
+                        var nm = pr.user_full_name || pr.guest_name || pr.username || 'Peserta';
                         var uid = pr.user_id ? String(pr.user_id) : '';
-                        var isNew = uid && Object.keys(lastPresentIds).length && !lastPresentIds[uid];
-                        if (uid) lastPresentIds[uid] = true;
+                        var regKey = pr.id ? ('reg_' + String(pr.id)) : uid;
+                        var isNew = regKey && Object.keys(lastPresentIds).length && !lastPresentIds[regKey];
+                        if (regKey) lastPresentIds[regKey] = true;
+                        var guestTag = (!uid || pr.is_guest) ? ' <span class="badge bg-secondary-subtle text-dark border" style="font-size:9px;">Non-Akun</span>' : '';
                         var nameEl = uid
                             ? '<button type="button" class="ws-user-trigger text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="' + escHtml(uid) + '">' + escHtml(nm) + '</button>'
-                            : '<strong class="text-navy text-truncate">' + escHtml(nm) + '</strong>';
-                        return '<div class="p-2 rounded-2 bg-white border small ' + (isNew ? 'border-success bg-success-subtle' : '') + '" data-uid="' + escHtml(uid) + '">'
+                            : '<strong class="text-navy text-truncate">' + escHtml(nm) + guestTag + '</strong>';
+                        return '<div class="p-2 rounded-2 bg-white border small ' + (isNew ? 'border-success bg-success-subtle' : '') + '" data-uid="' + escHtml(regKey) + '">'
                             + '<div class="d-flex justify-content-between gap-1">'
                             + nameEl
                             + '<span class="text-success font-monospace flex-shrink-0" style="font-size:11px;">' + escHtml(fmtHm(pr.attendance_recorded_at)) + '</span>'
@@ -767,11 +1020,19 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                         html += '<div class="p-2 rounded-2 bg-white border small"><span class="badge bg-primary-subtle text-primary mb-1" style="font-size:10px;">OPD Belum Hadir</span><strong class="d-block text-navy text-truncate">' + escHtml(o.opd_name) + '</strong></div>';
                     });
                     usrs.forEach(function (u) {
+                        var isMan = (u.source === 'manual') || (!u.user_id || parseInt(u.user_id, 10) <= 0);
                         var uId = u.user_id ? String(u.user_id) : '';
-                        var uNameEl = uId
-                            ? '<button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="' + escHtml(uId) + '">' + escHtml(u.name) + '</button>'
-                            : '<strong class="d-block text-navy text-truncate">' + escHtml(u.name) + '</strong>';
-                        html += '<div class="p-2 rounded-2 bg-white border small">' + uNameEl + '<div class="text-muted text-truncate" style="font-size:11px;">' + escHtml(u.institution) + '</div></div>';
+                        var uNameEl = isMan
+                            ? '<span class="badge bg-secondary-subtle text-dark border mb-1" style="font-size:10px;">Undangan Manual</span><strong class="d-block text-navy text-truncate">' + escHtml(u.name) + '</strong>'
+                            : (uId
+                                ? '<button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="' + escHtml(uId) + '">' + escHtml(u.name) + '</button>'
+                                : '<strong class="d-block text-navy text-truncate">' + escHtml(u.name) + '</strong>');
+                        var qBtn = isMan
+                            ? '<button type="button" class="btn btn-xs btn-outline-success rounded-2 flex-shrink-0 ws-mtg-quick-guest-present-btn" data-guest-name="' + escHtml(u.name || '') + '" data-guest-institution="' + escHtml(u.institution || '') + '" data-guest-position="' + escHtml(u.role_label || '') + '" data-guest-contact="' + escHtml(u.contact || '') + '" data-manual-inv-id="' + escHtml(String(u.invitation_id || 0)) + '" title="Tandai Hadir Peserta Manual Ini"><i class="fas fa-check"></i> Hadir</button>'
+                            : (uId
+                                ? '<button type="button" class="btn btn-xs btn-outline-success rounded-2 flex-shrink-0 ws-mtg-quick-present-btn" data-user-id="' + escHtml(uId) + '" title="Tandai Hadir Sekarang"><i class="fas fa-check"></i> Hadir</button>'
+                                : '');
+                        html += '<div class="p-2 rounded-2 bg-white border small d-flex align-items-center justify-content-between gap-2"><div class="min-w-0">' + uNameEl + '<div class="text-muted text-truncate" style="font-size:11px;">' + escHtml(u.institution) + '</div></div>' + qBtn + '</div>';
                     });
                     mBox.innerHTML = html;
                 }
@@ -783,16 +1044,30 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                     uBox.innerHTML = '<div class="small text-muted fst-italic">Tidak ada peserta di luar undangan.</div>';
                 } else {
                     uBox.innerHTML = ml.uninvited_list.map(function (un) {
-                        var nm = un.user_full_name || un.username || 'Peserta';
+                        var nm = un.user_full_name || un.guest_name || un.username || 'Peserta';
                         var unId = un.user_id ? String(un.user_id) : '';
                         var unEl = unId
                             ? '<button type="button" class="ws-user-trigger d-block w-100 text-start fw-bold text-navy text-truncate p-0 border-0 bg-transparent" data-ws-user-id="' + escHtml(unId) + '">' + escHtml(nm) + '</button>'
-                            : '<strong class="d-block text-navy text-truncate">' + escHtml(nm) + '</strong>';
+                            : '<strong class="d-block text-navy text-truncate">' + escHtml(nm) + ' <span class="badge bg-secondary-subtle text-dark border" style="font-size:9px;">Non-Akun</span></strong>';
                         var rs = un.participation_reason ? '<div class="text-info-emphasis mt-1" style="font-size:11px;">&ldquo;' + escHtml(un.participation_reason) + '&rdquo;</div>' : '';
-                        return '<div class="p-2 rounded-2 bg-white border small">' + unEl + '<div class="text-muted text-truncate" style="font-size:11px;">' + escHtml(un.resolved_instansi || '-') + '</div>' + rs + '</div>';
+                        return '<div class="p-2 rounded-2 bg-white border small ws-mtg-live-item" data-search="' + escHtml(String(nm + ' ' + (un.resolved_instansi || '')).toLowerCase()) + '">' + unEl + '<div class="text-muted text-truncate" style="font-size:11px;">' + escHtml(un.resolved_instansi || '-') + '</div>' + rs + '</div>';
                     }).join('');
                 }
             }
+            applyLiveBoxSearch();
+        }
+
+        var liveBoxSearch = document.getElementById('wsMtgLiveSearchInput');
+        function applyLiveBoxSearch() {
+            if (!liveBoxSearch) return;
+            var q = (liveBoxSearch.value || '').trim().toLowerCase();
+            document.querySelectorAll('#wsMeetingLiveColumns .ws-mtg-live-item').forEach(function (card) {
+                var hay = (card.getAttribute('data-search') || card.textContent || '').toLowerCase();
+                card.classList.toggle('d-none', q !== '' && hay.indexOf(q) === -1);
+            });
+        }
+        if (liveBoxSearch) {
+            liveBoxSearch.addEventListener('input', applyLiveBoxSearch);
         }
 
         if (liveUrl) {
@@ -861,12 +1136,22 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
             return max + 1;
         }
         orderInputs.forEach(function (inp) { inp.addEventListener('input', checkOrderDups); });
+        function findVisibleRowSibling(tr, dir) {
+            var sib = dir < 0 ? tr.previousElementSibling : tr.nextElementSibling;
+            while (sib) {
+                if (sib.style.display !== 'none' && sib.querySelector('.ws-mtg-order-inp')) {
+                    return sib;
+                }
+                sib = dir < 0 ? sib.previousElementSibling : sib.nextElementSibling;
+            }
+            return null;
+        }
         document.querySelectorAll('.ws-mtg-ord-up').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var tr = btn.closest('tr');
                 var inp = tr?.querySelector('.ws-mtg-order-inp');
                 if (!inp) return;
-                var prevTr = tr.previousElementSibling;
+                var prevTr = findVisibleRowSibling(tr, -1);
                 var prevInp = prevTr ? prevTr.querySelector('.ws-mtg-order-inp') : null;
                 var cur = parseInt(inp.value || '0', 10);
                 var prevVal = prevInp ? parseInt(prevInp.value || '0', 10) : 0;
@@ -884,7 +1169,7 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                 var tr = btn.closest('tr');
                 var inp = tr?.querySelector('.ws-mtg-order-inp');
                 if (!inp) return;
-                var nextTr = tr.nextElementSibling;
+                var nextTr = findVisibleRowSibling(tr, 1);
                 var nextInp = nextTr ? nextTr.querySelector('.ws-mtg-order-inp') : null;
                 var cur = parseInt(inp.value || '0', 10);
                 var nextVal = nextInp ? parseInt(nextInp.value || '0', 10) : 0;
@@ -914,6 +1199,56 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                     isoAttForm.submit();
                 }
             });
+        });
+        var quickAddForm   = document.getElementById('wsMtgQuickAddPresentForm');
+        var quickAddUid    = document.getElementById('wsMtgQuickAddPresentUid');
+        var quickGuestFrm  = document.getElementById('wsMtgQuickAddGuestForm');
+        var quickGName     = document.getElementById('wsMtgQuickGuestName');
+        var quickGInst     = document.getElementById('wsMtgQuickGuestInst');
+        var quickGPos      = document.getElementById('wsMtgQuickGuestPos');
+        var quickGPhone    = document.getElementById('wsMtgQuickGuestPhone');
+        var quickGInvId    = document.getElementById('wsMtgQuickGuestInvId');
+        var delPartFrm     = document.getElementById('wsMtgDeletePartForm');
+        document.addEventListener('click', function (ev) {
+            if (!ev.target || !ev.target.closest) return;
+            var btn = ev.target.closest('.ws-mtg-quick-present-btn');
+            if (btn && quickAddForm && quickAddUid) {
+                var dirtyOrd = orderInputs.some(function (i) { return i.value !== i.defaultValue; });
+                if (dirtyOrd && !window.confirm('Ada perubahan angka urutan manual yang belum disimpan. Lanjutkan menandai hadir?')) return;
+                var uid = btn.getAttribute('data-user-id') || '';
+                if (!uid || btn.disabled) return;
+                btn.disabled = true;
+                quickAddUid.value = uid;
+                quickAddForm.submit();
+                return;
+            }
+            var gBtn = ev.target.closest('.ws-mtg-quick-guest-present-btn');
+            if (gBtn && quickGuestFrm && quickGName) {
+                var dirtyOrdG = orderInputs.some(function (i) { return i.value !== i.defaultValue; });
+                if (dirtyOrdG && !window.confirm('Ada perubahan angka urutan manual yang belum disimpan. Lanjutkan menandai hadir?')) return;
+                var gn = gBtn.getAttribute('data-guest-name') || '';
+                if (!gn || gBtn.disabled) return;
+                gBtn.disabled = true;
+                quickGName.value = gn;
+                if (quickGInst) quickGInst.value = gBtn.getAttribute('data-guest-institution') || '';
+                if (quickGPos) quickGPos.value = gBtn.getAttribute('data-guest-position') || '';
+                if (quickGPhone) quickGPhone.value = gBtn.getAttribute('data-guest-contact') || '';
+                if (quickGInvId) quickGInvId.value = gBtn.getAttribute('data-manual-inv-id') || '0';
+                quickGuestFrm.submit();
+                return;
+            }
+            var dBtn = ev.target.closest('.ws-mtg-del-part-btn');
+            if (dBtn && delPartFrm) {
+                var dUrl = dBtn.getAttribute('data-del-url') || '';
+                var dNm  = dBtn.getAttribute('data-del-name') || 'peserta ini';
+                if (!dUrl) return;
+                var proceedDel = function () { delPartFrm.action = dUrl; delPartFrm.submit(); };
+                if (window.BegawiModal && typeof window.BegawiModal.confirm === 'function') {
+                    window.BegawiModal.confirm('Hapus Peserta', 'Hapus "' + dNm + '" dari daftar hadir rapat?', proceedDel, 'danger', 'Hapus');
+                } else if (window.confirm('Hapus "' + dNm + '" dari daftar hadir rapat?')) {
+                    proceedDel();
+                }
+            }
         });
     })();
     </script>
@@ -952,18 +1287,36 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
 
         <div class="col-lg-7">
             <div class="wsh-panel p-4">
-                <h2 class="h6 fw-bold text-navy mb-3">Daftar &amp; Hasil Polling Rapat (<?= count($meetingPolls) ?>)</h2>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h6 fw-bold text-navy mb-0">Daftar &amp; Hasil Polling Rapat (<?= count($meetingPolls) ?>)</h2>
+                    <?php if (! empty($meetingPolls)): ?>
+                        <a href="<?= route_to('workspace.admin.events.meeting.polls.csv', $eventId) ?>" class="btn btn-sm btn-outline-success rounded-3">
+                            <i class="fas fa-file-csv me-1"></i>Ekspor CSV Polling
+                        </a>
+                    <?php endif; ?>
+                </div>
+                <?php $pollPresentBase = max(0, (int) ($meetingLiveSummary['total_present'] ?? 0)); ?>
                 <?php if (empty($meetingPolls)): ?>
                     <div class="text-center text-muted py-4 small">Belum ada polling pemungutan suara dibuat untuk rapat ini.</div>
                 <?php else: foreach ($meetingPolls as $poll):
                     $pStat = (string) ($poll['status'] ?? 'open');
+                    $pVoters = (int) ($poll['total_voters'] ?? 0);
+                    $pQuorumPct = $pollPresentBase > 0 ? min(100, round(($pVoters / $pollPresentBase) * 100, 1)) : 0;
                 ?>
                     <div class="p-3 rounded-3 border bg-light mb-3">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                             <div>
-                                <span class="badge <?= $pStat === 'open' ? 'bg-success text-white' : 'bg-secondary text-white' ?> mb-1">
-                                    <?= $pStat === 'open' ? 'POLLING DIBUKA' : 'DITUTUP' ?>
-                                </span>
+                                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                    <span class="badge <?= $pStat === 'open' ? 'bg-success text-white' : 'bg-secondary text-white' ?>">
+                                        <?= $pStat === 'open' ? 'POLLING DIBUKA' : 'DITUTUP' ?>
+                                    </span>
+                                    <span class="badge <?= ! empty($poll['is_anonymous']) ? 'bg-dark-subtle text-dark border' : 'bg-info-subtle text-info border' ?>">
+                                        <?= ! empty($poll['is_anonymous']) ? 'Suara Anonim' : 'Terbuka' ?>
+                                    </span>
+                                    <?php if (! empty($poll['allow_multiple'])): ?>
+                                        <span class="badge bg-light text-dark border">Multi-Opsi</span>
+                                    <?php endif; ?>
+                                </div>
                                 <h3 class="h6 fw-bold text-navy mb-0"><?= esc($poll['question']) ?></h3>
                                 <?php if (! empty($poll['description'])): ?><p class="small text-muted mb-0"><?= esc($poll['description']) ?></p><?php endif; ?>
                             </div>
@@ -1014,7 +1367,10 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                                 </div>
                             <?php endforeach; ?>
                         </div>
-                        <div class="small text-muted mt-2">Total Pemilih Berpartisipasi: <strong><?= (int) ($poll['total_voters'] ?? 0) ?> peserta</strong></div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted mt-2">
+                            <span>Total Pemilih Berpartisipasi: <strong><?= $pVoters ?> peserta</strong></span>
+                            <span>Rasio Partisipasi: <strong class="text-primary"><?= $pollPresentBase > 0 ? ($pVoters . ' / ' . $pollPresentBase . ' hadir (' . $pQuorumPct . '%)') : ($pVoters . ' suara masuk') ?></strong></span>
+                        </div>
                     </div>
                 <?php endforeach; endif; ?>
             </div>
@@ -1192,9 +1548,16 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
         </div>
 
         <div class="p-3 rounded-3 border bg-light mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <strong class="small text-navy">Butir Pembahasan &amp; Hasil Diskusi</strong>
-                <button type="button" class="btn btn-xs btn-outline-primary rounded-2" onclick="wsAddDiscussionRow()"><i class="fas fa-plus me-1"></i>Tambah Topik Pembahasan</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <?php if (! empty($rundownItems)): ?>
+                        <button type="button" class="btn btn-xs btn-outline-success rounded-2" onclick="wsImportRundownToMinutes()" title="Salin sesi dari Susunan Acara (Rundown) sebagai pokok pembahasan">
+                            <i class="fas fa-magic me-1"></i>Tarik Topik dari Rundown
+                        </button>
+                    <?php endif; ?>
+                    <button type="button" class="btn btn-xs btn-outline-primary rounded-2" onclick="wsAddDiscussionRow()"><i class="fas fa-plus me-1"></i>Tambah Topik Pembahasan</button>
+                </div>
             </div>
             <div id="wsDiscList" class="d-flex flex-column gap-2">
                 <?php foreach ($discList as $dIdx => $dRow): ?>
@@ -1242,13 +1605,13 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                         <span class="small fw-semibold text-navy">Penandatangan Berita Acara</span>
                         <button type="button" class="btn btn-xs btn-outline-primary rounded-2" onclick="wsAddBaSignatoryRow()"><i class="fas fa-plus me-1"></i>Tambah</button>
                     </div>
-                    <div id="wsBaSigList" class="d-flex flex-column gap-1">
+                    <div id="wsBaSigList" class="d-flex flex-column gap-2">
                         <?php foreach ($baSigs as $sIdx => $sig): ?>
-                            <div class="row g-1 align-items-center ws-ba-sig-row">
-                                <div class="col-4"><input type="text" name="ba_signatories[<?= $sIdx ?>][name]" class="form-control form-control-sm" value="<?= esc((string) ($sig['name'] ?? ''), 'attr') ?>" placeholder="Nama"></div>
-                                <div class="col-4"><input type="text" name="ba_signatories[<?= $sIdx ?>][role]" class="form-control form-control-sm" value="<?= esc((string) ($sig['role'] ?? ''), 'attr') ?>" placeholder="Jabatan / Peran"></div>
-                                <div class="col-3"><input type="text" name="ba_signatories[<?= $sIdx ?>][nip]" class="form-control form-control-sm" value="<?= esc((string) ($sig['nip'] ?? ''), 'attr') ?>" placeholder="NIP"></div>
-                                <div class="col-1 text-end"><button type="button" class="btn btn-xs btn-outline-danger rounded-2 px-1" onclick="this.closest('.ws-ba-sig-row').remove()"><i class="fas fa-times"></i></button></div>
+                            <div class="row g-2 align-items-center ws-ba-sig-row">
+                                <div class="col-12 col-sm-4"><input type="text" name="ba_signatories[<?= $sIdx ?>][name]" class="form-control form-control-sm ws-ev-touch-input" value="<?= esc((string) ($sig['name'] ?? ''), 'attr') ?>" placeholder="Nama"></div>
+                                <div class="col-12 col-sm-4"><input type="text" name="ba_signatories[<?= $sIdx ?>][role]" class="form-control form-control-sm ws-ev-touch-input" value="<?= esc((string) ($sig['role'] ?? ''), 'attr') ?>" placeholder="Jabatan / Peran"></div>
+                                <div class="col-9 col-sm-3"><input type="text" name="ba_signatories[<?= $sIdx ?>][nip]" class="form-control form-control-sm ws-ev-touch-input" value="<?= esc((string) ($sig['nip'] ?? ''), 'attr') ?>" placeholder="NIP"></div>
+                                <div class="col-3 col-sm-1 text-end"><button type="button" class="btn btn-sm btn-outline-danger rounded-2 w-100" style="min-height:44px;" onclick="this.closest('.ws-ba-sig-row').remove()"><i class="fas fa-times"></i></button></div>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -1291,22 +1654,23 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
 
         <form action="<?= route_to('workspace.admin.events.meeting.rtl.save', $eventId) ?>" method="post" class="row g-2 p-3 rounded-3 border bg-light mb-3 align-items-end">
             <?= csrf_field() ?>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <label class="form-label small fw-semibold mb-1">Uraian Tindak Lanjut <span class="text-danger">*</span></label>
-                <input type="text" name="title" class="form-control form-control-sm" required placeholder="Contoh: Finalisasi SK Pokja...">
+                <input type="text" name="title" class="form-control form-control-sm ws-ev-touch-input" required placeholder="Contoh: Finalisasi SK Pokja...">
             </div>
             <div class="col-md-3">
                 <label class="form-label small fw-semibold mb-1">PIC Perangkat Daerah (OPD)</label>
-                <select name="pic_organization_unit_id" class="form-select form-select-sm">
+                <select name="pic_organization_unit_id" class="form-select form-select-sm ws-ev-touch-input">
                     <option value="">-- Pilih OPD (Opsional) --</option>
                     <?php foreach ($meetingOpds as $opd): ?>
                         <option value="<?= (int) $opd['id'] ?>"><?= esc($opd['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label small fw-semibold mb-1">PIC Individu (User)</label>
-                <select name="pic_user_id" class="form-select form-select-sm">
+                <input type="search" id="wsRtlPicSearch" class="form-control form-control-sm ws-ev-touch-input mb-1" placeholder="Cari PIC (nama/NIP/OPD)..." autocomplete="off">
+                <select name="pic_user_id" id="wsRtlPicUser" class="form-select form-select-sm ws-ev-touch-input">
                     <option value="">-- Pilih User --</option>
                     <?php foreach ($meetingAllUsers as $mu): ?>
                         <option value="<?= (int) $mu['id'] ?>"><?= esc($mu['name'] ?: $mu['username']) ?></option>
@@ -1315,17 +1679,18 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-semibold mb-1">PIC Nama Kustom</label>
-                <input type="text" name="pic_custom_name" class="form-control form-control-sm" placeholder="Subbagian / Pejabat">
+                <input type="text" name="pic_custom_name" class="form-control form-control-sm ws-ev-touch-input" placeholder="Subbagian / Pejabat">
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label small fw-semibold mb-1">Target Selesai</label>
-                <input type="date" name="due_date" class="form-control form-control-sm">
+                <input type="date" name="due_date" class="form-control form-control-sm ws-ev-touch-input">
             </div>
-            <div class="col-md-10">
-                <input type="text" name="action_description" class="form-control form-control-sm" placeholder="Detail teknis / output yang diharapkan (opsional)...">
+            <div class="col-md-7">
+                <label class="form-label small fw-semibold mb-1">Detail Teknis / Output Diharapkan</label>
+                <input type="text" name="action_description" class="form-control form-control-sm ws-ev-touch-input" placeholder="Detail teknis / output yang diharapkan (opsional)...">
             </div>
             <div class="col-md-2">
-                <button type="submit" class="btn btn-sm btn-primary rounded-3 w-100 fw-semibold">
+                <button type="submit" class="btn btn-sm btn-primary rounded-3 w-100 fw-semibold" style="min-height: 44px;">
                     <i class="fas fa-plus me-1"></i>Tambah RTL
                 </button>
             </div>
@@ -1361,7 +1726,14 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                                 <?php if (! empty($rtl['action_description'])): ?><div class="small text-muted"><?= esc($rtl['action_description']) ?></div><?php endif; ?>
                             </td>
                             <td data-label="PIC" class="small"><?= esc($picLbl) ?></td>
-                            <td data-label="Target" class="small text-nowrap"><?= ! empty($rtl['due_date']) ? date('d M Y', strtotime((string) $rtl['due_date'])) : '-' ?></td>
+                            <td data-label="Target" class="small text-nowrap"><?php
+                                if (! empty($rtl['due_date']) && ($tsDue = strtotime((string) $rtl['due_date']))) {
+                                    $mSh = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+                                    echo esc(date('d', $tsDue) . ' ' . ($mSh[(int) date('n', $tsDue)] ?? date('M', $tsDue)) . ' ' . date('Y', $tsDue));
+                                } else {
+                                    echo '-';
+                                }
+                            ?></td>
                             <td data-label="Progres">
                                 <form action="<?= route_to('workspace.admin.events.meeting.rtl.status', $eventId, (int) $rtl['id']) ?>" method="post" class="d-flex gap-1">
                                     <?= csrf_field() ?>
@@ -1381,6 +1753,7 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                                         data-desc="<?= esc((string) ($rtl['action_description'] ?? ''), 'attr') ?>"
                                         data-opd="<?= (int) ($rtl['pic_organization_unit_id'] ?? 0) ?>"
                                         data-user="<?= (int) ($rtl['pic_user_id'] ?? 0) ?>"
+                                        data-user-name="<?= esc((string) ($rtl['pic_user_name'] ?? ''), 'attr') ?>"
                                         data-custom="<?= esc((string) ($rtl['pic_custom_name'] ?? ''), 'attr') ?>"
                                         data-due="<?= esc((string) ($rtl['due_date'] ?? ''), 'attr') ?>"
                                         data-status="<?= esc($st, 'attr') ?>"
@@ -1431,6 +1804,7 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                             </div>
                             <div class="col-12 col-sm-6">
                                 <label class="form-label small fw-semibold">PIC Individu (User)</label>
+                                <input type="search" id="wsEditRtlUserSearch" class="form-control form-control-sm mb-1 ws-ev-touch-input" placeholder="Cari PIC (nama/NIP/OPD)..." autocomplete="off">
                                 <select name="pic_user_id" id="wsEditRtlUser" class="form-select form-select-sm ws-ev-touch-input">
                                     <option value="">-- Opsional --</option>
                                     <?php foreach ($meetingAllUsers as $mu): ?>
@@ -1475,13 +1849,83 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
 
     <script>
     (function () {
+        var rtlSearchUrl = <?= json_encode(route_to('workspace.admin.events.meeting.search-users'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        function bindRtlUserAjaxSearch(inputEl, selectEl) {
+            if (!inputEl || !selectEl) return;
+            var timer = null;
+            var ctrl = null;
+            var pool = Array.from(selectEl.options).map(function (opt) {
+                return { value: String(opt.value || ''), text: String(opt.textContent || '') };
+            });
+            function rebuildSelect(q) {
+                var curVal = String(selectEl.value || '');
+                selectEl.innerHTML = '';
+                pool.forEach(function (item) {
+                    if (item.value === '' || item.value === curVal || q === '' || item.text.toLowerCase().indexOf(q) !== -1) {
+                        var o = document.createElement('option');
+                        o.value = item.value;
+                        o.textContent = item.text;
+                        if (item.value === curVal) o.selected = true;
+                        selectEl.appendChild(o);
+                    }
+                });
+            }
+            inputEl.addEventListener('input', function () {
+                var qRaw = (inputEl.value || '').trim();
+                var q = qRaw.toLowerCase();
+                rebuildSelect(q);
+                clearTimeout(timer);
+                if (qRaw.length >= 2 && rtlSearchUrl) {
+                    timer = setTimeout(function () {
+                        if (ctrl) ctrl.abort();
+                        ctrl = new AbortController();
+                        fetch(rtlSearchUrl + '?q=' + encodeURIComponent(qRaw), {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                            signal: ctrl.signal
+                        })
+                            .then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (res) {
+                                if (!res || !Array.isArray(res.users)) return;
+                                res.users.forEach(function (mu) {
+                                    var uid = String(mu.id || '');
+                                    if (!uid) return;
+                                    var label = (mu.name || mu.username || ('User #' + uid)) + (mu.opd_name ? ' — ' + mu.opd_name : '');
+                                    if (!pool.some(function (p) { return p.value === uid; })) {
+                                        pool.push({ value: uid, text: label });
+                                    }
+                                });
+                                rebuildSelect((inputEl.value || '').trim().toLowerCase());
+                            })
+                            .catch(function () {});
+                    }, 260);
+                }
+            });
+        }
+        bindRtlUserAjaxSearch(document.getElementById('wsRtlPicSearch'), document.getElementById('wsRtlPicUser'));
+        bindRtlUserAjaxSearch(document.getElementById('wsEditRtlUserSearch'), document.getElementById('wsEditRtlUser'));
+
         document.querySelectorAll('.ws-edit-rtl-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 document.getElementById('wsEditRtlId').value = btn.dataset.id || '';
                 document.getElementById('wsEditRtlTitle').value = btn.dataset.title || '';
                 document.getElementById('wsEditRtlDesc').value = btn.dataset.desc || '';
                 document.getElementById('wsEditRtlOpd').value = btn.dataset.opd && btn.dataset.opd !== '0' ? btn.dataset.opd : '';
-                document.getElementById('wsEditRtlUser').value = btn.dataset.user && btn.dataset.user !== '0' ? btn.dataset.user : '';
+                var picUserSel = document.getElementById('wsEditRtlUser');
+                var targetUid = btn.dataset.user && btn.dataset.user !== '0' ? btn.dataset.user : '';
+                if (picUserSel && targetUid && !picUserSel.querySelector('option[value="' + targetUid + '"]')) {
+                    var injectOpt = document.createElement('option');
+                    injectOpt.value = targetUid;
+                    injectOpt.textContent = btn.dataset.userName || ('User #' + targetUid);
+                    picUserSel.appendChild(injectOpt);
+                }
+                if (picUserSel) {
+                    picUserSel.value = targetUid;
+                }
+                var editSearch = document.getElementById('wsEditRtlUserSearch');
+                if (editSearch) {
+                    editSearch.value = '';
+                    if (picUserSel) Array.from(picUserSel.options).forEach(function (o) { o.hidden = false; });
+                }
                 document.getElementById('wsEditRtlCustom').value = btn.dataset.custom || '';
                 document.getElementById('wsEditRtlDue').value = btn.dataset.due || '';
                 document.getElementById('wsEditRtlStatus').value = btn.dataset.status || 'pending';
@@ -1491,7 +1935,7 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
             });
         });
         var idxCounter = <?= count($discList) ?>;
-        window.wsAddDiscussionRow = function () {
+        function appendDiscRow(topicVal, presenterVal, notesVal, decisionVal) {
             var box = document.getElementById('wsDiscList');
             if (!box) return;
             var i = idxCounter++;
@@ -1507,7 +1951,41 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
                 '<div class="col-md-6"><textarea name="discussions[' + i + '][notes]" rows="2" class="form-control form-control-sm" placeholder="Catatan pembahasan..."></textarea></div>' +
                 '<div class="col-md-6"><textarea name="discussions[' + i + '][decision]" rows="2" class="form-control form-control-sm" placeholder="Keputusan pada topik ini..."></textarea></div>' +
                 '</div>';
+            div.querySelector('[name$="[topic]"]').value = topicVal || '';
+            div.querySelector('[name$="[presenter]"]').value = presenterVal || '';
+            div.querySelector('[name$="[notes]"]').value = notesVal || '';
+            div.querySelector('[name$="[decision]"]').value = decisionVal || '';
             box.appendChild(div);
+        }
+        window.wsAddDiscussionRow = function () {
+            appendDiscRow('', '', '', '');
+        };
+        var studioRundownItems = <?= json_encode(array_values($rundownItems ?? []), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        window.wsImportRundownToMinutes = function () {
+            var box = document.getElementById('wsDiscList');
+            if (!box || !Array.isArray(studioRundownItems) || !studioRundownItems.length) return;
+            var existingTopics = Array.from(box.querySelectorAll('input[name$="[topic]"]')).map(function (inp) {
+                return (inp.value || '').trim().toLowerCase();
+            });
+            box.querySelectorAll('.ws-disc-row').forEach(function (row) {
+                var tp = (row.querySelector('input[name$="[topic]"]')?.value || '').trim();
+                var nt = (row.querySelector('textarea[name$="[notes]"]')?.value || '').trim();
+                var dc = (row.querySelector('textarea[name$="[decision]"]')?.value || '').trim();
+                if (!tp && !nt && !dc && box.querySelectorAll('.ws-disc-row').length > 0) {
+                    row.remove();
+                }
+            });
+            var added = 0;
+            studioRundownItems.forEach(function (rd) {
+                var title = String(rd.title || '').trim();
+                if (!title || existingTopics.indexOf(title.toLowerCase()) !== -1) return;
+                appendDiscRow(title, String(rd.speaker || ''), String(rd.description || ''), '');
+                existingTopics.push(title.toLowerCase());
+                added++;
+            });
+            if (added > 0 && window.showWorkspaceToast) {
+                showWorkspaceToast(added + ' topik rundown ditambahkan ke Notulen.', 'success');
+            }
         };
         var sigCounter = <?= count($baSigs ?? []) ?>;
         window.wsAddBaSignatoryRow = function () {
@@ -1515,12 +1993,12 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
             if (!box) return;
             var s = sigCounter++;
             var row = document.createElement('div');
-            row.className = 'row g-1 align-items-center ws-ba-sig-row';
+            row.className = 'row g-2 align-items-center ws-ba-sig-row';
             row.innerHTML =
-                '<div class="col-4"><input type="text" name="ba_signatories[' + s + '][name]" class="form-control form-control-sm" placeholder="Nama"></div>' +
-                '<div class="col-4"><input type="text" name="ba_signatories[' + s + '][role]" class="form-control form-control-sm" placeholder="Jabatan / Peran"></div>' +
-                '<div class="col-3"><input type="text" name="ba_signatories[' + s + '][nip]" class="form-control form-control-sm" placeholder="NIP"></div>' +
-                '<div class="col-1 text-end"><button type="button" class="btn btn-xs btn-outline-danger rounded-2 px-1" onclick="this.closest(\'.ws-ba-sig-row\').remove()"><i class="fas fa-times"></i></button></div>';
+                '<div class="col-12 col-sm-4"><input type="text" name="ba_signatories[' + s + '][name]" class="form-control form-control-sm ws-ev-touch-input" placeholder="Nama"></div>' +
+                '<div class="col-12 col-sm-4"><input type="text" name="ba_signatories[' + s + '][role]" class="form-control form-control-sm ws-ev-touch-input" placeholder="Jabatan / Peran"></div>' +
+                '<div class="col-9 col-sm-3"><input type="text" name="ba_signatories[' + s + '][nip]" class="form-control form-control-sm ws-ev-touch-input" placeholder="NIP"></div>' +
+                '<div class="col-3 col-sm-1 text-end"><button type="button" class="btn btn-sm btn-outline-danger rounded-2 w-100" style="min-height:44px;" onclick="this.closest(\'.ws-ba-sig-row\').remove()"><i class="fas fa-times"></i></button></div>';
             box.appendChild(row);
         };
     })();
@@ -1532,6 +2010,7 @@ $meetingAccess      = strtolower(trim((string) ($event['meeting_access_type'] ??
         'modalId'                 => 'wsMeetingShareCaptionModal',
         'event'                   => $event,
         'shareUrl'                => site_url('event/' . $event['slug']),
+        'meetingEntryUrl'         => $meetingEntryUrl ?? '',
         'meetingPlatform'         => $meetingPlatform ?? null,
         'allowIncludeMeetingCode' => true,
     ]) ?>

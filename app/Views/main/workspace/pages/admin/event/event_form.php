@@ -1,8 +1,6 @@
 <?= $this->extend('main/workspace/layouts/workspace') ?>
 <?= $this->section('content') ?>
 
-<?= view('main/workspace/pages/admin/event/_nav', ['activeEventTab' => ! empty($event) ? 'edit' : 'create', 'event' => $event ?? null]) ?>
-
 <?php
 $isEdit = ! empty($event);
 $val    = static fn(string $field, $default = '') => old($field, $event[$field] ?? $default);
@@ -30,6 +28,16 @@ $curMeetingAccess = strtolower(trim((string) old('meeting_access_type', $event['
 if (! in_array($curMeetingAccess, ['open', 'closed'], true)) {
     $curMeetingAccess = 'open';
 }
+$allowExtGuestDefault = \App\Services\Communication\MeetingService::allowsExternalGuestSelfCheckIn(
+    ['event_category' => 'rapat', 'meeting_access_type' => $curMeetingAccess],
+    $assessmentConfig ?? []
+);
+$curAllowExtGuest = old('allow_external_guest') !== null
+    ? (old('allow_external_guest') === '1')
+    : $allowExtGuestDefault;
+?>
+<?= view('main/workspace/pages/admin/event/_nav', ['activeEventTab' => $isEdit ? 'edit' : ($curCategory === 'rapat' ? 'create_rapat' : 'create'), 'event' => $event ?? null]) ?>
+<?php
 $meetingTypesList = $meetingTypes ?? \App\Services\Communication\MeetingService::meetingTypes();
 $eventTypesList   = [
     'webinar'     => 'Webinar',
@@ -381,13 +389,75 @@ if (! empty($event['cover_path'])) {
                             </div>
                         </div>
                     </div>
+
+                    <?php
+                    $oldManualInput = old('invite_manual');
+                    if (is_array($oldManualInput)) {
+                        $invitedManualList = array_values(array_map(static fn ($row): array => [
+                            'manual_name'        => trim((string) ($row['name'] ?? '')),
+                            'manual_institution' => trim((string) ($row['institution'] ?? '')),
+                            'role_label'         => trim((string) ($row['role_label'] ?? '')),
+                            'manual_contact'     => trim((string) ($row['contact'] ?? '')),
+                        ], $oldManualInput));
+                    } else {
+                        $invitedManualList = array_values(array_filter($meetingInvitations ?? [], static fn($inv) => ($inv['target_type'] ?? '') === 'manual'));
+                    }
+                    ?>
+                    <div class="col-12">
+                        <div class="p-2 px-3 rounded-3 bg-white border">
+                            <input type="hidden" name="invite_manual_submitted" value="1">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div>
+                                    <strong class="small text-navy"><i class="fas fa-user-tag text-info me-1"></i>Daftar Undangan Manual (Non-Akun Begawi)</strong>
+                                    <div class="text-muted" style="font-size:11px;">Tambahkan narasumber, tamu eksternal, atau pejabat tanpa akun BEGAWI ke dalam daftar undangan rapat.</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-secondary-subtle text-dark border" id="wsFormManualInvCount"><?= count($invitedManualList) ?> Manual</span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold" style="min-height:38px;" id="wsFormAddManualInvBtn">
+                                        <i class="fas fa-plus me-1"></i>Tambah Undangan Manual
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="wsFormManualInvRows" class="d-flex flex-column gap-2">
+                                <?php foreach ($invitedManualList as $mIdx => $mInv): ?>
+                                    <div class="row g-2 align-items-center border rounded-2 p-2 bg-light ws-form-manual-inv-row">
+                                        <div class="col-md-3 col-sm-6">
+                                            <input type="text" name="invite_manual[<?= $mIdx ?>][name]" value="<?= esc((string) ($mInv['manual_name'] ?? ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" required placeholder="Nama Lengkap *">
+                                        </div>
+                                        <div class="col-md-3 col-sm-6">
+                                            <input type="text" name="invite_manual[<?= $mIdx ?>][institution]" value="<?= esc((string) ($mInv['manual_institution'] ?? ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" placeholder="Instansi / Lembaga">
+                                        </div>
+                                        <div class="col-md-3 col-sm-6">
+                                            <input type="text" name="invite_manual[<?= $mIdx ?>][role_label]" value="<?= esc((string) ($mInv['role_label'] ?? ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" placeholder="Jabatan / Peran">
+                                        </div>
+                                        <div class="col-md-3 col-sm-6 d-flex gap-1 align-items-center">
+                                            <input type="text" name="invite_manual[<?= $mIdx ?>][contact]" value="<?= esc((string) ($mInv['manual_contact'] ?? ''), 'attr') ?>" class="form-control form-control-sm ws-ev-touch-input" placeholder="Email / No. WA">
+                                            <button type="button" class="btn btn-sm btn-outline-danger rounded-2 flex-shrink-0 ws-form-rm-manual-inv" style="min-height:44px;min-width:44px;" title="Hapus Baris"><i class="fas fa-times"></i></button>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="p-2 px-3 rounded-3 bg-white border d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="form-check form-switch m-0">
+                                <input type="hidden" name="allow_external_guest" value="0">
+                                <input class="form-check-input" type="checkbox" id="wsAllowExtGuestChk" name="allow_external_guest" value="1" <?= $curAllowExtGuest ? 'checked' : '' ?>>
+                                <label class="form-check-label small fw-semibold text-navy" for="wsAllowExtGuestChk">
+                                    Izinkan Self-Check-In Tamu Eksternal (Non-Akun BEGAWI) di Landing QR / Kode Rapat
+                                </label>
+                            </div>
+                            <span class="text-muted" style="font-size:11px;">Peserta tanpa akun dapat langsung mengisi daftar hadir mandiri setelah verifikasi QR/Kode.</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
         <div class="col-12">
             <div class="d-flex flex-wrap gap-4 align-items-center mb-1">
-                <div class="form-check form-switch m-0">
+                <div class="form-check form-switch m-0 ws-ev-only-field <?= $curCategory === 'rapat' ? 'd-none' : '' ?>">
                     <input class="form-check-input" type="checkbox" id="evWaitlist" name="waitlist_enabled" value="1"
                            <?= ! empty($val('waitlist_enabled', $defaultWaitlist ?? 1)) ? 'checked' : '' ?>>
                     <label class="form-check-label small fw-semibold" for="evWaitlist">Aktifkan Antrean Waitlist</label>
@@ -531,6 +601,12 @@ if (! empty($event['cover_path'])) {
         });
         if (isRapat && evCertChk) {
             evCertChk.checked = false;
+        }
+        var primarySubmitBtn = document.getElementById('wsEvFormPrimarySubmit');
+        if (primarySubmitBtn) {
+            primarySubmitBtn.innerHTML = '<i class="fas fa-save me-1"></i>' + (isRapat ? 'Simpan &amp; Kelola Studio Rapat' : 'Simpan &amp; Kelola Studio Event');
+            primarySubmitBtn.setAttribute('data-confirm', isRapat ? 'Simpan konfigurasi Rapat Kedinasan ini?' : 'Simpan konfigurasi Event PBJ ini?');
+            primarySubmitBtn.setAttribute('data-title', isRapat ? 'Simpan Rapat Kedinasan' : 'Simpan Event');
         }
         var mobStickyBtn = document.getElementById('wsEvMobStickySubmit');
         if (mobStickyBtn) {
@@ -922,6 +998,38 @@ if (! empty($event['cover_path'])) {
     var form = document.getElementById('wsEventMainForm');
     if (form) {
         form.addEventListener('submit', syncFormRundownHidden);
+    }
+
+    var manBox = document.getElementById('wsFormManualInvRows');
+    var manAddBtn = document.getElementById('wsFormAddManualInvBtn');
+    var manCnt = document.getElementById('wsFormManualInvCount');
+    function syncManualInvCount() {
+        if (!manBox || !manCnt) return;
+        manCnt.textContent = manBox.querySelectorAll('.ws-form-manual-inv-row').length + ' Manual';
+    }
+    if (manBox && manAddBtn) {
+        var manIdxSeq = manBox.querySelectorAll('.ws-form-manual-inv-row').length;
+        manAddBtn.addEventListener('click', function () {
+            var idx = manIdxSeq++;
+            var row = document.createElement('div');
+            row.className = 'row g-2 align-items-center border rounded-2 p-2 bg-light ws-form-manual-inv-row';
+            row.innerHTML =
+                '<div class="col-md-3 col-sm-6"><input type="text" name="invite_manual[' + idx + '][name]" class="form-control form-control-sm ws-ev-touch-input" required placeholder="Nama Lengkap *"></div>' +
+                '<div class="col-md-3 col-sm-6"><input type="text" name="invite_manual[' + idx + '][institution]" class="form-control form-control-sm ws-ev-touch-input" placeholder="Instansi / Lembaga"></div>' +
+                '<div class="col-md-3 col-sm-6"><input type="text" name="invite_manual[' + idx + '][role_label]" class="form-control form-control-sm ws-ev-touch-input" placeholder="Jabatan / Peran"></div>' +
+                '<div class="col-md-3 col-sm-6 d-flex gap-1 align-items-center"><input type="text" name="invite_manual[' + idx + '][contact]" class="form-control form-control-sm ws-ev-touch-input" placeholder="Email / No. WA"><button type="button" class="btn btn-sm btn-outline-danger rounded-2 flex-shrink-0 ws-form-rm-manual-inv" style="min-height:44px;min-width:44px;" title="Hapus Baris"><i class="fas fa-times"></i></button></div>';
+            manBox.appendChild(row);
+            syncManualInvCount();
+            var inp = row.querySelector('input');
+            if (inp) inp.focus();
+        });
+        manBox.addEventListener('click', function (ev) {
+            var rm = ev.target && ev.target.closest ? ev.target.closest('.ws-form-rm-manual-inv') : null;
+            if (!rm) return;
+            var r = rm.closest('.ws-form-manual-inv-row');
+            if (r) r.remove();
+            syncManualInvCount();
+        });
     }
 })();
 </script>

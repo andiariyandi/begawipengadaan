@@ -305,9 +305,9 @@ class ApprovalHubService
 
             case 'event_waitlist':
                 $reg = $this->db->table('event_registrations er')
-                    ->select('er.*, ev.title AS event_title, u.name AS user_name')
+                    ->select('er.*, ev.title AS event_title, COALESCE(u.name, er.guest_name) AS user_name')
                     ->join('events ev', 'ev.id = er.event_id', 'inner')
-                    ->join('users u', 'u.id = er.user_id', 'inner')
+                    ->join('users u', 'u.id = er.user_id', 'left')
                     ->where('er.id', $id)
                     ->whereIn('er.status', EventRegistrationStatus::PENDING_RAW)
                     ->get()->getRowArray();
@@ -317,7 +317,7 @@ class ApprovalHubService
                 (new CommunicationService($this->db))->updateRegistrationStatus($id, 'registered', $actorId, $cleanNotes);
                 return [
                     'title'   => 'Peserta Waitlist Disetujui',
-                    'message' => ($reg['user_name'] ?? 'Peserta') . ' dipromosikan ke status Terdaftar pada event ' . ($reg['event_title'] ?? '') . '.',
+                    'message' => (($reg['user_name'] ?? '') ?: 'Peserta') . ' dipromosikan ke status Terdaftar pada event ' . ($reg['event_title'] ?? '') . '.',
                     'badge'   => 'Terdaftar Event',
                 ];
 
@@ -917,11 +917,14 @@ class ApprovalHubService
     {
         $rows = $this->db->table('event_registrations er')
             ->select("er.*, ev.title AS event_title, ev.start_at, ev.mode, ev.location,
-                      u.name AS user_name, u.username, u.email, u.profile_type")
+                      COALESCE(u.name, er.guest_name) AS user_name, u.username, COALESCE(u.email, er.guest_email) AS email, u.profile_type")
             ->join('events ev', 'ev.id = er.event_id', 'inner')
-            ->join('users u', 'u.id = er.user_id', 'inner')
+            ->join('users u', 'u.id = er.user_id', 'left')
             ->where('ev.deleted_at IS NULL', null, false)
-            ->where('u.deleted_at IS NULL', null, false)
+            ->groupStart()
+                ->where('er.user_id IS NULL', null, false)
+                ->orWhere('u.deleted_at IS NULL', null, false)
+            ->groupEnd()
             ->whereIn('er.status', EventRegistrationStatus::PENDING_RAW)
             ->orderBy('er.created_at', 'DESC')
             ->get()->getResultArray();
@@ -930,16 +933,17 @@ class ApprovalHubService
         foreach ($rows as $r) {
             $id        = (int) $r['id'];
             $createdAt = (string) ($r['registered_at'] ?: $r['created_at'] ?: date('Y-m-d H:i:s'));
+            $isGuestWl = (int) ($r['user_id'] ?? 0) <= 0;
             $out[]     = [
                 'key'           => 'event_waitlist__' . $id,
                 'tab'           => 'others',
                 'subtype'       => 'event_waitlist',
                 'type_label'    => 'Waitlist Event PBJ',
                 'badge_tone'    => 'info',
-                'user_id'       => (int) $r['user_id'],
-                'user_name'     => (string) ($r['user_name'] ?: $r['username']),
-                'user_email'    => (string) ($r['email'] ?: '-'),
-                'user_sub'      => strtoupper((string) ($r['profile_type'] ?: 'PUBLIC')),
+                'user_id'       => (int) ($r['user_id'] ?? 0),
+                'user_name'     => (string) ($r['user_name'] ?: ($r['username'] ?? 'Peserta Manual')),
+                'user_email'    => (string) ($r['email'] ?: ($r['guest_phone'] ?: '-')),
+                'user_sub'      => $isGuestWl ? 'NON-AKUN' : strtoupper((string) ($r['profile_type'] ?: 'PUBLIC')),
                 'summary'       => 'Event: ' . ($r['event_title'] ?: 'Agenda PBJ'),
                 'status_label'  => 'Antrean Waitlist',
                 'created_at'    => $createdAt,

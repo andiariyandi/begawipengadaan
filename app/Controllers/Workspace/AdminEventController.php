@@ -206,6 +206,7 @@ class AdminEventController extends BaseController
             ->join('certificates c', 'c.source_type = "event_registration" AND c.source_id = er.id AND c.status = "issued"', 'left')
             ->where('e.deleted_at IS NULL')
             ->where('e.certificate_enabled', 1)
+            ->where('er.user_id IS NOT NULL', null, false)
             ->whereIn('er.status', EventRegistrationStatus::ACCESS_RAW)
             ->where('a.status', 'present')
             ->where('c.id IS NULL', null, false)
@@ -266,7 +267,7 @@ class AdminEventController extends BaseController
                     $upd['meeting_qr_token'] = MeetingService::generateQrToken();
                 }
                 if (($ev['meeting_access_type'] ?? 'open') === 'closed' && empty($ev['meeting_code'])) {
-                    $mCode = MeetingService::generateMeetingCode();
+                    $mCode = $this->meeting->generateUniqueMeetingCode((int) ($ev['id'] ?? 0));
                     $upd['meeting_code']      = $mCode;
                     $upd['meeting_code_hash'] = hash('sha256', $mCode);
                 }
@@ -505,6 +506,8 @@ class AdminEventController extends BaseController
             'sync_meeting_invitations'=> $this->request->getPost('sync_meeting_invitations') === '1',
             'invite_user_ids'         => (array) ($this->request->getPost('invite_user_ids') ?: []),
             'invite_opd_ids'          => (array) ($this->request->getPost('invite_opd_ids') ?: []),
+            'invite_manual_submitted' => $this->request->getPost('invite_manual_submitted') === '1',
+            'invite_manual'           => (array) ($this->request->getPost('invite_manual') ?: []),
         ];
 
         $rundownJson = $this->request->getPost('rundown_data');
@@ -526,8 +529,12 @@ class AdminEventController extends BaseController
                 $savedId = $this->comm->createEvent($payload, $actorId);
             }
 
-            if ($this->request->getPost('jp') !== null || $this->request->getPost('meeting_platform') !== null) {
+            $isRapatFormInput = strtolower(trim((string) ($payload['event_category'] ?? 'event'))) === 'rapat';
+            if ($isRapatFormInput || $this->request->getPost('jp') !== null || $this->request->getPost('meeting_platform') !== null) {
                 $currentCfg = $this->assessment->getAssessmentConfig($savedId);
+                if ($isRapatFormInput) {
+                    $currentCfg['allow_external_guest'] = $this->request->getPost('allow_external_guest') === '1';
+                }
                 if ($this->request->getPost('jp') !== null) {
                     $currentCfg['jp'] = max(1, min(120, (int) $this->request->getPost('jp')));
                 }
@@ -545,11 +552,15 @@ class AdminEventController extends BaseController
                 $this->assessment->saveAssessmentConfig($savedId, $currentCfg, $actorId);
             }
 
+            $savedEventRow = $this->events->detail($savedId) ?: $payload;
+            $isMtgSaved    = MeetingService::isMeeting($savedEventRow);
             return redirect()->to(route_to('workspace.admin.events.detail', $savedId))->with('ws_status_modal', [
                 'type'    => 'success',
-                'title'   => $isEdit ? 'Event Diperbarui' : 'Event Baru Diterbitkan',
-                'message' => 'Data event & jendela pendaftaran berhasil disimpan. Kelola rundown, materi tayang, kuis, presensi & peserta di studio event.',
-                'badge'   => 'Event PBJ',
+                'title'   => $isMtgSaved ? ($isEdit ? 'Rapat Kedinasan Diperbarui' : 'Rapat Kedinasan Diterbitkan') : ($isEdit ? 'Event Diperbarui' : 'Event Baru Diterbitkan'),
+                'message' => $isMtgSaved
+                    ? 'Pengaturan agenda rapat, akses kode/QR, dan daftar undangan berhasil disimpan. Kelola daftar hadir, polling & notulen di Studio Rapat.'
+                    : 'Data event & jendela pendaftaran berhasil disimpan. Kelola rundown, materi tayang, kuis, presensi & peserta di studio event.',
+                'badge'   => $isMtgSaved ? 'Rapat Kedinasan' : 'Event PBJ',
             ]);
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('error', $e->getMessage());
@@ -624,7 +635,7 @@ class AdminEventController extends BaseController
         $title      = '[Salinan] ' . (string) $source['title'];
         $isSrcRapat = MeetingService::isMeeting($source);
         $srcAccess  = strtolower(trim((string) ($source['meeting_access_type'] ?? 'open')));
-        $newMCode   = ($isSrcRapat && $srcAccess === 'closed') ? MeetingService::generateMeetingCode() : null;
+        $newMCode   = ($isSrcRapat && $srcAccess === 'closed') ? $this->meeting->generateUniqueMeetingCode() : null;
         $payload    = [
             'title'                   => mb_strimwidth($title, 0, 245, '...'),
             'slug'                    => $this->events->generateUniqueSlug($title),
@@ -675,21 +686,30 @@ class AdminEventController extends BaseController
             $uIds       = [];
             $oIds       = [];
             $rLabels    = [];
+            $mList      = [];
             foreach ($srcInvites as $si) {
-                if (($si['target_type'] ?? '') === 'user' && ! empty($si['user_id'])) {
+                $t = (string) ($si['target_type'] ?? 'user');
+                if ($t === 'user' && ! empty($si['user_id'])) {
                     $uIds[] = (int) $si['user_id'];
                     if (! empty($si['role_label'])) {
                         $rLabels['user_' . (int) $si['user_id']] = $si['role_label'];
                     }
-                } elseif (($si['target_type'] ?? '') === 'opd' && ! empty($si['organization_unit_id'])) {
+                } elseif ($t === 'opd' && ! empty($si['organization_unit_id'])) {
                     $oIds[] = (int) $si['organization_unit_id'];
                     if (! empty($si['role_label'])) {
                         $rLabels['opd_' . (int) $si['organization_unit_id']] = $si['role_label'];
                     }
+                } elseif ($t === 'manual' && ! empty($si['manual_name'])) {
+                    $mList[] = [
+                        'name'        => $si['manual_name'],
+                        'institution' => $si['manual_institution'] ?? '',
+                        'role_label'  => $si['role_label'] ?? '',
+                        'contact'     => $si['manual_contact'] ?? '',
+                    ];
                 }
             }
-            if ($uIds !== [] || $oIds !== []) {
-                $this->meeting->syncInvitations($newId, $uIds, $oIds, $rLabels, $actorId);
+            if ($uIds !== [] || $oIds !== [] || $mList !== []) {
+                $this->meeting->syncInvitations($newId, $uIds, $oIds, $rLabels, $actorId, $mList !== [] ? $mList : null);
             }
         }
 
@@ -704,8 +724,10 @@ class AdminEventController extends BaseController
 
         return redirect()->to(route_to('workspace.admin.events.edit', $newId))->with('ws_status_modal', [
             'type'    => 'success',
-            'title'   => 'Event Diduplikasi',
-            'message' => 'Salinan event dibuat dalam status Draft beserta rundown dan pengaturan evaluasinya. Silakan perbarui judul & jadwal.',
+            'title'   => $isSrcRapat ? 'Rapat Kedinasan Diduplikasi' : 'Event Diduplikasi',
+            'message' => $isSrcRapat
+                ? 'Salinan rapat dibuat dalam status Draft beserta daftar undangan, rundown, dan kode/QR baru. Silakan perbarui judul & jadwal.'
+                : 'Salinan event dibuat dalam status Draft beserta rundown dan pengaturan evaluasinya. Silakan perbarui judul & jadwal.',
             'badge'   => 'Draft Baru',
         ]);
     }
@@ -769,13 +791,14 @@ class AdminEventController extends BaseController
             ->get()->getResultArray();
 
         $regStats = [
-            'total'     => count($registrations),
-            'confirmed' => 0,
-            'waitlist'  => 0,
-            'attended'  => 0,
-            'no_show'   => 0,
-            'cancelled' => 0,
-            'certified' => 0,
+            'total'            => count($registrations),
+            'confirmed'        => 0,
+            'waitlist'         => 0,
+            'attended'         => 0,
+            'attended_account' => 0,
+            'no_show'          => 0,
+            'cancelled'        => 0,
+            'certified'        => 0,
         ];
 
         foreach ($registrations as &$reg) {
@@ -788,6 +811,9 @@ class AdminEventController extends BaseController
             } elseif ($canonical === EventRegistrationStatus::ATTENDED) {
                 $regStats['attended']++;
                 $regStats['confirmed']++;
+                if ((int) ($reg['user_id'] ?? 0) > 0) {
+                    $regStats['attended_account']++;
+                }
             } elseif ($canonical === EventRegistrationStatus::NO_SHOW) {
                 $regStats['no_show']++;
             } elseif ($canonical === EventRegistrationStatus::CANCELLED) {
@@ -942,12 +968,12 @@ class AdminEventController extends BaseController
     private function buildAttendanceSnapshot(int $eventId, array $event, ?array $preloadedRegs = null, ?array $preloadedMeetingLive = null): array
     {
         $rows = $preloadedRegs ?? $this->db->table('event_registrations er')
-            ->select('er.id, er.user_id, er.status, er.promoted_at, er.registered_at, u.name AS user_name, a.status AS attendance_status, a.recorded_at AS checked_in_at')
+            ->select('er.id, er.user_id, er.guest_name, er.status, er.promoted_at, er.registered_at, u.name AS user_name, a.status AS attendance_status, a.recorded_at AS checked_in_at')
             ->join('users u', 'u.id = er.user_id', 'left')
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
             ->where('er.event_id', $eventId)
             ->orderBy('a.recorded_at', 'DESC')
-            ->orderBy('u.name', 'ASC')
+            ->orderBy('COALESCE(u.name, er.guest_name)', 'ASC', false)
             ->get()->getResultArray();
 
         $attendedList    = [];
@@ -962,7 +988,7 @@ class AdminEventController extends BaseController
             if (! empty($row['user_id'])) {
                 $seenRegUserIds[(int) $row['user_id']] = true;
             }
-            $displayName = trim((string) ($row['user_name'] ?? '')) ?: ('Peserta #' . (int) $row['id']);
+            $displayName = trim((string) ($row['user_name'] ?? '')) ?: (trim((string) ($row['guest_name'] ?? '')) ?: ('Peserta #' . (int) $row['id']));
             if ($canonical === EventRegistrationStatus::ATTENDED) {
                 $ts = ! empty($row['checked_in_at']) ? strtotime((string) $row['checked_in_at']) : false;
                 $attendedList[] = [
@@ -991,14 +1017,25 @@ class AdminEventController extends BaseController
 
         $isMeetingEv = MeetingService::isMeeting($event);
         if ($isMeetingEv) {
+            $seenManualGuestNames = [];
+            foreach ($rows as $row) {
+                if ((int) ($row['user_id'] ?? 0) <= 0 && ! empty($row['guest_name'])) {
+                    $seenManualGuestNames[mb_strtolower(trim((string) $row['guest_name']))] = true;
+                }
+            }
             $ml = $preloadedMeetingLive ?? $this->meeting->getLiveMeetingSummary($eventId);
             foreach (($ml['not_arrived_users'] ?? []) as $nu) {
-                $nuid = (int) ($nu['user_id'] ?? 0);
-                if ($nuid > 0 && isset($seenRegUserIds[$nuid])) {
+                $nuid     = (int) ($nu['user_id'] ?? 0);
+                $isManSrc = ($nu['source'] ?? 'user') === 'manual' || $nuid <= 0;
+                if (! $isManSrc && $nuid > 0 && isset($seenRegUserIds[$nuid])) {
+                    continue;
+                }
+                $nuNameKey = mb_strtolower(trim((string) ($nu['name'] ?? '')));
+                if ($isManSrc && $nuNameKey !== '' && isset($seenManualGuestNames[$nuNameKey])) {
                     continue;
                 }
                 $unattendedList[] = [
-                    'id'   => 9000000 + $nuid,
+                    'id'   => $isManSrc ? (9500000 + (int) ($nu['invitation_id'] ?? 0)) : (9000000 + $nuid),
                     'name' => (string) ($nu['name'] ?? '-') . (! empty($nu['institution']) && $nu['institution'] !== '-' ? ' (' . $nu['institution'] . ')' : ''),
                 ];
             }
@@ -1408,20 +1445,22 @@ class AdminEventController extends BaseController
     public function updateRegistrationStatus(int $id, int $regId)
     {
         $actorId = $this->assertAdminOnly();
+        $event   = $this->events->detail($id);
         $regRow  = $this->db->table('event_registrations')->select('id')->where(['id' => $regId, 'event_id' => $id])->get()->getRowArray();
         if (! $regRow) {
             return redirect()->back()->with('error', 'Data registrasi peserta tidak cocok dengan event ini.');
         }
 
-        $status  = trim((string) $this->request->getPost('status'));
-        $reason  = trim((string) $this->request->getPost('reason'));
+        $redirTab = ($event && MeetingService::isMeeting($event)) ? 'daftar_hadir' : 'peserta';
+        $status   = trim((string) $this->request->getPost('status'));
+        $reason   = trim((string) $this->request->getPost('reason'));
 
         try {
             $ok = $this->comm->updateRegistrationStatus($regId, $status, $actorId, $reason ?: null);
             if (! $ok) {
                 return redirect()->back()->with('error', 'Data registrasi peserta tidak ditemukan atau gagal diperbarui.');
             }
-            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')->with('success', 'Status registrasi peserta diperbarui.');
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)->with('success', 'Status registrasi peserta diperbarui.');
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
@@ -1430,17 +1469,19 @@ class AdminEventController extends BaseController
     public function recordAttendance(int $id, int $regId)
     {
         $actorId = $this->assertAdminOnly();
+        $event   = $this->events->detail($id);
         $regRow  = $this->db->table('event_registrations')->select('id')->where(['id' => $regId, 'event_id' => $id])->get()->getRowArray();
         if (! $regRow) {
             return redirect()->back()->with('error', 'Data registrasi peserta tidak cocok dengan event ini.');
         }
 
-        $status  = trim((string) ($this->request->getPost('attendance_status') ?: 'present'));
-        $notes   = trim((string) $this->request->getPost('notes'));
+        $redirTab = ($event && MeetingService::isMeeting($event)) ? 'daftar_hadir' : 'peserta';
+        $status   = trim((string) ($this->request->getPost('attendance_status') ?: 'present'));
+        $notes    = trim((string) $this->request->getPost('notes'));
 
         try {
             $this->comm->recordAttendance($regId, $status, $actorId, $notes ?: null);
-            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')->with('success', 'Kehadiran peserta tercatat.');
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)->with('success', 'Kehadiran peserta tercatat.');
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', 'Gagal mencatat kehadiran: ' . $e->getMessage());
         }
@@ -1453,8 +1494,9 @@ class AdminEventController extends BaseController
         if (! $event || ! empty($event['deleted_at'])) {
             return redirect()->back()->with('error', 'Event tidak ditemukan.');
         }
+        $redirTab = MeetingService::isMeeting($event) ? 'daftar_hadir' : 'peserta';
         if (in_array(strtolower((string) ($event['status'] ?? '')), ['cancelled', 'archived'], true)) {
-            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
                 ->with('error', 'Tidak dapat menyetujui waitlist karena event berstatus dibatalkan atau diarsipkan.');
         }
 
@@ -1464,7 +1506,7 @@ class AdminEventController extends BaseController
             ->get()->getResultArray();
 
         if ($pending === []) {
-            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
                 ->with('info', 'Tidak ada antrean waitlist yang menunggu persetujuan.');
         }
 
@@ -1482,7 +1524,9 @@ class AdminEventController extends BaseController
                 'status_reason' => 'bulk_approved_admin',
                 'updated_at'    => $now,
             ]);
-            $notifUserIds[] = (int) $row['user_id'];
+            if ((int) ($row['user_id'] ?? 0) > 0) {
+                $notifUserIds[] = (int) $row['user_id'];
+            }
             $count++;
         }
         $this->db->transComplete();
@@ -1520,7 +1564,7 @@ class AdminEventController extends BaseController
             ? " (Catatan: total peserta disetujui saat ini {$curRegTotal} melebihi kapasitas awal {$capLimit})."
             : '';
 
-        return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')->with('ws_status_modal', [
+        return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)->with('ws_status_modal', [
             'type'    => 'success',
             'title'   => 'Waitlist Disetujui',
             'message' => "Berhasil menyetujui {$count} peserta dari antrean waitlist.{$extraNote}",
@@ -1540,10 +1584,27 @@ class AdminEventController extends BaseController
                 ->with('error', 'Tidak dapat menambahkan peserta karena event berstatus dibatalkan atau diarsipkan.');
         }
 
+        $isMeeting = MeetingService::isMeeting($event);
+        $redirTab  = $isMeeting ? 'daftar_hadir' : 'peserta';
+        $entryMode = strtolower(trim((string) ($this->request->getPost('entry_mode') ?: 'user')));
+        if ($entryMode === 'guest') {
+            try {
+                $this->meeting->addManualGuestParticipant($id, $this->request->getPost(), $actorId);
+                $this->comm->reconcileEventCapacityAndWaitlist($id);
+                $guestName = trim((string) $this->request->getPost('guest_name'));
+                return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                    ->with('success', 'Peserta manual "' . $guestName . '" berhasil dicatat ke daftar hadir.');
+            } catch (\Throwable $e) {
+                return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                    ->withInput()
+                    ->with('error', $e->getMessage());
+            }
+        }
+
         $targetUserId = (int) $this->request->getPost('user_id');
         $markPresent  = $this->request->getPost('mark_present') === '1';
         if ($targetUserId <= 0) {
-            return redirect()->back()->with('error', 'Pilih pengguna yang akan didaftarkan.');
+            return redirect()->back()->withInput()->with('error', 'Pilih pengguna yang akan didaftarkan atau gunakan mode Peserta Manual (Non-Akun).');
         }
 
         $user = $this->db->table('users')->where('id', $targetUserId)->where('deleted_at IS NULL')->get()->getRowArray();
@@ -1552,15 +1613,22 @@ class AdminEventController extends BaseController
         }
 
         $now       = date('Y-m-d H:i:s');
-        $isMeeting = MeetingService::isMeeting($event);
         $invStatus = 'general';
         if ($isMeeting) {
             $mMatch    = $this->meeting->matchUserInvitation($id, $targetUserId);
             $invStatus = (string) ($mMatch['invitation_status'] ?? 'general');
         }
         $existing = $this->db->table('event_registrations')->where(['event_id' => $id, 'user_id' => $targetUserId])->get()->getRowArray();
-        if ($existing && ($existing['status'] ?? '') !== 'cancelled') {
-            $redirTab = $isMeeting ? 'daftar_hadir' : 'peserta';
+        if ($existing && in_array(strtolower((string) ($existing['status'] ?? '')), EventRegistrationStatus::ACCESS_RAW, true)) {
+            if ($markPresent) {
+                try {
+                    $this->comm->recordAttendance((int) $existing['id'], 'present', $actorId, 'Ditandai hadir manual oleh Admin');
+                    $this->audit->log($actorId, 'event_registration.quick_present', 'attendances', 'event_registration', (int) $existing['id'], ['event_id' => $id, 'user_id' => $targetUserId]);
+                    return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                        ->with('success', 'Kehadiran "' . ($user['name'] ?? '') . '" berhasil ditandai Hadir.');
+                } catch (\Throwable) {
+                }
+            }
             return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
                 ->with('info', 'Pengguna "' . ($user['name'] ?? '') . '" sudah terdaftar pada kegiatan ini.');
         }
@@ -1607,8 +1675,49 @@ class AdminEventController extends BaseController
         $this->audit->log($actorId, 'event_registration.manual_add', 'event_registrations', 'event_registration', $regId, ['event_id' => $id, 'user_id' => $targetUserId, 'mark_present' => $markPresent]);
 
         $redirTab = $isMeeting ? 'daftar_hadir' : 'peserta';
+        $capNote  = '';
+        if (! $isMeeting && (int) ($event['capacity'] ?? 0) > 0) {
+            $curRegTotal = (int) $this->db->table('event_registrations')
+                ->where('event_id', $id)
+                ->whereIn('status', EventRegistrationStatus::ACCESS_RAW)
+                ->countAllResults();
+            if ($curRegTotal > (int) $event['capacity']) {
+                $capNote = ' (Catatan: total peserta aktif saat ini ' . $curRegTotal . ' melebihi kapasitas awal ' . (int) $event['capacity'] . ').';
+            }
+        }
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
-            ->with('success', 'Peserta "' . ($user['name'] ?? '') . '" berhasil didaftarkan.');
+            ->with('success', 'Peserta "' . ($user['name'] ?? '') . '" berhasil didaftarkan.' . $capNote);
+    }
+
+    public function updateParticipantManual(int $id, int $regId)
+    {
+        $actorId  = $this->assertAdminOnly();
+        $event    = $this->events->detail($id);
+        $redirTab = ($event && MeetingService::isMeeting($event)) ? 'daftar_hadir' : 'peserta';
+        try {
+            $this->meeting->updateManualGuestParticipant($id, $regId, $this->request->getPost(), $actorId);
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                ->with('success', 'Data peserta manual non-akun berhasil diperbarui.');
+        } catch (\Throwable $e) {
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                ->with('error', $e->getMessage());
+        }
+    }
+
+    public function deleteParticipant(int $id, int $regId)
+    {
+        $actorId  = $this->assertAdminOnly();
+        $event    = $this->events->detail($id);
+        $redirTab = ($event && MeetingService::isMeeting($event)) ? 'daftar_hadir' : 'peserta';
+        try {
+            $this->meeting->removeParticipantRegistration($id, $regId, $actorId);
+            $this->comm->reconcileEventCapacityAndWaitlist($id);
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                ->with('success', 'Entri peserta berhasil dihapus dari daftar.');
+        } catch (\Throwable $e) {
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
+                ->with('error', $e->getMessage());
+        }
     }
 
     public function bulkRecordAttendance(int $id)
@@ -1619,13 +1728,14 @@ class AdminEventController extends BaseController
             return redirect()->back()->with('error', 'Event tidak ditemukan.');
         }
 
-        $regIds = array_values(array_unique(array_filter(array_map('intval', (array) $this->request->getPost('registration_ids')))));
-        $status = trim((string) ($this->request->getPost('bulk_attendance_status') ?: 'present'));
+        $redirTab = MeetingService::isMeeting($event) ? 'daftar_hadir' : 'peserta';
+        $regIds   = array_values(array_unique(array_filter(array_map('intval', (array) $this->request->getPost('registration_ids')))));
+        $status   = trim((string) ($this->request->getPost('bulk_attendance_status') ?: 'present'));
         if (! in_array($status, ['present', 'excused', 'absent'], true)) {
             $status = 'present';
         }
         if ($regIds === []) {
-            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
                 ->with('error', 'Centang minimal satu peserta terlebih dahulu.');
         }
 
@@ -1646,7 +1756,7 @@ class AdminEventController extends BaseController
         }
 
         $this->audit->log($actorId, 'attendance.bulk_record', 'events', 'event', $id, ['status' => $status, 'count' => $processed]);
-        return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=peserta')
+        return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=' . $redirTab)
             ->with('success', "Status presensi berhasil diperbarui untuk {$processed} peserta.");
     }
 
@@ -1662,43 +1772,70 @@ class AdminEventController extends BaseController
             ? (string) $event['location']
             : (trim((string) ($event['meeting_url'] ?? '')) !== '' ? (string) $event['meeting_url'] : 'Portal Belajar PBJ Lampung');
 
-        if (MeetingService::isMeeting($event)) {
+        $isMtgRoster      = MeetingService::isMeeting($event);
+        $includeUnarrived = $isMtgRoster && $this->request->getGet('include_unarrived') === '1';
+        $minutesRoster    = $isMtgRoster ? $this->meeting->getMinutes($id, $event) : [];
+
+        if ($isMtgRoster) {
             $participants = $this->meeting->listOrderedParticipants($id);
             foreach ($participants as &$p) {
-                $p['user_name']   = trim((string) ($p['user_full_name'] ?? '')) !== '' ? $p['user_full_name'] : ($p['username'] ?: 'Peserta');
+                $p['user_name']   = trim((string) ($p['user_full_name'] ?? '')) !== '' ? $p['user_full_name'] : ($p['guest_name'] ?: ($p['username'] ?: 'Peserta'));
                 $p['user_email']  = trim((string) ($p['email'] ?? '')) !== '' ? $p['email'] : '-';
+                $p['phone']       = trim((string) ($p['phone'] ?? ($p['guest_phone'] ?? '')));
                 $p['institution'] = $p['resolved_instansi'] ?: '-';
                 $p['position']    = $p['resolved_jabatan'] ?: '-';
                 $p['nip']         = $p['nip'] ?: ($p['username'] ?: '-');
                 $p['recorded_at'] = $p['attendance_recorded_at'] ?? null;
             }
             unset($p);
+
+            if ($includeUnarrived) {
+                $mlRoster = $this->meeting->getLiveMeetingSummary($id);
+                foreach (($mlRoster['not_arrived_users'] ?? []) as $nu) {
+                    $isMan = ($nu['source'] ?? 'user') === 'manual';
+                    $participants[] = [
+                        'user_id'                => (int) ($nu['user_id'] ?? 0),
+                        'user_name'              => (string) ($nu['name'] ?? 'Tamu Undangan'),
+                        'user_email'             => '-',
+                        'phone'                  => (string) ($nu['contact'] ?? ''),
+                        'nip'                    => (string) ($nu['nip'] ?? '-'),
+                        'institution'            => (string) ($nu['institution'] ?? '-'),
+                        'position'               => (string) ($nu['role_label'] ?? ($nu['position'] ?? '-')),
+                        'invitation_status'      => $isMan ? 'invited_manual' : 'invited_user',
+                        'attendance_status'      => null,
+                        'attendance_recorded_at' => null,
+                        'participation_reason'   => '',
+                    ];
+                }
+            }
         } else {
             $participants = $this->db->table('event_registrations er')
-                ->select('er.id, er.registered_at, er.status,
-                          u.name AS user_name, u.email AS user_email, u.username,
+                ->select('er.id, er.user_id, er.guest_name, er.guest_identifier, er.guest_email, er.guest_phone, er.attendance_institution, er.attendance_position, er.registered_at, er.status,
+                          u.name AS user_name, u.email AS user_email, u.phone AS user_phone, u.username,
                           a.status AS attendance_status, a.recorded_at, a.recorded_at AS attendance_recorded_at,
-                          asn.institution_name AS asn_instansi, asn.position_name AS asn_jabatan, asn.employee_identifier AS asn_nip,
+                          asn.institution_name AS asn_instansi, asn.position_name AS asn_jabatan, asn.employee_identifier AS asn_nip, ou.name AS asn_opd,
                           prov.business_name AS prov_instansi, prov.registrant_position AS prov_jabatan,
                           acad.institution_name AS acad_instansi, acad.role_name AS acad_jabatan,
-                          pub.organization_name AS pub_instansi')
+                          pub.organization_name AS pub_instansi, pub.occupation_status AS pub_jabatan')
                 ->join('users u', 'u.id = er.user_id', 'left')
                 ->join('attendances a', 'a.event_registration_id = er.id', 'left')
                 ->join('asn_profiles asn', 'asn.user_id = u.id', 'left')
+                ->join('organization_units ou', 'ou.id = asn.organization_unit_id', 'left')
                 ->join('provider_profiles prov', 'prov.user_id = u.id', 'left')
                 ->join('academic_profiles acad', 'acad.user_id = u.id', 'left')
                 ->join('public_profiles pub', 'pub.user_id = u.id', 'left')
                 ->where('er.event_id', $id)
                 ->whereNotIn('er.status', ['cancelled', 'rejected'])
-                ->orderBy('COALESCE(u.name, u.username, "") ASC', '', false)
+                ->orderBy('COALESCE(u.name, er.guest_name, u.username, "") ASC', '', false)
                 ->get()->getResultArray();
 
             foreach ($participants as &$p) {
-                $p['user_name']   = trim((string) ($p['user_name'] ?? '')) !== '' ? $p['user_name'] : ($p['username'] ?: 'Peserta');
-                $p['user_email']  = trim((string) ($p['user_email'] ?? '')) !== '' ? $p['user_email'] : '-';
-                $p['institution'] = $p['asn_instansi'] ?: ($p['prov_instansi'] ?: ($p['acad_instansi'] ?: ($p['pub_instansi'] ?: '-')));
-                $p['position']    = $p['asn_jabatan'] ?: ($p['prov_jabatan'] ?: ($p['acad_jabatan'] ?: '-'));
-                $p['nip']         = $p['asn_nip'] ?: ($p['username'] ?: '-');
+                $p['user_name']   = trim((string) ($p['user_name'] ?? '')) ?: (trim((string) ($p['guest_name'] ?? '')) ?: ($p['username'] ?: 'Peserta'));
+                $p['user_email']  = trim((string) ($p['user_email'] ?? '')) ?: (trim((string) ($p['guest_email'] ?? '')) ?: '-');
+                $p['phone']       = trim((string) ($p['user_phone'] ?? '')) ?: trim((string) ($p['guest_phone'] ?? ''));
+                $p['institution'] = $p['attendance_institution'] ?: ($p['asn_opd'] ?: ($p['asn_instansi'] ?: ($p['prov_instansi'] ?: ($p['acad_instansi'] ?: ($p['pub_instansi'] ?: '-')))));
+                $p['position']    = $p['attendance_position'] ?: ($p['asn_jabatan'] ?: ($p['prov_jabatan'] ?: ($p['acad_jabatan'] ?: ($p['pub_jabatan'] ?: '-'))));
+                $p['nip']         = $p['asn_nip'] ?: ($p['guest_identifier'] ?: ($p['username'] ?: '-'));
             }
             unset($p);
         }
@@ -1706,19 +1843,20 @@ class AdminEventController extends BaseController
         $presentCount    = count(array_filter($participants, static fn($p): bool => ($p['attendance_status'] ?? '') === 'present'));
         $totalRegistered = count($participants);
 
-        $isMtgRoster = MeetingService::isMeeting($event);
         return view('main/workspace/pages/admin/event/roster_daftar_hadir', [
-            'event'        => $event,
-            'participants' => $participants,
-            'stats'        => [
+            'event'            => $event,
+            'participants'     => $participants,
+            'minutes'          => $minutesRoster,
+            'includeUnarrived' => $includeUnarrived,
+            'stats'            => [
                 'total'           => $totalRegistered,
                 'present'         => $presentCount,
                 'attendance_rate' => $totalRegistered > 0 ? round(($presentCount / $totalRegistered) * 100, 1) : 0.0,
                 'quota'           => (int) ($event['capacity'] ?? 0),
             ],
-            'operatorName' => (string) (session()->get('name') ?: session()->get('username') ?: 'Administrator PBJ'),
-            'backUrl'      => route_to('workspace.admin.events.detail', $id) . '?tab=' . ($isMtgRoster ? 'daftar_hadir' : 'peserta'),
-            'backLabel'    => $isMtgRoster ? 'Kembali ke Daftar Hadir Rapat' : 'Kembali ke Studio Peserta',
+            'operatorName'     => (string) (session()->get('name') ?: session()->get('username') ?: 'Administrator PBJ'),
+            'backUrl'          => route_to('workspace.admin.events.detail', $id) . '?tab=' . ($isMtgRoster ? 'daftar_hadir' : 'peserta'),
+            'backLabel'        => $isMtgRoster ? 'Kembali ke Daftar Hadir Rapat' : 'Kembali ke Studio Peserta',
         ]);
     }
 
@@ -1732,15 +1870,15 @@ class AdminEventController extends BaseController
 
         $isMeetingExport = MeetingService::isMeeting($event);
         $regBuilder      = $this->db->table('event_registrations er')
-            ->select('er.id, er.user_id, er.registered_at, er.status, er.promoted_at,
+            ->select('er.id, er.user_id, er.guest_name, er.guest_identifier, er.guest_email, er.guest_phone, er.registered_at, er.status, er.promoted_at,
                       er.invitation_status, er.attendance_institution, er.attendance_position, er.participation_reason, er.manual_order,
-                      u.name AS user_name, u.email AS user_email, u.username,
+                      u.name AS user_name, u.email AS user_email, u.phone AS user_phone, u.username,
                       a.status AS attendance_status, a.recorded_at AS checked_in_at,
                       cert.certificate_number,
-                      asn.institution_name AS asn_instansi, asn.position_name AS asn_jabatan, ou.name AS asn_opd,
-                      prov.business_name AS prov_instansi,
-                      acad.institution_name AS acad_instansi,
-                      pub.organization_name AS pub_instansi')
+                      asn.institution_name AS asn_instansi, asn.position_name AS asn_jabatan, asn.employee_identifier AS asn_nip, ou.name AS asn_opd,
+                      prov.business_name AS prov_instansi, prov.registrant_position AS prov_jabatan,
+                      acad.institution_name AS acad_instansi, acad.role_name AS acad_jabatan,
+                      pub.organization_name AS pub_instansi, pub.occupation_status AS pub_jabatan')
             ->join('users u', 'u.id = er.user_id', 'left')
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
             ->join('certificates cert', 'cert.source_type = "event_registration" AND cert.source_id = er.id AND cert.status = "issued"', 'left')
@@ -1751,7 +1889,8 @@ class AdminEventController extends BaseController
             ->join('public_profiles pub', 'pub.user_id = u.id', 'left')
             ->where('er.event_id', $id);
         if ($isMeetingExport) {
-            $regBuilder->orderBy('COALESCE(er.manual_order, 999999) ASC, a.recorded_at ASC, er.id ASC', '', false);
+            $regBuilder->where('er.status !=', 'cancelled')
+                ->orderBy('(er.manual_order IS NULL) ASC, er.manual_order ASC, COALESCE(a.recorded_at, er.registered_at, er.created_at) ASC, er.id ASC', '', false);
         } else {
             $regBuilder->orderBy('er.registered_at', 'DESC');
         }
@@ -1774,13 +1913,15 @@ class AdminEventController extends BaseController
         $fh = fopen('php://temp', 'r+');
         fwrite($fh, "\xEF\xBB\xBF");
         if ($isMeetingExport) {
-            fputcsv($fh, ['No', 'Nama Peserta', 'Email', 'Instansi / OPD', 'Jabatan / Peran', 'Status Undangan', 'Keterangan Non-Undangan', 'Kehadiran', 'Waktu Check-In']);
+            fputcsv($fh, ['No', 'Tipe Peserta', 'Nama Peserta', 'NIP / Identitas', 'Email', 'No. HP / WA', 'Instansi / OPD', 'Jabatan / Peran', 'Status Undangan', 'Keterangan Non-Undangan', 'Kehadiran', 'Waktu Check-In']);
         } else {
-            fputcsv($fh, ['No', 'Nama Peserta', 'Email', 'Username', 'Instansi', 'Status Registrasi', 'Kehadiran', 'Waktu Check-In', 'Pre-Test', 'Post-Test', 'Nomor Sertifikat', 'Waktu Daftar']);
+            fputcsv($fh, ['No', 'Tipe Peserta', 'Nama Peserta', 'NIP / Identitas', 'Email', 'No. HP / WA', 'Username', 'Instansi', 'Status Registrasi', 'Kehadiran', 'Waktu Check-In', 'Pre-Test', 'Post-Test', 'Nomor Sertifikat', 'Waktu Daftar']);
         }
 
         foreach ($rows as $i => $r) {
             $canonical = EventRegistrationStatus::fromRow($r);
+            $rUid      = (int) ($r['user_id'] ?? 0);
+            $tipePes   = $rUid > 0 ? 'Akun Begawi' : 'Manual (Non-Akun)';
             $inst      = $r['attendance_institution'] ?: ($r['asn_opd'] ?: ($r['asn_instansi'] ?: ($r['prov_instansi'] ?: ($r['acad_instansi'] ?: ($r['pub_instansi'] ?: '-')))));
             $attLabel  = match (strtolower((string) ($r['attendance_status'] ?? ''))) {
                 'present' => 'Hadir',
@@ -1788,20 +1929,26 @@ class AdminEventController extends BaseController
                 'absent'  => 'Tidak Hadir',
                 default   => 'Belum',
             };
-            $dispName  = trim((string) ($r['user_name'] ?? '')) !== '' ? $r['user_name'] : ($r['username'] ?: 'Peserta');
-            $dispEmail = trim((string) ($r['user_email'] ?? '')) !== '' ? $r['user_email'] : '-';
+            $dispName  = trim((string) ($r['user_name'] ?? '')) ?: (trim((string) ($r['guest_name'] ?? '')) ?: ($r['username'] ?: 'Peserta'));
+            $dispNip   = trim((string) ($r['asn_nip'] ?? '')) ?: (trim((string) ($r['guest_identifier'] ?? '')) ?: '-');
+            $dispEmail = trim((string) ($r['user_email'] ?? '')) ?: (trim((string) ($r['guest_email'] ?? '')) ?: '-');
+            $dispPhone = trim((string) ($r['user_phone'] ?? '')) ?: (trim((string) ($r['guest_phone'] ?? '')) ?: '-');
+            $jab       = trim((string) ($r['attendance_position'] ?: ($r['asn_jabatan'] ?: ($r['prov_jabatan'] ?: ($r['acad_jabatan'] ?: ($r['pub_jabatan'] ?: '-')))))) ?: '-';
             if ($isMeetingExport) {
                 $invStatLabel = match ((string) ($r['invitation_status'] ?? 'general')) {
-                    'invited_user' => 'Undangan Individu',
-                    'invited_opd'  => 'Undangan OPD',
-                    'uninvited'    => 'Non-Undangan',
-                    default        => 'Umum',
+                    'invited_user'   => 'Undangan Individu',
+                    'invited_opd'    => 'Undangan OPD',
+                    'invited_manual' => 'Undangan Manual (Non-Akun)',
+                    'uninvited'      => 'Non-Undangan',
+                    default          => $rUid <= 0 ? 'Peserta Manual (Non-Akun)' : 'Umum',
                 };
-                $jab = trim((string) ($r['attendance_position'] ?: ($r['asn_jabatan'] ?: '-'))) ?: '-';
                 fputcsv($fh, [
                     $i + 1,
+                    $safeCsvCell($tipePes),
                     $safeCsvCell($dispName),
+                    $safeCsvCell($dispNip),
                     $safeCsvCell($dispEmail),
+                    $safeCsvCell($dispPhone),
                     $safeCsvCell($inst),
                     $safeCsvCell($jab),
                     $safeCsvCell($invStatLabel),
@@ -1810,14 +1957,17 @@ class AdminEventController extends BaseController
                     ! empty($r['checked_in_at']) ? date('Y-m-d H:i', strtotime((string) $r['checked_in_at'])) : '-',
                 ]);
             } else {
-                $sub  = $subByUser[(int) ($r['user_id'] ?? 0)] ?? null;
+                $sub  = $rUid > 0 ? ($subByUser[$rUid] ?? null) : null;
                 $pre  = ($sub && $sub['pre_score'] !== null) ? (string) ((int) $sub['pre_score']) : '-';
                 $post = ($sub && $sub['post_score'] !== null) ? (string) ((int) $sub['post_score']) : '-';
                 fputcsv($fh, [
                     $i + 1,
+                    $safeCsvCell($tipePes),
                     $safeCsvCell($dispName),
+                    $safeCsvCell($dispNip),
                     $safeCsvCell($dispEmail),
-                    $safeCsvCell($r['username'] ?? '-'),
+                    $safeCsvCell($dispPhone),
+                    $safeCsvCell($rUid > 0 ? ($r['username'] ?? '-') : '-'),
                     $safeCsvCell($inst),
                     EventRegistrationStatus::shortLabel($canonical),
                     $attLabel,
@@ -1876,7 +2026,36 @@ class AdminEventController extends BaseController
         }
 
         return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=undangan')
-            ->with('success', "Daftar undangan disimpan ({$res['user_count']} peserta individu dan {$res['opd_count']} Perangkat Daerah)." . $extraMsg);
+            ->with('success', "Daftar undangan disimpan ({$res['user_count']} peserta individu, {$res['opd_count']} OPD, {$res['manual_count']} undangan manual)." . $extraMsg);
+    }
+
+    public function addManualInvitation(int $id)
+    {
+        $actorId = $this->assertAdminOnly();
+        try {
+            $this->meeting->addManualInvitation($id, $this->request->getPost(), $actorId);
+            $name = trim((string) $this->request->getPost('manual_name'));
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=undangan')
+                ->with('success', 'Undangan manual "' . $name . '" berhasil ditambahkan ke daftar undangan rapat.');
+        } catch (\Throwable $e) {
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=undangan')
+                ->withInput()
+                ->with('error', $e->getMessage());
+        }
+    }
+
+    public function updateManualInvitation(int $id, int $invId)
+    {
+        $actorId = $this->assertAdminOnly();
+        try {
+            $this->meeting->updateManualInvitation($id, $invId, $this->request->getPost(), $actorId);
+            $name = trim((string) $this->request->getPost('manual_name'));
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=undangan')
+                ->with('success', 'Entri undangan manual "' . $name . '" berhasil diperbarui.');
+        } catch (\Throwable $e) {
+            return redirect()->to(route_to('workspace.admin.events.detail', $id) . '?tab=undangan')
+                ->with('error', $e->getMessage());
+        }
     }
 
     public function sendMeetingInvitationNotifications(int $id)
@@ -1929,7 +2108,11 @@ class AdminEventController extends BaseController
         }
 
         $notif    = new \App\Services\NotificationService($this->db);
-        $startStr = ! empty($event['start_at']) ? date('d M Y, H:i', strtotime((string) $event['start_at'])) . ' WIB' : '-';
+        $startStr = '-';
+        if (! empty($event['start_at']) && ($tsStart = strtotime((string) $event['start_at'])) !== false) {
+            $mSh = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+            $startStr = date('d', $tsStart) . ' ' . ($mSh[(int) date('n', $tsStart)] ?? date('M', $tsStart)) . ' ' . date('Y, H:i', $tsStart) . ' WIB';
+        }
         $isClosed = ($event['meeting_access_type'] ?? 'open') === 'closed';
         $codeHint = ($isClosed && ! empty($event['meeting_code'])) ? " · Kode Rapat: {$event['meeting_code']}" : '';
         $url      = site_url('event/' . ($event['slug'] ?: $eventId));
@@ -2298,10 +2481,68 @@ class AdminEventController extends BaseController
         $csv = (string) stream_get_contents($fh);
         fclose($fh);
 
+        $rtlSlug = trim((string) preg_replace('/[^a-z0-9\-]+/i', '-', (string) ($event['slug'] ?: 'rapat-' . $id)), '-');
         return $this->response
             ->setStatusCode(200)
             ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
-            ->setHeader('Content-Disposition', 'attachment; filename="rtl-' . ($event['slug'] ?? $id) . '.csv"')
+            ->setHeader('Content-Disposition', 'attachment; filename="rtl-' . ($rtlSlug ?: 'rapat-' . $id) . '.csv"')
+            ->setBody($csv);
+    }
+
+    public function exportMeetingPollsCsv(int $id)
+    {
+        $this->assertAdminOnly();
+        $event = $this->events->detail($id);
+        if (! $event) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Rapat tidak ditemukan.');
+        }
+        $polls = $this->meeting->listPollsWithResults($id, null, true);
+
+        $safeCsvCell = static function ($val): string {
+            $s = (string) ($val ?? '');
+            if ($s !== '' && preg_match('/^[=+\-@\t\r]/', $s)) {
+                return "'" . $s;
+            }
+            return $s;
+        };
+
+        $fh = fopen('php://temp', 'r+');
+        fwrite($fh, "\xEF\xBB\xBF");
+        fputcsv($fh, ['No Polling', 'Pertanyaan Polling', 'Status', 'Mode Suara', 'Total Pemilih', 'Opsi Jawaban', 'Jumlah Suara', 'Persentase (%)', 'Daftar Pemilih']);
+        foreach ($polls as $pIdx => $pl) {
+            $stLbl = ($pl['status'] ?? 'open') === 'open' ? 'Dibuka' : (($pl['status'] ?? '') === 'closed' ? 'Ditutup' : 'Draft');
+            $modeLbl = (! empty($pl['is_anonymous']) ? 'Anonim' : 'Terbuka') . (! empty($pl['allow_multiple']) ? ' · Multi-Opsi' : '');
+            $options = $pl['options'] ?? [];
+            if ($options === []) {
+                fputcsv($fh, [$pIdx + 1, $safeCsvCell($pl['question'] ?? ''), $stLbl, $modeLbl, (int) ($pl['total_voters'] ?? 0), '-', 0, 0, '-']);
+                continue;
+            }
+            foreach ($options as $opt) {
+                $votersStr = ! empty($pl['is_anonymous'])
+                    ? '(Anonim)'
+                    : (! empty($opt['voters']) ? implode('; ', (array) $opt['voters']) : '-');
+                fputcsv($fh, [
+                    $pIdx + 1,
+                    $safeCsvCell($pl['question'] ?? ''),
+                    $stLbl,
+                    $modeLbl,
+                    (int) ($pl['total_voters'] ?? 0),
+                    $safeCsvCell($opt['label'] ?? ''),
+                    (int) ($opt['vote_count'] ?? 0),
+                    (float) ($opt['percentage'] ?? 0),
+                    $safeCsvCell($votersStr),
+                ]);
+            }
+        }
+        rewind($fh);
+        $csv = (string) stream_get_contents($fh);
+        fclose($fh);
+
+        $pollSlug = trim((string) preg_replace('/[^a-z0-9\-]+/i', '-', (string) ($event['slug'] ?: 'rapat-' . $id)), '-');
+        return $this->response
+            ->setStatusCode(200)
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="polling-' . ($pollSlug ?: 'rapat-' . $id) . '.csv"')
             ->setBody($csv);
     }
 
@@ -2317,10 +2558,16 @@ class AdminEventController extends BaseController
         if ($docType === 'daftar_hadir') {
             return $this->printRoster($id);
         }
+        if ($docType === 'laporan') {
+            $docType = 'laporan_lengkap';
+        }
 
         $validDocs = ['agenda', 'undangan', 'notulen', 'berita_acara', 'rtl', 'dokumentasi', 'laporan_lengkap'];
         if (! in_array($docType, $validDocs, true)) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Jenis dokumen cetak tidak dikenali.');
+        }
+        if (! MeetingService::isMeeting($event) && $docType !== 'agenda') {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Dokumen khusus rapat hanya tersedia untuk kategori Rapat Kedinasan.');
         }
 
         return view('main/workspace/pages/admin/event/print_meeting_document', [

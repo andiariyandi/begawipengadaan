@@ -126,16 +126,24 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 <h2 class="wsp-class-card__title">
                     <a href="<?= $detailUrl ?>" class="text-decoration-none text-reset"><?= esc($ev['title'] ?? 'Event') ?></a>
                 </h2>
+                <?php $isCardClosedBlocked = (($ev['event_category'] ?? 'event') === 'rapat') && (($ev['meeting_access_type'] ?? 'open') === 'closed') && ! $isApproved; ?>
                 <div class="wsp-class-card__course mt-1">
                     <iconify-icon icon="solar:map-point-bold-duotone" class="text-danger flex-shrink-0"></iconify-icon>
-                    <span><?= ! empty($ev['location']) ? esc($ev['location']) : esc($modeRaw === 'online' ? ($ev['platform_noun'] ?? 'Daring / Platform Online') : ($modeLabel . ' Terjadwal')) ?></span>
+                    <span>
+                        <?php if ($isCardClosedBlocked): ?>
+                            Lokasi Dilindungi (Butuh Kode/QR)
+                        <?php else: ?>
+                            <?= ! empty($ev['location']) ? esc($ev['location']) : esc($modeRaw === 'online' ? ($ev['platform_noun'] ?? 'Daring / Platform Online') : ($modeLabel . ' Terjadwal')) ?>
+                        <?php endif; ?>
+                    </span>
                 </div>
             </div>
 
             <div class="wsp-card-inline-meta">
                 <span>
                     <iconify-icon icon="solar:calendar-linear" class="text-primary"></iconify-icon>
-                    <?= esc(date('d M y', $startAt)) ?> &middot; <?= esc(date('H:i', $startAt)) ?>
+                    <?php $mShCard = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des']; ?>
+                    <?= esc(date('d', $startAt) . ' ' . ($mShCard[(int) date('n', $startAt)] ?? date('M', $startAt)) . ' ' . date('y', $startAt)) ?> &middot; <?= esc(date('H:i', $startAt)) ?>
                 </span>
                 <?php if (! empty($ev['certificate_status']) && $ev['certificate_status'] === 'issued'): ?>
                     <span class="text-success fw-semibold">Sertifikat</span>
@@ -212,7 +220,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 </div>
             </div>
 
-            <form action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
+            <form action="<?= route_to($isTrainerCtx ? 'workspace.trainer.attendance.checkin' : 'workspace.participant.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
                 <?= csrf_field() ?>
                 <div class="wsp-checkin-input-wrap">
                     <iconify-icon icon="solar:key-minimalistic-square-bold-duotone"></iconify-icon>
@@ -355,46 +363,53 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
         </ul>
 
         <div class="wsp-unified-bar__filters" id="wsEventFilterGroup">
-            <div class="wsp-search-wrap">
-                <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
-                <input type="text" id="wsEventSearchInput" class="form-control" placeholder="Cari judul atau lokasi event/rapat...">
+            <div class="d-flex align-items-center gap-2 w-100 d-md-contents">
+                <div class="wsp-search-wrap flex-grow-1">
+                    <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
+                    <input type="text" id="wsEventSearchInput" class="form-control" placeholder="Cari judul atau lokasi event/rapat...">
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 d-md-none flex-shrink-0" style="min-height: 40px;" data-bs-toggle="collapse" data-bs-target="#wsEventSelectFilters" aria-expanded="false" aria-controls="wsEventSelectFilters">
+                    <i class="fas fa-sliders-h me-1"></i>Filter
+                </button>
             </div>
-            <select id="wsEventCategorySelect" class="form-select wsp-sort-select" aria-label="Filter kategori">
-                <option value="all" selected>Semua Kategori</option>
-                <option value="event">Event Umum</option>
-                <option value="rapat">Rapat Kedinasan</option>
-            </select>
-            <select id="wsEventTypeSelect" class="form-select wsp-sort-select" aria-label="Filter tipe event">
-                <option value="all" selected>Semua Tipe</option>
-                <option value="webinar">Webinar</option>
-                <option value="bimtek">Bimtek</option>
-                <option value="workshop">Workshop</option>
-                <option value="sosialisasi">Sosialisasi</option>
-                <option value="seminar">Seminar</option>
-                <option value="pelatihan">Pelatihan</option>
-                <option value="rakor">Rapat Koordinasi</option>
-                <option value="rapat_koordinasi">Rapat Koordinasi (Kedinasan)</option>
-                <option value="rapat_internal">Rapat Internal</option>
-                <option value="rapat_pimpinan">Rapat Pimpinan</option>
-                <option value="rapat_evaluasi">Rapat Evaluasi</option>
-                <option value="rapat_pembahasan">Rapat Pembahasan</option>
-                <option value="rapat_kedinasan">Rapat Kedinasan Lainnya</option>
-                <option value="klinik">Klinik Pengadaan</option>
-            </select>
-            <select id="wsEventModeSelect" class="form-select wsp-sort-select" aria-label="Filter mode event">
-                <option value="all" selected>Semua Mode</option>
-                <option value="online">Online</option>
-                <option value="offline">Offline</option>
-                <option value="hybrid">Hybrid</option>
-            </select>
-            <select id="wsEventSortSelect" class="form-select wsp-sort-select" aria-label="Urutkan event">
-                <option value="latest-desc" selected>Event Terbaru</option>
-                <option value="name-asc">Judul Event (A-Z)</option>
-                <option value="oldest-asc">Event Terlama</option>
-            </select>
-            <button type="button" id="wsEventResetBtn" class="btn btn-sm btn-outline-secondary rounded-3 d-none" title="Reset Pencarian & Filter">
-                <i class="fas fa-times me-1"></i>Reset
-            </button>
+            <div class="collapse d-md-flex flex-wrap gap-2 w-100 w-md-auto mt-2 mt-md-0" id="wsEventSelectFilters">
+                <select id="wsEventCategorySelect" class="form-select wsp-sort-select" aria-label="Filter kategori">
+                    <option value="all" selected>Semua Kategori</option>
+                    <option value="event">Event Umum</option>
+                    <option value="rapat">Rapat Kedinasan</option>
+                </select>
+                <select id="wsEventTypeSelect" class="form-select wsp-sort-select" aria-label="Filter tipe event">
+                    <option value="all" selected>Semua Tipe</option>
+                    <option value="webinar">Webinar</option>
+                    <option value="bimtek">Bimtek</option>
+                    <option value="workshop">Workshop</option>
+                    <option value="sosialisasi">Sosialisasi</option>
+                    <option value="seminar">Seminar</option>
+                    <option value="pelatihan">Pelatihan</option>
+                    <option value="rakor">Rapat Koordinasi</option>
+                    <option value="rapat_koordinasi">Rapat Koordinasi (Kedinasan)</option>
+                    <option value="rapat_internal">Rapat Internal</option>
+                    <option value="rapat_pimpinan">Rapat Pimpinan</option>
+                    <option value="rapat_evaluasi">Rapat Evaluasi</option>
+                    <option value="rapat_pembahasan">Rapat Pembahasan</option>
+                    <option value="rapat_kedinasan">Rapat Kedinasan Lainnya</option>
+                    <option value="klinik">Klinik Pengadaan</option>
+                </select>
+                <select id="wsEventModeSelect" class="form-select wsp-sort-select" aria-label="Filter mode event">
+                    <option value="all" selected>Semua Mode</option>
+                    <option value="online">Online</option>
+                    <option value="offline">Offline</option>
+                    <option value="hybrid">Hybrid</option>
+                </select>
+                <select id="wsEventSortSelect" class="form-select wsp-sort-select" aria-label="Urutkan event">
+                    <option value="latest-desc" selected>Event Terbaru</option>
+                    <option value="name-asc">Judul Event (A-Z)</option>
+                    <option value="oldest-asc">Event Terlama</option>
+                </select>
+                <button type="button" id="wsEventResetBtn" class="btn btn-sm btn-outline-secondary rounded-3 d-none" title="Reset Pencarian & Filter">
+                    <i class="fas fa-times me-1"></i>Reset
+                </button>
+            </div>
         </div>
     </div>
 

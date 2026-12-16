@@ -34,9 +34,10 @@ $fmtDtLong = static function (?int $ts) use ($idMonths): string {
     return date('d', $ts) . ' ' . $monthName . ' ' . date('Y, H:i', $ts) . ' WIB';
 };
 
-$evTitle   = trim((string) ($event['title'] ?? 'Agenda PBJ BegawiPengadaan'));
-$evSlug    = trim((string) ($event['slug'] ?? ''));
+$evTitle     = trim((string) ($event['title'] ?? 'Agenda PBJ BegawiPengadaan'));
+$evSlug      = trim((string) ($event['slug'] ?? ''));
 $resolvedUrl = trim((string) ($shareUrl ?? ($evSlug !== '' ? site_url('event/' . $evSlug) : current_url())));
+$qrDirectUrl = trim((string) ($meetingEntryUrl ?? ''));
 
 $startTs = ! empty($event['start_at']) ? strtotime((string) $event['start_at']) : time();
 $endTs   = ! empty($event['end_at']) ? strtotime((string) $event['end_at']) : $startTs;
@@ -94,7 +95,9 @@ $accessCap        = strtolower(trim((string) ($event['meeting_access_type'] ?? '
     ? 'Tertutup (Masukkan Kode Rapat / Scan QR Undangan)'
     : 'Terbuka (Konfirmasi Kehadiran via Tautan/QR)';
 
-$buildCaption = static function (string $pelaksanaanText, bool $withCode = false) use ($isRapatCap, $adminMtgCodeVal, $organizerCap, $accessCap, $evTitle, $tanggalAgenda, $waktuAgenda, $regPeriodeText, $resolvedUrl): string {
+$hasAdminQrLink = $allowIncludeCode && $isRapatCap && $qrDirectUrl !== '' && $qrDirectUrl !== $resolvedUrl;
+$buildCaption = static function (string $pelaksanaanText, bool $withCode = false, ?string $targetUrl = null) use ($isRapatCap, $adminMtgCodeVal, $organizerCap, $accessCap, $evTitle, $tanggalAgenda, $waktuAgenda, $regPeriodeText, $resolvedUrl): string {
+    $useUrl = $targetUrl ?: $resolvedUrl;
     if ($isRapatCap) {
         $codeLine = ($withCode && $adminMtgCodeVal !== '') ? "\n🔑 *Kode Rapat:* `{$adminMtgCodeVal}`" : '';
         return "📢 *[UNDANGAN / INFO RAPAT KEDINASAN] {$evTitle}*\n\n"
@@ -105,7 +108,7 @@ $buildCaption = static function (string $pelaksanaanText, bool $withCode = false
             . "📍 *Pelaksanaan:* {$pelaksanaanText}\n"
             . "🔐 *Sifat Akses:* {$accessCap}{$codeLine}\n\n"
             . "🔗 *Masuk Ruang & Konfirmasi Kehadiran:*\n"
-            . "{$resolvedUrl}\n\n"
+            . "{$useUrl}\n\n"
             . "Mohon melakukan konfirmasi/check-in kehadiran tepat waktu melalui aplikasi *BEGAWI Pengadaan*.\n\n"
             . "Salam BEGAWI Pengadaan. Terima kasih 🙏";
     }
@@ -119,19 +122,23 @@ $buildCaption = static function (string $pelaksanaanText, bool $withCode = false
         . "⏳ *Periode Registrasi:*\n"
         . "{$regPeriodeText}\n\n"
         . "🔗 *Info & Registrasi:*\n"
-        . "{$resolvedUrl}\n\n"
+        . "{$useUrl}\n\n"
         . "Segera lakukan registrasi kegiatan melalui aplikasi *BEGAWI Pengadaan* sebelum periode pendaftaran ditutup.\n\n"
         . "Salam BEGAWI Pengadaan. Terima kasih 🙏";
 };
 
-$defaultCaption         = $buildCaption($modeBase, false);
-$detailedCaption        = $buildCaption($modeDetailed, false);
-$defaultCaptionWithCode = $hasAdminMtgCode ? $buildCaption($modeBase, true) : $defaultCaption;
-$detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) : $detailedCaption;
+$defaultCaption         = $buildCaption($modeBase, false, $resolvedUrl);
+$detailedCaption        = $buildCaption($modeDetailed, false, $resolvedUrl);
+$defaultCaptionWithCode = $hasAdminMtgCode ? $buildCaption($modeBase, true, $resolvedUrl) : $defaultCaption;
+$detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true, $resolvedUrl) : $detailedCaption;
+$defaultCaptionQr       = $hasAdminQrLink ? $buildCaption($modeBase, false, $qrDirectUrl) : $defaultCaption;
+$detailedCaptionQr      = $hasAdminQrLink ? $buildCaption($modeDetailed, false, $qrDirectUrl) : $detailedCaption;
+$baseCaptionQrCode      = ($hasAdminQrLink && $hasAdminMtgCode) ? $buildCaption($modeBase, true, $qrDirectUrl) : $defaultCaptionQr;
+$detailCaptionQrCode    = ($hasAdminQrLink && $hasAdminMtgCode) ? $buildCaption($modeDetailed, true, $qrDirectUrl) : $detailedCaptionQr;
 ?>
 
 <div class="modal fade evt-share-caption-modal" id="<?= esc($modalId, 'attr') ?>" tabindex="-1" aria-labelledby="<?= esc($modalId . 'Title', 'attr') ?>" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down modal-lg">
         <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
             <div class="modal-header border-bottom bg-light px-3 px-md-4 py-3">
                 <div class="d-flex align-items-center gap-2 min-w-0">
@@ -163,16 +170,24 @@ $detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) 
                                 </label>
                             </div>
                         <?php endif; ?>
+                        <?php if ($hasAdminQrLink): ?>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input evt-cap-qr-toggle" type="checkbox" id="<?= esc($modalId . 'QrToggle', 'attr') ?>">
+                                <label class="form-check-label small fw-semibold text-success" for="<?= esc($modalId . 'QrToggle', 'attr') ?>">
+                                    Gunakan Link QR Masuk Langsung
+                                </label>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-2 py-1 evt-cap-regen-btn" title="Kembalikan teks sesuai format otomatis">
                         <i class="fas fa-sync-alt me-1"></i>Generate Ulang
                     </button>
                 </div>
 
-                <textarea class="form-control font-monospace small bg-light border evt-cap-textarea"
+                <textarea class="form-control font-monospace small bg-light border evt-cap-textarea ws-ev-touch-input"
                           id="<?= esc($modalId . 'Textarea', 'attr') ?>"
                           rows="12"
-                          style="line-height: 1.5; resize: vertical;"
+                          style="line-height: 1.5; resize: vertical; font-size: 15px;"
                           aria-label="Teks Caption Share Event"><?= esc($defaultCaption) ?></textarea>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
@@ -191,7 +206,11 @@ $detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) 
                        class="btn btn-sm btn-success rounded-3 px-3 fw-semibold evt-cap-wa-link">
                         <i class="fab fa-whatsapp me-1"></i>Kirim WhatsApp
                     </a>
-                    <a href="https://telegram.me/share/url?url=<?= rawurlencode($resolvedUrl) ?>&text=<?= rawurlencode(trim(str_replace($resolvedUrl, '', $defaultCaption))) ?>"
+                    <?php
+                    $tgInitText = preg_replace('/^[^\r\n]*(?:Masuk Ruang & Konfirmasi Kehadiran|Info & Registrasi):[^\r\n]*$/mi', '', str_replace($resolvedUrl, '', $defaultCaption)) ?? '';
+                    $tgInitText = trim((string) preg_replace("/\n{3,}/", "\n\n", $tgInitText));
+                    ?>
+                    <a href="https://telegram.me/share/url?url=<?= rawurlencode($resolvedUrl) ?>&text=<?= rawurlencode($tgInitText) ?>"
                        target="_blank"
                        rel="noopener noreferrer"
                        class="btn btn-sm rounded-3 px-3 fw-semibold evt-cap-tg-link"
@@ -220,11 +239,17 @@ $detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) 
     var detailedCaption = <?= json_encode($detailedCaption, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var baseCaptionCode = <?= json_encode($defaultCaptionWithCode, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var detailedCaptionCode = <?= json_encode($detailCaptionWithCode, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var baseCaptionQr = <?= json_encode($defaultCaptionQr, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var detailedCaptionQr = <?= json_encode($detailedCaptionQr, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var baseCaptionQrCode = <?= json_encode($baseCaptionQrCode, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var detailedCaptionQrCode = <?= json_encode($detailCaptionQrCode, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var shareUrl = <?= json_encode($resolvedUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var qrDirectUrl = <?= json_encode($qrDirectUrl ?: $resolvedUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     var textarea = modalEl.querySelector('.evt-cap-textarea');
     var toggleEl = modalEl.querySelector('.evt-cap-detail-toggle');
     var codeToggleEl = modalEl.querySelector('.evt-cap-code-toggle');
+    var qrToggleEl = modalEl.querySelector('.evt-cap-qr-toggle');
     var regenBtn = modalEl.querySelector('.evt-cap-regen-btn');
     var copyBtn  = modalEl.querySelector('.evt-cap-copy-btn');
     var badgeEl  = modalEl.querySelector('.evt-cap-copied-badge');
@@ -240,16 +265,28 @@ $detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) 
     function syncShareHrefs() {
         if (!textarea) return;
         var val = textarea.value || '';
-        var tgText = val.split(shareUrl).join('').trim();
+        var activeUrl = (qrToggleEl && qrToggleEl.checked) ? qrDirectUrl : shareUrl;
+        var tgText = val
+            .replace(/^[^\r\n]*Masuk Ruang & Konfirmasi Kehadiran:[^\r\n]*$/gmi, '')
+            .replace(/^[^\r\n]*Info & Registrasi:[^\r\n]*$/gmi, '')
+            .split(activeUrl).join('')
+            .split(shareUrl).join('')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
         if (waLink) waLink.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(val);
-        if (tgLink) tgLink.href = 'https://telegram.me/share/url?url=' + encodeURIComponent(shareUrl) + '&text=' + encodeURIComponent(tgText);
+        if (tgLink) tgLink.href = 'https://telegram.me/share/url?url=' + encodeURIComponent(activeUrl) + '&text=' + encodeURIComponent(tgText);
     }
 
     function applyGeneratedCaption() {
         if (!textarea) return;
         var withDet  = !!(toggleEl && toggleEl.checked);
         var withCode = !!(codeToggleEl && codeToggleEl.checked);
-        if (withCode) {
+        var withQr   = !!(qrToggleEl && qrToggleEl.checked);
+        if (withQr && withCode) {
+            textarea.value = withDet ? detailedCaptionQrCode : baseCaptionQrCode;
+        } else if (withQr) {
+            textarea.value = withDet ? detailedCaptionQr : baseCaptionQr;
+        } else if (withCode) {
             textarea.value = withDet ? detailedCaptionCode : baseCaptionCode;
         } else {
             textarea.value = withDet ? detailedCaption : baseCaption;
@@ -275,6 +312,7 @@ $detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) 
 
     if (toggleEl) toggleEl.addEventListener('change', applyGeneratedCaption);
     if (codeToggleEl) codeToggleEl.addEventListener('change', applyGeneratedCaption);
+    if (qrToggleEl) qrToggleEl.addEventListener('change', applyGeneratedCaption);
     if (regenBtn) regenBtn.addEventListener('click', applyGeneratedCaption);
     if (textarea) textarea.addEventListener('input', syncShareHrefs);
 

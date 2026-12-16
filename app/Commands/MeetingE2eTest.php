@@ -657,7 +657,7 @@ class MeetingE2eTest extends BaseCommand
             $minAfter = $meetingSvc->getMinutes($eventId, $event);
             $this->assert((int) $minAfter['ba_enabled'] === 0 && (int) $minAfter['report_enabled'] === 0 && $minAfter['discussion_list'] === [], 'saveMinutes() mendukung nonaktif ba_enabled/report_enabled & hapus semua topik diskusi');
 
-            $comm->updateEvent($dupEventId, ['meeting_access_type' => 'open', 'status' => 'finished'], $adminId);
+            $comm->updateEvent($dupEventId, ['meeting_access_type' => 'open', 'status' => 'finished', 'location' => 'Ruang Rapat Terbuka Uji'], $adminId);
             $openClearedEv = $db->table('events')->where('id', $dupEventId)->get()->getRowArray();
             $this->assert(
                 ($openClearedEv['status'] ?? '') === 'finished'
@@ -678,6 +678,350 @@ class MeetingE2eTest extends BaseCommand
             $idMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             $curIdMonth = $idMonths[(int) date('n') - 1] ?? 'Desember';
             $this->assert(str_contains($pubPrHtml, $curIdMonth), 'Dokumen cetak rapat menggunakan penanggalan bulan bahasa Indonesia (' . $curIdMonth . ')');
+
+            // TEST 23: Standarisasi Print A4 Portrait, Roster Daftar Hadir, Cetak Agenda Peserta & CSV Polling
+            session()->set([
+                'isLoggedIn' => true,
+                'user_id'    => $adminId,
+                'roles'      => ['administrator'],
+            ]);
+            $admPrintCtrl = new AdminEventController();
+            $admPrintReq  = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $idxUri, null, new \CodeIgniter\HTTP\UserAgent());
+            \Config\Services::injectMock('request', $admPrintReq);
+            $admPrintCtrl->initController($admPrintReq, service('response'), service('logger'));
+
+            $rtlPrintHtml = (string) $admPrintCtrl->printMeetingDocument($eventId, 'rtl');
+            $rosterHtml   = (string) $admPrintCtrl->printRoster($eventId);
+            $pollCsvResp  = $admPrintCtrl->exportMeetingPollsCsv($eventId);
+
+            $this->assert(
+                str_contains($rtlPrintHtml, 'size: A4 portrait;')
+                && ! str_contains($rtlPrintHtml, 'size: A4 landscape;')
+                && str_contains($rtlPrintHtml, 'table-layout: fixed;'),
+                'printMeetingDocument(rtl) terstandar A4 Portrait dengan table-layout: fixed'
+            );
+            $this->assert(
+                str_contains($rosterHtml, 'size: A4 portrait;')
+                && str_contains($rosterHtml, 'Daftar Hadir Resmi Rapat Kedinasan')
+                && str_contains($rosterHtml, 'Bandar Lampung, ' . date('d') . ' ' . $curIdMonth),
+                'printRoster() terstandar A4 Portrait dengan tajuk rapat & bulan Indonesia'
+            );
+            $this->assert(
+                $pollCsvResp->getStatusCode() === 200
+                && str_contains((string) $pollCsvResp->getBody(), 'Pertanyaan Polling'),
+                'exportMeetingPollsCsv() mengekspor rekap polling rapat berstatus 200'
+            );
+
+            session()->set(['isLoggedIn' => true, 'user_id' => $userA, 'roles' => ['peserta']]);
+            $agUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/peserta/event-saya/' . $event['slug'] . '/agenda/cetak');
+            $agReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $agUri, null, new \CodeIgniter\HTTP\UserAgent());
+            \Config\Services::injectMock('request', $agReq);
+            $partAgCtrl = new ParticipantController();
+            $partAgCtrl->initController($agReq, service('response'), service('logger'));
+            $agPrintHtml = (string) $partAgCtrl->printEventAgenda((string) $event['slug']);
+            $this->assert(
+                str_contains($agPrintHtml, 'size: A4 portrait;')
+                && str_contains($agPrintHtml, 'Agenda &amp; Susunan Acara')
+                && ! str_contains($agPrintHtml, (string) $event['meeting_code']),
+                'printEventAgenda() merender Agenda A4 Portrait peserta tanpa membocorkan meeting_code'
+            );
+
+            // TEST 24: Privasi Kalender Rapat Tertutup, Validasi Kode Kustom, Rekonsiliasi Undangan & Presensi Susulan Finished
+            $calUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'event/kalender?kategori=rapat');
+            $calReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $calUri, null, new \CodeIgniter\HTTP\UserAgent());
+            $calReq->setGlobal('get', ['kategori' => 'rapat']);
+            \Config\Services::injectMock('request', $calReq);
+            $calCtrl = new EventPublicController();
+            $calCtrl->initController($calReq, service('response'), service('logger'));
+            $calHtml = $calCtrl->calendar();
+            $this->assert(
+                str_contains($calHtml, $event['title'])
+                && ! str_contains($calHtml, 'Ruang Rapat Biro PBJ')
+                && str_contains($calHtml, 'Lokasi Dilindungi (Rapat Tertutup)'),
+                'EventPublicController::calendar() menyamarkan lokasi rapat tertutup'
+            );
+
+            $shortCodeBlocked = false;
+            try {
+                $comm->createEvent([
+                    'title'               => 'Rapat Uji Kode Pendek ' . $ts,
+                    'event_category'      => 'rapat',
+                    'type'                => 'rapat_internal',
+                    'meeting_access_type' => 'closed',
+                    'meeting_code'        => 'AB',
+                    'start_at'            => date('Y-m-d H:i:s', strtotime('+1 hour')),
+                    'end_at'              => date('Y-m-d H:i:s', strtotime('+2 hours')),
+                ], $adminId);
+            } catch (\InvalidArgumentException $ie) {
+                $shortCodeBlocked = true;
+            }
+            $this->assert($shortCodeBlocked, 'CommunicationService menolak meeting_code manual < 4 karakter saat simpan form');
+
+            // Rekonsiliasi invitation_status saat User C yang berstatus uninvited ditambahkan ke undangan
+            $db->table('event_registrations')->where(['event_id' => $eventId, 'user_id' => $userC])->update(['status' => 'registered', 'invitation_status' => 'uninvited']);
+            $meetingSvc->syncInvitations($eventId, [$userA, $userC], [$opdId], [], $adminId);
+            $userCRec = $db->table('event_registrations')->where(['event_id' => $eventId, 'user_id' => $userC])->get()->getRowArray();
+            $this->assert(
+                ($userCRec['invitation_status'] ?? '') === 'invited_user',
+                'syncInvitations() otomatis merekamilasi invitation_status peserta eksisting (uninvited -> invited_user)'
+            );
+
+            // Rapat status finished tetap mengizinkan masuk/presensi susulan bila registration_close_at di masa depan
+            $comm->updateEvent($dupEventId, [
+                'status'                => 'finished',
+                'meeting_access_type'   => 'open',
+                'registration_close_at' => date('Y-m-d H:i:s', strtotime('+2 days')),
+            ], $adminId);
+            $dupAfterFin = $db->table('events')->where('id', $dupEventId)->get()->getRowArray();
+            session()->set(['isLoggedIn' => true, 'user_id' => $userF, 'roles' => ['peserta']]);
+            $finUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'event/' . $dupAfterFin['slug'] . '/masuk');
+            $finReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $finUri, null, new \CodeIgniter\HTTP\UserAgent());
+            \Config\Services::injectMock('request', $finReq);
+            $finCtrl = new EventPublicController();
+            $finCtrl->initController($finReq, service('response'), service('logger'));
+            $finCtrl->enterMeeting((string) $dupAfterFin['slug']);
+            $finRegRow = $db->table('event_registrations')->where(['event_id' => $dupEventId, 'user_id' => $userF])->get()->getRowArray();
+            $this->assert(
+                $finRegRow !== null && ($finRegRow['status'] ?? '') === 'registered',
+                'enterMeeting() mengizinkan pendaftaran & presensi susulan saat status=finished jika registration_close_at masih aktif'
+            );
+
+            // TEST 25: Undangan & Kehadiran Peserta Manual (Non-Akun Begawi), Printout A4, Presenter ID & Privasi Workspace Tertutup
+            $manInvId = $meetingSvc->addManualInvitation($eventId, [
+                'manual_name'        => 'Dr. Andi Tamu Eksternal',
+                'manual_institution' => 'BPKP Perwakilan Lampung',
+                'role_label'         => 'Narasumber Utama',
+                'manual_contact'     => '081234567890',
+            ], $adminId);
+            $manLiveBefore = $meetingSvc->getLiveMeetingSummary($eventId);
+            $hasMissingManual = false;
+            foreach (($manLiveBefore['not_arrived_users'] ?? []) as $missRow) {
+                if (($missRow['source'] ?? '') === 'manual' && ($missRow['name'] ?? '') === 'Dr. Andi Tamu Eksternal') {
+                    $hasMissingManual = true;
+                    break;
+                }
+            }
+            $this->assert(
+                $manInvId > 0 && $hasMissingManual,
+                'addManualInvitation() mencatat undangan non-akun ke meeting_invitations & not_arrived_users (source=manual)'
+            );
+
+            $guestInvRegId = $meetingSvc->addManualGuestParticipant($eventId, [
+                'guest_name'           => 'Dr. Andi Tamu Eksternal',
+                'attendance_status'    => 'present',
+                'manual_invitation_id' => $manInvId,
+            ], $adminId);
+            $guestInvRow = $db->table('event_registrations')->where('id', $guestInvRegId)->get()->getRowArray();
+
+            $guestExtRegId = $meetingSvc->addManualGuestParticipant($eventId, [
+                'guest_name'             => 'Ibu Rina Tamu Non-Akun',
+                'attendance_institution' => 'Universitas Lampung',
+                'attendance_position'    => 'Akademisi PBJ',
+                'guest_email'            => 'rina.guest@example.test',
+                'guest_phone'            => '081987654321',
+                'participation_reason'   => 'Undangan Lisan Pimpinan',
+                'attendance_status'      => 'present',
+            ], $adminId);
+            $guestExtRow = $db->table('event_registrations')->where('id', $guestExtRegId)->get()->getRowArray();
+
+            $this->assert(
+                $guestInvRow !== null
+                && $guestInvRow['user_id'] === null
+                && ($guestInvRow['invitation_status'] ?? '') === 'invited_manual'
+                && ($guestInvRow['attendance_institution'] ?? '') === 'BPKP Perwakilan Lampung'
+                && $guestExtRow !== null
+                && $guestExtRow['user_id'] === null
+                && ($guestExtRow['invitation_status'] ?? '') === 'uninvited',
+                'addManualGuestParticipant() menyimpan peserta non-akun (user_id=NULL) & mencocokkan undangan manual otomatis'
+            );
+
+            $manLiveAfter = $meetingSvc->getLiveMeetingSummary($eventId);
+            $stillMissingManual = false;
+            foreach (($manLiveAfter['not_arrived_users'] ?? []) as $missAfter) {
+                if (($missAfter['source'] ?? '') === 'manual' && ($missAfter['name'] ?? '') === 'Dr. Andi Tamu Eksternal') {
+                    $stillMissingManual = true;
+                    break;
+                }
+            }
+            $this->assert(
+                ! $stillMissingManual && (int) ($manLiveAfter['invited_manual_count'] ?? 0) >= 1,
+                'Live summary memindahkan undangan manual yang hadir dari daftar belum hadir'
+            );
+
+            session()->set(['isLoggedIn' => true, 'user_id' => $adminId, 'roles' => ['administrator']]);
+            $admManUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/event/' . $eventId);
+            $admManReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $admManUri, null, new \CodeIgniter\HTTP\UserAgent());
+            \Config\Services::injectMock('request', $admManReq);
+            $admManCtrl = new AdminEventController();
+            $admManCtrl->initController($admManReq, service('response'), service('logger'));
+
+            $lapHtml    = (string) $admManCtrl->printMeetingDocument($eventId, 'laporan_lengkap');
+            $rosterMan  = (string) $admManCtrl->printRoster($eventId);
+            $this->assert(
+                str_contains($lapHtml, 'size: A4 portrait;')
+                && str_contains($lapHtml, 'Dr. Andi Tamu Eksternal')
+                && str_contains($lapHtml, 'Ibu Rina Tamu Non-Akun')
+                && str_contains($lapHtml, 'Manual (Non-Akun)')
+                && str_contains($rosterMan, 'Dr. Andi Tamu Eksternal')
+                && str_contains($rosterMan, 'Undangan (Manual)'),
+                'Cetak Laporan Lengkap & Daftar Hadir A4 Portrait memuat undangan manual dan peserta non-akun'
+            );
+
+            $presHtml = view('main/workspace/pages/admin/event/_presenter_modal', [
+                'event'              => $event,
+                'attCode'            => (string) ($event['meeting_code'] ?? 'RAPAT'),
+                'attendanceState'    => 'open',
+                'attendanceSnapshot' => [],
+                'checkinDirectUrl'   => site_url('event/' . $event['slug'] . '/masuk'),
+                'presenterQrDataUri' => '',
+                'liveStatsUrl'       => '',
+                'jpValue'            => 0,
+                'meetingPlatform'    => null,
+            ]);
+            $this->assert(
+                str_contains($presHtml, 'RAPAT TERTUTUP AKTIF (QR / KODE)')
+                && str_contains($presHtml, 'qr-rapat-')
+                && str_contains($presHtml, 'Kode rapat ')
+                && (str_contains($presHtml, 'Hybrid') || str_contains($presHtml, 'Daring') || str_contains($presHtml, 'Tatap Muka')),
+                'Modal QR Presenter Rapat memakai status, mode, & tautan salin bahasa Indonesia (QR-MTG-01)'
+            );
+
+            // USR-SEC-01: Workspace Detail Rapat Tertutup menyamarkan lokasi/URL di Google Calendar & modal share untuk non-approved peserta
+            $db->table('event_registrations')->insert([
+                'event_id'          => $eventId,
+                'user_id'           => $userF,
+                'status'            => 'waitlisted',
+                'invitation_status' => 'uninvited',
+                'registered_at'     => $now,
+            ]);
+            session()->set(['isLoggedIn' => true, 'user_id' => $userF, 'roles' => ['peserta']]);
+            $wsEvUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/peserta/event-saya/' . $event['slug']);
+            $wsEvReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $wsEvUri, null, new \CodeIgniter\HTTP\UserAgent());
+            \Config\Services::injectMock('request', $wsEvReq);
+            $wsPartCtrl = new ParticipantController();
+            $wsPartCtrl->initController($wsEvReq, service('response'), service('logger'));
+            $wsClosedHtml = (string) $wsPartCtrl->eventDetail((string) $event['slug']);
+            $this->assert(
+                ! str_contains($wsClosedHtml, urlencode('Ruang Rapat Biro PBJ'))
+                && str_contains($wsClosedHtml, 'Lokasi Dilindungi')
+                && str_contains($wsClosedHtml, urlencode('Dilindungi (Akses Terbatas)')),
+                'Workspace detail_event menyamarkan lokasi hero, Google Calendar, & share caption pada rapat tertutup bagi pendaftar belum terverifikasi (USR-SEC-01)'
+            );
+
+            // TEST 26: Hardening Role Escalation, Deduplikasi & CRUD Peserta Manual, Ekspor CSV, Kop Lokal & Self-Check-In Tamu Non-Akun
+            $authHard = new \App\Services\Identity\AuthorizationService();
+            $this->assert(
+                ! $authHard->canAccessWorkspaceModule('events', ['admin_e'])
+                && ! $authHard->canAccessWorkspaceModule('events', ['admin_'])
+                && $authHard->canAccessWorkspaceModule('events', ['admin_event']),
+                'AuthorizationService::canAccessWorkspaceModule menolak wildcard prefix palsu (admin_e / admin_)'
+            );
+
+            $dupCheckGuestRegId = $meetingSvc->addManualGuestParticipant($eventId, [
+                'guest_name'           => 'Dr. Andi Tamu Eksternal',
+                'guest_phone'          => '081111222333',
+                'attendance_status'    => 'present',
+                'manual_invitation_id' => $manInvId,
+            ], $adminId);
+            $this->assert(
+                $dupCheckGuestRegId === $guestInvRegId,
+                'addManualGuestParticipant() melakukan deduplikasi peserta manual bernama sama tanpa menggandakan baris'
+            );
+
+            $meetingSvc->updateManualInvitation($eventId, $manInvId, [
+                'manual_name'        => 'Dr. Andi Tamu Diperbarui',
+                'manual_institution' => 'BPKP Provinsi Lampung',
+                'role_label'         => 'Pemateri Khusus',
+                'manual_contact'     => '081234567890',
+            ], $adminId);
+            $updManInvRow = $db->table('meeting_invitations')->where('id', $manInvId)->get()->getRowArray();
+
+            $meetingSvc->updateManualGuestParticipant($eventId, $guestInvRegId, [
+                'guest_name'             => 'Dr. Andi Tamu Diperbarui',
+                'guest_identifier'       => '197501012001121001',
+                'guest_email'            => 'andi.updated@example.test',
+                'guest_phone'            => '081234567890',
+                'attendance_institution' => 'BPKP Provinsi Lampung',
+                'attendance_position'    => 'Pemateri Khusus',
+                'invitation_status'      => 'invited_manual',
+            ], $adminId);
+            $updGuestRow = $db->table('event_registrations')->where('id', $guestInvRegId)->get()->getRowArray();
+            $this->assert(
+                ($updManInvRow['manual_name'] ?? '') === 'Dr. Andi Tamu Diperbarui'
+                && ($updGuestRow['guest_identifier'] ?? '') === '197501012001121001'
+                && ($updGuestRow['guest_email'] ?? '') === 'andi.updated@example.test',
+                'updateManualInvitation() dan updateManualGuestParticipant() memperbarui metadata peserta & undangan non-akun'
+            );
+
+            $meetingSvc->removeInvitation($eventId, $manInvId);
+            $demotedGuestRow = $db->table('event_registrations')->where('id', $guestInvRegId)->get()->getRowArray();
+            $this->assert(
+                ($demotedGuestRow['invitation_status'] ?? '') === 'uninvited',
+                'removeInvitation() otomatis merekonsiliasi demosi status peserta manual (invited_manual -> uninvited)'
+            );
+
+            session()->set(['isLoggedIn' => true, 'user_id' => $adminId, 'roles' => ['administrator']]);
+            $admCsvUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'workspace/admin/event/' . $eventId . '/peserta/ekspor-csv');
+            $admCsvReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $admCsvUri, null, new \CodeIgniter\HTTP\UserAgent());
+            \Config\Services::injectMock('request', $admCsvReq);
+            $admCsvCtrl = new AdminEventController();
+            $admCsvCtrl->initController($admCsvReq, service('response'), service('logger'));
+
+            $csvResp   = $admCsvCtrl->exportParticipantsCsv($eventId);
+            $csvBody   = (string) $csvResp->getBody();
+            $rosterV2  = (string) $admCsvCtrl->printRoster($eventId);
+            $lapV2     = (string) $admCsvCtrl->printMeetingDocument($eventId, 'laporan_lengkap');
+            $this->assert(
+                $csvResp->getStatusCode() === 200
+                && str_contains($csvBody, 'Tipe Peserta')
+                && str_contains($csvBody, 'NIP / Identitas')
+                && str_contains($csvBody, 'No. HP / WA')
+                && str_contains($csvBody, '197501012001121001')
+                && str_contains($csvBody, 'Manual (Non-Akun)')
+                && str_contains($rosterV2, 'resources/logo-1.png')
+                && ! str_contains($rosterV2, 'lampung.png')
+                && str_contains($rosterV2, 'HADIR SAH')
+                && ! str_contains($lapV2, 'Kode Akses Rapat:'),
+                'CSV Peserta, Daftar Hadir Kop lokal, & Laporan Lengkap A4 menyamarkan kode akses arsip'
+            );
+
+            $meetingSvc->removeParticipantRegistration($eventId, $guestExtRegId, $adminId);
+            $this->assert(
+                $db->table('event_registrations')->where('id', $guestExtRegId)->get()->getRowArray() === null,
+                'removeParticipantRegistration() menghapus entri peserta manual beserta catatan kehadirannya'
+            );
+
+            // Uji Self-Check-In Tamu Non-Akun di Landing (tanpa login) pada rapat terbuka $dupEventId
+            $comm->updateEvent($dupEventId, [
+                'status'                => 'open_registration',
+                'meeting_access_type'   => 'open',
+                'visibility'            => 'public',
+                'registration_close_at' => date('Y-m-d H:i:s', strtotime('+2 days')),
+            ], $adminId);
+            $dupOpenRow = $db->table('events')->where('id', $dupEventId)->get()->getRowArray();
+            session()->remove(['isLoggedIn', 'user_id', 'roles']);
+            $gUri = new \CodeIgniter\HTTP\SiteURI(config('App'), 'event/' . $dupOpenRow['slug'] . '/masuk');
+            $gReq = new \CodeIgniter\HTTP\IncomingRequest(config('App'), $gUri, null, new \CodeIgniter\HTTP\UserAgent());
+            $gReq->setGlobal('post', [
+                'guest_checkin_submit'   => '1',
+                'guest_name'             => 'Tamu Eksternal Self CheckIn',
+                'attendance_institution' => 'LKPP Jakarta',
+                'attendance_position'    => 'Fungsional Pengadaan',
+                'guest_phone'            => '081999888777',
+            ]);
+            \Config\Services::injectMock('request', $gReq);
+            $gCtrl = new EventPublicController();
+            $gCtrl->initController($gReq, service('response'), service('logger'));
+            $gCtrl->submitMeetingEntry((string) $dupOpenRow['slug']);
+            $selfGuestRow = $db->table('event_registrations')
+                ->where(['event_id' => $dupEventId, 'guest_name' => 'Tamu Eksternal Self CheckIn'])
+                ->get()->getRowArray();
+            $this->assert(
+                $selfGuestRow !== null
+                && $selfGuestRow['user_id'] === null
+                && ($selfGuestRow['access_method'] ?? '') === 'open_guest',
+                'Self-Check-In Tamu Non-Akun tanpa login berhasil mencatat kehadiran di Landing Rapat'
+            );
         } catch (\Throwable $e) {
             $this->failed++;
             CLI::error('[EXCEPTION] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
@@ -690,6 +1034,7 @@ class MeetingE2eTest extends BaseCommand
                         $db->table('attendances')->whereIn('event_registration_id', $regIds)->delete();
                         $db->table('event_registrations')->whereIn('id', $regIds)->delete();
                     }
+                    $db->table('meeting_invitations')->where('event_id', $cleanEvId)->delete();
                     $db->table('file_assets')->where('resource_type', 'meeting_documentation')->where('resource_id', $cleanEvId)->delete();
                     $db->table('events')->where('id', $cleanEvId)->delete();
                 }
