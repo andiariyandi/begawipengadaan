@@ -178,6 +178,6 @@ jobs:
           echo "STEP 8: Run Database Migrations"
           echo "======================================"
 
-          docker exec begawi-app php spark migrate
+          docker compose exec -T app php spark migrate
 
           echo "Database migrations completed successfully!"
