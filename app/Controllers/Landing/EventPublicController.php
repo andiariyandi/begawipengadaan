@@ -67,6 +67,7 @@ class EventPublicController extends BaseController
     private function renderCatalog(string $viewMode = 'all'): string
     {
         $keyword  = trim((string) ($this->request->getGet('q') ?: ''));
+        $category = trim((string) ($this->request->getGet('kategori') ?: ''));
         $type     = trim((string) ($this->request->getGet('tipe') ?: $this->request->getGet('type') ?: ''));
         $mode     = trim((string) ($this->request->getGet('mode') ?: ''));
         $timeline = trim((string) ($this->request->getGet('timeline') ?: ''));
@@ -94,7 +95,7 @@ class EventPublicController extends BaseController
                 ->join('users u', 'u.id = e.created_by', 'left')
                 ->join('file_assets fa', 'fa.id = e.cover_file_id AND fa.deleted_at IS NULL', 'left');
             PublicVisibilityGuard::applyPublicEvents($builder, 'e');
-            $this->applyCatalogFilters($builder, $type, $mode, $timeline, $keyword, $now, $selfPacedAllIds);
+            $this->applyCatalogFilters($builder, $type, $mode, $timeline, $keyword, $now, $selfPacedAllIds, $category);
 
             // Count total matching items
             $countBuilder = clone $builder;
@@ -143,18 +144,23 @@ class EventPublicController extends BaseController
             $platformMeta = $platformMap[(int) $row['id']] ?? ['noun' => 'Daring / Online'];
             [$isRegOpen]  = $this->computeRegistrationWindowState($row, $isSelfPaced);
 
+            $isMeetingCard = ($row['event_category'] ?? 'event') === 'rapat';
+            $isClosedCard  = $isMeetingCard && (($row['meeting_access_type'] ?? 'open') === 'closed');
             return [
                 'id'                    => (int) $row['id'],
                 'title'                 => $row['title'],
                 'slug'                  => $row['slug'],
+                'event_category'        => (string) ($row['event_category'] ?? 'event'),
+                'meeting_access_type'   => (string) ($row['meeting_access_type'] ?? 'open'),
+                'organizer_name'        => (string) ($row['organizer_name'] ?? ''),
                 'type'                  => $row['type'],
                 'type_label'            => $this->formatTypeLabel($row['type']),
                 'mode'                  => $row['mode'],
                 'mode_label'            => $this->formatModeLabel($row['mode']),
                 'status'                => $row['status'],
                 'status_label'          => $this->formatStatusLabel($row['status'], $isPast, $isRegOpen, $isSelfPaced, $row['registration_open_at'] ?? null, $row['registration_close_at'] ?? null),
-                'summary'               => $row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...'),
-                'description'           => $row['description'],
+                'summary'               => $isClosedCard ? 'Rapat kedinasan tertutup. Verifikasi Kode Rapat atau pindai QR Undangan untuk melihat detail.' : ($row['summary'] ?: mb_strimwidth(strip_tags((string) $row['description']), 0, 150, '...')),
+                'description'           => $isClosedCard ? '' : $row['description'],
                 'start_at'              => $row['start_at'],
                 'end_at'                => $row['end_at'],
                 'start_date'            => $this->formatShortDateId($start),
@@ -162,10 +168,10 @@ class EventPublicController extends BaseController
                 'start_month'           => $this->formatShortMonthId($start),
                 'start_year'            => date('Y', $start),
                 'time_range'            => date('H:i', $start) . ' - ' . date('H:i', $end) . ' WIB',
-                'location'              => $row['location'] ?: ($row['mode'] === 'online' ? $platformMeta['noun'] : 'Bandar Lampung'),
-                'location_raw'          => (string) ($row['location'] ?? ''),
-                'platform_label'        => (string) ($platformMeta['label'] ?? 'Platform Online'),
-                'meeting_url'           => $row['meeting_url'] ?? '',
+                'location'              => $isClosedCard ? 'Lokasi Dilindungi (Rapat Tertutup)' : ($row['location'] ?: ($row['mode'] === 'online' ? $platformMeta['noun'] : 'Bandar Lampung')),
+                'location_raw'          => $isClosedCard ? 'Lokasi Dilindungi' : (string) ($row['location'] ?? ''),
+                'platform_label'        => $isClosedCard ? 'Rapat Tertutup' : (string) ($platformMeta['label'] ?? 'Platform Online'),
+                'meeting_url'           => $isClosedCard ? '' : ($row['meeting_url'] ?? ''),
                 'capacity'              => $capacity,
                 'is_unlimited'          => $isUnlimited,
                 'registered'            => $regCount,
@@ -197,8 +203,11 @@ class EventPublicController extends BaseController
             'total_attendees'   => (int) $this->db->table('event_registrations er')->join('events ev', 'ev.id = er.event_id')->where('ev.deleted_at', null)->where('ev.visibility', 'public')->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)->countAllResults(),
         ];
 
-        // Type counts for all 8 supported dashboard event types (Optimized via 1 GROUP BY query)
-        $allEventTypes = ['webinar', 'bimtek', 'workshop', 'sosialisasi', 'seminar', 'pelatihan', 'rakor', 'klinik'];
+        // Type counts for all supported event & meeting types (Optimized via 1 GROUP BY query)
+        $allEventTypes = array_merge(
+            ['webinar', 'bimtek', 'workshop', 'sosialisasi', 'seminar', 'pelatihan', 'rakor', 'klinik'],
+            array_keys(\App\Services\Communication\MeetingService::meetingTypes())
+        );
         $typeCounts = array_fill_keys($allEventTypes, 0);
         $typeGroupRows = $this->db->table('events')
             ->select('type, COUNT(id) AS total')
@@ -221,9 +230,9 @@ class EventPublicController extends BaseController
         $calendarArchiveGrouped = [];
         if ($viewMode === 'calendar') {
             $calBuilder = $this->db->table('events e')
-                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.mode, e.location, e.meeting_url, e.status, e.capacity, e.waitlist_enabled, e.certificate_enabled, e.registration_open_at, e.registration_close_at');
+                ->select('e.id, e.title, e.slug, e.start_at, e.end_at, e.type, e.event_category, e.meeting_access_type, e.organizer_name, e.mode, e.location, e.meeting_url, e.status, e.capacity, e.waitlist_enabled, e.certificate_enabled, e.registration_open_at, e.registration_close_at');
             PublicVisibilityGuard::applyPublicEvents($calBuilder, 'e');
-            $this->applyCatalogFilters($calBuilder, $type, $mode, $timeline, $keyword, $now, $selfPacedAllIds);
+            $this->applyCatalogFilters($calBuilder, $type, $mode, $timeline, $keyword, $now, $selfPacedAllIds, $category);
             $allCalendarEvents = $calBuilder
                 ->orderBy('e.start_at', 'ASC')
                 ->get()->getResultArray();
@@ -284,9 +293,11 @@ class EventPublicController extends BaseController
             'totalPages'       => $totalPages,
             'perPage'          => $perPage,
             'keyword'          => $keyword,
+            'selectedCategory' => $category,
             'selectedType'     => $type,
             'selectedMode'     => $mode,
             'selectedTimeline' => $timeline,
+            'meetingTypes'     => \App\Services\Communication\MeetingService::meetingTypes(),
             'stats'            => $stats,
             'typeCounts'       => $typeCounts,
             'upcomingSidebar'        => $upcomingSidebar,
@@ -317,6 +328,10 @@ class EventPublicController extends BaseController
 
         $visibility = strtolower(trim((string) ($event['visibility'] ?? 'public')));
         $authUserId = (int) session()->get('user_id');
+        $isMeeting  = \App\Services\Communication\MeetingService::isMeeting($event);
+        $meetingAccessType = strtolower(trim((string) ($event['meeting_access_type'] ?? 'open')));
+        $meetingSvc = new \App\Services\Communication\MeetingService($this->db);
+
         if ($visibility === 'internal' && ! $isLoggedIn) {
             session()->set('redirect_url', site_url('event/' . $slug));
             return redirect()->to(route_to('dashboard.auth.login'))
@@ -327,11 +342,26 @@ class EventPublicController extends BaseController
                 ->where(['event_id' => (int) $event['id'], 'user_id' => $authUserId])
                 ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
                 ->countAllResults() > 0;
-            if (! $hasInvitedAccess) {
+            $hasInvitationListMatch = $isMeeting && $isLoggedIn && $authUserId > 0
+                && ! empty($meetingSvc->matchUserInvitation((int) $event['id'], $authUserId)['matched']);
+            $hasValidQrParam = $isMeeting && $meetingSvc->verifyQrToken($event, (string) ($this->request->getGet('token') ?: ''));
+            $isClosedMeetingGate = $isMeeting && $meetingAccessType === 'closed';
+            if (! $hasInvitedAccess && ! $hasInvitationListMatch && ! $hasValidQrParam && ! $isClosedMeetingGate) {
                 throw PageNotFoundException::forPageNotFound('Event atau agenda tidak ditemukan: ' . esc($slug));
             }
         } elseif (! in_array($visibility, ['public', 'internal'], true)) {
             throw PageNotFoundException::forPageNotFound('Event atau agenda tidak ditemukan: ' . esc($slug));
+        }
+
+        // Token QR Rapat pada URL (atau pending unlock setelah login) membuka gerbang Rapat Tertutup
+        $qrTokenParam = trim((string) ($this->request->getGet('token') ?? ''));
+        if ($isMeeting && $qrTokenParam !== '' && $meetingSvc->verifyQrToken($event, $qrTokenParam)) {
+            $meetingSvc->markMeetingUnlocked($event);
+        }
+        $pendingUnlock = session()->get('pending_meeting_unlock_' . (int) $event['id']);
+        if ($isMeeting && $isLoggedIn && $authUserId > 0 && is_string($pendingUnlock) && $pendingUnlock !== '' && hash_equals($meetingSvc->credentialDigest($event), $pendingUnlock)) {
+            $meetingSvc->markMeetingUnlocked($event);
+            session()->remove('pending_meeting_unlock_' . (int) $event['id']);
         }
 
         $now       = time();
@@ -451,49 +481,69 @@ class EventPublicController extends BaseController
         $contactEmail    = trim((string) (function_exists('setting') ? setting('organization.email', 'biropbj@lampungprov.go.id') : 'biropbj@lampungprov.go.id')) ?: 'biropbj@lampungprov.go.id';
         $contactPhone    = trim((string) (function_exists('setting') ? setting('helpdesk.wa_phone', setting('organization.phone', '+62 851-1777-9783')) : '+62 851-1777-9783')) ?: '+62 851-1777-9783';
 
+        $meetingUnlocked = ! $isMeeting
+            || $meetingAccessType === 'open'
+            || $isRegistered
+            || $meetingSvc->isMeetingSessionUnlocked($event);
+
+        $meetingInvMatch    = ($isMeeting && $isLoggedIn && $userId > 0) ? $meetingSvc->matchUserInvitation((int) $event['id'], $userId) : null;
+        $needsUninvitedModal = $isMeeting && (bool) session()->getFlashdata('meeting_needs_uninvited_' . (int) $event['id']);
+        $meetingAccessMethod = (string) (session()->getFlashdata('meeting_access_method_' . (int) $event['id']) ?: ($meetingAccessType === 'closed' ? 'code' : 'open'));
+        $meetingInviteCount  = $isMeeting ? (int) $this->db->table('meeting_invitations')->where('event_id', (int) $event['id'])->countAllResults() : 0;
+
+        $isClosedLockedMeta = $isMeeting && $meetingAccessType === 'closed' && ! $meetingUnlocked;
         return view('landing/pages/event_detail', [
-            'title'            => $event['title'] . ' | Event PBJ Lampung',
-            'metaDescription'  => $event['summary'] ?: ('Jadwal dan pendaftaran resmi: ' . $event['title']),
-            'pageTitle'        => $event['title'] . ' | Event PBJ Lampung',
-            'ogImage'          => $coverUrl,
-            'event'            => $event,
-            'coverUrl'         => $coverUrl,
-            'materialsCount'   => $materialsCount,
-            'virtualBgCount'   => $virtualBgCount,
-            'meetingPlatform'  => $meetingPlatform,
-            'contactEmail'     => $contactEmail,
-            'contactPhone'     => $contactPhone,
-            'typeLabel'        => $this->formatTypeLabel($event['type']),
-            'modeLabel'        => $this->formatModeLabel($event['mode']),
-            'statusLabel'      => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen, $isSelfPacedOpen, $event['registration_open_at'] ?? null, $event['registration_close_at'] ?? null),
-            'startTime'        => $startTime,
-            'endTime'          => $endTime,
-            'isPast'           => $isPast,
-            'isOngoing'        => $isOngoing,
-            'isEventCancelled' => $isEventCancelled,
-            'regClosedReason'  => $regClosedReason,
-            'registeredCount'  => $regCount,
-            'capacity'         => $capacity,
-            'isUnlimited'      => $isUnlimited,
-            'remainingSeats'   => $remaining,
-            'isRegistered'     => $isRegistered,
-            'isWaitlisted'     => $isWaitlisted,
-            'isCancelled'      => $isCancelled,
-            'isRejected'       => $isRejected,
-            'userRegData'      => $userRegData,
-            'userAttendance'   => $userAttendance,
-            'isRegOpen'        => $isRegOpen,
-            'regOpenAt'        => $regOpenAt,
-            'regCloseAt'       => $regCloseAt,
-            'isPresensiOpen'   => $isPresensiOpen,
-            'attOpenAt'        => $attOpenAt,
-            'attCloseAt'       => $attCloseAt,
-            'relatedEvents'    => $relatedEvents,
-            'shareUrl'         => site_url('event/' . $event['slug']),
-            'isSelfPacedOpen'  => $isSelfPacedOpen,
-            'selfPaced'        => $selfPaced,
-            'assessmentConfig' => $assessmentConfig,
-            'rundownItems'     => $rundownItems,
+            'title'                  => $event['title'] . ' | Event PBJ Lampung',
+            'metaDescription'        => $isClosedLockedMeta
+                ? ('Agenda rapat kedinasan tertutup pada platform BEGAWI Pengadaan: ' . $event['title'])
+                : ($event['summary'] ?: ('Jadwal dan pendaftaran resmi: ' . $event['title'])),
+            'pageTitle'              => $event['title'] . ' | Event PBJ Lampung',
+            'ogImage'                => $coverUrl,
+            'event'                  => $event,
+            'coverUrl'               => $coverUrl,
+            'materialsCount'         => $materialsCount,
+            'virtualBgCount'         => $virtualBgCount,
+            'meetingPlatform'        => $meetingPlatform,
+            'contactEmail'           => $contactEmail,
+            'contactPhone'           => $contactPhone,
+            'typeLabel'              => $this->formatTypeLabel($event['type']),
+            'modeLabel'              => $this->formatModeLabel($event['mode']),
+            'statusLabel'            => $this->formatStatusLabel($event['status'], $isPast, $isRegOpen, $isSelfPacedOpen, $event['registration_open_at'] ?? null, $event['registration_close_at'] ?? null),
+            'startTime'              => $startTime,
+            'endTime'                => $endTime,
+            'isPast'                 => $isPast,
+            'isOngoing'              => $isOngoing,
+            'isEventCancelled'       => $isEventCancelled,
+            'regClosedReason'        => $regClosedReason,
+            'registeredCount'        => $regCount,
+            'capacity'               => $capacity,
+            'isUnlimited'            => $isUnlimited,
+            'remainingSeats'         => $remaining,
+            'isRegistered'           => $isRegistered,
+            'isWaitlisted'           => $isWaitlisted,
+            'isCancelled'            => $isCancelled,
+            'isRejected'             => $isRejected,
+            'userRegData'            => $userRegData,
+            'userAttendance'         => $userAttendance,
+            'isRegOpen'              => $isRegOpen,
+            'regOpenAt'              => $regOpenAt,
+            'regCloseAt'             => $regCloseAt,
+            'isPresensiOpen'         => $isPresensiOpen,
+            'attOpenAt'              => $attOpenAt,
+            'attCloseAt'             => $attCloseAt,
+            'relatedEvents'          => $relatedEvents,
+            'shareUrl'               => site_url('event/' . $event['slug']),
+            'isSelfPacedOpen'        => $isSelfPacedOpen,
+            'selfPaced'              => $selfPaced,
+            'assessmentConfig'       => $assessmentConfig,
+            'rundownItems'           => $rundownItems,
+            'isMeeting'              => $isMeeting,
+            'meetingAccessType'      => $meetingAccessType,
+            'meetingUnlocked'        => $meetingUnlocked,
+            'meetingInvMatch'        => $meetingInvMatch,
+            'needsUninvitedModal'    => $needsUninvitedModal,
+            'meetingAccessMethod'    => $meetingAccessMethod,
+            'meetingInviteCount'     => $meetingInviteCount,
         ]);
     }
 
@@ -579,6 +629,11 @@ class EventPublicController extends BaseController
             ->getRowArray();
         if (! $event) {
             throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
+        }
+
+        if (\App\Services\Communication\MeetingService::isMeeting($event)) {
+            return redirect()->to(site_url('event/' . $slug))
+                ->with('info', 'Agenda Rapat Kedinasan menggunakan tombol Masuk Rapat atau Kode/QR Rapat.');
         }
 
         // H-3: Cegah pendaftaran jika event dibatalkan, draft, atau diarsipkan
@@ -731,6 +786,25 @@ class EventPublicController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Kegiatan tidak ditemukan atau tidak aktif.');
         }
 
+        if (\App\Services\Communication\MeetingService::isMeeting($event)) {
+            $token = trim((string) ($this->request->getGet('token') ?? $code));
+            $meetingSvc = new \App\Services\Communication\MeetingService($this->db);
+            $evVis = strtolower((string) ($event['visibility'] ?? 'public'));
+            $evAcc = strtolower((string) ($event['meeting_access_type'] ?? 'open'));
+            if ($evVis === 'restricted' && $evAcc === 'open') {
+                $isActiveReg = $this->db->table('event_registrations')
+                    ->where(['event_id' => (int) $event['id'], 'user_id' => $userId])
+                    ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
+                    ->countAllResults() > 0;
+                $isInv = ! empty($meetingSvc->matchUserInvitation((int) $event['id'], $userId)['matched']);
+                $hasQr = $token !== '' && $meetingSvc->verifyQrToken($event, $token);
+                if (! $isActiveReg && ! $isInv && ! $hasQr) {
+                    throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Agenda rapat bersifat terbatas dan memerlukan undangan atau QR resmi.');
+                }
+            }
+            return $this->processMeetingAccessFlow($event, $token !== '' ? 'qr' : 'open', $token);
+        }
+
         $eventId = (int) $event['id'];
 
         // 3. Cek Status Peserta Event terlebih dahulu:
@@ -861,19 +935,231 @@ class EventPublicController extends BaseController
             ]);
     }
 
+    /**
+     * Pintu masuk QR Code Rapat Kedinasan (/event/{slug}/masuk?token=...).
+     * Scan QR langsung melewati input kode rapat dan mencatat kehadiran sekaligus.
+     */
+    public function enterMeeting(string $slug)
+    {
+        $token     = trim((string) ($this->request->getGet('token') ?? ''));
+        $targetUrl = site_url('event/' . rawurlencode($slug) . '/masuk' . ($token !== '' ? '?token=' . urlencode($token) : ''));
+
+        $userId = (int) session()->get('user_id');
+        if ($userId < 1 || session()->get('isLoggedIn') !== true) {
+            session()->set('redirect_url', $targetUrl);
+            return redirect()->to(route_to('dashboard.auth.login'))
+                ->with('message', 'Silakan masuk ke akun Anda terlebih dahulu. Sistem akan otomatis memverifikasi daftar undangan dan mencatat kehadiran rapat Anda.');
+        }
+
+        $event = $this->db->table('events')
+            ->where('slug', $slug)
+            ->where('deleted_at IS NULL')
+            ->get()
+            ->getRowArray();
+
+        if (! $event || in_array(($event['status'] ?? ''), ['draft', 'cancelled', 'archived'], true)) {
+            throw PageNotFoundException::forPageNotFound('Agenda rapat tidak ditemukan atau belum aktif.');
+        }
+
+        $meetingSvc = new \App\Services\Communication\MeetingService($this->db);
+        $accessType = strtolower(trim((string) ($event['meeting_access_type'] ?? 'open')));
+        $visibility = strtolower(trim((string) ($event['visibility'] ?? 'public')));
+        $eventId    = (int) $event['id'];
+
+        $pendingDigest = session()->get('pending_meeting_unlock_' . $eventId);
+        $method        = $token !== '' ? 'qr' : 'open';
+        if (is_string($pendingDigest) && $pendingDigest !== '' && hash_equals($meetingSvc->credentialDigest($event), $pendingDigest)) {
+            $meetingSvc->markMeetingUnlocked($event);
+            session()->remove('pending_meeting_unlock_' . $eventId);
+            if ($method === 'open') {
+                $method = 'code';
+            }
+        }
+
+        if ($visibility === 'restricted') {
+            $hasActiveReg = $this->db->table('event_registrations')
+                ->where(['event_id' => $eventId, 'user_id' => $userId])
+                ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
+                ->countAllResults() > 0;
+            $hasMatchInv = ! empty($meetingSvc->matchUserInvitation($eventId, $userId)['matched']);
+            $hasValidQr  = $token !== '' && $meetingSvc->verifyQrToken($event, $token);
+            $hasUnlock   = $meetingSvc->isMeetingSessionUnlocked($event);
+            if (! $hasActiveReg && ! $hasMatchInv && ! $hasValidQr && ! ($accessType === 'closed' && $hasUnlock)) {
+                throw PageNotFoundException::forPageNotFound('Agenda rapat bersifat terbatas dan memerlukan undangan, Kode Rapat, atau QR resmi.');
+            }
+        }
+
+        if (strtolower((string) ($event['status'] ?? '')) === 'finished') {
+            return redirect()->to(site_url('event/' . $slug))
+                ->with('error', 'Agenda rapat ini telah dinyatakan selesai oleh penyelenggara sehingga akses masuk baru ditutup.');
+        }
+
+        return $this->processMeetingAccessFlow($event, $method, $token);
+    }
+
+    /**
+     * Memproses submit Kode Rapat Tertutup atau Formulir Kepesertaan Non-Undangan (/event/{slug}/masuk).
+     */
+    public function submitMeetingEntry(string $slug)
+    {
+        $event = $this->db->table('events')
+            ->where('slug', $slug)
+            ->where('deleted_at IS NULL')
+            ->get()
+            ->getRowArray();
+
+        if (! $event || in_array(($event['status'] ?? ''), ['draft', 'cancelled', 'archived'], true)) {
+            throw PageNotFoundException::forPageNotFound('Agenda rapat tidak ditemukan atau belum aktif.');
+        }
+
+        if (strtolower((string) ($event['status'] ?? '')) === 'finished') {
+            return redirect()->to(site_url('event/' . $slug))
+                ->with('error', 'Agenda rapat ini telah dinyatakan selesai oleh penyelenggara sehingga akses masuk baru ditutup.');
+        }
+
+        $meetingSvc = new \App\Services\Communication\MeetingService($this->db);
+        $accessType = strtolower(trim((string) ($event['meeting_access_type'] ?? 'open')));
+        $visibility = strtolower(trim((string) ($event['visibility'] ?? 'public')));
+        $rawCode    = trim((string) ($this->request->getPost('meeting_code') ?? ''));
+        $token      = trim((string) ($this->request->getPost('qr_token') ?? ''));
+        $userId     = (int) session()->get('user_id');
+
+        if ($userId < 1 || session()->get('isLoggedIn') !== true) {
+            if ($accessType === 'closed' && $rawCode !== '') {
+                $guestThrottler = \Config\Services::throttler();
+                $guestKey       = 'meeting_code_guest_' . (int) $event['id'] . '_' . md5($this->request->getIPAddress());
+                if (! $guestThrottler->check($guestKey, 10, 60)) {
+                    return redirect()->to(site_url('event/' . $slug))
+                        ->with('error', 'Terlalu banyak percobaan Kode Rapat. Harap tunggu 1 menit.');
+                }
+                if ($meetingSvc->verifyMeetingCode($event, $rawCode)) {
+                    session()->set('pending_meeting_unlock_' . (int) $event['id'], $meetingSvc->credentialDigest($event));
+                    session()->set('redirect_url', site_url('event/' . rawurlencode($slug) . '/masuk'));
+                    return redirect()->to(route_to('dashboard.auth.login'))
+                        ->with('message', 'Kode rapat valid. Silakan masuk ke akun Anda agar sistem langsung mencatat kehadiran.');
+                }
+                return redirect()->to(site_url('event/' . $slug))
+                    ->with('error', 'Kode Rapat tidak sesuai. Periksa kembali kode dari penyelenggara.');
+            }
+            session()->set('redirect_url', site_url('event/' . $slug . '/masuk'));
+            return redirect()->to(route_to('dashboard.auth.login'))
+                ->with('message', 'Silakan masuk ke akun Anda untuk melanjutkan verifikasi peserta rapat.');
+        }
+
+        $pendingDigest = session()->get('pending_meeting_unlock_' . (int) $event['id']);
+        if (is_string($pendingDigest) && $pendingDigest !== '' && hash_equals($meetingSvc->credentialDigest($event), $pendingDigest)) {
+            $meetingSvc->markMeetingUnlocked($event);
+            session()->remove('pending_meeting_unlock_' . (int) $event['id']);
+        }
+
+        $hasValidQr   = $token !== '' && $meetingSvc->verifyQrToken($event, $token);
+        if ($hasValidQr) {
+            $meetingSvc->markMeetingUnlocked($event);
+        }
+        $isUnlocked   = $accessType === 'open' || $hasValidQr || $meetingSvc->isMeetingSessionUnlocked($event);
+
+        if ($accessType === 'closed' && ! $isUnlocked) {
+            $throttler   = \Config\Services::throttler();
+            $throttleKey = 'meeting_code_' . $userId . '_' . md5($this->request->getIPAddress());
+            if (! $throttler->check($throttleKey, 10, 60)) {
+                return redirect()->to(site_url('event/' . $slug))
+                    ->with('error', 'Terlalu banyak percobaan Kode Rapat. Harap tunggu 1 menit.');
+            }
+            if (! $meetingSvc->verifyMeetingCode($event, $rawCode)) {
+                return redirect()->to(site_url('event/' . $slug))
+                    ->with('error', 'Kode Rapat tidak sesuai. Periksa kembali kode dari penyelenggara atau pindai QR Code rapat.');
+            }
+            $meetingSvc->markMeetingUnlocked($event);
+        }
+
+        if ($visibility === 'restricted' && $accessType === 'open') {
+            $hasActiveReg = $this->db->table('event_registrations')
+                ->where(['event_id' => (int) $event['id'], 'user_id' => $userId])
+                ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
+                ->countAllResults() > 0;
+            $hasMatchInv = ! empty($meetingSvc->matchUserInvitation((int) $event['id'], $userId)['matched']);
+            if (! $hasActiveReg && ! $hasMatchInv && ! $hasValidQr) {
+                throw PageNotFoundException::forPageNotFound('Agenda rapat bersifat terbatas dan memerlukan undangan atau QR resmi.');
+            }
+        }
+
+        $uninvitedData = [];
+        $reason        = trim((string) ($this->request->getPost('participation_reason') ?? ''));
+        if ($reason !== '' || $this->request->getPost('uninvited_submit')) {
+            if ($reason === '') {
+                return redirect()->to(site_url('event/' . $slug))
+                    ->with('meeting_needs_uninvited_' . (int) $event['id'], true)
+                    ->with('error', 'Mohon lengkapi alasan keikutsertaan Anda sebelum masuk ke ruang rapat.');
+            }
+            $uninvitedData = [
+                'representation_type'    => (string) ($this->request->getPost('representation_type') ?: 'additional'),
+                'attendance_institution' => (string) ($this->request->getPost('attendance_institution') ?: ''),
+                'attendance_position'    => (string) ($this->request->getPost('attendance_position') ?: ''),
+                'participation_reason'   => $reason,
+                'participant_note'       => (string) ($this->request->getPost('participant_note') ?: ''),
+            ];
+        }
+
+        $method = $hasValidQr ? 'qr' : ($accessType === 'closed' ? 'code' : 'open');
+        return $this->processMeetingAccessFlow($event, $method, $token, $uninvitedData);
+    }
+
+    private function processMeetingAccessFlow(array $event, string $method, string $token = '', array $uninvitedData = [])
+    {
+        $userId     = (int) session()->get('user_id');
+        $eventId    = (int) $event['id'];
+        $meetingSvc = new \App\Services\Communication\MeetingService($this->db);
+        $accessType = strtolower(trim((string) ($event['meeting_access_type'] ?? 'open')));
+
+        // Jika datang lewat QR URL (/masuk?token=...) maka token wajib sah
+        if ($method === 'qr') {
+            if ($token === '' || ! $meetingSvc->verifyQrToken($event, $token)) {
+                // Jika rapat terbuka boleh lanjut, jika rapat tertutup minta kode rapat
+                if ($accessType === 'closed') {
+                    return redirect()->to(site_url('event/' . $event['slug']))
+                        ->with('error', 'Token QR Code rapat tidak valid atau sudah diperbarui. Silakan masukkan Kode Rapat terbaru.');
+                }
+            } else {
+                $meetingSvc->markMeetingUnlocked($event);
+            }
+        } elseif ($accessType === 'closed' && ! $meetingSvc->isMeetingSessionUnlocked($event)) {
+            return redirect()->to(site_url('event/' . $event['slug']))
+                ->with('error', 'Rapat ini bersifat tertutup. Masukkan Kode Rapat atau pindai QR Code rapat.');
+        }
+
+        $result = $meetingSvc->enterMeeting($event, $userId, $method, $uninvitedData);
+
+        if (($result['status'] ?? '') === 'needs_uninvited_form') {
+            session()->setFlashdata('meeting_needs_uninvited_' . $eventId, true);
+            session()->setFlashdata('meeting_access_method_' . $eventId, $method);
+            return redirect()->to(site_url('event/' . $event['slug']));
+        }
+        if (($result['status'] ?? '') !== 'entered') {
+            return redirect()->to(site_url('event/' . $event['slug']))
+                ->with('error', (string) ($result['message'] ?? 'Akses masuk rapat tidak dapat diproses.'));
+        }
+
+        $invStat = (string) ($result['invitation_status'] ?? 'general');
+        $badgeLabel = match ($invStat) {
+            'invited_user' => 'Undangan Resmi (Individu)',
+            'invited_opd'  => 'Undangan Resmi (OPD)',
+            'uninvited'    => 'Peserta Tambahan (Non-Undangan)',
+            default        => 'Hadir Rapat',
+        };
+
+        return redirect()->to(site_url('workspace/peserta/event-saya/' . $event['slug']))
+            ->with('success', 'Selamat datang! Keikutsertaan dan kehadiran Anda pada "' . $event['title'] . '" telah dicatat otomatis.')
+            ->with('ws_status_modal', [
+                'type'    => 'success',
+                'title'   => 'Berhasil Masuk Ruang Rapat!',
+                'message' => 'Kehadiran Anda pada "' . $event['title'] . '" tercatat resmi dengan status: ' . $badgeLabel . '.',
+                'badge'   => $badgeLabel,
+            ]);
+    }
+
     private function formatTypeLabel(string $type): string
     {
-        return match (strtolower($type)) {
-            'webinar'     => 'Webinar',
-            'bimtek'      => 'Bimtek',
-            'workshop'    => 'Workshop',
-            'sosialisasi' => 'Sosialisasi',
-            'seminar'     => 'Seminar',
-            'pelatihan'   => 'Pelatihan',
-            'rakor'       => 'Rapat Koordinasi',
-            'klinik'      => 'Klinik Pengadaan',
-            default       => ucfirst($type),
-        };
+        return \App\Services\Communication\MeetingService::formatTypeLabel($type);
     }
 
     private function formatModeLabel(string $mode): string
@@ -920,8 +1206,11 @@ class EventPublicController extends BaseController
     /**
      * Terapkan filter katalog event publik (dipakai bersama oleh mode Katalog & Kalender).
      */
-    private function applyCatalogFilters($builder, string $type, string $mode, string $timeline, string $keyword, string $now, array $selfPacedIds = []): void
+    private function applyCatalogFilters($builder, string $type, string $mode, string $timeline, string $keyword, string $now, array $selfPacedIds = [], string $category = ''): void
     {
+        if (in_array($category, ['event', 'rapat'], true)) {
+            $builder->where('e.event_category', $category);
+        }
         if ($type !== '') {
             $builder->where('e.type', $type);
         }
@@ -943,9 +1232,17 @@ class EventPublicController extends BaseController
         if ($keyword !== '') {
             $builder->groupStart()
                 ->like('e.title', $keyword)
-                ->orLike('e.summary', $keyword)
-                ->orLike('e.description', $keyword)
-                ->orLike('e.location', $keyword)
+                ->orGroupStart()
+                    ->groupStart()
+                        ->where('e.event_category !=', 'rapat')
+                        ->orWhere('e.meeting_access_type !=', 'closed')
+                    ->groupEnd()
+                    ->groupStart()
+                        ->like('e.summary', $keyword)
+                        ->orLike('e.description', $keyword)
+                        ->orLike('e.location', $keyword)
+                    ->groupEnd()
+                ->groupEnd()
                 ->groupEnd();
         }
     }
@@ -1077,6 +1374,21 @@ class EventPublicController extends BaseController
             throw PageNotFoundException::forPageNotFound('Event tidak ditemukan.');
         }
 
+        $isMeetingIcs      = \App\Services\Communication\MeetingService::isMeeting($event);
+        $meetingAccessIcs  = strtolower(trim((string) ($event['meeting_access_type'] ?? 'open')));
+        $qrTokenIcs        = trim((string) ($this->request->getGet('token') ?? ''));
+        $isRegisteredIcs   = ($isLoggedIn && $userId > 0) && $this->db->table('event_registrations')
+            ->where(['event_id' => (int) $event['id'], 'user_id' => $userId])
+            ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+            ->countAllResults() > 0;
+        $meetingSvc        = new \App\Services\Communication\MeetingService($this->db);
+        $hasTokenIcs       = $isMeetingIcs && $qrTokenIcs !== '' && $meetingSvc->verifyQrToken($event, $qrTokenIcs);
+        $isClosedLockedIcs = $isMeetingIcs
+            && $meetingAccessIcs === 'closed'
+            && ! $isRegisteredIcs
+            && ! $hasTokenIcs
+            && ! $meetingSvc->isMeetingSessionUnlocked($event);
+
         $assessmentSvc = new \App\Services\EventAssessmentService();
         $assCfg        = $assessmentSvc->getAssessmentConfig((int) $event['id']);
         $platformMeta  = \App\Services\EventAssessmentService::resolveMeetingPlatformMeta($assCfg, $event['meeting_url'] ?? null);
@@ -1089,10 +1401,14 @@ class EventPublicController extends BaseController
         };
 
         $summary  = $escapeIcs((string) ($event['title'] ?? 'Event PBJ BegawiPengadaan'));
-        $descRaw  = trim((string) ($event['summary'] ?: strip_tags((string) ($event['description'] ?? ''))));
+        $descRaw  = $isClosedLockedIcs
+            ? 'Agenda rapat kedinasan tertutup. Verifikasi Kode Rapat atau pindai QR Undangan di portal untuk membuka rincian pembahasan.'
+            : trim((string) ($event['summary'] ?: strip_tags((string) ($event['description'] ?? ''))));
         $eventUrl = site_url('event/' . $event['slug']);
         $desc     = $escapeIcs(($descRaw !== '' ? $descRaw . "\n\n" : '') . 'Info & Pendaftaran: ' . $eventUrl);
-        $loc      = $escapeIcs((string) ($event['location'] ?: (($event['mode'] ?? '') === 'online' ? ($platformMeta['noun'] ?? 'Daring (Online)') : 'Pemerintah Provinsi Lampung')));
+        $loc      = $isClosedLockedIcs
+            ? $escapeIcs('Lokasi / Ruang Rapat Dilindungi (Rapat Tertutup)')
+            : $escapeIcs((string) ($event['location'] ?: (($event['mode'] ?? '') === 'online' ? ($platformMeta['noun'] ?? 'Daring (Online)') : 'Pemerintah Provinsi Lampung')));
         $uidHost  = parse_url(base_url(), PHP_URL_HOST) ?: 'begawipengadaan.lampungprov.go.id';
         $uid      = 'event-' . (int) $event['id'] . '@' . $uidHost;
 

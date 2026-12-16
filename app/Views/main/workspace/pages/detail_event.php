@@ -49,10 +49,16 @@ $eventStatusText = match ($eventState ?? 'upcoming') {
     default     => 'Terjadwal',
 };
 
-$hasCert       = (! empty($certificate) && ($certificate['status'] ?? '') === 'issued') || ! empty($selfPacedProgress['has_certificate']);
-$isCertEnabled = (bool) ($event['certificate_enabled'] ?? false);
-$isSelfPaced   = ! empty($selfPacedProgress['is_self_paced_enabled']);
-$hasRecording  = ! empty($selfPacedProgress['recording_embed_url']) || ! empty($selfPacedProgress['recording_url']);
+$isMeeting        = ! empty($isMeeting);
+$meetingPolls     = $meetingPolls ?? [];
+$meetingMinutes   = $meetingMinutes ?? [];
+$meetingDocs      = $meetingDocs ?? [];
+$meetingRtlItems  = $meetingRtlItems ?? [];
+$userOpdId        = (int) ($userOpdId ?? 0);
+$hasCert          = ! $isMeeting && ((! empty($certificate) && ($certificate['status'] ?? '') === 'issued') || ! empty($selfPacedProgress['has_certificate']));
+$isCertEnabled    = ! $isMeeting && (bool) ($event['certificate_enabled'] ?? false);
+$isSelfPaced      = ! $isMeeting && ! empty($selfPacedProgress['is_self_paced_enabled']);
+$hasRecording     = ! empty($selfPacedProgress['recording_embed_url']) || ! empty($selfPacedProgress['recording_url']);
 
 $evStatusLower  = strtolower((string) ($event['status'] ?? ''));
 $regOpenTs      = ! empty($event['registration_open_at']) ? strtotime((string) $event['registration_open_at']) : null;
@@ -69,8 +75,14 @@ $isRegWinOpen   = ! in_array($evStatusLower, ['cancelled', 'draft', 'archived'],
     );
 
 // Choose smartest initial tab so participant immediately sees actionable content
+$reqTab     = trim((string) (service('request')->getGet('tab') ?? ''));
 $defaultTab = 'info';
-if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (! empty($hasAttended) || ($isSelfPaced && ! $hasMaterials && ! $hasRecording))) {
+if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], true)) {
+    $defaultTab = $reqTab;
+} elseif ($isMeeting) {
+    $hasOpenPoll = count(array_filter($meetingPolls, static fn($p) => ($p['status'] ?? '') === 'open')) > 0;
+    $defaultTab  = $hasOpenPoll ? 'polling' : ($hasMaterials ? 'materials' : 'info');
+} elseif ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (! empty($hasAttended) || ($isSelfPaced && ! $hasMaterials && ! $hasRecording))) {
     $defaultTab = 'assessments';
 } elseif ($hasMaterials || $hasRecording || $isSelfPaced) {
     $defaultTab = 'materials';
@@ -97,6 +109,13 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     &middot;
                     <span><?= $isRegistrationApproved ? 'Pendaftaran Disetujui' : ($regStatusRaw === 'cancelled' ? 'Dibatalkan' : ($regStatusRaw === 'rejected' ? 'Tidak Disetujui' : ($regStatusRaw === 'no_show' ? 'Tidak Hadir' : 'Menunggu Approval'))) ?></span>
                 </p>
+                <?php if (($eventState ?? '') === 'upcoming' && $startTs > $now): ?>
+                    <div class="mt-2 d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-white bg-opacity-10 border border-white border-opacity-25 small text-white"
+                         id="wsEvRoomCountdown" data-target-ts="<?= $startTs ?>">
+                        <iconify-icon icon="solar:hourglass-bold-duotone" class="text-warning"></iconify-icon>
+                        <span>Mulai dalam: <strong id="wsEvRoomCountdownVal" class="font-monospace">--:--:--</strong></span>
+                    </div>
+                <?php endif; ?>
             </div>
             <div class="wsp-hero__aside">
                 <?php $backEventsRoute = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer') ? 'workspace.trainer.events' : 'workspace.participant.events'; ?>
@@ -104,6 +123,12 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                     <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
                     <span>Event Saya</span>
                 </a>
+                <?php if (! empty($event['slug']) && ($eventState ?? '') !== 'cancelled'): ?>
+                    <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="wsp-hero__btn wsp-hero__btn--ghost" title="Simpan jadwal ke aplikasi kalender (.ics)">
+                        <iconify-icon icon="solar:calendar-add-bold-duotone"></iconify-icon>
+                        <span>.ICS Kalender</span>
+                    </a>
+                <?php endif; ?>
                 <a href="<?= site_url('event') ?>" class="wsp-hero__btn wsp-hero__btn--accent">
                     <iconify-icon icon="solar:compass-bold-duotone"></iconify-icon>
                     <span>Katalog Event</span>
@@ -137,8 +162,8 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
         <div class="wsp-ev-step <?= $hasAttended ? 'wsp-ev-step--done' : ($isRegistrationApproved ? 'wsp-ev-step--active' : '') ?>">
             <span class="wsp-ev-step__dot"><?= $hasAttended ? '✓' : '3' ?></span>
             <div class="wsp-ev-step__text">
-                <span class="wsp-ev-step__title">3. Sesi &amp; Presensi</span>
-                <span class="wsp-ev-step__meta"><?= $hasAttended ? 'Selesai' : (! empty($isPresensiActive) ? 'Presensi Buka' : 'Menunggu Sesi') ?></span>
+                <span class="wsp-ev-step__title"><?= $isMeeting ? '3. Ruang Rapat' : '3. Sesi &amp; Presensi' ?></span>
+                <span class="wsp-ev-step__meta"><?= $hasAttended ? 'Hadir Sah' : ($isMeeting ? 'Terjadwal' : (! empty($isPresensiActive) ? 'Presensi Buka' : 'Menunggu Sesi')) ?></span>
             </div>
         </div>
 
@@ -150,13 +175,25 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
             </div>
         </div>
 
-        <div class="wsp-ev-step <?= $hasCert ? 'wsp-ev-step--done' : '' ?>">
-            <span class="wsp-ev-step__dot"><?= $hasCert ? '✓' : '5' ?></span>
-            <div class="wsp-ev-step__text">
-                <span class="wsp-ev-step__title">5. Sertifikat</span>
-                <span class="wsp-ev-step__meta"><?= $hasCert ? 'Terbit' : ($isCertEnabled ? ($hasAttended ? 'Proses terbit' : 'Syarat hadir') : 'Non-sertifikat') ?></span>
+        <?php if (! $isMeeting): ?>
+            <div class="wsp-ev-step <?= $hasCert ? 'wsp-ev-step--done' : '' ?>">
+                <span class="wsp-ev-step__dot"><?= $hasCert ? '✓' : '5' ?></span>
+                <div class="wsp-ev-step__text">
+                    <span class="wsp-ev-step__title">5. Sertifikat</span>
+                    <span class="wsp-ev-step__meta"><?= $hasCert ? 'Terbit' : ($isCertEnabled ? ($hasAttended ? 'Proses terbit' : 'Syarat hadir') : 'Non-sertifikat') ?></span>
+                </div>
             </div>
-        </div>
+        <?php else:
+            $isMinPublished = ($meetingMinutes['status'] ?? 'draft') === 'published';
+        ?>
+            <div class="wsp-ev-step <?= $isMinPublished ? 'wsp-ev-step--done' : '' ?>">
+                <span class="wsp-ev-step__dot"><?= $isMinPublished ? '✓' : '5' ?></span>
+                <div class="wsp-ev-step__text">
+                    <span class="wsp-ev-step__title">5. Notulen &amp; RTL</span>
+                    <span class="wsp-ev-step__meta"><?= $isMinPublished ? 'Dipublikasikan' : 'Menunggu Hasil' ?></span>
+                </div>
+            </div>
+        <?php endif; ?>
     </nav>
 
     <!-- 3. Focal Approval Gate OR Presensi Action Strip -->
@@ -254,6 +291,16 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                 </form>
             </div>
         </section>
+    <?php elseif ($isMeeting): ?>
+        <div id="presensi" class="wsp-panel py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2 small text-muted">
+                <iconify-icon icon="solar:user-check-bold-duotone" class="text-primary fs-5"></iconify-icon>
+                <span>Klik konfirmasi untuk mencatat kehadiran resmi Anda di Daftar Hadir Rapat Kedinasan ini.</span>
+            </div>
+            <a href="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                Konfirmasi Hadir Rapat
+            </a>
+        </div>
     <?php else: ?>
         <div id="presensi" class="wsp-panel py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex align-items-center gap-2 small text-muted">
@@ -284,11 +331,27 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <li class="nav-item" role="presentation">
                             <button class="nav-link <?= $defaultTab === 'materials' ? 'active' : '' ?>" id="ev-tab-mat-btn" data-bs-toggle="tab" data-bs-target="#ev-tab-mat" type="button" role="tab">
                                 <iconify-icon icon="solar:folder-with-files-bold-duotone"></iconify-icon>
-                                <span>Materi &amp; Rekaman</span>
+                                <span><?= $isMeeting ? 'Bahan &amp; Undangan' : 'Materi &amp; Rekaman' ?></span>
                                 <span class="wsp-tab-count"><?= count($materials) ?></span>
                             </button>
                         </li>
-                        <?php if ($hasPreTest || $hasPostTest): ?>
+                        <?php if ($isMeeting): ?>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link <?= $defaultTab === 'polling' ? 'active' : '' ?>" id="ev-tab-poll-btn" data-bs-toggle="tab" data-bs-target="#ev-tab-poll" type="button" role="tab">
+                                    <iconify-icon icon="solar:chart-square-bold-duotone"></iconify-icon>
+                                    <span>Polling Rapat</span>
+                                    <span class="wsp-tab-count"><?= count($meetingPolls) ?></span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link <?= $defaultTab === 'hasil' ? 'active' : '' ?>" id="ev-tab-hasil-btn" data-bs-toggle="tab" data-bs-target="#ev-tab-hasil" type="button" role="tab">
+                                    <iconify-icon icon="solar:file-check-bold-duotone"></iconify-icon>
+                                    <span>Notulen, Foto &amp; RTL</span>
+                                    <span class="wsp-tab-count"><?= count($meetingRtlItems) ?></span>
+                                </button>
+                            </li>
+                        <?php endif; ?>
+                        <?php if (! $isMeeting && ($hasPreTest || $hasPostTest)): ?>
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link <?= $defaultTab === 'assessments' ? 'active' : '' ?>" id="ev-tab-test-btn" data-bs-toggle="tab" data-bs-target="#ev-tab-test" type="button" role="tab">
                                     <iconify-icon icon="solar:clipboard-check-bold-duotone"></iconify-icon>
@@ -402,16 +465,33 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 
                             <?php if ($docMaterials !== []): ?>
                                 <div class="wsp-ev-mat-grid" id="sectionMaterials">
-                                    <?php foreach ($docMaterials as $mat): ?>
+                                    <?php
+                                    $matCatLabels = [
+                                        'surat_undangan'     => ['Surat Undangan', 'bg-danger-subtle text-danger'],
+                                        'agenda_susunan'     => ['Agenda / Susunan', 'bg-info-subtle text-info-emphasis'],
+                                        'materi_paparan'     => ['Materi / Paparan', 'bg-primary-subtle text-primary'],
+                                        'dokumen_pendukung'  => ['Dokumen Pendukung', 'bg-warning-subtle text-warning-emphasis'],
+                                        'materi_tayang'      => ['Materi Tayang', 'bg-primary-subtle text-primary'],
+                                        'modul_bimtek'       => ['Modul / Handout', 'bg-success-subtle text-success'],
+                                        'regulasi_pendukung' => ['Regulasi', 'bg-warning-subtle text-warning-emphasis'],
+                                    ];
+                                    foreach ($docMaterials as $mat): ?>
                                         <?php
-                                        $ext     = strtolower($mat['extension'] ?? 'pdf');
-                                        $isPdf   = ($ext === 'pdf');
-                                        $isImage = in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true);
+                                        $ext       = strtolower($mat['extension'] ?? 'pdf');
+                                        $isPdf     = ($ext === 'pdf');
+                                        $isImage   = in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true);
+                                        $matCatKey = (string) ($mat['category'] ?? 'materi_tayang');
+                                        $matCatDef = $matCatLabels[$matCatKey] ?? null;
                                         ?>
                                         <div class="wsp-ev-mat-card">
                                             <div class="min-w-0">
                                                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                                    <span class="small fw-bold text-uppercase text-primary"><?= esc($ext) ?></span>
+                                                    <div class="d-inline-flex align-items-center gap-1 flex-wrap">
+                                                        <span class="small fw-bold text-uppercase text-primary"><?= esc($ext) ?></span>
+                                                        <?php if ($matCatDef !== null): ?>
+                                                            <span class="badge <?= esc($matCatDef[1], 'attr') ?> rounded-pill" style="font-size: 10px;"><?= esc($matCatDef[0]) ?></span>
+                                                        <?php endif; ?>
+                                                    </div>
                                                     <span class="text-muted font-monospace" style="font-size: 11px;"><?= esc($mat['size_human'] ?? '') ?></span>
                                                 </div>
                                                 <h3 class="h6 fw-bold text-dark mb-1 text-truncate" style="font-size: 13.5px;" title="<?= esc($mat['title']) ?>">
@@ -506,8 +586,290 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         </div>
                     <?php endif; ?>
 
+                    <?php if ($isMeeting): ?>
+                        <!-- TAB POLLING RAPAT (PESERTA) -->
+                        <div class="tab-pane fade <?= $defaultTab === 'polling' ? 'show active' : '' ?>" id="ev-tab-poll" role="tabpanel">
+                            <?php if (! $isRegistrationApproved): ?>
+                                <div class="alert alert-warning rounded-3 small mb-0">
+                                    <i class="fas fa-lock me-1"></i>Polling rapat hanya dapat diakses setelah kepesertaan Anda berstatus aktif / disetujui.
+                                </div>
+                            <?php elseif (empty($meetingPolls)): ?>
+                                <div class="p-4 bg-light rounded-3 text-center text-muted small">
+                                    Belum ada polling keputusan rapat yang dibuka oleh penyelenggara.
+                                </div>
+                            <?php else: foreach ($meetingPolls as $poll):
+                                $isPollOpen   = ($poll['status'] ?? 'open') === 'open';
+                                $viewerChoices = $poll['viewer_choices'] ?? [];
+                                $isMulti      = ! empty($poll['allow_multiple']);
+                            ?>
+                                <div class="p-3 rounded-3 border bg-light mb-3">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                        <div>
+                                            <span class="badge <?= $isPollOpen ? 'bg-success text-white' : 'bg-secondary text-white' ?> mb-1">
+                                                <?= $isPollOpen ? 'POLLING DIBUKA' : 'DITUTUP' ?>
+                                            </span>
+                                            <h3 class="h6 fw-bold text-navy mb-0"><?= esc($poll['question']) ?></h3>
+                                            <?php if (! empty($poll['description'])): ?><p class="small text-muted mb-0"><?= esc($poll['description']) ?></p><?php endif; ?>
+                                        </div>
+                                        <?php if ($viewerChoices !== []): ?>
+                                            <span class="badge bg-primary-subtle text-primary"><i class="fas fa-check me-1"></i>Anda Sudah Memilih</span>
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <?php if ($isPollOpen && $isRegistrationApproved): ?>
+                                        <form action="<?= route_to('workspace.participant.event.poll.vote', $event['slug'] ?: $event['id']) ?>" method="post" onsubmit="if (this.querySelectorAll('input:checked').length === 0) { alert('Silakan pilih minimal satu opsi sebelum mengirim suara.'); return false; }">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="poll_id" value="<?= (int) $poll['id'] ?>">
+                                            <div class="d-flex flex-column gap-2 mb-3">
+                                                <?php foreach ($poll['options'] as $opt):
+                                                    $oid     = (int) $opt['id'];
+                                                    $checked = in_array($oid, $viewerChoices, true);
+                                                ?>
+                                                    <label class="p-2 px-3 rounded-3 bg-white border d-flex flex-column gap-1 cursor-pointer ws-qz-option" style="min-height: 46px;">
+                                                        <span class="d-flex align-items-center justify-content-between gap-2 small">
+                                                            <span class="d-flex align-items-center gap-2 fw-semibold text-navy">
+                                                                <input type="<?= $isMulti ? 'checkbox' : 'radio' ?>"
+                                                                       name="<?= $isMulti ? 'option_ids[]' : 'option_id' ?>"
+                                                                       value="<?= $oid ?>"
+                                                                       class="form-check-input m-0"
+                                                                       <?= $checked ? 'checked' : '' ?>
+                                                                       <?= ! $isMulti ? 'required' : '' ?>>
+                                                                <span><?= esc($opt['label']) ?></span>
+                                                            </span>
+                                                            <span class="text-muted text-nowrap"><?= (int) $opt['vote_count'] ?> (<?= (float) $opt['percentage'] ?>%)</span>
+                                                        </span>
+                                                        <div class="progress" style="height:4px;">
+                                                            <div class="progress-bar bg-primary" style="width:<?= (float) $opt['percentage'] ?>%;"></div>
+                                                        </div>
+                                                    </label>
+                                                <?php endforeach; ?>
+                                            </div>
+                                            <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 fw-bold" style="min-height: 44px;">
+                                                <i class="fas fa-vote-yea me-1"></i><?= $viewerChoices !== [] ? 'Perbarui Pilihan Suara' : 'Kirim Pilihan Suara' ?>
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <div class="d-flex flex-column gap-2">
+                                            <?php foreach ($poll['options'] as $opt): ?>
+                                                <div class="p-2 rounded-2 bg-white border small">
+                                                    <div class="d-flex justify-content-between fw-semibold mb-1">
+                                                        <span><?= esc($opt['label']) ?></span>
+                                                        <span><?= (int) $opt['vote_count'] ?> suara (<?= (float) $opt['percentage'] ?>%)</span>
+                                                    </div>
+                                                    <div class="progress" style="height:5px;">
+                                                        <div class="progress-bar bg-primary" style="width:<?= (float) $opt['percentage'] ?>%;"></div>
+                                                    </div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; endif; ?>
+                        </div>
+
+                        <!-- TAB HASIL RAPAT: NOTULEN, DOKUMENTASI FOTO & RTL -->
+                        <div class="tab-pane fade <?= $defaultTab === 'hasil' ? 'show active' : '' ?>" id="ev-tab-hasil" role="tabpanel">
+                            <?php if (! $isRegistrationApproved): ?>
+                                <div class="alert alert-warning rounded-3 small mb-0">
+                                    <i class="fas fa-lock me-1"></i>Notulen, dokumentasi, dan Matriks RTL rapat hanya tersedia bagi peserta yang berstatus aktif / disetujui.
+                                </div>
+                            <?php else: ?>
+                            <?php if (($meetingMinutes['status'] ?? 'draft') === 'published'): ?>
+                                <div class="p-3 rounded-3 border bg-light mb-3">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <h3 class="h6 fw-bold text-navy mb-0"><i class="fas fa-file-signature text-primary me-1"></i>Notulen &amp; Keputusan Rapat</h3>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-success-subtle text-success">Resmi Dipublikasikan</span>
+                                            <?php $minPrintRoute = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer') ? 'workspace.trainer.event.minutes.print' : 'workspace.participant.event.minutes.print'; ?>
+                                            <a href="<?= route_to($minPrintRoute, $event['slug'] ?: $event['id']) ?>" target="_blank" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 fw-semibold">
+                                                <i class="fas fa-print me-1"></i>Cetak / PDF
+                                            </a>
+                                        </div>
+                                    </div>
+                                    <?php if (! empty($meetingMinutes['summary_conclusion'])): ?>
+                                        <div class="p-2 px-3 rounded-2 bg-white border mb-2 small">
+                                            <strong class="d-block text-primary mb-1">Kesimpulan Rapat:</strong>
+                                            <div><?= nl2br(esc((string) $meetingMinutes['summary_conclusion'])) ?></div>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if (! empty($meetingMinutes['formal_decisions'])): ?>
+                                        <div class="p-2 px-3 rounded-2 bg-white border mb-2 small">
+                                            <strong class="d-block text-success mb-1">Keputusan Rapat:</strong>
+                                            <div><?= nl2br(esc((string) $meetingMinutes['formal_decisions'])) ?></div>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if (! empty($meetingMinutes['discussion_list'])): ?>
+                                        <div class="small fw-bold text-navy mt-2 mb-1">Pokok Pembahasan:</div>
+                                        <div class="d-flex flex-column gap-2">
+                                            <?php foreach ($meetingMinutes['discussion_list'] as $dl): ?>
+                                                <div class="p-2 rounded-2 bg-white border small">
+                                                    <strong class="text-dark"><?= esc($dl['topic'] ?? 'Pembahasan') ?></strong>
+                                                    <?php if (! empty($dl['presenter'])): ?><span class="text-muted"> (<?= esc($dl['presenter']) ?>)</span><?php endif; ?>
+                                                    <?php if (! empty($dl['notes'])): ?><div class="text-muted mt-1"><?= nl2br(esc($dl['notes'])) ?></div><?php endif; ?>
+                                                    <?php if (! empty($dl['decision'])): ?><div class="text-success fw-semibold mt-1">Keputusan: <?= nl2br(esc($dl['decision'])) ?></div><?php endif; ?>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if (! empty($meetingMinutes['ba_enabled'])): ?>
+                                        <div class="p-2 px-3 rounded-2 bg-white border border-success-subtle mt-2 small">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                                <strong class="text-success"><i class="fas fa-stamp me-1"></i>Berita Acara Rapat Resmi</strong>
+                                                <?php if (! empty($meetingMinutes['ba_date'])): ?>
+                                                    <span class="badge bg-light text-dark border"><?= date('d M Y', strtotime((string) $meetingMinutes['ba_date'])) ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                            <?php if (! empty($meetingMinutes['ba_number'])): ?>
+                                                <div class="fw-semibold text-navy">Nomor BA: <?= esc((string) $meetingMinutes['ba_number']) ?></div>
+                                            <?php endif; ?>
+                                            <?php if (! empty($meetingMinutes['ba_notes'])): ?>
+                                                <div class="text-muted mt-1"><?= nl2br(esc((string) $meetingMinutes['ba_notes'])) ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php else: ?>
+                                <div class="alert alert-light border small text-muted mb-3">
+                                    <i class="fas fa-info-circle me-1 text-primary"></i>Notulen resmi rapat masih dalam tahap penyusunan oleh Notulis dan akan tampil otomatis setelah dipublikasikan.
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if (! empty($meetingRtlItems)): ?>
+                                <h3 class="h6 fw-bold text-navy mb-2"><i class="fas fa-tasks text-primary me-1"></i>Matriks Tindak Lanjut (RTL)</h3>
+                                <div class="table-responsive mb-3">
+                                    <table class="table table-bordered align-middle small ws-no-datatable ws-mob-card-table">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Rencana Tindak Lanjut</th>
+                                                <th>PIC</th>
+                                                <th>Target</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php foreach ($meetingRtlItems as $rtl):
+                                                $isMyTask = ((int) ($rtl['pic_user_id'] ?? 0) === (int) session()->get('user_id'))
+                                                    || ($userOpdId > 0 && (int) ($rtl['pic_organization_unit_id'] ?? 0) === $userOpdId);
+                                                $st = (string) ($rtl['progress_status'] ?? 'pending');
+                                                $stLbl = match ($st) {
+                                                    'completed'   => '<span class="badge bg-success-subtle text-success">Selesai</span>',
+                                                    'in_progress' => '<span class="badge bg-info-subtle text-info">Proses</span>',
+                                                    default       => '<span class="badge bg-warning-subtle text-warning-emphasis">Belum Mulai</span>',
+                                                };
+                                                $picLbl = trim(implode(' / ', array_filter([$rtl['pic_opd_name'] ?? '', $rtl['pic_user_name'] ?? '', $rtl['pic_custom_name'] ?? '']))) ?: '-';
+                                            ?>
+                                                <tr class="<?= $isMyTask ? 'table-primary' : '' ?>">
+                                                    <td data-label="RTL">
+                                                        <strong><?= esc($rtl['title']) ?></strong>
+                                                        <?php if ($isMyTask): ?><span class="badge bg-primary text-white ms-1">Tugas Anda/OPD</span><?php endif; ?>
+                                                        <?php if (! empty($rtl['action_description'])): ?><div class="text-muted"><?= esc($rtl['action_description']) ?></div><?php endif; ?>
+                                                    </td>
+                                                    <td data-label="PIC"><?= esc($picLbl) ?></td>
+                                                    <td data-label="Target" class="text-nowrap"><?= ! empty($rtl['due_date']) ? date('d M Y', strtotime((string) $rtl['due_date'])) : '-' ?></td>
+                                                    <td data-label="Status">
+                                                        <?= $stLbl ?>
+                                                        <?php if (! empty($rtl['progress_note'])): ?>
+                                                            <div class="text-muted mt-1" style="font-size: 11px;"><?= esc((string) $rtl['progress_note']) ?></div>
+                                                        <?php endif; ?>
+                                                        <?php if ($isMyTask): ?>
+                                                            <form action="<?= route_to('workspace.participant.event.rtl.progress', $event['slug'] ?: $event['id']) ?>" method="post" class="mt-2 pt-2 border-top d-flex flex-column gap-1">
+                                                                <?= csrf_field() ?>
+                                                                <input type="hidden" name="item_id" value="<?= (int) $rtl['id'] ?>">
+                                                                <div class="d-flex flex-wrap gap-1 align-items-center">
+                                                                    <select name="progress_status" class="form-select form-select-sm ws-ev-touch-input" style="min-width: 115px; max-width: 165px;" aria-label="Status progres RTL">
+                                                                        <option value="pending" <?= $st === 'pending' ? 'selected' : '' ?>>Belum Mulai</option>
+                                                                        <option value="in_progress" <?= $st === 'in_progress' ? 'selected' : '' ?>>Proses</option>
+                                                                        <option value="completed" <?= $st === 'completed' ? 'selected' : '' ?>>Selesai</option>
+                                                                    </select>
+                                                                    <input type="text" name="progress_note" class="form-control form-control-sm ws-ev-touch-input" value="<?= esc((string) ($rtl['progress_note'] ?? ''), 'attr') ?>" placeholder="Catatan progres...">
+                                                                    <button type="submit" class="btn btn-primary btn-sm fw-semibold" style="min-height: 40px;">Simpan</button>
+                                                                </div>
+                                                            </form>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if (! empty($meetingDocs) || ! empty($meetingMinutes['recording_list'])): ?>
+                                <h3 class="h6 fw-bold text-navy mb-2"><i class="fas fa-camera text-primary me-1"></i>Dokumentasi &amp; Rekaman Rapat</h3>
+                                <?php if (! empty($meetingDocs)): ?>
+                                    <div class="row g-2 mb-3">
+                                        <?php foreach ($meetingDocs as $doc):
+                                            $fileUrl = site_url('file/' . (int) $doc['id']);
+                                            $docExt  = strtolower((string) ($doc['extension'] ?? ''));
+                                            $isImgD  = in_array($docExt, ['jpg', 'jpeg', 'png', 'webp'], true);
+                                            $isPdfD  = ($docExt === 'pdf');
+                                        ?>
+                                            <div class="col-6 col-sm-4">
+                                                <div class="border rounded-3 overflow-hidden bg-light h-100 d-flex flex-column">
+                                                    <a href="<?= esc($fileUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="d-block bg-white text-decoration-none" style="height: 110px;">
+                                                        <?php if ($isImgD): ?>
+                                                            <img src="<?= esc($fileUrl, 'attr') ?>" alt="<?= esc($doc['caption'], 'attr') ?>" class="w-100 h-100 object-fit-cover">
+                                                        <?php elseif ($isPdfD): ?>
+                                                            <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-danger bg-danger-subtle bg-opacity-25">
+                                                                <i class="fas fa-file-pdf fa-2x mb-1"></i>
+                                                                <span class="badge bg-danger text-white" style="font-size: 10px;">DOKUMEN PDF</span>
+                                                            </div>
+                                                        <?php else: ?>
+                                                            <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-primary bg-primary-subtle bg-opacity-25">
+                                                                <i class="fas fa-file-video fa-2x mb-1"></i>
+                                                                <span class="badge bg-primary text-white text-uppercase" style="font-size: 10px;"><?= esc($docExt ?: 'FILE') ?></span>
+                                                            </div>
+                                                        <?php endif; ?>
+                                                    </a>
+                                                    <div class="p-1 px-2 small bg-white d-flex align-items-center justify-content-between gap-1">
+                                                        <span class="text-dark text-truncate" title="<?= esc($doc['caption'], 'attr') ?>"><?= esc($doc['caption']) ?></span>
+                                                        <a href="<?= esc($fileUrl . '?download=1', 'attr') ?>" class="text-primary flex-shrink-0" title="Unduh Berkas"><i class="fas fa-download"></i></a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (! empty($meetingMinutes['recording_list'])): ?>
+                                    <div class="d-flex flex-column gap-2">
+                                        <?php foreach ($meetingMinutes['recording_list'] as $rl): ?>
+                                            <a href="<?= esc($rl['url'] ?? '#', 'attr') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-danger text-start rounded-3">
+                                                <i class="fas fa-video me-2"></i><?= esc($rl['title'] ?? 'Rekaman Rapat') ?> (<?= esc($rl['platform'] ?? 'Video') ?>)
+                                            </a>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
                     <!-- TAB C: DESKRIPSI & RUNDOWN -->
                     <div class="tab-pane fade <?= $defaultTab === 'info' ? 'show active' : '' ?>" id="ev-tab-info" role="tabpanel">
+                        <?php $isClosedMeetingBlockedInfo = $isMeeting && (($event['meeting_access_type'] ?? 'open') === 'closed') && ! $isRegistrationApproved; ?>
+                        <?php if ($isClosedMeetingBlockedInfo): ?>
+                            <div class="alert alert-warning rounded-3 small mb-0">
+                                <i class="fas fa-shield-alt me-1"></i>Informasi rinci, deskripsi, dan susunan acara rapat tertutup dilindungi sampai status kepesertaan Anda aktif / disetujui.
+                            </div>
+                        <?php else: ?>
+                        <?php if ($isMeeting && $isRegistrationApproved && (! empty($event['meeting_purpose']) || ! empty($event['meeting_leader_name']))): ?>
+                            <div class="p-3 rounded-3 bg-primary-subtle bg-opacity-25 border border-primary-subtle mb-3 small">
+                                <?php if (! empty($event['meeting_purpose'])): ?>
+                                    <strong class="d-block text-primary mb-1">Tujuan Rapat:</strong>
+                                    <div class="mb-2"><?= nl2br(esc((string) $event['meeting_purpose'])) ?></div>
+                                <?php endif; ?>
+                                <?php if (! empty($event['meeting_leader_name']) || ! empty($event['meeting_secretary_name'])): ?>
+                                    <div class="row g-2 pt-2 border-top border-primary-subtle">
+                                        <?php if (! empty($event['meeting_leader_name'])): ?>
+                                            <div class="col-sm-6">Pimpinan Rapat: <strong><?= esc($event['meeting_leader_name']) ?></strong></div>
+                                        <?php endif; ?>
+                                        <?php if (! empty($event['meeting_secretary_name'])): ?>
+                                            <div class="col-sm-6">Notulis: <strong><?= esc($event['meeting_secretary_name']) ?></strong></div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                         <?php if (! empty($event['summary'])): ?>
                             <div class="p-3 bg-light rounded-3 border-start border-3 border-primary small text-dark mb-3">
                                 <?= nl2br(esc($event['summary'])) ?>
@@ -528,7 +890,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <?php if (! empty($rundownItems)): ?>
                             <h3 class="h6 fw-bold mb-2" style="color: #082f5c;">Susunan Acara (Rundown)</h3>
                             <div class="table-responsive">
-                                <table class="table table-bordered align-middle mb-0 small ws-no-datatable ws-mob-card-table">
+                                <table class="table table-bordered align-middle mb-0 small ws-no-datatable ws-mob-card-table ws-mob-rundown-table">
                                     <thead class="table-light">
                                         <tr>
                                             <th style="width: 120px;">Waktu</th>
@@ -561,6 +923,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                                     </tbody>
                                 </table>
                             </div>
+                        <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -610,14 +973,35 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                 <?php endif; ?>
             </div>
 
-            <!-- Sertifikat Event & Checklist Kelayakan -->
+            <!-- Sertifikat Event / Status Kepesertaan Rapat -->
             <div class="wsp-panel p-3">
                 <h2 class="wsp-panel__title mb-2">
-                    <iconify-icon icon="solar:medal-ribbons-star-bold-duotone" class="text-warning fs-5"></iconify-icon>
-                    <span>Sertifikat Event</span>
+                    <iconify-icon icon="<?= $isMeeting ? 'solar:document-check-bold-duotone' : 'solar:medal-ribbons-star-bold-duotone' ?>" class="<?= $isMeeting ? 'text-primary' : 'text-warning' ?> fs-5"></iconify-icon>
+                    <span><?= $isMeeting ? 'Status Kepesertaan Rapat' : 'Sertifikat Event' ?></span>
                 </h2>
 
-                <?php if (! $isCertEnabled): ?>
+                <?php if ($isMeeting):
+                    $pInvStatus = (string) ($registration['invitation_status'] ?? 'general');
+                    $pInvLabel  = match ($pInvStatus) {
+                        'invited_user' => 'Undangan Resmi (Individu)',
+                        'invited_opd'  => 'Undangan Resmi (OPD)',
+                        'uninvited'    => 'Peserta Tambahan (Non-Undangan)',
+                        default        => 'Peserta Rapat',
+                    };
+                ?>
+                    <div class="small mb-2">
+                        <span class="text-muted d-block">Kategori Kepesertaan:</span>
+                        <strong class="text-navy"><?= esc($pInvLabel) ?></strong>
+                    </div>
+                    <?php if (! empty($registration['participation_reason'])): ?>
+                        <div class="p-2 rounded-2 bg-light border small text-muted mb-2">
+                            Alasan: <?= esc($registration['participation_reason']) ?>
+                        </div>
+                    <?php endif; ?>
+                    <p class="small text-muted mb-0">
+                        Rapat kedinasan tidak menerbitkan sertifikat. Fokus administrasi berupa Daftar Hadir sah, Notulen, Berita Acara, Dokumentasi, dan Matriks RTL.
+                    </p>
+                <?php elseif (! $isCertEnabled): ?>
                     <p class="small text-muted mb-0">Kegiatan ini diselenggarakan tanpa penerbitan sertifikat.</p>
                 <?php else: ?>
                     <?php
@@ -716,14 +1100,29 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
     // Sticky Contextual Mobile Action Dock (< 992px): brings critical action (Join Room / Presensi / Quiz / Certificate) right above bottom bar
     $dockAction = null;
     if (($eventState ?? '') !== 'cancelled') {
+        $hasOpenUnvotedPoll = false;
+        if (! empty($isMeeting) && ! empty($meetingPolls)) {
+            foreach ($meetingPolls as $mp) {
+                if (($mp['status'] ?? 'draft') === 'open' && empty($mp['viewer_choices'])) {
+                    $hasOpenUnvotedPoll = true;
+                    break;
+                }
+            }
+        }
+        $hasMeetingResultReady = ! empty($isMeeting) && ((($meetingMinutes['status'] ?? 'draft') === 'published') || ! empty($meetingRtlItems));
+
         if ($hasCert && ! empty($certificate['id'])) {
             $dockAction = ['href' => route_to('workspace.participant.certificate.download', $certificate['id']), 'cls' => 'btn-success', 'icon' => 'fas fa-download', 'label' => 'Unduh E-Sertifikat', 'sub' => 'Sertifikat resmi terbit'];
         } elseif ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['is_eligible_for_cert'])) {
             $dockAction = ['href' => '#ev-tab-test-btn', 'cls' => 'btn-primary', 'icon' => 'fas fa-certificate', 'label' => 'Klaim E-Sertifikat', 'sub' => 'Syarat mandiri terpenuhi', 'scrollTarget' => '.wsp-ev-side'];
         } elseif ($isRegistrationApproved && ! empty($isPresensiActive) && ! $hasAttended) {
             $dockAction = ['modal' => '#wsQrScannerModal', 'cls' => 'btn-warning text-dark', 'icon' => 'fas fa-qrcode', 'label' => 'Scan QR / Check-In', 'sub' => 'Presensi sedang dibuka'];
+        } elseif ($isRegistrationApproved && $hasOpenUnvotedPoll) {
+            $dockAction = ['tabTarget' => '#ev-tab-poll-btn', 'scrollTarget' => '#eventRoomTab', 'cls' => 'btn-primary', 'icon' => 'fas fa-vote-yea', 'label' => 'Isi Polling Aktif', 'sub' => 'Pemungutan suara rapat dibuka'];
         } elseif ($isRegistrationApproved && ! empty($event['meeting_url']) && ($eventState ?? 'upcoming') === 'ongoing') {
             $dockAction = ['href' => (string) $event['meeting_url'], 'target' => '_blank', 'cls' => 'btn-success', 'icon' => 'fas fa-video', 'label' => $meetingPlatform['button'] ?? 'Gabung Ruang Sesi', 'sub' => $meetingPlatform['label'] ?? 'Sesi sedang berlangsung'];
+        } elseif ($isRegistrationApproved && $hasMeetingResultReady) {
+            $dockAction = ['tabTarget' => '#ev-tab-hasil-btn', 'scrollTarget' => '#eventRoomTab', 'cls' => 'btn-primary', 'icon' => 'fas fa-file-signature', 'label' => 'Notulen & RTL', 'sub' => (($meetingMinutes['status'] ?? 'draft') === 'published') ? 'Notulen resmi terbit' : 'Daftar rencana tindak lanjut'];
         } elseif ($isRegistrationApproved && $hasPostTest && ! $postPassed && ($hasAttended || $isSelfPaced)) {
             $dockAction = ['modal' => '#modalTakePostTest', 'cls' => 'btn-primary', 'icon' => 'fas fa-award', 'label' => 'Kerjakan Post-Test', 'sub' => 'Evaluasi pemahaman'];
         }
@@ -741,7 +1140,7 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
                         <i class="<?= esc($dockAction['icon'], 'attr') ?> me-1"></i><?= esc($dockAction['label']) ?>
                     </button>
                 <?php elseif (! empty($dockAction['scrollTarget'])): ?>
-                    <button type="button" class="btn <?= esc($dockAction['cls'], 'attr') ?> btn-sm rounded-pill px-3 fw-bold flex-shrink-0" style="min-height: 44px;" onclick="document.querySelector('<?= esc($dockAction['scrollTarget'], 'attr') ?>')?.scrollIntoView({behavior:'smooth'});">
+                    <button type="button" class="btn <?= esc($dockAction['cls'], 'attr') ?> btn-sm rounded-pill px-3 fw-bold flex-shrink-0" style="min-height: 44px;" onclick="<?= ! empty($dockAction['tabTarget']) ? "document.querySelector('" . esc($dockAction['tabTarget'], 'js') . "')?.click();" : '' ?>document.querySelector('<?= esc($dockAction['scrollTarget'], 'attr') ?>')?.scrollIntoView({behavior:'smooth'});">
                         <i class="<?= esc($dockAction['icon'], 'attr') ?> me-1"></i><?= esc($dockAction['label']) ?>
                     </button>
                 <?php else: ?>
@@ -1050,6 +1449,27 @@ if ($isRegistrationApproved && $hasPostTest && ! $postPassed && ! $hasCert && (!
 document.addEventListener('DOMContentLoaded', function () {
     if (document.getElementById('wsEvRoomStickyDock')) {
         document.body.classList.add('has-ws-sticky-dock');
+    }
+    var cdWrap = document.getElementById('wsEvRoomCountdown');
+    var cdVal  = document.getElementById('wsEvRoomCountdownVal');
+    if (cdWrap && cdVal) {
+        var targetMs = parseInt(cdWrap.getAttribute('data-target-ts') || '0', 10) * 1000;
+        var tickRoomCd = function () {
+            var diff = targetMs - Date.now();
+            if (diff <= 0) {
+                cdVal.textContent = 'Segera dimulai';
+                return false;
+            }
+            var d = Math.floor(diff / 86400000);
+            var h = Math.floor((diff % 86400000) / 3600000);
+            var m = Math.floor((diff % 3600000) / 60000);
+            var s = Math.floor((diff % 60000) / 1000);
+            cdVal.textContent = (d > 0 ? d + 'h ' : '') + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+            return true;
+        };
+        if (tickRoomCd()) {
+            var cdInt = setInterval(function () { if (!tickRoomCd()) clearInterval(cdInt); }, 1000);
+        }
     }
     var stepperEl = document.getElementById('wsEvRoomStepper');
     if (stepperEl) {

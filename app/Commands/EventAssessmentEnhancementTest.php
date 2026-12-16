@@ -31,25 +31,25 @@ class EventAssessmentEnhancementTest extends BaseCommand
             $failed++;
         }
 
-        // Find or create test event
-        $event = $db->table('events')->where('deleted_at IS NULL')->orderBy('id', 'DESC')->get()->getRowArray();
-        if (! $event) {
-            $eventId = (int) $db->table('events')->insert([
-                'title'               => 'Webinar Uji Coba Asesmen Interaktif',
-                'slug'                => 'webinar-uji-coba-asesmen-' . time(),
-                'type'                => 'webinar',
-                'mode'                => 'online',
-                'status'              => 'open_registration',
-                'visibility'          => 'public',
-                'summary'             => 'Ringkasan kegiatan uji coba.',
-                'description'         => 'Deskripsi kegiatan uji coba asesmen.',
-                'certificate_enabled' => 1,
-                'created_at'          => date('Y-m-d H:i:s'),
-                'updated_at'          => date('Y-m-d H:i:s'),
-            ], true);
-            $event = $db->table('events')->where('id', $eventId)->get()->getRowArray();
-        }
-        $eventId = (int) $event['id'];
+        // Create an isolated temporary test event so real data is never mutated
+        $tempEventSlug = 'webinar-uji-coba-asesmen-' . time();
+        $db->table('events')->insert([
+            'title'               => 'Webinar Uji Coba Asesmen Interaktif E2E ' . time(),
+            'slug'                => $tempEventSlug,
+            'type'                => 'workshop',
+            'mode'                => 'online',
+            'status'              => 'open_registration',
+            'visibility'          => 'public',
+            'summary'             => 'Ringkasan kegiatan uji coba.',
+            'description'         => 'Deskripsi kegiatan uji coba asesmen.',
+            'start_at'            => date('Y-m-d H:i:s', strtotime('-1 hour')),
+            'end_at'              => date('Y-m-d H:i:s', strtotime('+3 hours')),
+            'certificate_enabled' => 1,
+            'created_at'          => date('Y-m-d H:i:s'),
+            'updated_at'          => date('Y-m-d H:i:s'),
+        ]);
+        $eventId = (int) $db->insertID();
+        $event   = $db->table('events')->where('id', $eventId)->get()->getRowArray();
         CLI::write("Menggunakan Event ID #{$eventId}: '{$event['title']}' (Tipe: {$event['type']})", 'cyan');
 
         // Find valid test user
@@ -340,24 +340,25 @@ class EventAssessmentEnhancementTest extends BaseCommand
             $db->table('file_assets')->where('id', $mid)->delete();
         }
 
-        // Test 12: View Render Dashboard Event Create Form
+        // Test 12: View Render Workspace Event Create Form
         try {
-            $htmlCreate = view('dashboard/communication/events/form', [
-                'title'            => 'Tambah Event | Dashboard BegawiPengadaan',
-                'pageTitle'        => 'Tambah Event',
-                'formMode'         => 'create',
-                'activeMenu'       => 'communication',
-                'activeSubmenu'    => 'events',
-                'item'             => null,
+            $htmlCreate = view('main/workspace/pages/admin/event/event_form', [
+                'pageTitle'        => 'Buat Event PBJ Baru | Workspace Admin',
+                'breadcrumbTitle'  => 'Buat Event PBJ Baru',
+                'breadcrumbTail'   => [['label' => 'Tambah Event']],
+                'event'            => null,
+                'rundownItems'     => [],
                 'assessmentConfig' => $service->getAssessmentConfig(0),
-                'materials'        => [],
-                'assessmentStats'  => [],
+                'existingCovers'   => [],
+                'defaultCapacity'  => 100,
+                'defaultWaitlist'  => 1,
+                'activeRegistrantsCount' => 0,
             ]);
-            if (str_contains($htmlCreate, '7. Materi &amp; Bahan Tayangan Presentasi') && str_contains($htmlCreate, '8. Aktivitas Interaktif: Pre-Test &amp; Post-Test')) {
-                CLI::write("[PASS] 12. Render Dashboard Event Form (Create) sukses memuat form materi & asesmen.", 'green');
+            if (str_contains($htmlCreate, 'Buat Event PBJ Baru') && str_contains($htmlCreate, 'Susunan Acara / Rundown')) {
+                CLI::write("[PASS] 12. Render Workspace Event Form (Create) sukses memuat form event & rundown.", 'green');
                 $passed++;
             } else {
-                CLI::error("[FAIL] 12. Form create tidak memuat section materi atau asesmen.");
+                CLI::error("[FAIL] 12. Workspace form create tidak memuat bagian utama atau rundown.");
                 $failed++;
             }
         } catch (\Throwable $e) {
@@ -365,25 +366,25 @@ class EventAssessmentEnhancementTest extends BaseCommand
             $failed++;
         }
 
-        // Test 13: View Render Dashboard Event Edit Form
+        // Test 13: View Render Workspace Event Edit Form
         try {
-            $htmlEdit = view('dashboard/communication/events/form', [
-                'title'            => 'Ubah Event | Dashboard BegawiPengadaan',
-                'pageTitle'        => 'Ubah Event',
-                'formMode'         => 'edit',
-                'activeMenu'       => 'communication',
-                'activeSubmenu'    => 'events',
-                'item'             => $event,
-                'eventId'          => $eventId,
-                'materials'        => $service->getMaterials($eventId),
+            $htmlEdit = view('main/workspace/pages/admin/event/event_form', [
+                'pageTitle'        => 'Ubah Event PBJ | Workspace Admin',
+                'breadcrumbTitle'  => 'Ubah Event PBJ',
+                'breadcrumbTail'   => [['label' => 'Ubah #' . $eventId]],
+                'event'            => $event,
+                'rundownItems'     => [],
                 'assessmentConfig' => $service->getAssessmentConfig($eventId),
-                'assessmentStats'  => $service->getAssessmentStats($eventId),
+                'existingCovers'   => [],
+                'defaultCapacity'  => 100,
+                'defaultWaitlist'  => 1,
+                'activeRegistrantsCount' => 1,
             ]);
-            if (str_contains($htmlEdit, 'Kelola Soal Pre-Test') && str_contains($htmlEdit, 'Kelola Soal Post-Test')) {
-                CLI::write("[PASS] 13. Render Dashboard Event Form (Edit) sukses memuat modal soal pre/post test.", 'green');
+            if (str_contains($htmlEdit, 'Ubah Event:') && str_contains($htmlEdit, 'Platform Ruang Meeting')) {
+                CLI::write("[PASS] 13. Render Workspace Event Form (Edit) sukses memuat editor event & platform meeting.", 'green');
                 $passed++;
             } else {
-                CLI::error("[FAIL] 13. Form edit tidak memuat modal soal.");
+                CLI::error("[FAIL] 13. Workspace form edit tidak memuat elemen editor.");
                 $failed++;
             }
         } catch (\Throwable $e) {
@@ -391,28 +392,36 @@ class EventAssessmentEnhancementTest extends BaseCommand
             $failed++;
         }
 
-        // Test 14: View Render Dashboard Event Detail
+        // Test 14: View Render Workspace Studio Event Detail (Tab Materi & Tab Asesmen)
         try {
-            $htmlDetail = view('dashboard/communication/events/detail', [
-                'title'            => 'Detail Event | Dashboard BegawiPengadaan',
-                'pageTitle'        => 'Detail Event',
-                'activeMenu'       => 'communication',
-                'activeSubmenu'    => 'events',
-                'item'             => $event,
-                'eventId'          => $eventId,
-                'registeredCount'  => 1,
-                'presentCount'     => 1,
-                'certifiedCount'   => 1,
-                'participants'     => [],
-                'materials'        => $service->getMaterials($eventId),
-                'assessmentConfig' => $service->getAssessmentConfig($eventId),
-                'assessmentStats'  => $service->getAssessmentStats($eventId),
-            ]);
-            if (str_contains($htmlDetail, 'Materi &amp; Bahan Tayangan Presentasi') && str_contains($htmlDetail, 'modalUploadMaterial')) {
-                CLI::write("[PASS] 14. Render Dashboard Event Detail sukses memuat materi & modal upload materi.", 'green');
+            $sharedDetailVars = [
+                'pageTitle'             => 'Studio Event | Workspace Admin',
+                'breadcrumbTitle'       => 'Studio Event',
+                'breadcrumbTail'        => [['label' => $event['title']]],
+                'event'                 => $event,
+                'rundownItems'          => [],
+                'hasCustomRundown'      => false,
+                'materials'             => $service->getMaterials($eventId),
+                'assessmentConfig'      => $service->getAssessmentConfig($eventId),
+                'assessmentStats'       => $service->getAssessmentStats($eventId),
+                'assessmentSubmissions' => [],
+                'submissionByUserId'    => [],
+                'certTemplate'          => null,
+                'registrations'         => [],
+                'regStats'              => ['total' => 0, 'confirmed' => 0, 'waitlist' => 0, 'attended' => 0, 'no_show' => 0, 'cancelled' => 0, 'certified' => 0],
+                'checkinDirectUrl'      => '',
+                'presenterQrDataUri'    => '',
+                'attendanceState'       => 'not_open',
+                'attendanceSnapshot'    => [],
+                'availableUsers'        => [],
+            ];
+            $htmlDetailMat = view('main/workspace/pages/admin/event/detail', array_merge($sharedDetailVars, ['activeTab' => 'materi']));
+            $htmlDetailAss = view('main/workspace/pages/admin/event/detail', array_merge($sharedDetailVars, ['activeTab' => 'assessment']));
+            if (str_contains($htmlDetailMat, 'Unggah Materi Tayang') && str_contains($htmlDetailAss, 'Pre-Test Diagnostik') && str_contains($htmlDetailAss, 'Post-Test Evaluasi Akhir')) {
+                CLI::write("[PASS] 14. Render Workspace Studio Event Detail sukses memuat materi tayang & editor Pre/Post-Test.", 'green');
                 $passed++;
             } else {
-                CLI::error("[FAIL] 14. Detail event tidak memuat komponen materi.");
+                CLI::error("[FAIL] 14. Studio Event detail tidak memuat komponen materi/asesmen.");
                 $failed++;
             }
         } catch (\Throwable $e) {
@@ -689,6 +698,23 @@ class EventAssessmentEnhancementTest extends BaseCommand
         CLI::write("Lulus (PASS)    : {$passed}", 'green');
         CLI::write("Gagal (FAIL)    : {$failed}", $failed > 0 ? 'red' : 'green');
         CLI::write("=======================================================\n", 'yellow');
+
+        // Cleanup temporary test data
+        try {
+            foreach ([$eventId ?? 0, $pastEventId ?? 0] as $cleanupEid) {
+                if ($cleanupEid > 0) {
+                    $regs = $db->table('event_registrations')->select('id')->where('event_id', $cleanupEid)->get()->getResultArray();
+                    foreach ($regs as $rg) {
+                        $db->table('certificates')->where('source_type', 'event_registration')->where('source_id', (int) $rg['id'])->delete();
+                        $db->table('attendances')->where('event_registration_id', (int) $rg['id'])->delete();
+                    }
+                    $db->table('event_registrations')->where('event_id', $cleanupEid)->delete();
+                    $db->table('file_assets')->where('resource_id', $cleanupEid)->whereIn('resource_type', ['event_rundown', 'event_assessment', 'event_material', 'event_quiz_submission'])->delete();
+                    $db->table('events')->where('id', $cleanupEid)->delete();
+                }
+            }
+        } catch (\Throwable) {
+        }
 
         return $failed === 0 ? 0 : 1;
     }

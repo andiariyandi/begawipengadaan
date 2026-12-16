@@ -3705,7 +3705,7 @@ img, svg, video, iframe {
     }
 
     /* Modals mobile bounds */
-    .modal-dialog {
+    .modal-dialog:not(.modal-fullscreen-sm-down):not(.modal-fullscreen) {
         margin: 12px !important;
         max-width: calc(100vw - 24px) !important;
     }
@@ -4597,11 +4597,11 @@ body.landing-internal {
     border-radius: 14px;
     overflow: hidden;
     background: #052244;
+    position: relative;
 }
 
 #wsQrReader video {
     width: 100% !important;
-    height: auto !important;
     max-height: 55vh;
     border-radius: 14px;
     object-fit: cover;

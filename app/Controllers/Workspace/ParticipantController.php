@@ -1069,11 +1069,15 @@ class ParticipantController extends BaseController
             ->select('
                 er.id AS registration_id,
                 er.status AS registration_status,
+                er.invitation_status,
                 er.registered_at,
                 e.id AS event_id,
                 e.title,
                 e.slug,
                 e.type,
+                e.event_category,
+                e.meeting_access_type,
+                e.organizer_name,
                 e.mode,
                 e.status AS event_status,
                 e.start_at,
@@ -1082,6 +1086,7 @@ class ParticipantController extends BaseController
                 e.meeting_url,
                 e.cover_file_id,
                 e.certificate_enabled,
+                e.attendance_code,
                 e.attendance_open_at,
                 e.attendance_close_at,
                 e.cancellation_reason,
@@ -1198,10 +1203,33 @@ class ParticipantController extends BaseController
         }
         unset($ev);
 
+        $registeredEvIds = array_values(array_filter(array_map(static fn($e) => (int) ($e['event_id'] ?? 0), $events)));
+        $invitedPendingMeetings = [];
+        if ($db->tableExists('meeting_invitations')) {
+            $asnRow = $db->table('asn_profiles')->select('organization_unit_id')->where('user_id', $userId)->get()->getRowArray();
+            $opdId  = (int) ($asnRow['organization_unit_id'] ?? 0);
+            $invQ   = $db->table('events e')
+                ->select('e.*, MAX(mi.target_type) AS invited_via, MAX(mi.role_label) AS role_label')
+                ->join('meeting_invitations mi', 'mi.event_id = e.id', 'inner')
+                ->where('e.deleted_at IS NULL')
+                ->whereNotIn('e.status', ['draft', 'cancelled', 'archived'])
+                ->groupStart()
+                    ->groupStart()->where('mi.target_type', 'user')->where('mi.user_id', $userId)->groupEnd();
+            if ($opdId > 0) {
+                $invQ->orGroupStart()->where('mi.target_type', 'opd')->where('mi.organization_unit_id', $opdId)->groupEnd();
+            }
+            $invQ->groupEnd()->orderBy('e.start_at', 'DESC')->groupBy('e.id');
+            if ($registeredEvIds !== []) {
+                $invQ->whereNotIn('e.id', $registeredEvIds);
+            }
+            $invitedPendingMeetings = $invQ->get()->getResultArray();
+        }
+
         return view('main/workspace/pages/event_saya', [
             'pageTitle'             => 'Event Saya',
             'breadcrumbTail'        => [['label' => 'Event Saya']],
             'events'                => $events,
+            'invitedPendingMeetings'=> $invitedPendingMeetings,
             'activeEvents'          => $activeEvents,
             'historyEvents'         => $historyEvents,
             'pendingEvents'         => $pendingEvents,
@@ -1314,9 +1342,27 @@ class ParticipantController extends BaseController
         $selfPacedProgress = $assessmentSvc->getSelfPacedProgress($eventId, $userId, (int) $registration['id'], $eventState === 'finished');
 
         $regStatusLower = strtolower((string) ($registration['status'] ?? 'registered'));
-        $isRegistrationApproved = in_array($regStatusLower, ['registered', 'confirmed', 'attended', 'present', 'completed', 'promoted'], true);
+        $isRegistrationApproved = in_array($regStatusLower, \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW, true);
         $rundownItems = (new \App\Services\EventRundownService())->getRundown($eventId, $event);
         $backRoute = $this->isTrainerEventContext() ? 'workspace.trainer.events' : 'workspace.participant.events';
+
+        $isMeeting       = \App\Services\Communication\MeetingService::isMeeting($event);
+        $meetingPolls    = [];
+        $meetingMinutes  = [];
+        $meetingDocs     = [];
+        $meetingRtlItems = [];
+        $userOpdId       = 0;
+        if ($isMeeting) {
+            $meetingSvc = new \App\Services\Communication\MeetingService($db);
+            if ($isRegistrationApproved && ! in_array($evStatusLower, ['draft', 'archived'], true)) {
+                $meetingPolls    = $meetingSvc->listPollsWithResults($eventId, $userId, false);
+                $meetingMinutes  = $meetingSvc->getMinutes($eventId, $event);
+                $meetingDocs     = $meetingSvc->listMeetingDocumentation($eventId);
+                $meetingRtlItems = $meetingSvc->listActionItems($eventId);
+            }
+            $asnRow    = $db->table('asn_profiles')->select('organization_unit_id')->where('user_id', $userId)->get()->getRowArray();
+            $userOpdId = (int) ($asnRow['organization_unit_id'] ?? 0);
+        }
 
         return view('main/workspace/pages/detail_event', [
             'pageTitle'              => $event['title'] . ' | Event Saya',
@@ -1325,6 +1371,12 @@ class ParticipantController extends BaseController
                 ['label' => $event['title']],
             ],
             'event'                  => $event,
+            'isMeeting'              => $isMeeting,
+            'meetingPolls'           => $meetingPolls,
+            'meetingMinutes'         => $meetingMinutes,
+            'meetingDocs'            => $meetingDocs,
+            'meetingRtlItems'        => $meetingRtlItems,
+            'userOpdId'              => $userOpdId,
             'registration'           => $registration,
             'isRegistrationApproved' => $isRegistrationApproved,
             'attendance'             => $attendance,
@@ -1342,6 +1394,46 @@ class ParticipantController extends BaseController
             'selfPacedProgress'      => $selfPacedProgress,
             'rundownItems'           => $rundownItems,
         ]);
+    }
+
+    public function voteMeetingPoll(string $idOrSlug)
+    {
+        $userId = $this->userId();
+        $db     = db_connect();
+        $q      = $db->table('events')->where('deleted_at IS NULL');
+        if (is_numeric($idOrSlug)) {
+            $q->where('id', (int) $idOrSlug);
+        } else {
+            $q->where('slug', $idOrSlug);
+        }
+        $event = $q->get()->getRowArray();
+        if (! $event) {
+            return redirect()->back()->with('error', 'Rapat tidak ditemukan.');
+        }
+        $eventId = (int) $event['id'];
+        $reg     = $db->table('event_registrations')
+            ->where(['event_id' => $eventId, 'user_id' => $userId])
+            ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+            ->get()->getRowArray();
+        if (! $reg) {
+            return redirect()->back()->with('error', 'Hanya peserta rapat terdaftar yang dapat memberikan suara polling.');
+        }
+
+        $pollId  = (int) ($this->request->getPost('poll_id') ?: 0);
+        $rawOpts = $this->request->getPost('option_ids');
+        if (! is_array($rawOpts)) {
+            $single = (int) ($this->request->getPost('option_id') ?: 0);
+            $rawOpts = $single > 0 ? [$single] : [];
+        }
+
+        try {
+            (new \App\Services\Communication\MeetingService($db))->castVote($eventId, $pollId, $userId, $rawOpts);
+            return redirect()->to($this->eventDetailRedirectUrl($event) . '?tab=polling')
+                ->with('success', 'Pilihan suara polling Anda telah tercatat.');
+        } catch (\Throwable $e) {
+            return redirect()->to($this->eventDetailRedirectUrl($event) . '?tab=polling')
+                ->with('error', $e->getMessage());
+        }
     }
 
     public function submitEventQuiz(string $idOrSlug)
@@ -1432,9 +1524,9 @@ class ParticipantController extends BaseController
         }
         $eventId = (int) $event['id'];
 
-        // Otorisasi: verifikasi peserta/trainer terdaftar sah & disetujui pada event (kecuali peran admin)
+        // Otorisasi: verifikasi peserta/trainer terdaftar sah & disetujui pada event (kecuali peran pengelola event)
         $userRoles = (array) session()->get('roles');
-        $isStaff = ! empty(array_intersect(['super_administrator', 'administrator', 'admin_event'], $userRoles));
+        $isStaff   = (new \App\Services\Identity\AuthorizationService())->canAccessWorkspaceModule('events', $userRoles);
 
         if (! $isStaff) {
             $isApproved = $db->table('event_registrations')
@@ -1473,11 +1565,13 @@ class ParticipantController extends BaseController
             }
         }
 
+        $baseWritablePrefix = $baseWritable ? (rtrim($baseWritable, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) : '';
+        $baseUploadsPrefix  = $baseUploads ? (rtrim($baseUploads, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) : '';
         $isSafeDir = false;
-        if ($fullPath && $baseWritable && str_starts_with($fullPath, $baseWritable)) {
+        if ($fullPath && $baseWritablePrefix !== '' && str_starts_with($fullPath, $baseWritablePrefix)) {
             $isSafeDir = true;
         }
-        if ($fullPath && $baseUploads && str_starts_with($fullPath, $baseUploads)) {
+        if ($fullPath && $baseUploadsPrefix !== '' && str_starts_with($fullPath, $baseUploadsPrefix)) {
             $isSafeDir = true;
         }
 
@@ -1492,22 +1586,23 @@ class ParticipantController extends BaseController
             $safeName = 'materi-event.pdf';
         }
 
-        if ($this->request->getGet('inline') === '1') {
-            $detectedMime = @mime_content_type($fullPath) ?: '';
-            $mime = trim((string) ($file['mime_type'] ?? ''));
-            if ($mime === '' || $mime === 'application/octet-stream') {
-                $mime = $detectedMime !== '' ? $detectedMime : 'application/octet-stream';
-            }
-            $isPreviewableInline = ($mime === 'application/pdf' || str_starts_with($mime, 'image/'));
-            $disposition = $isPreviewableInline ? 'inline' : 'attachment';
-            return $this->response
-                ->setStatusCode(200)
-                ->setHeader('Content-Type', $mime)
-                ->setHeader('Content-Disposition', $disposition . '; filename="' . $safeName . '"')
-                ->setBody((string) file_get_contents($fullPath));
+        $detectedMime = @mime_content_type($fullPath) ?: '';
+        $mime = trim((string) ($file['mime_type'] ?? ''));
+        if ($mime === '' || $mime === 'application/octet-stream') {
+            $mime = $detectedMime !== '' ? $detectedMime : 'application/octet-stream';
         }
+        $isInlineRequested   = $this->request->getGet('inline') === '1';
+        $isPreviewableInline = ($mime === 'application/pdf' || in_array(strtolower($mime), ['image/png', 'image/jpeg', 'image/pjpeg', 'image/webp', 'image/gif'], true));
+        $isDownload          = ! ($isInlineRequested && $isPreviewableInline);
 
-        return $this->response->download($fullPath, null)->setFileName($safeName);
+        return \App\Libraries\HttpFileStreamer::stream(
+            $this->request,
+            $this->response,
+            $fullPath,
+            $mime,
+            $safeName,
+            $isDownload
+        );
     }
 
     public function claimSelfPacedCertificate(string $idOrSlug)
@@ -1681,6 +1776,49 @@ class ParticipantController extends BaseController
         }
         unset($oe);
 
+        // Sertakan Rapat Kedinasan aktif yang masih belum dicatat hadir oleh user (terdaftar atau diundang)
+        $openAttEventIds = array_column($openAttendanceEvents, 'event_id');
+        $activeMeetingsQ = $db->table('events e')
+            ->select('e.id AS event_id, e.title, e.slug, e.type, e.mode, e.start_at, e.location, e.meeting_url, e.meeting_access_type, a.status AS attendance_status')
+            ->join('event_registrations er', 'er.event_id = e.id AND er.user_id = ' . $userId, 'left')
+            ->join('attendances a', 'a.event_registration_id = er.id', 'left')
+            ->where('e.event_category', 'rapat')
+            ->where('e.deleted_at IS NULL')
+            ->whereNotIn('e.status', ['draft', 'cancelled', 'archived', 'finished'])
+            ->where('e.end_at >=', date('Y-m-d H:i:s', strtotime('-12 hours')))
+            ->where('e.start_at <=', date('Y-m-d H:i:s', strtotime('+3 hours')))
+            ->groupStart()
+                ->where('a.id IS NULL', null, false)
+                ->orWhere('a.status !=', 'present')
+            ->groupEnd();
+        if ($openAttEventIds !== []) {
+            $activeMeetingsQ->whereNotIn('e.id', $openAttEventIds);
+        }
+        if ($db->tableExists('meeting_invitations')) {
+            $asnRowAtt = $db->table('asn_profiles')->select('organization_unit_id')->where('user_id', $userId)->get()->getRowArray();
+            $opdIdAtt  = (int) ($asnRowAtt['organization_unit_id'] ?? 0);
+            $activeMeetingsQ->groupStart()
+                ->where('er.id IS NOT NULL', null, false)
+                ->orWhere('e.id IN (SELECT mi.event_id FROM meeting_invitations mi WHERE mi.target_type = "user" AND mi.user_id = ' . $userId . ')', null, false);
+            if ($opdIdAtt > 0) {
+                $activeMeetingsQ->orWhere('e.id IN (SELECT mi.event_id FROM meeting_invitations mi WHERE mi.target_type = "opd" AND mi.organization_unit_id = ' . $opdIdAtt . ')', null, false);
+            }
+            $activeMeetingsQ->groupEnd();
+        } else {
+            $activeMeetingsQ->where('er.id IS NOT NULL', null, false);
+        }
+        $activeMeetingRows = $activeMeetingsQ->orderBy('e.start_at', 'DESC')->get()->getResultArray();
+        if ($activeMeetingRows !== []) {
+            $mPlatMap = $assessAttSvc->resolveMeetingPlatformMap($activeMeetingRows);
+            foreach ($activeMeetingRows as $mr) {
+                $pm = $mPlatMap[(int) ($mr['event_id'] ?? 0)] ?? null;
+                $mr['platform_label'] = (string) ($pm['label'] ?? 'Platform Online');
+                $mr['is_meeting']     = true;
+                $mr['entry_url']      = site_url('event/' . ($mr['slug'] ?: $mr['event_id']));
+                $openAttendanceEvents[] = $mr;
+            }
+        }
+
         return view('main/workspace/pages/presensi_saya', [
             'pageTitle'            => 'Presensi Saya',
             'breadcrumbTail'       => [['label' => 'Presensi Saya']],
@@ -1702,13 +1840,168 @@ class ParticipantController extends BaseController
         ]);
     }
 
+    public function updateMeetingRtlProgress(string $idOrSlug)
+    {
+        $userId = $this->userId();
+        $db     = db_connect();
+        $q      = $db->table('events')->where('deleted_at IS NULL');
+        if (is_numeric($idOrSlug)) {
+            $q->where('id', (int) $idOrSlug);
+        } else {
+            $q->where('slug', $idOrSlug);
+        }
+        $event = $q->get()->getRowArray();
+        if (! $event || in_array(strtolower((string) ($event['status'] ?? '')), ['draft', 'cancelled', 'archived'], true)) {
+            return redirect()->back()->with('error', 'Rapat tidak ditemukan atau tidak lagi aktif untuk pembaruan progres RTL.');
+        }
+
+        $eventId = (int) $event['id'];
+        $regOk   = $db->table('event_registrations')
+            ->where(['event_id' => $eventId, 'user_id' => $userId])
+            ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+            ->countAllResults() > 0;
+        if (! $regOk) {
+            return redirect()->back()->with('error', 'Hanya peserta terdaftar aktif yang dapat memperbarui progres RTL rapat.');
+        }
+        $itemId  = (int) ($this->request->getPost('item_id') ?: 0);
+        $status  = trim((string) ($this->request->getPost('progress_status') ?: 'in_progress'));
+        $note    = trim((string) ($this->request->getPost('progress_note') ?: ''));
+
+        $item = $db->table('meeting_action_items')
+            ->where('id', $itemId)
+            ->where('event_id', $eventId)
+            ->get()->getRowArray();
+        if (! $item) {
+            return redirect()->back()->with('error', 'Item tindak lanjut (RTL) tidak ditemukan.');
+        }
+
+        $asnRow    = $db->table('asn_profiles')->select('organization_unit_id')->where('user_id', $userId)->get()->getRowArray();
+        $userOpdId = (int) ($asnRow['organization_unit_id'] ?? 0);
+        $isPic     = ((int) ($item['pic_user_id'] ?? 0) === $userId)
+            || ($userOpdId > 0 && (int) ($item['pic_organization_unit_id'] ?? 0) === $userOpdId);
+        if (! $isPic) {
+            return redirect()->back()->with('error', 'Anda bukan penanggung jawab (PIC) untuk item RTL ini.');
+        }
+
+        $ok = (new \App\Services\Communication\MeetingService($db))->updateActionItemStatus(
+            $eventId,
+            $itemId,
+            $status,
+            $note !== '' ? $note : null,
+            $userId
+        );
+
+        return redirect()->to($this->eventDetailRedirectUrl($event) . '?tab=hasil')
+            ->with($ok ? 'success' : 'error', $ok ? 'Progres tindak lanjut berhasil diperbarui.' : 'Gagal memperbarui progres RTL.');
+    }
+
+    public function printMeetingSummary(string $idOrSlug)
+    {
+        $userId = $this->userId();
+        $db     = db_connect();
+        $q = $db->table('events')
+            ->where('deleted_at IS NULL')
+            ->whereNotIn('status', ['draft', 'archived']);
+        if (is_numeric($idOrSlug)) {
+            $q->where('id', (int) $idOrSlug);
+        } else {
+            $q->where('slug', $idOrSlug);
+        }
+        $event = $q->get()->getRowArray();
+        if (! $event || ! \App\Services\Communication\MeetingService::isMeeting($event)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Agenda rapat tidak ditemukan.');
+        }
+
+        $eventId = (int) $event['id'];
+        $reg     = $db->table('event_registrations')
+            ->where(['event_id' => $eventId, 'user_id' => $userId])
+            ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+            ->get()->getRowArray();
+        if (! $reg) {
+            return redirect()->to(site_url('event/' . ($event['slug'] ?: $eventId)))
+                ->with('error', 'Anda belum terdaftar aktif pada rapat ini.');
+        }
+
+        $meetingSvc = new \App\Services\Communication\MeetingService($db);
+        $minutes    = $meetingSvc->getMinutes($eventId, $event);
+        if (($minutes['status'] ?? 'draft') !== 'published') {
+            return redirect()->to($this->eventDetailRedirectUrl($event) . '?tab=hasil')
+                ->with('error', 'Notulen resmi rapat belum dipublikasikan oleh Notulis.');
+        }
+
+        return view('main/workspace/pages/admin/event/print_meeting_document', [
+            'docType'           => 'ringkasan_peserta',
+            'isParticipantView' => true,
+            'event'             => $event,
+            'rundownItems'      => (new \App\Services\EventRundownService())->getRundown($eventId, $event),
+            'invitations'       => [],
+            'participants'      => [],
+            'liveSummary'       => [],
+            'polls'             => $meetingSvc->listPollsWithResults($eventId, $userId, false),
+            'materials'         => [],
+            'docs'              => $meetingSvc->listMeetingDocumentation($eventId),
+            'minutes'           => $minutes,
+            'rtlItems'          => $meetingSvc->listActionItems($eventId),
+            'operatorName'      => (string) (($minutes['secretary_name'] ?? '') ?: ($event['meeting_secretary_name'] ?? 'Notulis Rapat')),
+            'backUrl'           => $this->eventDetailRedirectUrl($event) . '?tab=hasil',
+            'backLabel'         => 'Kembali ke Ruang Rapat',
+        ]);
+    }
+
     public function submitAttendanceCode()
     {
         $userId = $this->userId();
         $code = trim((string) $this->request->getPost('attendance_code'));
 
         if ($code === '') {
-            return redirect()->back()->with('error', 'Silakan masukkan kode presensi event.');
+            return redirect()->back()->with('error', 'Silakan masukkan kode presensi event atau kode rapat.');
+        }
+
+        $throttler   = \Config\Services::throttler();
+        $throttleKey = 'ws_att_code_' . $userId . '_' . md5($this->request->getIPAddress());
+        if (! $throttler->check($throttleKey, 10, 60)) {
+            return redirect()->back()->with('error', 'Terlalu banyak percobaan kode presensi/rapat. Harap tunggu 1 menit.');
+        }
+
+        $db         = db_connect();
+        $normCode   = strtoupper($code);
+        $codeHash   = hash('sha256', $normCode);
+        $meetingEvt = $db->table('events')
+            ->where('event_category', 'rapat')
+            ->where('deleted_at IS NULL')
+            ->whereNotIn('status', ['draft', 'cancelled', 'archived', 'finished'])
+            ->groupStart()
+                ->where('meeting_code_hash', $codeHash)
+                ->orWhere('UPPER(meeting_code) = ' . $db->escape($normCode), null, false)
+            ->groupEnd()
+            ->orderBy('start_at', 'DESC')
+            ->orderBy('id', 'DESC')
+            ->get()->getRowArray();
+
+        if ($meetingEvt) {
+            $meetingSvc = new \App\Services\Communication\MeetingService($db);
+            $evAccType  = strtolower((string) ($meetingEvt['meeting_access_type'] ?? 'open'));
+            if ($evAccType === 'closed' && $meetingSvc->verifyMeetingCode($meetingEvt, $normCode)) {
+                $meetingSvc->markMeetingUnlocked($meetingEvt);
+                $res = $meetingSvc->enterMeeting($meetingEvt, $userId, 'code');
+                if (($res['status'] ?? '') === 'needs_uninvited_form') {
+                    session()->setFlashdata('meeting_needs_uninvited_' . (int) $meetingEvt['id'], true);
+                    session()->setFlashdata('meeting_access_method_' . (int) $meetingEvt['id'], 'code');
+                    return redirect()->to(site_url('event/' . ($meetingEvt['slug'] ?: $meetingEvt['id'])))
+                        ->with('info', 'Kode rapat valid! Mohon lengkapi alasan keikutsertaan singkat untuk masuk ke ruang rapat.');
+                }
+                if (($res['status'] ?? '') !== 'entered') {
+                    return redirect()->back()->with('error', (string) ($res['message'] ?? 'Pendaftaran Anda tidak dapat diproses untuk masuk ruang rapat ini.'));
+                }
+                $detailRoute = $this->isTrainerEventContext() ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
+                return redirect()->to(route_to($detailRoute, (string) ($meetingEvt['slug'] ?: $meetingEvt['id'])))
+                    ->with('ws_status_modal', [
+                        'type'    => 'success',
+                        'title'   => 'Berhasil Masuk Ruang Rapat!',
+                        'message' => 'Kehadiran Anda pada "' . $meetingEvt['title'] . '" tercatat resmi.',
+                        'badge'   => 'Rapat Kedinasan',
+                    ]);
+            }
         }
 
         $commService = new \App\Services\Communication\CommunicationService();

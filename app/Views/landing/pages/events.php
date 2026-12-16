@@ -18,17 +18,22 @@ $dashboardTypes = [
     'rakor'       => 'Rapat Koordinasi',
     'klinik'      => 'Klinik PBJ',
 ];
+if (! empty($meetingTypes) && is_array($meetingTypes)) {
+    $dashboardTypes = array_merge($dashboardTypes, $meetingTypes);
+}
 $viewMode          = $viewMode ?? 'all';
+$selectedCategory  = $selectedCategory ?? '';
 $selectedType      = $selectedType ?? '';
 $selectedMode      = $selectedMode ?? '';
 $keyword           = $keyword ?? '';
 $selectedTimeline  = $selectedTimeline ?? '';
 $baseTabPath       = $viewMode === 'upcoming' ? 'event/agenda' : ($viewMode === 'calendar' ? 'event/kalender' : 'event');
 
-$buildPublicEventUrl = static function (array $overrides = [], ?string $targetPath = null) use ($baseTabPath, $selectedType, $selectedMode, $keyword, $selectedTimeline): string {
+$buildPublicEventUrl = static function (array $overrides = [], ?string $targetPath = null) use ($baseTabPath, $selectedCategory, $selectedType, $selectedMode, $keyword, $selectedTimeline): string {
     $path = $targetPath ?? $baseTabPath;
     $params = [
         'q'        => $keyword,
+        'kategori' => $selectedCategory,
         'tipe'     => $selectedType,
         'mode'     => $selectedMode,
         'timeline' => ($path === 'event/agenda') ? '' : $selectedTimeline,
@@ -47,7 +52,7 @@ $pageModeTitle = match ($viewMode) {
 };
 
 $hasExplicitTimelineFilter = ($viewMode !== 'upcoming' && $selectedTimeline !== '');
-$hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode !== '' || $hasExplicitTimelineFilter);
+$hasAnyActiveFilter = ($keyword !== '' || $selectedCategory !== '' || $selectedType !== '' || $selectedMode !== '' || $hasExplicitTimelineFilter);
 ?>
 
 <section class="evt-main-section evt-gallery-section evt-gallery-section--compact" id="event-gallery-section">
@@ -122,7 +127,10 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                 <div class="col-lg-5">
                     <form action="<?= site_url($baseTabPath) ?>" method="get" class="evt-inline-search ms-lg-auto" role="search" aria-label="Cari agenda event">
                         <i class="fas fa-search evt-inline-search__icon" aria-hidden="true"></i>
-                        <input type="text" name="q" value="<?= esc($keyword) ?>" placeholder="<?= esc(! empty($evtBanner['search_placeholder']) ? $evtBanner['search_placeholder'] : 'Cari agenda, bimtek, webinar, lokasi...') ?>" aria-label="Kata kunci pencarian event">
+                        <input type="text" name="q" value="<?= esc($keyword) ?>" placeholder="<?= esc(! empty($evtBanner['search_placeholder']) ? $evtBanner['search_placeholder'] : 'Cari agenda, rapat kedinasan, bimtek, lokasi...') ?>" aria-label="Kata kunci pencarian event">
+                        <?php if ($selectedCategory !== ''): ?>
+                            <input type="hidden" name="kategori" value="<?= esc($selectedCategory) ?>">
+                        <?php endif; ?>
                         <?php if ($selectedType !== ''): ?>
                             <input type="hidden" name="tipe" value="<?= esc($selectedType) ?>">
                         <?php endif; ?>
@@ -161,6 +169,31 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
             </div>
 
             <div class="evt-dd-bar">
+                <?php
+                $categoryMap = ['' => 'Semua Kategori', 'event' => 'Event Umum', 'rapat' => 'Rapat Kedinasan'];
+                $activeCategoryLabel = $categoryMap[$selectedCategory] ?? 'Semua Kategori';
+                ?>
+                <div class="dropdown evt-dd">
+                    <button type="button"
+                        class="evt-dd-btn <?= $selectedCategory !== '' ? 'is-filtered' : '' ?>"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                        <i class="fas fa-layer-group text-primary evt-dd-btn__ico"></i>
+                        <span><?= esc($activeCategoryLabel) ?></span>
+                        <i class="fas fa-chevron-down evt-dd-btn__caret"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-md-end evt-dd-menu">
+                        <?php foreach ($categoryMap as $cKey => $cLabel): ?>
+                            <li>
+                                <a class="evt-dd-item <?= $selectedCategory === $cKey ? 'is-active' : '' ?>" href="<?= esc($buildPublicEventUrl(['kategori' => $cKey]), 'attr') ?>">
+                                    <span><?= esc($cLabel) ?></span>
+                                    <?php if ($selectedCategory === $cKey): ?><i class="fas fa-check evt-dd-check"></i><?php endif; ?>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+
                 <?php $activeTypeLabel = $selectedType !== '' ? ($dashboardTypes[$selectedType] ?? ucfirst($selectedType)) : 'Semua Tipe'; ?>
                 <div class="dropdown evt-dd">
                     <button type="button"
@@ -308,7 +341,14 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                         <span class="st-text"><?= esc($ce['status_label'] ?? ($cePast ? 'Selesai' : 'Terjadwal')) ?></span>
                                         <span class="sep">&middot;</span>
                                         <span class="type-text"><?= esc($ce['type_label'] ?? $ce['type']) ?></span>
-                                        <?php if (! empty($ce['certificate_enabled'])): ?>
+                                        <?php if (($ce['event_category'] ?? 'event') === 'rapat'): ?>
+                                            <span class="sep">&middot;</span>
+                                            <?php if (($ce['meeting_access_type'] ?? 'open') === 'closed'): ?>
+                                                <span class="text-warning-emphasis fw-bold"><i class="fas fa-lock me-1"></i>Rapat Tertutup · Butuh Kode</span>
+                                            <?php else: ?>
+                                                <span class="text-primary fw-bold"><i class="fas fa-handshake me-1"></i>Rapat Terbuka</span>
+                                            <?php endif; ?>
+                                        <?php elseif (! empty($ce['certificate_enabled'])): ?>
                                             <span class="sep">&middot;</span>
                                             <span class="cert-text"><i class="fas fa-certificate"></i> E-Sertifikat</span>
                                         <?php endif; ?>
@@ -493,7 +533,17 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                             <span class="type-text"><?= esc($item['type_label']) ?></span>
                                         </span>
                                         <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
-                                            <?php if (! empty($item['certificate_enabled'])): ?>
+                                            <?php if (($item['event_category'] ?? 'event') === 'rapat'): ?>
+                                                <?php if (($item['meeting_access_type'] ?? 'open') === 'closed'): ?>
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0" style="font-size:10px;" title="Rapat Tertutup — Butuh Kode Rapat / QR Rapat">
+                                                        <i class="fas fa-lock me-1"></i>Butuh Kode
+                                                    </span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0" style="font-size:10px;" title="Rapat Kedinasan Terbuka">
+                                                        <i class="fas fa-handshake me-1"></i>Rapat
+                                                    </span>
+                                                <?php endif; ?>
+                                            <?php elseif (! empty($item['certificate_enabled'])): ?>
                                                 <span class="evt-gal-card__cert" title="E-Sertifikat Digital Resmi">
                                                     <i class="fas fa-certificate"></i>
                                                 </span>
@@ -554,10 +604,12 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                                                 'iconOnly' => true,
                                             ]) ?>
                                             <?php
+                                            $isCardMeeting = ($item['event_category'] ?? 'event') === 'rapat';
                                             $cardCanDaftar = ! empty($item['is_reg_open']) && ($item['is_unlimited'] || ((int) ($item['remaining'] ?? 0)) > 0 || ! empty($item['waitlist_enabled']));
+                                            $cardCtaLabel  = $isCardMeeting ? (($item['meeting_access_type'] ?? 'open') === 'closed' ? 'Kode Rapat' : 'Masuk Rapat') : ($cardCanDaftar ? 'Daftar' : 'Detail');
                                             ?>
-                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= $cardCanDaftar ? 'is-primary' : '' ?>">
-                                                <span><?= $cardCanDaftar ? 'Daftar' : 'Detail' ?></span>
+                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= ($cardCanDaftar || $isCardMeeting) ? 'is-primary' : '' ?>">
+                                                <span><?= $cardCtaLabel ?></span>
                                                 <i class="fas fa-arrow-right"></i>
                                             </a>
                                         </div>
@@ -573,6 +625,7 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedType !== '' || $selectedMode 
                     <?php
                     $queryParams = [];
                     if ($keyword !== '') $queryParams['q'] = $keyword;
+                    if ($selectedCategory !== '') $queryParams['kategori'] = $selectedCategory;
                     if ($selectedType !== '') $queryParams['tipe'] = $selectedType;
                     if ($selectedMode !== '') $queryParams['mode'] = $selectedMode;
                     if ($hasExplicitTimelineFilter) $queryParams['timeline'] = $selectedTimeline;

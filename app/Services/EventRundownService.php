@@ -106,7 +106,7 @@ class EventRundownService
                 'extension'        => 'json',
                 'mime_type'        => 'application/json',
                 'size_bytes'       => strlen($jsonString),
-                'visibility'       => 'public',
+                'visibility'       => 'restricted',
                 'lifecycle_status' => 'available',
                 'resource_type'    => 'event_rundown',
                 'resource_id'      => $eventId,

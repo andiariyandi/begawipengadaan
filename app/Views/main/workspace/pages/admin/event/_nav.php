@@ -1,51 +1,12 @@
 <?php
 $activeEventTab = $activeEventTab ?? 'index';
+$isNavMeeting   = ! empty($event) && ($event['event_category'] ?? 'event') === 'rapat';
 $eventTabs = [
-    ['key' => 'index',  'label' => 'Daftar Event',    'url' => route_to('workspace.admin.events'),        'icon' => 'fas fa-calendar-alt'],
-    ['key' => 'create', 'label' => 'Buat Event Baru', 'url' => route_to('workspace.admin.events.create'), 'icon' => 'fas fa-plus-circle'],
+    ['key' => 'index',        'label' => 'Daftar Event & Rapat',  'url' => route_to('workspace.admin.events'),                          'icon' => 'fas fa-calendar-alt'],
+    ['key' => 'create',       'label' => 'Buat Event Baru',       'url' => route_to('workspace.admin.events.create'),                 'icon' => 'fas fa-plus-circle'],
+    ['key' => 'create_rapat', 'label' => 'Buat Rapat Kedinasan',  'url' => route_to('workspace.admin.events.create') . '?kategori=rapat', 'icon' => 'fas fa-handshake'],
 ];
 ?>
-<style>
-.ws-cms-tabbar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: nowrap;
-}
-.ws-cms-tabbar__scroll {
-    display: flex;
-    align-items: center;
-    gap: 0.28rem;
-    flex-wrap: nowrap;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    -webkit-overflow-scrolling: touch;
-    -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 92%, transparent 100%);
-}
-.ws-cms-tabbar__scroll::-webkit-scrollbar {
-    display: none;
-}
-.ws-cms-tabbar__item {
-    white-space: nowrap;
-    flex-shrink: 0;
-    font-size: 0.78rem;
-    padding: 0.4rem 0.72rem;
-    line-height: 1.25;
-}
-@media (max-width: 767.98px) {
-    .ws-cms-tabbar__item {
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-        scroll-snap-align: start;
-    }
-}
-</style>
 <div class="wsh-panel p-2 mb-3">
     <div class="ws-cms-tabbar">
         <nav class="ws-cms-tabbar__scroll" aria-label="Navigasi Kelola Event PBJ" id="wsEventTabScroll">
@@ -57,7 +18,7 @@ $eventTabs = [
             <?php endforeach; ?>
             <?php if ($activeEventTab === 'detail' && ! empty($event['id'])): ?>
                 <span class="btn btn-sm ws-cms-tabbar__item btn-primary fw-semibold rounded-3">
-                    <i class="fas fa-sliders-h me-1"></i>Studio Event: <?= esc(mb_strimwidth((string) ($event['title'] ?? '#' . $event['id']), 0, 32, '...')) ?>
+                    <i class="fas fa-sliders-h me-1"></i><?= $isNavMeeting ? 'Studio Rapat:' : 'Studio Event:' ?> <?= esc(mb_strimwidth((string) ($event['title'] ?? '#' . $event['id']), 0, 32, '...')) ?>
                 </span>
             <?php elseif ($activeEventTab === 'edit' && ! empty($event['id'])): ?>
                 <span class="btn btn-sm ws-cms-tabbar__item btn-primary fw-semibold rounded-3">

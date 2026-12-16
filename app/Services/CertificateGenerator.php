@@ -401,6 +401,11 @@ class CertificateGenerator
         }
 
         $source     = $this->resolveSourceDirect($sourceType, $sourceId);
+        if ($sourceType === 'event_registration') {
+            if (($source['event_category'] ?? 'event') === 'rapat' || empty($source['event_certificate_enabled'])) {
+                throw new RuntimeException('Agenda Rapat Kedinasan atau kegiatan tanpa fasilitas sertifikat tidak menerbitkan sertifikat.');
+            }
+        }
         $userId     = (int) $source['user_id'];
         $issuerName = 'BegawiPengadaan — Pemerintah Provinsi Lampung';
         $now        = date('Y-m-d H:i:s');
@@ -686,6 +691,8 @@ class CertificateGenerator
                     'er.status',
                     'ev.title AS event_title',
                     'ev.type AS event_type',
+                    'ev.event_category AS event_category',
+                    'ev.certificate_enabled AS event_certificate_enabled',
                     'ev.mode AS event_mode',
                     'ev.location AS event_location',
                     'ev.start_at AS event_start_at',
@@ -727,10 +734,12 @@ class CertificateGenerator
             $evDurationMinutes = $evJp * 45;
 
             return array_merge($profile, [
-                'source_type'       => 'event_registration',
-                'source_id'         => (int) $registration['id'],
-                'event_id'          => $evId,
-                'user_id'           => (int) $registration['user_id'],
+                'source_type'               => 'event_registration',
+                'source_id'                 => (int) $registration['id'],
+                'event_id'                  => $evId,
+                'event_category'            => (string) ($registration['event_category'] ?? 'event'),
+                'event_certificate_enabled' => (int) ($registration['event_certificate_enabled'] ?? 0),
+                'user_id'                   => (int) $registration['user_id'],
                 'title'             => (string) ($registration['event_title'] ?? 'Sertifikat Kegiatan'),
                 'subtitle'          => $typeLabel,
                 'event_title'       => (string) ($registration['event_title'] ?? ''),
@@ -783,6 +792,8 @@ class CertificateGenerator
                     'er.user_id',
                     'ev.title AS event_title',
                     'ev.type AS event_type',
+                    'ev.event_category AS event_category',
+                    'ev.certificate_enabled AS event_certificate_enabled',
                     'ev.mode AS event_mode',
                     'ev.location AS event_location',
                     'ev.start_at AS event_start_at',

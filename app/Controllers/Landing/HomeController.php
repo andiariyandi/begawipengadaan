@@ -1222,17 +1222,7 @@ class HomeController extends BaseController
                 }
             }
 
-            $typeLabel = match (strtolower((string) ($row['type'] ?? 'webinar'))) {
-                'webinar'     => 'Webinar',
-                'bimtek'      => 'Bimtek',
-                'workshop'    => 'Workshop',
-                'sosialisasi' => 'Sosialisasi',
-                'seminar'     => 'Seminar',
-                'pelatihan'   => 'Pelatihan',
-                'rakor'       => 'Rapat Koordinasi',
-                'klinik'      => 'Klinik Pengadaan',
-                default       => ucfirst((string) ($row['type'] ?? 'Webinar')),
-            };
+            $typeLabel = \App\Services\Communication\MeetingService::formatTypeLabel((string) ($row['type'] ?? 'webinar'));
 
             $mode      = strtolower((string) ($row['mode'] ?? 'online'));
             $modeLabel = match ($mode) {
@@ -1260,7 +1250,9 @@ class HomeController extends BaseController
                 $coverUrl = base_url(ltrim((string) $row['cover_path'], '/'));
             }
 
-            $monthShort = $shortMonths[(int) date('n', $startTs)] ?? date('M', $startTs);
+            $monthShort    = $shortMonths[(int) date('n', $startTs)] ?? date('M', $startTs);
+            $isMeetingCard = (($row['event_category'] ?? 'event') === 'rapat');
+            $isClosedCard  = $isMeetingCard && (($row['meeting_access_type'] ?? 'open') === 'closed');
 
             return [
                 'id'                    => (int) ($row['id'] ?? 0),
@@ -1268,10 +1260,12 @@ class HomeController extends BaseController
                 'slug'                  => (string) ($row['slug'] ?? ''),
                 'type'                  => (string) ($row['type'] ?? 'webinar'),
                 'type_label'            => $typeLabel,
+                'event_category'        => (string) ($row['event_category'] ?? 'event'),
+                'meeting_access_type'   => (string) ($row['meeting_access_type'] ?? 'open'),
                 'mode'                  => $mode,
                 'mode_label'            => $modeLabel,
                 'status'                => $status,
-                'summary'               => ! empty($row['summary']) ? (string) $row['summary'] : mb_strimwidth(strip_tags((string) ($row['description'] ?? '')), 0, 150, '...'),
+                'summary'               => $isClosedCard ? 'Rapat kedinasan tertutup. Verifikasi Kode Rapat atau pindai QR Undangan untuk melihat rincian.' : (! empty($row['summary']) ? (string) $row['summary'] : mb_strimwidth(strip_tags((string) ($row['description'] ?? '')), 0, 150, '...')),
                 'start_at'              => $row['start_at'] ?? null,
                 'end_at'                => $row['end_at'] ?? null,
                 'start_date'            => date('d', $startTs) . ' ' . $monthShort . ' ' . date('Y', $startTs),
@@ -1279,9 +1273,9 @@ class HomeController extends BaseController
                 'start_month'           => $monthShort,
                 'start_year'            => date('Y', $startTs),
                 'time_range'            => date('H:i', $startTs) . ' - ' . date('H:i', $endTs) . ' WIB',
-                'location'              => ! empty($row['location']) ? (string) $row['location'] : ($mode === 'online' ? ($platformMap[(int) ($row['id'] ?? 0)]['noun'] ?? 'Daring / Online') : 'Bandar Lampung'),
-                'location_raw'          => (string) ($row['location'] ?? ''),
-                'platform_label'        => (string) ($platformMap[(int) ($row['id'] ?? 0)]['label'] ?? 'Platform Online'),
+                'location'              => $isClosedCard ? 'Lokasi Dilindungi (Rapat Tertutup)' : (! empty($row['location']) ? (string) $row['location'] : ($mode === 'online' ? ($platformMap[(int) ($row['id'] ?? 0)]['noun'] ?? 'Daring / Online') : 'Bandar Lampung')),
+                'location_raw'          => $isClosedCard ? 'Lokasi Dilindungi' : (string) ($row['location'] ?? ''),
+                'platform_label'        => $isClosedCard ? 'Rapat Tertutup' : (string) ($platformMap[(int) ($row['id'] ?? 0)]['label'] ?? 'Platform Online'),
                 'capacity'              => $capacity,
                 'is_unlimited'          => $isUnlimited,
                 'registered'            => $regCount,

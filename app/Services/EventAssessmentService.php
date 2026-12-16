@@ -365,11 +365,17 @@ class EventAssessmentService
             ? (is_string($row['metadata']) ? (json_decode($row['metadata'], true) ?: []) : (array) $row['metadata'])
             : [];
 
+        $newCategory = trim((string) ($metadata['category'] ?? ($oldMeta['category'] ?? 'materi_tayang')));
+        $ext         = strtolower((string) ($row['extension'] ?? pathinfo((string) ($row['path'] ?? ''), PATHINFO_EXTENSION)));
+        if ($newCategory === 'virtual_background' && ! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true)) {
+            $newCategory = (string) ($oldMeta['category'] ?? 'materi_tayang');
+        }
+
         $newTitle = trim((string) ($metadata['title'] ?? ''));
         $newMeta = array_merge($oldMeta, [
             'title'      => $newTitle !== '' ? $newTitle : ($oldMeta['title'] ?? pathinfo((string) $row['original_name'], PATHINFO_FILENAME)),
             'speaker'    => trim((string) ($metadata['speaker'] ?? ($oldMeta['speaker'] ?? ''))),
-            'category'   => trim((string) ($metadata['category'] ?? ($oldMeta['category'] ?? 'materi_tayang'))),
+            'category'   => $newCategory,
             'notes'      => trim((string) ($metadata['notes'] ?? ($oldMeta['notes'] ?? ''))),
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
@@ -420,15 +426,59 @@ class EventAssessmentService
             $detectedMime = strtolower((string) ($file->getMimeType() ?: $file->getClientMimeType() ?: ''));
         }
 
-        $blockedMimes = ['text/html', 'application/javascript', 'text/javascript', 'application/x-httpd-php', 'text/x-php', 'text/x-shellscript'];
+        $blockedMimes = [
+            'text/html',
+            'application/xhtml+xml',
+            'image/svg+xml',
+            'text/xml',
+            'application/xml',
+            'application/javascript',
+            'text/javascript',
+            'application/x-httpd-php',
+            'text/x-php',
+            'text/x-shellscript',
+        ];
         if (in_array($detectedMime, $blockedMimes, true)) {
             return null;
         }
-        if (in_array($ext, $imageExtensions, true) && $detectedMime !== '' && ! str_starts_with($detectedMime, 'image/')) {
+        if (in_array($ext, $imageExtensions, true) && ! in_array($detectedMime, ['image/png', 'image/jpeg', 'image/pjpeg', 'image/webp'], true)) {
             return null;
         }
-        if ($ext === 'pdf' && $detectedMime !== '' && ! in_array($detectedMime, ['application/pdf', 'application/x-pdf', 'application/octet-stream'], true)) {
-            return null;
+        if ($ext === 'pdf') {
+            $isPdfSignature = $tmpPath !== '' && is_file($tmpPath) && strncmp((string) @file_get_contents($tmpPath, false, null, 0, 5), '%PDF-', 5) === 0;
+            if (! in_array($detectedMime, ['application/pdf', 'application/x-pdf'], true) && ! ($detectedMime === 'application/octet-stream' && $isPdfSignature)) {
+                return null;
+            }
+            if ($detectedMime === 'application/octet-stream' && $isPdfSignature) {
+                $detectedMime = 'application/pdf';
+            }
+        }
+        if (in_array($ext, ['docx', 'xlsx', 'pptx'], true) && $detectedMime !== '') {
+            $allowedOoxml = [
+                'application/zip',
+                'application/x-zip-compressed',
+                'application/octet-stream',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            ];
+            if (! in_array($detectedMime, $allowedOoxml, true) && ! str_starts_with($detectedMime, 'application/vnd.openxmlformats-officedocument.')) {
+                return null;
+            }
+        }
+        if (in_array($ext, ['doc', 'xls', 'ppt'], true) && $detectedMime !== '') {
+            $allowedLegacyOffice = [
+                'application/msword',
+                'application/vnd.ms-excel',
+                'application/vnd.ms-powerpoint',
+                'application/x-ole-storage',
+                'application/cdfv2',
+                'application/zip',
+                'application/octet-stream',
+            ];
+            if (! in_array($detectedMime, $allowedLegacyOffice, true)) {
+                return null;
+            }
         }
 
         $dir = WRITEPATH . 'uploads/events/materials';

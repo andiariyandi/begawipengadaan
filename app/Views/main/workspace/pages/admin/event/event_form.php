@@ -13,8 +13,58 @@ $fmtDt  = static function (?string $dt): string {
     $ts = strtotime((string) $dt);
     return $ts !== false ? date('Y-m-d\TH:i', $ts) : '';
 };
-$rundownInit    = ! empty($rundownItems) && is_array($rundownItems) ? $rundownItems : [];
+$rundownInit = ! empty($rundownItems) && is_array($rundownItems) ? $rundownItems : [];
+$oldRundownRaw = old('rundown_data');
+if (is_string($oldRundownRaw) && trim($oldRundownRaw) !== '') {
+    $oldRundownDec = json_decode($oldRundownRaw, true);
+    if (is_array($oldRundownDec)) {
+        $rundownInit = $oldRundownDec;
+    }
+}
 $existingCovers = $existingCovers ?? [];
+$curCategory    = strtolower(trim((string) old('event_category', $event['event_category'] ?? ($selectedCategory ?? 'event'))));
+if (! in_array($curCategory, ['event', 'rapat'], true)) {
+    $curCategory = 'event';
+}
+$curMeetingAccess = strtolower(trim((string) old('meeting_access_type', $event['meeting_access_type'] ?? 'open')));
+if (! in_array($curMeetingAccess, ['open', 'closed'], true)) {
+    $curMeetingAccess = 'open';
+}
+$meetingTypesList = $meetingTypes ?? \App\Services\Communication\MeetingService::meetingTypes();
+$eventTypesList   = [
+    'webinar'     => 'Webinar',
+    'workshop'    => 'Workshop',
+    'seminar'     => 'Seminar',
+    'bimtek'      => 'Bimbingan Teknis (Bimtek)',
+    'sosialisasi' => 'Sosialisasi',
+    'pelatihan'   => 'Pelatihan',
+    'rakor'       => 'Rapat Koordinasi (Rakor)',
+    'klinik'      => 'Klinik Pengadaan',
+];
+$invitedUserIdsSet = [];
+$invitedOpdIdsSet  = [];
+$oldInvUsers = old('invite_user_ids');
+$oldInvOpds  = old('invite_opd_ids');
+if (is_array($oldInvUsers) || is_array($oldInvOpds)) {
+    foreach ((array) $oldInvUsers as $ouId) {
+        if ((int) $ouId > 0) {
+            $invitedUserIdsSet[(int) $ouId] = true;
+        }
+    }
+    foreach ((array) $oldInvOpds as $ooId) {
+        if ((int) $ooId > 0) {
+            $invitedOpdIdsSet[(int) $ooId] = true;
+        }
+    }
+} else {
+    foreach (($meetingInvitations ?? []) as $mInv) {
+        if (($mInv['target_type'] ?? '') === 'user' && ! empty($mInv['user_id'])) {
+            $invitedUserIdsSet[(int) $mInv['user_id']] = true;
+        } elseif (($mInv['target_type'] ?? '') === 'opd' && ! empty($mInv['organization_unit_id'])) {
+            $invitedOpdIdsSet[(int) $mInv['organization_unit_id']] = true;
+        }
+    }
+}
 $currentCoverUrl = '';
 if (! empty($event['cover_path'])) {
     $rel = ltrim((string) $event['cover_path'], '/');
@@ -32,16 +82,19 @@ if (! empty($event['cover_path'])) {
         <input type="hidden" name="id" value="<?= (int) $event['id'] ?>">
     <?php endif; ?>
     <input type="hidden" name="rundown_data" id="wsEventRundownDataInput" value="">
+    <input type="hidden" name="sync_meeting_invitations" id="wsSyncMeetingInvFlag" value="<?= $curCategory === 'rapat' ? '1' : '0' ?>">
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
         <div>
-            <h1 class="h5 fw-bold text-navy mb-0"><?= $isEdit ? 'Ubah Event: ' . esc($event['title']) : 'Buat Event PBJ Baru' ?></h1>
-            <p class="small text-muted mb-0">Lengkapi profil acara, jadwal pelaksanaan &amp; pendaftaran, kuota, fitur E-Sertifikat, serta susunan acara (rundown).</p>
+            <h1 class="h5 fw-bold text-navy mb-0" id="wsFormHeadingTitle">
+                <?= $isEdit ? (($curCategory === 'rapat' ? 'Ubah Rapat Kedinasan: ' : 'Ubah Event: ') . esc($event['title'])) : ($curCategory === 'rapat' ? 'Buat Rapat Kedinasan Baru' : 'Buat Event PBJ Baru') ?>
+            </h1>
+            <p class="small text-muted mb-0">Lengkapi kategori kegiatan, jadwal pelaksanaan, pengaturan akses, undangan/kuota, serta susunan acara (rundown).</p>
         </div>
         <div class="d-flex gap-2">
             <?php if ($isEdit): ?>
                 <a href="<?= route_to('workspace.admin.events.detail', $event['id']) ?>" class="btn btn-sm btn-outline-primary rounded-3">
-                    <i class="fas fa-sliders-h me-1"></i>Ke Studio Event
+                    <i class="fas fa-sliders-h me-1"></i>Ke Studio
                 </a>
             <?php endif; ?>
             <a href="<?= route_to('workspace.admin.events') ?>" class="btn btn-sm btn-light border rounded-3">
@@ -50,25 +103,54 @@ if (! empty($event['cover_path'])) {
         </div>
     </div>
 
+    <!-- Switcher Kategori Kegiatan: Event Umum vs Rapat Kedinasan -->
+    <div class="p-3 rounded-3 border bg-light mb-3">
+        <label class="form-label small fw-bold text-navy d-block mb-2">
+            <i class="fas fa-layer-group me-1 text-primary"></i>Kategori Kegiatan
+        </label>
+        <div class="row g-2">
+            <div class="col-md-6">
+                <label class="d-flex align-items-start gap-2 p-2 px-3 rounded-3 border bg-white cursor-pointer h-100">
+                    <input type="radio" name="event_category" value="event" class="form-check-input mt-1 ws-ev-category-radio" <?= $curCategory === 'event' ? 'checked' : '' ?>>
+                    <div>
+                        <strong class="d-block small text-navy"><i class="fas fa-certificate text-warning me-1"></i>Event Umum / Pelatihan</strong>
+                        <span class="text-muted" style="font-size: 11px;">Webinar, Bimtek, Workshop, Seminar &amp; E-Sertifikat QR TTE + Pre/Post-Test.</span>
+                    </div>
+                </label>
+            </div>
+            <div class="col-md-6">
+                <label class="d-flex align-items-start gap-2 p-2 px-3 rounded-3 border bg-white cursor-pointer h-100">
+                    <input type="radio" name="event_category" value="rapat" class="form-check-input mt-1 ws-ev-category-radio" <?= $curCategory === 'rapat' ? 'checked' : '' ?>>
+                    <div>
+                        <strong class="d-block small text-navy"><i class="fas fa-handshake text-primary me-1"></i>Rapat Kedinasan Terintegrasi</strong>
+                        <span class="text-muted" style="font-size: 11px;">Rakor, Rapat Internal/Pimpinan/Evaluasi (Terbuka/Tertutup), Undangan User &amp; OPD, Polling, Notulen, &amp; RTL tanpa sertifikat.</span>
+                    </div>
+                </label>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-3">
         <div class="col-md-6">
-            <label class="form-label small fw-semibold">Judul Event / Agenda <span class="text-danger">*</span></label>
+            <label class="form-label small fw-semibold">Judul Kegiatan / Nama Rapat <span class="text-danger">*</span></label>
             <input type="text" name="title" class="form-control" required maxlength="255"
                    value="<?= esc((string) $val('title'), 'attr') ?>"
-                   placeholder="Contoh: Bimtek Perpres 46 Tahun 2025 Bagi PPK & Pokja">
+                   placeholder="Contoh: Rapat Koordinasi Evaluasi Pengadaan Triwulan IV...">
         </div>
         <div class="col-md-3">
-            <label class="form-label small fw-semibold">Jenis Kegiatan</label>
-            <?php $tp = (string) $val('type', 'webinar'); ?>
-            <select name="type" class="form-select">
-                <option value="webinar" <?= in_array($tp, ['webinar', 'online'], true) ? 'selected' : '' ?>>Webinar</option>
-                <option value="workshop" <?= $tp === 'workshop' ? 'selected' : '' ?>>Workshop</option>
-                <option value="seminar" <?= $tp === 'seminar' ? 'selected' : '' ?>>Seminar</option>
-                <option value="bimtek" <?= $tp === 'bimtek' ? 'selected' : '' ?>>Bimbingan Teknis (Bimtek)</option>
-                <option value="sosialisasi" <?= $tp === 'sosialisasi' ? 'selected' : '' ?>>Sosialisasi</option>
-                <option value="pelatihan" <?= $tp === 'pelatihan' ? 'selected' : '' ?>>Pelatihan</option>
-                <option value="rakor" <?= $tp === 'rakor' ? 'selected' : '' ?>>Rapat Koordinasi (Rakor)</option>
-                <option value="klinik" <?= $tp === 'klinik' ? 'selected' : '' ?>>Klinik Pengadaan</option>
+            <label class="form-label small fw-semibold">Jenis Kegiatan / Jenis Rapat</label>
+            <?php $tp = (string) $val('type', $curCategory === 'rapat' ? 'rapat_koordinasi' : 'webinar'); ?>
+            <select name="type" id="wsEvTypeSelect" class="form-select">
+                <optgroup label="Jenis Rapat Kedinasan" id="wsOptGroupRapat">
+                    <?php foreach ($meetingTypesList as $mKey => $mLbl): ?>
+                        <option value="<?= esc($mKey, 'attr') ?>" data-cat="rapat" <?= $tp === $mKey ? 'selected' : '' ?>><?= esc($mLbl) ?></option>
+                    <?php endforeach; ?>
+                </optgroup>
+                <optgroup label="Jenis Event Umum" id="wsOptGroupEvent">
+                    <?php foreach ($eventTypesList as $eKey => $eLbl): ?>
+                        <option value="<?= esc($eKey, 'attr') ?>" data-cat="event" <?= $tp === $eKey ? 'selected' : '' ?>><?= esc($eLbl) ?></option>
+                    <?php endforeach; ?>
+                </optgroup>
             </select>
         </div>
         <div class="col-md-3">
@@ -117,7 +199,7 @@ if (! empty($event['cover_path'])) {
                 </div>
             <?php endif; ?>
         </div>
-        <div class="col-6 col-md-2">
+        <div class="col-6 col-md-2 ws-ev-only-field <?= $curCategory === 'rapat' ? 'd-none' : '' ?>">
             <label class="form-label small fw-semibold">Beban Jam (JP)</label>
             <input type="number" name="jp" min="1" max="120" inputmode="numeric" class="form-control ws-ev-touch-input"
                    value="<?= esc((string) old('jp', $assessmentConfig['jp'] ?? 4), 'attr') ?>">
@@ -189,6 +271,120 @@ if (! empty($event['cover_path'])) {
                    placeholder="https://zoom.us/j/... atau https://meet.google.com/...">
         </div>
 
+        <!-- PENGATURAN KHUSUS RAPAT KEDINASAN -->
+        <div class="col-12 ws-rapat-only-field <?= $curCategory === 'rapat' ? '' : 'd-none' ?>" id="wsRapatConfigPanel">
+            <div class="p-3 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-10">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <h2 class="h6 fw-bold text-navy mb-0">
+                        <i class="fas fa-handshake text-primary me-2"></i>Pengaturan Khusus Rapat Kedinasan &amp; Daftar Undangan
+                    </h2>
+                    <span class="badge bg-primary text-white rounded-pill">Tanpa Sertifikat · QR &amp; Kode Akses Terintegrasi</span>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Penyelenggara Rapat</label>
+                        <input type="text" name="organizer_name" class="form-control"
+                               value="<?= esc((string) $val('organizer_name', 'Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung'), 'attr') ?>"
+                               placeholder="Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Pengaturan Akses Rapat</label>
+                        <select name="meeting_access_type" id="wsMeetingAccessSel" class="form-select">
+                            <option value="open" <?= $curMeetingAccess === 'open' ? 'selected' : '' ?>>Rapat Terbuka</option>
+                            <option value="closed" <?= $curMeetingAccess === 'closed' ? 'selected' : '' ?>>Rapat Tertutup (Butuh Kode Rapat / QR)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 <?= $curMeetingAccess === 'closed' ? '' : 'd-none' ?>" id="wsMeetingCodeWrap">
+                        <label class="form-label small fw-semibold">Kode Rapat Tertutup</label>
+                        <input type="text" name="meeting_code" class="form-control text-uppercase fw-bold"
+                               value="<?= esc((string) $val('meeting_code', ''), 'attr') ?>"
+                               placeholder="Kosongkan untuk auto-generate (cth: RPT-XXXXXX)">
+                        <small class="text-muted" style="font-size:11px;">Peserta via QR Rapat otomatis lolos tanpa mengetik kode ini.</small>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Pimpinan Rapat</label>
+                        <input type="text" name="meeting_leader_name" class="form-control"
+                               value="<?= esc((string) $val('meeting_leader_name', ''), 'attr') ?>"
+                               placeholder="Nama Pimpinan Rapat">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Jabatan Pimpinan</label>
+                        <input type="text" name="meeting_leader_title" class="form-control"
+                               value="<?= esc((string) $val('meeting_leader_title', ''), 'attr') ?>"
+                               placeholder="Kepala Biro PBJ / Kabag...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Notulis / Sekretaris Rapat</label>
+                        <input type="text" name="meeting_secretary_name" class="form-control"
+                               value="<?= esc((string) $val('meeting_secretary_name', ''), 'attr') ?>"
+                               placeholder="Nama Notulis Rapat">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Jabatan Notulis</label>
+                        <input type="text" name="meeting_secretary_title" class="form-control"
+                               value="<?= esc((string) $val('meeting_secretary_title', ''), 'attr') ?>"
+                               placeholder="Analis Kebijakan / JF PPBJ...">
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Tujuan &amp; Fokus Pembahasan Rapat</label>
+                        <textarea name="meeting_purpose" rows="2" class="form-control" placeholder="Tuliskan tujuan pelaksanaan rapat dan target keputusan..."><?= esc((string) $val('meeting_purpose', '')) ?></textarea>
+                    </div>
+
+                    <!-- Pemilih Undangan By User & By OPD -->
+                    <div class="col-md-6">
+                        <div class="p-2 px-3 rounded-3 bg-white border">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <strong class="small text-navy"><i class="fas fa-building text-primary me-1"></i>Daftar Undangan Perangkat Daerah (By OPD)</strong>
+                                <span class="badge bg-primary-subtle text-primary" id="wsFormOpdInvCount"><?= count($invitedOpdIdsSet) ?> OPD</span>
+                            </div>
+                            <input type="search" id="wsFormOpdSearch" class="form-control form-control-sm mb-2" placeholder="Cari nama Dinas / Biro / Badan...">
+                            <div class="border rounded-2 p-2 overflow-auto" style="max-height: 190px;" id="wsFormOpdList">
+                                <?php foreach (($meetingOpds ?? []) as $opd):
+                                    $oid = (int) $opd['id'];
+                                ?>
+                                    <label class="d-flex align-items-center justify-content-between gap-2 py-1 px-1 small border-bottom ws-form-opd-row cursor-pointer" data-search="<?= esc(strtolower($opd['name'] . ' ' . ($opd['code'] ?? '')), 'attr') ?>">
+                                        <span class="d-flex align-items-center gap-2 min-w-0">
+                                            <input type="checkbox" name="invite_opd_ids[]" value="<?= $oid ?>" class="form-check-input ws-form-opd-chk" <?= isset($invitedOpdIdsSet[$oid]) ? 'checked' : '' ?>>
+                                            <span class="text-truncate"><?= esc($opd['name']) ?></span>
+                                        </span>
+                                        <span class="badge bg-light text-dark border flex-shrink-0"><?= (int) ($opd['active_user_count'] ?? 0) ?> akun</span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="p-2 px-3 rounded-3 bg-white border">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <strong class="small text-navy"><i class="fas fa-user-check text-success me-1"></i>Daftar Undangan Individu (By User)</strong>
+                                <span class="badge bg-success-subtle text-success" id="wsFormUserInvCount"><?= count($invitedUserIdsSet) ?> User</span>
+                            </div>
+                            <input type="search" id="wsFormUserSearch" class="form-control form-control-sm mb-2" placeholder="Cari nama, NIP, email, atau OPD...">
+                            <div class="border rounded-2 p-2 overflow-auto" style="max-height: 190px;" id="wsFormUserList">
+                                <?php foreach (($meetingUsers ?? []) as $mu):
+                                    $uid = (int) $mu['id'];
+                                    $uSearch = strtolower(($mu['name'] ?? '') . ' ' . ($mu['nip'] ?? '') . ' ' . ($mu['email'] ?? '') . ' ' . ($mu['opd_name'] ?? ''));
+                                ?>
+                                    <label class="d-flex align-items-center justify-content-between gap-2 py-1 px-1 small border-bottom ws-form-user-row cursor-pointer" data-search="<?= esc($uSearch, 'attr') ?>">
+                                        <span class="d-flex align-items-center gap-2 min-w-0">
+                                            <input type="checkbox" name="invite_user_ids[]" value="<?= $uid ?>" class="form-check-input ws-form-user-chk" <?= isset($invitedUserIdsSet[$uid]) ? 'checked' : '' ?>>
+                                            <span class="text-truncate">
+                                                <strong><?= esc($mu['name'] ?: $mu['username']) ?></strong>
+                                                <?php if (! empty($mu['opd_name'])): ?><span class="text-muted"> &middot; <?= esc($mu['opd_name']) ?></span><?php endif; ?>
+                                            </span>
+                                        </span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="col-12">
             <div class="d-flex flex-wrap gap-4 align-items-center mb-1">
                 <div class="form-check form-switch m-0">
@@ -196,7 +392,7 @@ if (! empty($event['cover_path'])) {
                            <?= ! empty($val('waitlist_enabled', $defaultWaitlist ?? 1)) ? 'checked' : '' ?>>
                     <label class="form-check-label small fw-semibold" for="evWaitlist">Aktifkan Antrean Waitlist</label>
                 </div>
-                <div class="form-check form-switch m-0">
+                <div class="form-check form-switch m-0 ws-ev-only-field <?= $curCategory === 'rapat' ? 'd-none' : '' ?>">
                     <input class="form-check-input" type="checkbox" id="evCert" name="certificate_enabled" value="1"
                            <?= ! empty($val('certificate_enabled', 1)) ? 'checked' : '' ?>>
                     <label class="form-check-label small fw-semibold" for="evCert">E-Sertifikat Otomatis</label>
@@ -309,14 +505,158 @@ if (! empty($event['cover_path'])) {
 <div class="ws-mob-sticky-bar d-lg-none" id="wsEvFormStickySaveBar">
     <div class="d-flex align-items-center justify-content-between gap-2">
         <a href="<?= route_to('workspace.admin.events') ?>" class="btn btn-light border rounded-pill px-3 fw-semibold" style="min-height: 44px; display: inline-flex; align-items: center;">Batal</a>
-        <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold flex-grow-1" style="min-height: 44px;" onclick="document.getElementById('wsEvFormPrimarySubmit')?.click();">
-            <i class="fas fa-save me-1"></i>Simpan Event
+        <button type="button" id="wsEvMobStickySubmit" class="btn btn-primary rounded-pill px-4 fw-bold flex-grow-1" style="min-height: 44px;" onclick="document.getElementById('wsEvFormPrimarySubmit')?.click();">
+            <i class="fas fa-save me-1"></i><?= $curCategory === 'rapat' ? 'Simpan Rapat' : 'Simpan Event' ?>
         </button>
     </div>
 </div>
 
 <script>
 (function () {
+    // Switcher Event Umum vs Rapat Kedinasan
+    var catRadios = document.querySelectorAll('.ws-ev-category-radio');
+    var syncInvFlag = document.getElementById('wsSyncMeetingInvFlag');
+    var typeSel = document.getElementById('wsEvTypeSelect');
+    var rapatPanel = document.getElementById('wsRapatConfigPanel');
+    var accessSel = document.getElementById('wsMeetingAccessSel');
+    var codeWrap = document.getElementById('wsMeetingCodeWrap');
+    var evCertChk = document.getElementById('evCert');
+
+    function applyCategoryMode(cat) {
+        var isRapat = cat === 'rapat';
+        if (syncInvFlag) syncInvFlag.value = isRapat ? '1' : '0';
+        if (rapatPanel) rapatPanel.classList.toggle('d-none', !isRapat);
+        document.querySelectorAll('.ws-ev-only-field').forEach(function (el) {
+            el.classList.toggle('d-none', isRapat);
+        });
+        if (isRapat && evCertChk) {
+            evCertChk.checked = false;
+        }
+        var mobStickyBtn = document.getElementById('wsEvMobStickySubmit');
+        if (mobStickyBtn) {
+            mobStickyBtn.innerHTML = '<i class="fas fa-save me-1"></i>' + (isRapat ? 'Simpan Rapat' : 'Simpan Event');
+        }
+        var optGrpRapat = document.getElementById('wsOptGroupRapat');
+        var optGrpEvent = document.getElementById('wsOptGroupEvent');
+        if (optGrpRapat) {
+            optGrpRapat.hidden = !isRapat;
+            optGrpRapat.disabled = !isRapat;
+        }
+        if (optGrpEvent) {
+            optGrpEvent.hidden = isRapat;
+            optGrpEvent.disabled = isRapat;
+        }
+        if (typeSel) {
+            Array.from(typeSel.options).forEach(function (o) {
+                var matchCat = (o.dataset.cat === cat);
+                o.hidden = !matchCat;
+                o.disabled = !matchCat;
+            });
+            var curOpt = typeSel.options[typeSel.selectedIndex];
+            if (curOpt && curOpt.dataset.cat !== cat) {
+                var matchOpt = Array.from(typeSel.options).find(function (o) { return o.dataset.cat === cat; });
+                if (matchOpt) typeSel.value = matchOpt.value;
+            }
+        }
+    }
+    applyCategoryMode(<?= json_encode($curCategory) ?>);
+
+    catRadios.forEach(function (r) {
+        r.addEventListener('change', function () {
+            if (this.checked) applyCategoryMode(this.value);
+        });
+    });
+
+    if (accessSel && codeWrap) {
+        accessSel.addEventListener('change', function () {
+            codeWrap.classList.toggle('d-none', accessSel.value !== 'closed');
+        });
+    }
+
+    function wireLiveChecklistSearch(searchId, rowSelector, chkSelector, countId, suffix) {
+        var inp = document.getElementById(searchId);
+        var badge = document.getElementById(countId);
+        function refreshCount() {
+            if (!badge) return;
+            var cnt = document.querySelectorAll(chkSelector + ':checked').length;
+            badge.textContent = cnt + ' ' + suffix;
+        }
+        if (inp) {
+            inp.addEventListener('input', function () {
+                var q = (inp.value || '').trim().toLowerCase();
+                document.querySelectorAll(rowSelector).forEach(function (row) {
+                    var hay = (row.dataset.search || '').toLowerCase();
+                    row.style.display = (q === '' || hay.indexOf(q) !== -1) ? '' : 'none';
+                });
+            });
+        }
+        document.querySelectorAll(chkSelector).forEach(function (chk) {
+            chk.addEventListener('change', refreshCount);
+        });
+    }
+    wireLiveChecklistSearch('wsFormOpdSearch', '.ws-form-opd-row', '.ws-form-opd-chk', 'wsFormOpdInvCount', 'OPD');
+    wireLiveChecklistSearch('wsFormUserSearch', '.ws-form-user-row', '.ws-form-user-chk', 'wsFormUserInvCount', 'User');
+
+    var formUsrSearch = document.getElementById('wsFormUserSearch');
+    var formUsrBox    = document.getElementById('wsFormUserList');
+    var formUsrUrl    = <?= json_encode(route_to('workspace.admin.events.meeting.search-users'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var formUsrBadge  = document.getElementById('wsFormUserInvCount');
+    var formUsrTimer  = null;
+    var formUsrAbort  = null;
+    if (formUsrSearch && formUsrBox && formUsrUrl) {
+        formUsrSearch.addEventListener('input', function () {
+            var qRaw = (formUsrSearch.value || '').trim();
+            clearTimeout(formUsrTimer);
+            if (qRaw.length < 2) return;
+            formUsrTimer = setTimeout(function () {
+                if (formUsrAbort) formUsrAbort.abort();
+                formUsrAbort = new AbortController();
+                fetch(formUsrUrl + '?q=' + encodeURIComponent(qRaw), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: formUsrAbort.signal
+                })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (res) {
+                        if (!res || !Array.isArray(res.users)) return;
+                        res.users.forEach(function (mu) {
+                            var uid = String(mu.id || '');
+                            if (!uid || formUsrBox.querySelector('input.ws-form-user-chk[value="' + uid + '"]')) return;
+                            var lbl = document.createElement('label');
+                            lbl.className = 'd-flex align-items-center justify-content-between gap-2 py-1 px-1 small border-bottom ws-form-user-row cursor-pointer';
+                            lbl.dataset.search = ((mu.name || '') + ' ' + (mu.nip || '') + ' ' + (mu.email || '') + ' ' + (mu.opd_name || '')).toLowerCase();
+                            var left = document.createElement('span');
+                            left.className = 'd-flex align-items-center gap-2 min-w-0';
+                            var chk = document.createElement('input');
+                            chk.type = 'checkbox';
+                            chk.name = 'invite_user_ids[]';
+                            chk.value = uid;
+                            chk.className = 'form-check-input ws-form-user-chk';
+                            chk.addEventListener('change', function () {
+                                if (formUsrBadge) {
+                                    formUsrBadge.textContent = document.querySelectorAll('.ws-form-user-chk:checked').length + ' User';
+                                }
+                            });
+                            var txtWrap = document.createElement('span');
+                            txtWrap.className = 'text-truncate';
+                            var st = document.createElement('strong');
+                            st.textContent = mu.name || mu.username || 'User';
+                            txtWrap.appendChild(st);
+                            if (mu.opd_name) {
+                                var opdSpan = document.createElement('span');
+                                opdSpan.className = 'text-muted';
+                                opdSpan.textContent = ' · ' + mu.opd_name;
+                                txtWrap.appendChild(opdSpan);
+                            }
+                            left.appendChild(chk);
+                            left.appendChild(txtWrap);
+                            lbl.appendChild(left);
+                            formUsrBox.appendChild(lbl);
+                        });
+                    }).catch(function () {});
+            }, 280);
+        });
+    }
+
     var statusSel = document.getElementById('wsEvStatusSelect');
     var cancelWrap = document.getElementById('wsEvCancelWrap');
     if (statusSel && cancelWrap) {

@@ -58,6 +58,8 @@ class CertificateEventController extends BaseController
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
             ->join('certificates c', 'c.source_type = "event_registration" AND c.source_id = er.id', 'left')
             ->where('ev.deleted_at IS NULL', null, false)
+            ->where('ev.event_category !=', 'rapat')
+            ->where('ev.certificate_enabled', 1)
             ->groupBy('ev.id')
             ->orderBy('ev.start_at', 'DESC');
 
@@ -115,7 +117,7 @@ class CertificateEventController extends BaseController
             ->join('users u',          'u.id = er.user_id',               'left')
             ->join('certificates c',   'c.source_type = "event_registration" AND c.source_id = er.id', 'left')
             ->where('er.event_id', $eventIdInt)
-            ->where('er.status', 'registered')
+            ->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
             ->orderBy('u.name', 'ASC');
 
         if ($attendanceFilter === 'present') {
@@ -218,7 +220,7 @@ class CertificateEventController extends BaseController
                     ->join('attendances a', 'a.event_registration_id = er.id')
                     ->join('users u', 'u.id = er.user_id', 'left')
                     ->where('er.event_id', $eventIdInt)
-                    ->where('er.status', 'registered')
+                    ->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
                     ->where('a.status', 'present')
                     ->orderBy('er.id', 'ASC')
                     ->get()
@@ -357,7 +359,7 @@ class CertificateEventController extends BaseController
                 ->select('er.id, er.user_id')
                 ->join('attendances a', 'a.event_registration_id = er.id')
                 ->where('er.event_id', $eventIdInt)
-                ->where('er.status', 'registered')
+                ->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
                 ->where('a.status', 'present')
                 ->get()
                 ->getResultArray();

@@ -3,13 +3,29 @@
  * Shared Presenter QR Modal & Live Attendance Tracker
  * Dipakai bersama oleh Studio Event Admin dan Kelola Peserta Event Operator.
  */
-$attCode            = trim((string) ($event['attendance_code'] ?? ''));
+$isPresenterMeeting = ($event['event_category'] ?? 'event') === 'rapat';
+$rawMeetingCode     = trim((string) ($event['meeting_code'] ?? ''));
+$hasRealMtgCode     = ($event['meeting_access_type'] ?? 'open') === 'closed' && $rawMeetingCode !== '';
+$attCode            = $isPresenterMeeting
+    ? ($hasRealMtgCode ? $rawMeetingCode : 'RAPAT-TERBUKA')
+    : trim((string) ($event['attendance_code'] ?? ''));
 $attState           = (string) ($attendanceState ?? 'not_open');
-$stateBadge         = $stateBadge ?? match ($attState) {
-    'open'   => ['cls' => 'bg-success text-white', 'label' => 'STATUS: PRESENSI DIBUKA'],
-    'closed' => ['cls' => 'bg-danger text-white', 'label' => 'STATUS: PRESENSI DITUTUP'],
-    default  => ['cls' => 'bg-secondary text-white', 'label' => 'STATUS: BELUM DIBUKA'],
-};
+if ($isPresenterMeeting) {
+    $evStLower = strtolower(trim((string) ($event['status'] ?? 'open_registration')));
+    $stateBadge = match ($evStLower) {
+        'draft'     => ['cls' => 'bg-secondary text-white', 'label' => 'STATUS: DRAFT RAPAT'],
+        'finished'  => ['cls' => 'bg-info text-dark', 'label' => 'STATUS: RAPAT SELESAI'],
+        'cancelled' => ['cls' => 'bg-danger text-white', 'label' => 'STATUS: RAPAT DIBATALKAN'],
+        'archived'  => ['cls' => 'bg-secondary text-white', 'label' => 'STATUS: DIARSIPKAN'],
+        default     => ['cls' => 'bg-success text-white', 'label' => ($event['meeting_access_type'] ?? 'open') === 'closed' ? 'RAPAT TERTUTUP AKTIF (QR / KODE)' : 'RAPAT TERBUKA AKTIF'],
+    };
+} else {
+    $stateBadge = $stateBadge ?? match ($attState) {
+        'open'   => ['cls' => 'bg-success text-white', 'label' => 'STATUS: PRESENSI DIBUKA'],
+        'closed' => ['cls' => 'bg-danger text-white', 'label' => 'STATUS: PRESENSI DITUTUP'],
+        default  => ['cls' => 'bg-secondary text-white', 'label' => 'STATUS: BELUM DIBUKA'],
+    };
+}
 $snap               = $attendanceSnapshot ?? [
     'is_open'          => ($attState === 'open'),
     'confirmed_total'  => 0,
@@ -35,12 +51,14 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
         #wsPresenterModalCard:fullscreen {
             display: flex;
             flex-direction: column;
-            justify-content: center;
+            justify-content: flex-start;
             background: #f8fafc;
+            overflow-y: auto !important;
+            max-height: 100vh;
         }
         #wsPresenterModalCard:fullscreen .ws-presenter-qr-img {
-            width: 320px !important;
-            height: 320px !important;
+            width: min(300px, 38vh) !important;
+            height: min(300px, 38vh) !important;
         }
         #wsEventPresenterModalLabel {
             color: #ffffff !important;
@@ -124,9 +142,9 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                     <div class="min-w-0 pe-2">
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <span class="badge <?= esc($stateBadge['cls'], 'attr') ?> rounded-pill" style="font-size: 0.68rem; padding: 0.24rem 0.6rem;">
-                                <?= $attState === 'open' ? 'Presensi Aktif' : ($attState === 'closed' ? 'Presensi Ditutup' : 'Belum Dibuka') ?>
+                                <?= $isPresenterMeeting ? esc($stateBadge['label']) : ($attState === 'open' ? 'Presensi Aktif' : ($attState === 'closed' ? 'Presensi Ditutup' : 'Belum Dibuka')) ?>
                             </span>
-                            <span style="font-size: 0.72rem; color: rgba(255, 255, 255, 0.82) !important;">Mode Presenter QR</span>
+                            <span style="font-size: 0.72rem; color: rgba(255, 255, 255, 0.82) !important;"><?= $isPresenterMeeting ? 'QR Code Rapat &amp; Live Attendance' : 'Mode Presenter QR' ?></span>
                         </div>
                         <h5 class="modal-title fw-bold mb-0" id="wsEventPresenterModalLabel">
                             <?= esc($event['title'] ?? 'Event PBJ') ?>
@@ -150,19 +168,29 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                     </div>
 
                     <div class="mb-3">
-                        <div class="text-uppercase fw-semibold text-muted mb-1" style="font-size: 0.7rem; letter-spacing: 0.12em;">Kode Sandi Kehadiran</div>
-                        <div class="ws-presenter-codepill flex-wrap justify-content-center" style="max-width: 100%; padding: 0.5rem 0.9rem;">
-                            <span class="fw-bold font-monospace text-navy user-select-all" style="font-size: clamp(1.25rem, 6vw, 2rem); line-height: 1.1; letter-spacing: clamp(0.08em, 0.35vw, 0.2em);"><?= esc($attCode) ?></span>
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-semibold" style="font-size: 0.76rem; min-height: 36px;" onclick="wsCopyPresensiCode(this)" title="Salin Kode">
-                                <i class="fas fa-copy me-1"></i>Salin
-                            </button>
+                        <div class="text-uppercase fw-semibold text-muted mb-1" style="font-size: 0.7rem; letter-spacing: 0.12em;">
+                            <?= $isPresenterMeeting ? ($hasRealMtgCode ? 'Kode Masuk Rapat Tertutup (Opsional jika Scan QR)' : 'Akses Masuk Rapat Terbuka (QR / Tautan Langsung)') : 'Kode Sandi Kehadiran' ?>
                         </div>
+                        <?php if ($isPresenterMeeting && ! $hasRealMtgCode): ?>
+                            <div class="ws-presenter-codepill justify-content-center" style="max-width: 100%; padding: 0.45rem 1rem;">
+                                <span class="badge bg-success-subtle text-success fw-bold px-3 py-2" style="font-size: 0.85rem;">
+                                    <i class="fas fa-unlock me-1"></i>Akses Terbuka &mdash; Pindai QR di Atas untuk Masuk &amp; Presensi Otomatis
+                                </span>
+                            </div>
+                        <?php else: ?>
+                            <div class="ws-presenter-codepill flex-wrap justify-content-center" style="max-width: 100%; padding: 0.5rem 0.9rem;">
+                                <span class="fw-bold font-monospace text-navy user-select-all" style="font-size: clamp(1.25rem, 6vw, 2rem); line-height: 1.1; letter-spacing: clamp(0.08em, 0.35vw, 0.2em);"><?= esc($attCode) ?></span>
+                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-semibold" style="font-size: 0.76rem; min-height: 36px;" onclick="wsCopyPresensiCode(this)" title="Salin Kode">
+                                    <i class="fas fa-copy me-1"></i>Salin
+                                </button>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="d-flex flex-wrap justify-content-center gap-1 mb-2">
                         <span class="ws-presenter-chip">
                             <i class="fas fa-tag text-primary"></i>
-                            <?= esc(ucfirst((string) ($event['type'] ?? 'webinar'))) ?> &middot; <?= esc(ucfirst((string) ($event['mode'] ?? 'online'))) ?> &middot; <?= $jpValue ?> JP
+                            <?= esc(\App\Services\Communication\MeetingService::formatTypeLabel((string) ($event['type'] ?? 'webinar'))) ?> &middot; <?= esc(ucfirst((string) ($event['mode'] ?? 'online'))) ?><?= $isPresenterMeeting ? '' : ' &middot; ' . $jpValue . ' JP' ?>
                         </span>
                         <span class="ws-presenter-chip">
                             <i class="fas fa-clock text-primary"></i>
@@ -197,7 +225,7 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         <div class="row g-2">
                             <div class="col-12 col-sm-6">
                                 <div class="fw-semibold text-success mb-1" style="font-size: 0.67rem;">
-                                    <i class="fas fa-check-circle me-1"></i>Sudah Presensi (<span id="wsLiveAttCount"><?= (int) $snap['attended_total'] ?></span>)
+                                    <i class="fas fa-check-circle me-1"></i><?= $isPresenterMeeting ? 'Sudah Hadir' : 'Sudah Presensi' ?> (<span id="wsLiveAttCount"><?= (int) $snap['attended_total'] ?></span>)
                                 </div>
                                 <div class="ws-presenter-scroll d-flex flex-column gap-1" id="wsLiveAttendedList">
                                     <?php if (empty($snap['attended_list'])): ?>
@@ -212,11 +240,11 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                             </div>
                             <div class="col-12 col-sm-6">
                                 <div class="fw-semibold text-muted mb-1" style="font-size: 0.67rem;">
-                                    <i class="far fa-clock me-1"></i>Belum Presensi (<span id="wsLiveUnattCount"><?= (int) $snap['unattended_total'] ?></span>)
+                                    <i class="far fa-clock me-1"></i><?= $isPresenterMeeting ? 'Belum Hadir / Undangan' : 'Belum Presensi' ?> (<span id="wsLiveUnattCount"><?= (int) $snap['unattended_total'] ?></span>)
                                 </div>
                                 <div class="ws-presenter-scroll d-flex flex-column gap-1" id="wsLiveUnattendedList">
                                     <?php if (empty($snap['unattended_list'])): ?>
-                                        <div class="text-success fst-italic" style="font-size: 0.68rem;">Semua peserta terdaftar sudah hadir.</div>
+                                        <div class="text-success fst-italic" style="font-size: 0.68rem;"><?= $isPresenterMeeting ? 'Semua peserta / undangan tercatat hadir.' : 'Semua peserta terdaftar sudah hadir.' ?></div>
                                     <?php else: foreach (array_slice($snap['unattended_list'], 0, 80) as $it): ?>
                                         <div class="ws-presenter-namerow">
                                             <span class="text-truncate text-muted"><?= esc($it['name']) ?></span>
@@ -232,7 +260,7 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         <span class="badge bg-primary-subtle text-primary rounded-pill flex-shrink-0"><i class="fas fa-link me-1"></i>Salin Link</span>
                     </button>
                     <div class="text-muted mt-2" style="font-size: 0.68rem;">
-                        Scan QR &rarr; Auto-Direct Login &rarr; Check-In Otomatis / Daftar Event
+                        <?= $isPresenterMeeting ? 'Scan QR Rapat &rarr; Auto-Direct Login &rarr; Masuk Ruang &amp; Catat Kehadiran Otomatis' : 'Scan QR &rarr; Auto-Direct Login &rarr; Check-In Otomatis / Daftar Event' ?>
                     </div>
                 </div>
 
@@ -382,7 +410,7 @@ window.wsDownloadPresenterQr = function () {
             empty.style.fontSize = '0.68rem';
             empty.textContent = q !== ''
                 ? 'Tidak cocok pencarian.'
-                : (isAttended ? 'Belum ada yang check-in.' : 'Semua peserta terdaftar sudah hadir.');
+                : (isAttended ? 'Belum ada yang check-in.' : <?= json_encode($isPresenterMeeting ? 'Semua peserta / undangan tercatat hadir.' : 'Semua peserta terdaftar sudah hadir.') ?>);
             frag.appendChild(empty);
             container.innerHTML = '';
             container.appendChild(frag);
@@ -493,14 +521,22 @@ window.wsDownloadPresenterQr = function () {
         if (inFlight) return;
         inFlight = true;
         fetch(liveUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
-            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
             .then(function (data) {
+                var dot = document.getElementById('wsPresenterLiveDot');
+                if (dot) dot.title = 'Tersinkronisasi otomatis';
                 if (!data || typeof data.confirmed_total === 'undefined') return;
                 if (data.signature && data.signature === lastSignature) return;
                 lastSignature = data.signature || null;
                 applySnapshot(data, true);
             })
-            .catch(function () {})
+            .catch(function () {
+                var dot = document.getElementById('wsPresenterLiveDot');
+                if (dot) dot.title = 'Koneksi pembaruan live terganggu — mencoba ulang...';
+            })
             .finally(function () { inFlight = false; });
     }
 

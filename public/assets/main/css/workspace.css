@@ -37,21 +37,23 @@
     --ws-border: #e2e8f0;
     --ws-border-light: #f1f5f9;
     --ws-accent-light: #fffbeb;
-    --ws-max-width: 1760px;
-    --ws-sidebar-width-lg: 276px;
-    --ws-sidebar-width-xxl: 292px;
+    --ws-max-width: 100%;
+    --ws-sidebar-width-lg: 252px;
+    --ws-sidebar-width-xxl: 268px;
 }
 
 /* ==========================================================================
-   1. WIDE-CANVAS WORKSPACE CONTAINER (EXCLUSIVE TO WORKSPACE-BODY)
+   1. FULL-SCREEN EDGE-TO-EDGE WORKSPACE CONTAINER (EXCLUSIVE TO WORKSPACE-BODY)
    ========================================================================== */
 body.workspace-body .workspace-container,
 body.workspace-body .workspace-breadcrumb > .container,
-body.workspace-body .workspace-shell > .container {
+body.workspace-body .workspace-shell > .container,
+body.workspace-body .bp-topbar .main-menu__wrapper > .container,
+html body.workspace-body footer.bp-min-footer .container {
     width: 100% !important;
-    max-width: var(--ws-max-width, 1760px) !important;
-    padding-left: clamp(16px, 2.6vw, 42px) !important;
-    padding-right: clamp(16px, 2.6vw, 42px) !important;
+    max-width: var(--ws-max-width, 100%) !important;
+    padding-left: clamp(12px, 1.15vw, 22px) !important;
+    padding-right: clamp(12px, 1.15vw, 22px) !important;
     margin-left: auto !important;
     margin-right: auto !important;
 }
@@ -84,7 +86,7 @@ body.workspace-body .workspace-shell > .container {
     width: 100% !important;
     background-color: #f1f5f9 !important;
     background-image: radial-gradient(at 0% 0%, rgba(12, 90, 166, 0.03) 0px, transparent 50%) !important;
-    padding: 16px 0 4px !important;
+    padding: 12px 0 4px !important;
     color: #0f172a !important;
     border-bottom: 0 !important;
     box-shadow: none !important;
@@ -269,7 +271,7 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
     background-color: #f1f5f9 !important;
     background-image: radial-gradient(at 0% 0%, rgba(12, 90, 166, 0.03) 0px, transparent 50%),
                       radial-gradient(at 100% 0%, rgba(245, 158, 11, 0.03) 0px, transparent 50%) !important;
-    padding: 12px 0 48px !important;
+    padding: 10px 0 40px !important;
     min-height: calc(100vh - 260px) !important;
     clear: both !important;
     z-index: auto !important;
@@ -280,8 +282,8 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: flex-start !important;
-    --bs-gutter-x: 1.5rem;
-    --bs-gutter-y: 1.5rem;
+    --bs-gutter-x: 1.15rem;
+    --bs-gutter-y: 1.15rem;
 }
 
 .workspace-shell > .container > .row > aside,
@@ -291,16 +293,16 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
 
 @media (min-width: 992px) {
     aside.workspace-sidebar-wrap {
-        flex: 0 0 var(--ws-sidebar-width-lg, 276px) !important;
-        max-width: var(--ws-sidebar-width-lg, 276px) !important;
-        width: var(--ws-sidebar-width-lg, 276px) !important;
+        flex: 0 0 var(--ws-sidebar-width-lg, 252px) !important;
+        max-width: var(--ws-sidebar-width-lg, 252px) !important;
+        width: var(--ws-sidebar-width-lg, 252px) !important;
         transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     main.workspace-content {
         flex: 1 1 0% !important;
-        max-width: calc(100% - var(--ws-sidebar-width-lg, 276px)) !important;
-        width: calc(100% - var(--ws-sidebar-width-lg, 276px)) !important;
+        max-width: calc(100% - var(--ws-sidebar-width-lg, 252px)) !important;
+        width: calc(100% - var(--ws-sidebar-width-lg, 252px)) !important;
         transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
@@ -319,15 +321,15 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
 
 @media (min-width: 1400px) {
     aside.workspace-sidebar-wrap {
-        flex: 0 0 var(--ws-sidebar-width-xxl, 292px) !important;
-        max-width: var(--ws-sidebar-width-xxl, 292px) !important;
-        width: var(--ws-sidebar-width-xxl, 292px) !important;
+        flex: 0 0 var(--ws-sidebar-width-xxl, 268px) !important;
+        max-width: var(--ws-sidebar-width-xxl, 268px) !important;
+        width: var(--ws-sidebar-width-xxl, 268px) !important;
     }
 
     main.workspace-content {
         flex: 1 1 0% !important;
-        max-width: calc(100% - var(--ws-sidebar-width-xxl, 292px)) !important;
-        width: calc(100% - var(--ws-sidebar-width-xxl, 292px)) !important;
+        max-width: calc(100% - var(--ws-sidebar-width-xxl, 268px)) !important;
+        width: calc(100% - var(--ws-sidebar-width-xxl, 268px)) !important;
     }
 
     .workspace-shell--learning-room main.workspace-content,
@@ -340,6 +342,15 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
 }
 
 @media (max-width: 991.98px) {
+    body.workspace-body .workspace-container,
+    body.workspace-body .workspace-breadcrumb > .container,
+    body.workspace-body .workspace-shell > .container,
+    body.workspace-body .bp-topbar .main-menu__wrapper > .container,
+    html body.workspace-body footer.bp-min-footer .container {
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+
     aside.workspace-sidebar-wrap {
         flex: 0 0 100% !important;
         max-width: 100% !important;
@@ -358,16 +369,16 @@ body.workspace-body.is-sidebar-collapsed .ws-sidebar-toggle-btn {
    ========================================================================== */
 .workspace-sidebar {
     position: sticky !important;
-    top: 94px !important;
-    max-height: calc(100vh - 108px) !important;
+    top: 88px !important;
+    max-height: calc(100vh - 100px) !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(12, 90, 166, 0.24) transparent;
     background: #ffffff !important;
     border: 1px solid #e2e8f0 !important;
-    border-radius: 18px !important;
-    padding: 14px !important;
+    border-radius: 16px !important;
+    padding: 12px !important;
     box-shadow: 0 10px 30px rgba(8, 47, 92, 0.06) !important;
     display: flex !important;
     flex-direction: column !important;
@@ -1777,13 +1788,15 @@ code,
 @media (max-width: 767.98px) {
     body.workspace-body .workspace-container,
     body.workspace-body .workspace-breadcrumb > .container,
-    body.workspace-body .workspace-shell > .container {
-        padding-left: 14px !important;
-        padding-right: 14px !important;
+    body.workspace-body .workspace-shell > .container,
+    body.workspace-body .bp-topbar .main-menu__wrapper > .container,
+    html body.workspace-body footer.bp-min-footer .container {
+        padding-left: 10px !important;
+        padding-right: 10px !important;
     }
 
     .workspace-breadcrumb {
-        padding: 12px 0 !important;
+        padding: 10px 0 !important;
     }
 
     .workspace-breadcrumb h2 {
@@ -2061,10 +2074,10 @@ body.ws-focus-mode {
 }
 
 body.ws-focus-mode .workspace-content {
-    max-width: 1280px !important;
+    max-width: 100% !important;
     margin: 0 auto !important;
-    padding-top: 15px !important;
-    padding-bottom: 40px !important;
+    padding-top: 12px !important;
+    padding-bottom: 36px !important;
     width: 100% !important;
 }
 
@@ -3673,15 +3686,8 @@ body.workspace-body .page-wrapper {
 }
 
 @media (max-width: 767.98px) {
-    body.workspace-body .workspace-container,
-    body.workspace-body .workspace-breadcrumb > .container,
-    body.workspace-body .workspace-shell > .container {
-        padding-left: 12px !important;
-        padding-right: 12px !important;
-    }
-
     body.workspace-body .workspace-shell {
-        padding-top: 10px !important;
+        padding-top: 8px !important;
     }
 
     body.workspace-body main.workspace-content .row > [class*="col-"],
@@ -6463,6 +6469,12 @@ a.wsp-cls-item:hover {
     gap: 12px;
 }
 
+@media (min-width: 1600px) {
+    .wsp-ev-mat-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 1199.98px) {
     .wsp-ev-mat-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7814,7 +7826,7 @@ a.wsp-cls-item:hover {
         position: fixed;
         left: 10px;
         right: 10px;
-        bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(88px + env(safe-area-inset-bottom, 0px));
         z-index: 1040;
         background: rgba(255, 255, 255, 0.96);
         backdrop-filter: blur(12px);
@@ -7826,12 +7838,12 @@ a.wsp-cls-item:hover {
     }
 
     body.has-ws-sticky-dock .workspace-shell {
-        padding-bottom: calc(154px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(166px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     body.has-ws-sticky-dock .bp-wa-widget,
     body.has-ws-sticky-dock .scroll-to-top {
-        bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important;
+        bottom: calc(156px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
 
@@ -7911,6 +7923,31 @@ a.wsp-cls-item:hover {
         width: 100%;
         min-height: 42px;
         justify-content: center;
+    }
+
+    .workspace-body .ws-ev-admin-actions {
+        white-space: normal !important;
+        display: flex !important;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .workspace-body .ws-ev-admin-actions .btn {
+        min-height: 44px;
+        min-width: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .workspace-body .ws-ev-bulk-dock:not(.d-none) {
+        display: flex !important;
+        justify-content: space-between !important;
+    }
+
+    .workspace-body .ws-ev-bulk-dock select {
+        flex: 1 1 130px;
     }
 }
 
@@ -7993,6 +8030,19 @@ a.wsp-cls-item:hover {
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+    .workspace-body .ws-mob-rundown-table tr {
+        padding: 10px 12px !important;
+    }
+    .workspace-body .ws-mob-rundown-table td {
+        display: block !important;
+        text-align: left !important;
+        width: 100% !important;
+        padding: 2px 0 !important;
+        border: 0 !important;
+    }
+    .workspace-body .ws-mob-rundown-table td::before {
+        display: none !important;
     }
 }
 

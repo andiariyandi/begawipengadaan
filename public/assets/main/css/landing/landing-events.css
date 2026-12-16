@@ -322,6 +322,7 @@
 
     .evt-dd-menu {
         min-width: 210px;
+        max-width: calc(100vw - 24px);
         padding: 6px;
         border: 1px solid var(--evt-slate-200) !important;
         border-radius: 14px !important;
@@ -5002,6 +5003,23 @@
         text-decoration: none;
         cursor: pointer;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    @media (max-width: 390px) {
+        .evt-mob-ctabtn {
+            font-size: 12.5px;
+            padding: 8px 10px;
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .evt-timeline-item {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+        }
     }
 
     .evt-mob-ctabtn--primary {
@@ -5117,7 +5135,7 @@
         .evt-gal-controls {
             position: sticky;
             top: 0;
-            z-index: 35;
+            z-index: 1025;
             background: rgba(248, 250, 252, 0.96);
             backdrop-filter: blur(8px);
             padding: 8px 0;
@@ -5135,20 +5153,18 @@
         }
 
         .evt-dd-bar {
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            scrollbar-width: none;
-            padding-bottom: 2px;
-            -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
-            mask-image: linear-gradient(to right, #000 92%, transparent 100%);
-        }
-
-        .evt-dd-bar::-webkit-scrollbar {
-            display: none;
+            flex-wrap: wrap;
+            overflow: visible;
+            gap: 6px;
         }
 
         .evt-dd {
             flex: 0 0 auto;
+        }
+
+        .evt-dd-btn {
+            padding: 8px 11px;
+            font-size: 12.5px;
         }
 
         .evt-calendar-anchors {

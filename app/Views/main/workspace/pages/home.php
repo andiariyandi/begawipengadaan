@@ -458,8 +458,8 @@ $kpiThemes = [
                                         <span><i class="far fa-clock me-1 text-primary"></i><?= esc(date('H:i', strtotime($ev['start_at'] ?? 'now'))) ?> WIB</span>
                                     </div>
                                     <div class="text-end">
-                                        <a href="<?= route_to('workspace.participant.attendance') ?>" class="text-primary fw-semibold small text-decoration-none" style="font-size: 11.5px;">
-                                            <?= ($ev['attendance_status'] ?? '') === 'present' ? 'Lihat Presensi' : 'Catat Kehadiran' ?> <i class="fas fa-arrow-right ms-1"></i>
+                                        <a href="<?= route_to('workspace.participant.event.detail', $ev['event_slug'] ?: $ev['event_id']) ?>" class="text-primary fw-semibold small text-decoration-none" style="font-size: 11.5px;">
+                                            <?= ($ev['attendance_status'] ?? '') === 'present' ? 'Buka Ruang Acara' : 'Detail &amp; Presensi' ?> <i class="fas fa-arrow-right ms-1"></i>
                                         </a>
                                     </div>
                                 </div>

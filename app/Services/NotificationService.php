@@ -303,7 +303,7 @@ class NotificationService
             }
 
             // Cakupan Penugasan untuk Trainer (Assigned Classes & Assigned Events Only)
-            if ($isTrainer && ! $isAdminPembelajaran) {
+            if ($isTrainer && ! $isAdminArenaBelajar) {
                 try {
                     $assignedClasses = $this->db->table('class_trainers')
                         ->select('class_id')

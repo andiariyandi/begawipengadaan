@@ -42,10 +42,12 @@ $isMatch = static function (string $prefix) use ($currentPath): bool {
     return $currentPath === $prefix || str_starts_with($currentPath, $prefix . '/');
 };
 
-$isKelasActive      = $isMatch('workspace/peserta/kelas-saya') || $isMatch('workspace/peserta/pembelajaran') || $isMatch('workspace/peserta/tugas');
-$isEventActive      = $isMatch('workspace/peserta/event-saya') || $isMatch('workspace/peserta/presensi-saya');
+$isTrainerNavCtx    = $isMatch('workspace/trainer');
+$isKelasActive      = $isMatch('workspace/peserta/kelas-saya') || $isMatch('workspace/peserta/pembelajaran') || $isMatch('workspace/peserta/tugas') || $isMatch('workspace/trainer/kelas');
+$isEventActive      = $isMatch('workspace/peserta/event-saya') || $isMatch('workspace/peserta/presensi-saya') || $isMatch('workspace/trainer/event-saya') || $isMatch('workspace/trainer/presensi-saya');
 $isSertifikatActive = $isMatch('workspace/peserta/sertifikat') || $isMatch('workspace/peserta/transkrip');
 $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'workspace/trainer'], true);
+$qrHistoryRouteName = $isTrainerNavCtx ? 'workspace.trainer.attendance' : 'workspace.participant.attendance';
 ?>
 
 <!-- Popup Menu Beranda (Portal Landing Hub): Landing, Arena Belajar, Bunga Rampai, Regulasi, Event, Berita -->
@@ -169,7 +171,7 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body p-3 bg-light">
-                <div id="wsQrReader" class="mb-2 d-flex align-items-center justify-content-center position-relative">
+                <div id="wsQrReader" class="mb-2 position-relative">
                     <div class="text-center text-white p-4" id="wsQrCameraPlaceholder">
                         <i class="fas fa-camera fa-2x mb-2 opacity-75"></i>
                         <div class="small fw-semibold" id="wsQrStatusText">Menyiapkan kamera...</div>
@@ -183,7 +185,7 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
                         <i class="fas fa-image me-1 text-primary"></i> Pilih Gambar QR
                     </label>
                     <input type="file" id="wsQrFileInput" accept="image/*" class="d-none">
-                    <a href="<?= esc(route_to('workspace.participant.attendance'), 'attr') ?>" class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold py-2" style="font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">
+                    <a href="<?= esc(route_to($qrHistoryRouteName), 'attr') ?>" class="btn btn-outline-secondary btn-sm rounded-3 fw-semibold py-2" style="font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">
                         <i class="fas fa-history me-1"></i> Riwayat
                     </a>
                 </div>
@@ -301,8 +303,8 @@ $isWorkspaceActive  = in_array($currentPath, ['workspace', 'workspace/admin', 'w
         if (/^https?:\/\//i.test(text)) {
             try {
                 var parsed = new URL(text);
-                if (parsed.origin === window.location.origin && /\/event\/[^/]+\/presensi/i.test(parsed.pathname)) {
-                    showQrAlert('QR Presensi valid terdeteksi. Membuka konfirmasi kehadiran...', 'success');
+                if (parsed.origin === window.location.origin && /\/event\/[^/]+\/(presensi|masuk)/i.test(parsed.pathname)) {
+                    showQrAlert('QR Kegiatan valid terdeteksi. Membuka konfirmasi kehadiran...', 'success');
                     window.location.href = parsed.href;
                     return;
                 }

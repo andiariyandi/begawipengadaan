@@ -383,5 +383,40 @@ class EventAttendanceTest extends BaseCommand
             CLI::write("STATUS: BEBERAPA PENGUJIAN GAGAL!", "red");
         }
         CLI::write("==================================================================", "cyan");
+
+        // Cleanup E2E test records so database stays clean
+        try {
+            if (! empty($reg1Id)) {
+                $db->table('certificates')->where('source_type', 'event_registration')->where('source_id', $reg1Id)->delete();
+                $db->table('attendances')->where('event_registration_id', $reg1Id)->delete();
+            }
+            if (! empty($reg2Id)) {
+                $db->table('certificates')->where('source_type', 'event_registration')->where('source_id', $reg2Id)->delete();
+                $db->table('attendances')->where('event_registration_id', $reg2Id)->delete();
+            }
+            if (! empty($eventId)) {
+                $db->table('event_registrations')->where('event_id', $eventId)->delete();
+                $db->table('file_assets')->where('resource_id', $eventId)->whereIn('resource_type', ['event_rundown', 'event_assessment', 'event_material', 'event_quiz_submission'])->delete();
+                $db->table('events')->where('id', $eventId)->delete();
+            }
+            foreach ([$p1Id, $p2Id] as $tmpUid) {
+                if (! empty($tmpUid)) {
+                    $db->table('notifications')->where('user_id', $tmpUid)->delete();
+                    if ($db->tableExists('public_profiles')) {
+                        $db->table('public_profiles')->where('user_id', $tmpUid)->delete();
+                    }
+                    if ($db->tableExists('user_profiles')) {
+                        $db->table('user_profiles')->where('user_id', $tmpUid)->delete();
+                    }
+                    $db->table('user_roles')->where('user_id', $tmpUid)->delete();
+                    try {
+                        $db->table('users')->where('id', $tmpUid)->delete();
+                    } catch (\Throwable) {
+                        $db->table('users')->where('id', $tmpUid)->update(['deleted_at' => date('Y-m-d H:i:s')]);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
     }
 }
