@@ -578,7 +578,8 @@ class WorkspaceHomeController extends BaseController
             $myCertificates = $db->table('certificates c')
                 ->select('c.*, lc.name AS class_name, ev.title AS event_title')
                 ->join('learning_classes lc', 'lc.id = c.source_id AND c.source_type = \'learning_enrollment\'', 'left')
-                ->join('events ev', 'ev.id = c.source_id AND c.source_type = \'event_attendance\'', 'left')
+                ->join('event_registrations er', 'er.id = c.source_id AND c.source_type IN (\'event_registration\', \'event_attendance\')', 'left')
+                ->join('events ev', 'ev.id = er.event_id', 'left')
                 ->where('c.user_id', $userId)
                 ->where('c.status', 'issued')
                 ->orderBy('c.issued_at', 'DESC')
@@ -843,13 +844,9 @@ class WorkspaceHomeController extends BaseController
         $allowed = $isSelf || $isPriv || $targetIsTrainer;
         if (! $allowed && $actorRole === 'trainer') {
             $shared = $db->table('enrollments e')
-                ->join('learning_classes lc', 'lc.id = e.class_id')
-                ->join('class_trainers ct', 'ct.class_id = lc.id AND ct.status = "active"', 'left')
+                ->join('class_trainers ct', 'ct.class_id = e.class_id AND ct.status = \'active\'', 'inner')
                 ->where('e.user_id', $targetUserId)
-                ->groupStart()
-                    ->where('lc.instructor_id', $actorId)
-                    ->orWhere('ct.user_id', $actorId)
-                ->groupEnd()
+                ->where('ct.user_id', $actorId)
                 ->countAllResults();
             if ($shared > 0) {
                 $allowed = true;

@@ -256,37 +256,105 @@ class CommunicationService
             throw new \InvalidArgumentException('Tanggal penutupan pendaftaran tidak boleh lebih awal dari tanggal pembukaan.');
         }
 
-        $certEnabled = array_key_exists('certificate_enabled', $data)
-            ? (! empty($data['certificate_enabled']) ? 1 : 0)
-            : (int) ($current['certificate_enabled'] ?? 0);
+        $eventCategory = strtolower(trim((string) ($data['event_category'] ?? ($current['event_category'] ?? 'event'))));
+        if (! in_array($eventCategory, ['event', 'rapat'], true)) {
+            $eventCategory = 'event';
+        }
+
+        // Jika memilih jenis rapat langsung namun event_category belum diset, otomatis anggap sebagai rapat
+        if ($eventCategory === 'event' && isset(MeetingService::meetingTypes()[$type])) {
+            $eventCategory = 'rapat';
+        }
+
+        $certEnabled = $eventCategory === 'rapat'
+            ? 0
+            : (array_key_exists('certificate_enabled', $data)
+                ? (! empty($data['certificate_enabled']) ? 1 : 0)
+                : (int) ($current['certificate_enabled'] ?? 0));
+
+        $meetingAccessType = strtolower(trim((string) ($data['meeting_access_type'] ?? ($current['meeting_access_type'] ?? 'open'))));
+        if (! in_array($meetingAccessType, ['open', 'closed'], true)) {
+            $meetingAccessType = 'open';
+        }
+
+        $meetingQrToken = trim((string) ($current['meeting_qr_token'] ?? ''));
+        if ($eventCategory === 'rapat' && $meetingQrToken === '') {
+            $meetingQrToken = MeetingService::generateQrToken();
+        }
+
+        $meetingCodeRaw  = array_key_exists('meeting_code', $data)
+            ? strtoupper(trim((string) $data['meeting_code']))
+            : strtoupper(trim((string) ($current['meeting_code'] ?? '')));
+        if ($eventCategory !== 'rapat' || $meetingAccessType === 'open') {
+            $meetingCodeRaw = '';
+        } elseif ($meetingAccessType === 'closed' && $meetingCodeRaw === '') {
+            $meetingCodeRaw = MeetingService::generateMeetingCode();
+        }
+        if ($eventCategory === 'rapat' && $meetingCodeRaw !== '') {
+            $mCodeHash = hash('sha256', $meetingCodeRaw);
+            $dupQ      = db_connect()->table('events')
+                ->select('id')
+                ->where('deleted_at IS NULL')
+                ->groupStart()
+                    ->where('meeting_code_hash', $mCodeHash)
+                    ->orWhere('UPPER(meeting_code) = ' . db_connect()->escape($meetingCodeRaw), null, false)
+                ->groupEnd();
+            if ($current !== null && ! empty($current['id'])) {
+                $dupQ->where('id !=', (int) $current['id']);
+            }
+            if ($dupQ->get()->getRowArray()) {
+                throw new \InvalidArgumentException("Kode Rapat '{$meetingCodeRaw}' sudah digunakan pada agenda rapat lain. Gunakan kode yang unik atau kosongkan agar dibuat otomatis.");
+            }
+        }
+        $meetingCodeHash = ($meetingCodeRaw !== '') ? hash('sha256', $meetingCodeRaw) : null;
+
+        $organizerDefault = 'Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung';
+        $organizerName = array_key_exists('organizer_name', $data)
+            ? trim((string) $data['organizer_name'])
+            : trim((string) ($current['organizer_name'] ?? ''));
+        if ($eventCategory === 'rapat' && $organizerName === '') {
+            $organizerName = $organizerDefault;
+        }
 
         $slug = $current === null
             ? $this->events->generateUniqueSlug($title)
             : (($title !== $current['title']) ? $this->events->generateUniqueSlug($title, (int) $current['id']) : $current['slug']);
 
         $payload = [
-            'title'                 => $title,
-            'slug'                  => $slug,
-            'type'                  => $type !== '' ? $type : ($current['type'] ?? 'webinar'),
-            'mode'                  => $mode,
-            'status'                => $status,
-            'visibility'            => $visibility,
-            'summary'               => array_key_exists('summary', $data) ? (string) $data['summary'] : (string) ($current['summary'] ?? ''),
-            'description'           => array_key_exists('description', $data) ? (string) $data['description'] : (string) ($current['description'] ?? ''),
-            'start_at'              => $startAt,
-            'end_at'                => $endAt,
-            'location'              => array_key_exists('location', $data) ? (string) $data['location'] : (string) ($current['location'] ?? ''),
-            'meeting_url'           => array_key_exists('meeting_url', $data) ? (string) $data['meeting_url'] : (string) ($current['meeting_url'] ?? ''),
-            'registration_open_at'  => $regOpenAt,
-            'registration_close_at' => $regCloseAt,
-            'capacity'              => array_key_exists('capacity', $data) ? (($data['capacity'] !== '' && $data['capacity'] !== null) ? max(0, (int) $data['capacity']) : null) : ($current['capacity'] ?? null),
-            'waitlist_enabled'      => array_key_exists('waitlist_enabled', $data) ? (! empty($data['waitlist_enabled']) ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
-            'certificate_enabled'   => $certEnabled,
-            'is_featured'           => array_key_exists('is_featured', $data) ? (! empty($data['is_featured']) ? 1 : 0) : (int) ($current['is_featured'] ?? 0),
-            'carousel_enabled'      => 0,
-            'carousel_order'        => null,
-            'updated_by'            => ($actorId && $actorId > 0) ? $actorId : ($current['updated_by'] ?? null),
-            'updated_at'            => $now,
+            'title'                   => $title,
+            'slug'                    => $slug,
+            'type'                    => $type !== '' ? $type : ($current['type'] ?? ($eventCategory === 'rapat' ? 'rapat_koordinasi' : 'webinar')),
+            'event_category'          => $eventCategory,
+            'organizer_name'          => $organizerName !== '' ? $organizerName : null,
+            'meeting_access_type'     => $meetingAccessType,
+            'meeting_code'            => $meetingCodeRaw !== '' ? $meetingCodeRaw : null,
+            'meeting_code_hash'       => $meetingCodeHash,
+            'meeting_qr_token'        => $meetingQrToken !== '' ? $meetingQrToken : null,
+            'meeting_leader_name'     => array_key_exists('meeting_leader_name', $data) ? (trim((string) $data['meeting_leader_name']) ?: null) : ($current['meeting_leader_name'] ?? null),
+            'meeting_leader_title'    => array_key_exists('meeting_leader_title', $data) ? (trim((string) $data['meeting_leader_title']) ?: null) : ($current['meeting_leader_title'] ?? null),
+            'meeting_secretary_name'  => array_key_exists('meeting_secretary_name', $data) ? (trim((string) $data['meeting_secretary_name']) ?: null) : ($current['meeting_secretary_name'] ?? null),
+            'meeting_secretary_title' => array_key_exists('meeting_secretary_title', $data) ? (trim((string) $data['meeting_secretary_title']) ?: null) : ($current['meeting_secretary_title'] ?? null),
+            'allow_uninvited_access'  => 1,
+            'mode'                    => $mode,
+            'status'                  => $status,
+            'visibility'              => $visibility,
+            'summary'                 => array_key_exists('summary', $data) ? (string) $data['summary'] : (string) ($current['summary'] ?? ''),
+            'meeting_purpose'         => array_key_exists('meeting_purpose', $data) ? (trim((string) $data['meeting_purpose']) ?: null) : ($current['meeting_purpose'] ?? null),
+            'description'             => array_key_exists('description', $data) ? (string) $data['description'] : (string) ($current['description'] ?? ''),
+            'start_at'                => $startAt,
+            'end_at'                  => $endAt,
+            'location'                => array_key_exists('location', $data) ? (string) $data['location'] : (string) ($current['location'] ?? ''),
+            'meeting_url'             => array_key_exists('meeting_url', $data) ? (string) $data['meeting_url'] : (string) ($current['meeting_url'] ?? ''),
+            'registration_open_at'    => $regOpenAt,
+            'registration_close_at'   => $regCloseAt,
+            'capacity'                => array_key_exists('capacity', $data) ? (($data['capacity'] !== '' && $data['capacity'] !== null) ? max(0, (int) $data['capacity']) : null) : ($current['capacity'] ?? null),
+            'waitlist_enabled'        => array_key_exists('waitlist_enabled', $data) ? (! empty($data['waitlist_enabled']) ? 1 : 0) : (int) ($current['waitlist_enabled'] ?? 0),
+            'certificate_enabled'     => $certEnabled,
+            'is_featured'             => array_key_exists('is_featured', $data) ? (! empty($data['is_featured']) ? 1 : 0) : (int) ($current['is_featured'] ?? 0),
+            'carousel_enabled'        => 0,
+            'carousel_order'          => null,
+            'updated_by'              => ($actorId && $actorId > 0) ? $actorId : ($current['updated_by'] ?? null),
+            'updated_at'              => $now,
         ];
 
         if ($current === null) {
@@ -294,7 +362,7 @@ class CommunicationService
             $payload['created_at'] = $now;
         }
 
-        if ($certEnabled === 1 && empty($current['attendance_code'])) {
+        if ($certEnabled === 1 && $eventCategory !== 'rapat' && empty($current['attendance_code'])) {
             $rawCode                        = $this->formatNewAttendanceCode();
             $payload['attendance_code']      = $rawCode;
             $payload['attendance_code_hash'] = hash('sha256', $rawCode);
@@ -412,6 +480,16 @@ class CommunicationService
         }
     }
 
+    private function syncMeetingInvitationsFromInput(int $eventId, array $data, ?int $actorId): void
+    {
+        if (! empty($data['sync_meeting_invitations'])) {
+            $userIds    = is_array($data['invite_user_ids'] ?? null) ? $data['invite_user_ids'] : [];
+            $opdIds     = is_array($data['invite_opd_ids'] ?? null) ? $data['invite_opd_ids'] : [];
+            $roleLabels = is_array($data['invite_role_labels'] ?? null) ? $data['invite_role_labels'] : [];
+            (new MeetingService())->syncInvitations($eventId, $userIds, $opdIds, $roleLabels, $actorId);
+        }
+    }
+
     public function formatNewAttendanceCode(): string
     {
         return 'BGW-EVT-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 5));
@@ -422,6 +500,7 @@ class CommunicationService
         $payload = $this->prepareEventPayload($data, null, $actorId);
         $id      = (int) $this->events->insert($payload, true);
         $this->syncEventRundownFromInput($id, $data, $actorId);
+        $this->syncMeetingInvitationsFromInput($id, $data, $actorId);
         $this->audit->log($actorId, 'event.create', 'events', 'event', $id);
         return $id;
     }
@@ -437,6 +516,7 @@ class CommunicationService
         $ok             = (bool) $this->events->update($id, $payload);
         if ($ok) {
             $this->syncEventRundownFromInput($id, $data, $actorId);
+            $this->syncMeetingInvitationsFromInput($id, $data, $actorId);
             $this->audit->log($actorId, 'event.update', 'events', 'event', $id);
             $newStatus = strtolower(trim((string) ($payload['status'] ?? '')));
             if ($previousStatus !== 'cancelled' && $newStatus === 'cancelled') {
@@ -969,9 +1049,12 @@ class CommunicationService
         @ini_set('memory_limit', '512M');
 
         $db = db_connect();
-        $event = $db->table('events')->where('id', $eventId)->get()->getRowArray();
+        $event = $db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
         if (! $event) {
             throw new \RuntimeException('Event tidak ditemukan.');
+        }
+        if (MeetingService::isMeeting($event) || empty($event['certificate_enabled'])) {
+            throw new \RuntimeException('Agenda Rapat Kedinasan atau kegiatan tanpa fasilitas sertifikat tidak dapat diterbitkan sertifikat.');
         }
 
         // Ambil peserta: event_registrations JOIN attendances DENGAN kondisi attendance.status = 'present'
@@ -1112,7 +1195,7 @@ class CommunicationService
         $db = db_connect();
         $db->transStart();
 
-        $event = $db->table('events')->where('id', $eventId)->where('deleted_at IS NULL')->get()->getRowArray();
+        $event = $db->query('SELECT * FROM events WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [$eventId])->getRowArray();
         if (! $event) {
             $db->transRollback();
             return ['promoted' => false, 'promoted_registration_id' => null, 'event_status' => null, 'current_registered' => 0, 'quota' => 0];
@@ -1138,9 +1221,10 @@ class CommunicationService
             ];
         }
 
-        $promotedRegId   = null;
-        $promotedRegIds  = [];
-        $now             = date('Y-m-d H:i:s');
+        $promotedRegId    = null;
+        $promotedRegIds   = [];
+        $promotedUserIds  = [];
+        $now              = date('Y-m-d H:i:s');
 
         // Promosikan antrean waitlist FIFO hingga seluruh slot tersedia terpenuhi
         $slotsAvailable = $quota <= 0 ? 500 : max(0, $quota - $currRegistered);
@@ -1152,13 +1236,13 @@ class CommunicationService
                 ->limit($slotsAvailable)
                 ->get()->getResultArray();
 
-            $notif = null;
             foreach ($waitlistedRows as $waitlisted) {
                 $rid = (int) $waitlisted['id'];
                 if ($promotedRegId === null) {
                     $promotedRegId = $rid;
                 }
-                $promotedRegIds[] = $rid;
+                $promotedRegIds[]  = $rid;
+                $promotedUserIds[] = (int) $waitlisted['user_id'];
                 $db->table('event_registrations')->where('id', $rid)->update([
                     'status'        => 'registered',
                     'promoted_at'   => $now,
@@ -1166,20 +1250,6 @@ class CommunicationService
                     'updated_at'    => $now,
                 ]);
                 $currRegistered++;
-
-                try {
-                    $notif ??= new \App\Services\NotificationService($db);
-                    $evTargetRef = ! empty($event['slug']) ? (string) $event['slug'] : (string) $eventId;
-                    $notif->send(
-                        (int) $waitlisted['user_id'],
-                        'event_registration_approved',
-                        'Pendaftaran Event Disetujui (Promosi Waitlist)',
-                        'Selamat! Anda telah dipromosikan dari daftar tunggu (Waitlist) dan resmi terdaftar pada event "' . ($event['title'] ?? '') . '".',
-                        ['event_id' => $eventId, 'url' => site_url('workspace/peserta/event-saya/' . $evTargetRef)]
-                    );
-                } catch (\Throwable $e) {
-                    log_message('warning', 'Notification failed for waitlist promotion: ' . $e->getMessage());
-                }
             }
         }
 
@@ -1201,6 +1271,24 @@ class CommunicationService
         }
 
         $db->transComplete();
+
+        if ($db->transStatus() !== false && $promotedUserIds !== []) {
+            $notif       = new \App\Services\NotificationService($db);
+            $evTargetRef = ! empty($event['slug']) ? (string) $event['slug'] : (string) $eventId;
+            foreach ($promotedUserIds as $pUid) {
+                try {
+                    $notif->send(
+                        $pUid,
+                        'event_registration_approved',
+                        'Pendaftaran Event Disetujui (Promosi Waitlist)',
+                        'Selamat! Anda telah dipromosikan dari daftar tunggu (Waitlist) dan resmi terdaftar pada event "' . ($event['title'] ?? '') . '".',
+                        ['event_id' => $eventId, 'url' => site_url('workspace/peserta/event-saya/' . $evTargetRef)]
+                    );
+                } catch (\Throwable $e) {
+                    log_message('warning', 'Notification failed for waitlist promotion: ' . $e->getMessage());
+                }
+            }
+        }
 
         return [
             'promoted'                 => $promotedRegId !== null,

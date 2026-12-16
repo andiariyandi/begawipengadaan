@@ -17,10 +17,13 @@ $schemaAttMode = match (strtolower((string) ($event['mode'] ?? 'online'))) {
     'hybrid'  => 'https://schema.org/MixedEventAttendanceMode',
     default   => 'https://schema.org/OnlineEventAttendanceMode',
 };
-$publicShareUrl = $shareUrl ?? site_url('event/' . ($event['slug'] ?? ''));
-$placeSchema = ['@type' => 'Place', 'name' => $locationDisplay, 'address' => ['@type' => 'PostalAddress', 'addressLocality' => 'Bandar Lampung', 'addressRegion' => 'Lampung', 'addressCountry' => 'ID']];
-$virtualSchema = ['@type' => 'VirtualLocation', 'url' => $publicShareUrl];
-$modeLowerSchema = strtolower((string) ($event['mode'] ?? 'online'));
+$isMeetingSchema      = (($event['event_category'] ?? 'event') === 'rapat');
+$isClosedLockedSchema = $isMeetingSchema && (($meetingAccessType ?? 'open') === 'closed') && empty($meetingUnlocked);
+$schemaPlaceName      = $isClosedLockedSchema ? 'Lokasi Dilindungi (Rapat Tertutup)' : $locationDisplay;
+$publicShareUrl       = $shareUrl ?? site_url('event/' . ($event['slug'] ?? ''));
+$placeSchema          = ['@type' => 'Place', 'name' => $schemaPlaceName, 'address' => ['@type' => 'PostalAddress', 'addressLocality' => 'Bandar Lampung', 'addressRegion' => 'Lampung', 'addressCountry' => 'ID']];
+$virtualSchema        = ['@type' => 'VirtualLocation', 'url' => $publicShareUrl];
+$modeLowerSchema      = strtolower((string) ($event['mode'] ?? 'online'));
 if ($modeLowerSchema === 'online') {
     $schemaLocation = $virtualSchema;
 } elseif ($modeLowerSchema === 'hybrid') {
@@ -29,11 +32,18 @@ if ($modeLowerSchema === 'online') {
     $schemaLocation = $placeSchema;
 }
 
+$schemaDescText       = $isClosedLockedSchema
+    ? 'Agenda rapat kedinasan tertutup pada portal BEGAWI Pengadaan Pemerintah Provinsi Lampung.'
+    : trim(strip_tags((string) ($event['summary'] ?: $event['description'] ?: $event['title'])));
+$schemaOrgName        = ! empty($event['organizer_name'])
+    ? trim((string) $event['organizer_name'])
+    : 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung';
+
 $eventSchemaJson = [
     '@context'            => 'https://schema.org',
     '@type'               => 'Event',
     'name'                => (string) ($event['title'] ?? ''),
-    'description'         => trim(strip_tags((string) ($event['summary'] ?: $event['description'] ?: $event['title']))),
+    'description'         => $schemaDescText,
     'startDate'           => date('c', $startTime),
     'endDate'             => date('c', $endTime),
     'eventStatus'         => $schemaEventStatus,
@@ -42,7 +52,7 @@ $eventSchemaJson = [
     'url'                 => $shareUrl ?? site_url('event/' . $event['slug']),
     'organizer'           => [
         '@type' => 'Organization',
-        'name'  => 'Biro Pengadaan Barang dan Jasa Sekretariat Daerah Provinsi Lampung',
+        'name'  => $schemaOrgName,
         'url'   => site_url('/'),
     ],
 ];
@@ -106,6 +116,8 @@ if (! empty($rundownItems)) {
         }
     }
 }
+$isClosedMeetingLocked = ! empty($isMeeting) && (($meetingAccessType ?? 'open') === 'closed') && empty($meetingUnlocked);
+$publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Kode Rapat)' : $locationDisplay;
 ?>
 
 <section class="evt-detail-section evt-d-section evt-d-section--compact">
@@ -125,8 +137,8 @@ if (! empty($rundownItems)) {
             </button>
         </div>
 
-        <!-- Compact Breadcrumb -->
-        <nav class="news-detail-breadcrumb-clean mb-2" aria-label="Breadcrumb">
+        <!-- Compact Breadcrumb (Desktop & Tablet) -->
+        <nav class="news-detail-breadcrumb-clean mb-2 d-none d-md-flex" aria-label="Breadcrumb">
             <a href="<?= site_url('/') ?>"><i class="fas fa-home"></i> Beranda</a>
             <span class="sep">/</span>
             <a href="<?= site_url('event') ?>">Event &amp; Agenda</a>
@@ -195,22 +207,34 @@ if (! empty($rundownItems)) {
                                 </div>
                             </div>
                             <div class="evt-stage__stripitem">
-                                <span class="s-ico s-ico--green"><i class="fas <?= ! empty($event['certificate_enabled']) ? 'fa-certificate' : 'fa-file-alt' ?>"></i></span>
+                                <span class="s-ico s-ico--green"><i class="fas <?= ! empty($isMeeting) ? 'fa-file-signature' : (! empty($event['certificate_enabled']) ? 'fa-certificate' : 'fa-file-alt') ?>"></i></span>
                                 <div class="min-w-0">
-                                    <span class="s-lbl">Dokumen &amp; Hak</span>
-                                    <strong class="s-val text-truncate"><?= ! empty($event['certificate_enabled']) ? 'E-Sertifikat QR TTE' : 'Surat Keikutsertaan' ?></strong>
+                                    <span class="s-lbl"><?= ! empty($isMeeting) ? 'Output Administrasi' : 'Dokumen &amp; Hak' ?></span>
+                                    <strong class="s-val text-truncate">
+                                        <?php if (! empty($isMeeting)): ?>
+                                            Notulen, Daftar Hadir &amp; RTL
+                                        <?php else: ?>
+                                            <?= ! empty($event['certificate_enabled']) ? 'E-Sertifikat QR TTE' : 'Surat Keikutsertaan' ?>
+                                        <?php endif; ?>
+                                    </strong>
                                 </div>
                             </div>
                             <div class="evt-stage__stripitem">
-                                <span class="s-ico s-ico--amber"><i class="far fa-calendar-check"></i></span>
+                                <span class="s-ico s-ico--amber"><i class="far <?= ! empty($isMeeting) ? 'fa-shield-alt' : 'fa-calendar-check' ?>"></i></span>
                                 <div class="min-w-0">
-                                    <span class="s-lbl">Batas Daftar</span>
-                                    <strong class="s-val text-truncate"><?= $regCloseAt ? esc($formatDateTimeId($regCloseAt)) : ($isSelfPacedOpen ? 'Mandiri Terbuka' : 'Mengikuti Jadwal') ?></strong>
+                                    <span class="s-lbl"><?= ! empty($isMeeting) ? 'Sifat Akses' : 'Batas Daftar' ?></span>
+                                    <strong class="s-val text-truncate">
+                                        <?php if (! empty($isMeeting)): ?>
+                                            <?= ($meetingAccessType ?? 'open') === 'closed' ? 'Rapat Tertutup (Kode / QR)' : 'Rapat Terbuka' ?>
+                                        <?php else: ?>
+                                            <?= $regCloseAt ? esc($formatDateTimeId($regCloseAt)) : ($isSelfPacedOpen ? 'Mandiri Terbuka' : 'Mengikuti Jadwal') ?>
+                                        <?php endif; ?>
+                                    </strong>
                                 </div>
                             </div>
                         </div>
 
-                        <?php if (! empty($event['summary'])): ?>
+                        <?php if (! empty($event['summary']) && ! $isClosedMeetingLocked): ?>
                             <p class="evt-stage__summary mb-0">
                                 <i class="fas fa-sparkles text-primary me-1"></i>
                                 <?= esc($event['summary']) ?>
@@ -227,11 +251,18 @@ if (! empty($rundownItems)) {
                             <span class="evt-d-eyebrowline__st"><?= esc($statusLabel) ?></span>
                             <span class="sep">&middot;</span>
                             <span class="text-primary fw-bold"><?= esc($typeLabel) ?></span>
-                            <?php if (($event['visibility'] ?? '') === 'internal'): ?>
+                            <?php if (! empty($isMeeting)): ?>
+                                <span class="sep">&middot;</span>
+                                <?php if (($meetingAccessType ?? 'open') === 'closed'): ?>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-2 py-0"><i class="fas fa-lock me-1"></i>Rapat Tertutup</span>
+                                <?php else: ?>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0"><i class="fas fa-handshake me-1"></i>Rapat Terbuka</span>
+                                <?php endif; ?>
+                            <?php elseif (($event['visibility'] ?? '') === 'internal'): ?>
                                 <span class="sep">&middot;</span>
                                 <span class="badge bg-info-subtle text-primary border border-info px-2 py-0">Internal ASN</span>
                             <?php endif; ?>
-                            <?php if (! empty($event['certificate_enabled'])): ?>
+                            <?php if (empty($isMeeting) && ! empty($event['certificate_enabled'])): ?>
                                 <?php $jpCount = (int) ($assessmentConfig['jp'] ?? 4); ?>
                                 <span class="sep">&middot;</span>
                                 <span class="text-success fw-bold">E-Sertifikat (<?= $jpCount ?> JP)</span>
@@ -251,8 +282,8 @@ if (! empty($rundownItems)) {
                             <div class="evt-focus__fact">
                                 <span class="ico ico--rose"><i class="fas fa-map-marker-alt"></i></span>
                                 <div class="min-w-0">
-                                    <strong class="text-truncate d-block"><?= esc($locationDisplay) ?></strong>
-                                    <span>Host: <?= esc($event['creator_name']) ?></span>
+                                    <strong class="text-truncate d-block"><?= esc($publicLocDisplay) ?></strong>
+                                    <span>Penyelenggara: <?= esc(! empty($isMeeting) && ! empty($event['organizer_name']) ? $event['organizer_name'] : $event['creator_name']) ?></span>
                                 </div>
                             </div>
                         </div>
@@ -314,6 +345,94 @@ if (! empty($rundownItems)) {
                                     <i class="fas fa-arrow-right ms-auto"></i>
                                 </a>
 
+                            <?php elseif (! empty($isWaitlisted)): ?>
+                                <div class="evt-d-state evt-d-state--warning mb-2">
+                                    <i class="fas fa-hourglass-half"></i>
+                                    <div><strong>Antrian Waitlist</strong> &mdash; Otomatis dipromosikan saat ada slot.</div>
+                                </div>
+                                <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-cta-main evt-cta-main--amber">
+                                    <i class="fas fa-external-link-alt"></i>
+                                    <span>Pantau Status di Workspace</span>
+                                    <i class="fas fa-arrow-right ms-auto"></i>
+                                </a>
+
+                            <?php elseif (! empty($isRejected)): ?>
+                                <div class="evt-d-state evt-d-state--danger mb-2">
+                                    <i class="fas fa-times-circle"></i>
+                                    <div><strong>Pendaftaran Tidak Disetujui.</strong> Hubungi panitia Biro PBJ.</div>
+                                </div>
+
+                            <?php elseif (! empty($isMeeting) && ! $isRegistered): ?>
+                                <?php if (($meetingAccessType ?? 'open') === 'closed' && empty($meetingUnlocked)): ?>
+                                    <!-- GERBANG KODE RAPAT TERTUTUP -->
+                                    <div class="p-3 rounded-3 border bg-warning-subtle bg-opacity-25 border-warning-subtle mb-2">
+                                        <div class="d-flex align-items-center gap-2 mb-2">
+                                            <span class="badge bg-warning text-dark"><i class="fas fa-lock me-1"></i>Akses Terproteksi</span>
+                                            <strong class="small text-dark">Gerbang Rapat Tertutup</strong>
+                                        </div>
+                                        <p class="text-xs text-slate-600 mb-2">
+                                            Masukkan <strong>Kode Rapat</strong> dari undangan/penyelenggara atau pindai <strong>QR Code Rapat</strong> agar akses &amp; kehadiran Anda dicatat otomatis.
+                                        </p>
+                                        <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post" class="d-grid gap-2">
+                                            <?= csrf_field() ?>
+                                            <input type="text"
+                                                   name="meeting_code"
+                                                   class="form-control fw-bold text-uppercase text-center"
+                                                   style="letter-spacing: 0.08em; min-height: 44px;"
+                                                   placeholder="Masukkan Kode Rapat (cth: RPT-XXXXXX)"
+                                                   required>
+                                            <button type="submit" class="evt-cta-main evt-cta-main--primary">
+                                                <i class="fas fa-key"></i>
+                                                <span>Verifikasi Kode &amp; Masuk Rapat</span>
+                                                <i class="fas fa-arrow-right ms-auto"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                <?php else: ?>
+                                    <?php
+                                    $isUserLoggedIn = (bool) (session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0);
+                                    $isMatchedInv   = ! empty($meetingInvMatch['matched']);
+                                    $invStatHint    = (string) ($meetingInvMatch['invitation_status'] ?? 'general');
+                                    ?>
+                                    <?php if ($isUserLoggedIn && ! empty($meetingInviteCount)): ?>
+                                        <div class="alert <?= $isMatchedInv ? 'alert-success border-success-subtle' : 'alert-info border-info-subtle' ?> rounded-3 py-2 px-3 small mb-2">
+                                            <?php if ($isMatchedInv): ?>
+                                                <i class="fas fa-check-circle me-1"></i>
+                                                <strong>Identitas Anda Terdaftar</strong> pada daftar undangan resmi<?= $invStatHint === 'invited_opd' ? ' (Undangan OPD)' : ' (Undangan Individu)' ?>.
+                                            <?php else: ?>
+                                                <i class="fas fa-user-plus me-1"></i>
+                                                Akun Anda belum tercantum di daftar undangan. Lengkapi formulir alasan keikutsertaan singkat untuk langsung masuk rapat.
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if (! $isUserLoggedIn): ?>
+                                        <a href="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" class="evt-cta-main evt-cta-main--primary">
+                                            <i class="fas fa-sign-in-alt"></i>
+                                            <span>Masuk Akun &amp; Gabung Rapat</span>
+                                            <i class="fas fa-arrow-right ms-auto"></i>
+                                        </a>
+                                    <?php elseif ($isMatchedInv || empty($meetingInviteCount)): ?>
+                                        <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" class="evt-cta-main evt-cta-main--primary">
+                                                <i class="fas fa-door-open"></i>
+                                                <span>Masuk Rapat &amp; Catat Kehadiran</span>
+                                                <i class="fas fa-arrow-right ms-auto"></i>
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <button type="button" class="evt-cta-main evt-cta-main--primary" data-bs-toggle="modal" data-bs-target="#modalUninvitedMeetingEntry">
+                                            <i class="fas fa-clipboard-list"></i>
+                                            <span>Lengkapi Form &amp; Masuk Rapat</span>
+                                            <i class="fas fa-arrow-right ms-auto"></i>
+                                        </button>
+                                    <?php endif; ?>
+                                    <div class="text-xs text-slate-600 mt-1 text-center">
+                                        Akses langsung mencatat kehadiran resmi rapat tanpa perlu kode presensi terpisah.
+                                    </div>
+                                <?php endif; ?>
+
                             <?php elseif ($isRegistered): ?>
                                 <div class="evt-focus__registered mb-2">
                                     <i class="fas fa-check-circle"></i>
@@ -338,7 +457,7 @@ if (! empty($rundownItems)) {
                                 <div class="d-grid gap-2 mt-2">
                                     <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-cta-main evt-cta-main--workspace">
                                         <i class="fas fa-rocket"></i>
-                                        <span><?= $isPresensiOpen && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present') ? 'Isi Presensi &amp; Buka Workspace' : 'Buka Event di Workspace' ?></span>
+                                        <span><?= ! empty($isMeeting) ? 'Masuk Ruang Rapat Workspace' : ($isPresensiOpen && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present') ? 'Isi Presensi &amp; Buka Workspace' : 'Buka Event di Workspace') ?></span>
                                         <i class="fas fa-arrow-right ms-auto"></i>
                                     </a>
                                     <?php if (! empty($event['meeting_url']) && (! $isPast || ! empty($isOngoing) || ! empty($isSelfPacedOpen))): ?>
@@ -346,23 +465,6 @@ if (! empty($rundownItems)) {
                                             <i class="<?= esc($meetingPlatform['icon'] ?? 'fas fa-video', 'attr') ?> me-1"></i> <?= esc($meetingPlatform['button'] ?? 'Gabung Ruang Pertemuan') ?>
                                         </a>
                                     <?php endif; ?>
-                                </div>
-
-                            <?php elseif (! empty($isWaitlisted)): ?>
-                                <div class="evt-d-state evt-d-state--warning mb-2">
-                                    <i class="fas fa-hourglass-half"></i>
-                                    <div><strong>Antrian Waitlist</strong> &mdash; Otomatis dipromosikan saat ada slot.</div>
-                                </div>
-                                <a href="<?= site_url('workspace/peserta/event-saya/' . $event['slug']) ?>" class="evt-cta-main evt-cta-main--amber">
-                                    <i class="fas fa-external-link-alt"></i>
-                                    <span>Pantau Status di Workspace</span>
-                                    <i class="fas fa-arrow-right ms-auto"></i>
-                                </a>
-
-                            <?php elseif (! empty($isRejected)): ?>
-                                <div class="evt-d-state evt-d-state--danger mb-2">
-                                    <i class="fas fa-times-circle"></i>
-                                    <div><strong>Pendaftaran Tidak Disetujui.</strong> Hubungi panitia Biro PBJ.</div>
                                 </div>
 
                             <?php elseif ($isPast && ! empty($isSelfPacedOpen)): ?>
@@ -439,7 +541,15 @@ if (! empty($rundownItems)) {
                             <!-- Secondary Quick Tools -->
                             <div class="evt-focus__tools">
                                 <div class="d-inline-flex align-items-center gap-2 flex-wrap">
-                                    <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode($event['title']) ?>&dates=<?= date('Ymd\THis', $startTime) ?>/<?= date('Ymd\THis', $endTime) ?>&ctz=Asia/Jakarta&details=<?= urlencode($event['summary'] ?: $event['title']) ?>&location=<?= urlencode($locationDisplay ?: 'Lampung') ?>"
+                                    <?php
+                                    $gcalDetails = $isClosedMeetingLocked
+                                        ? 'Rapat kedinasan tertutup — verifikasi Kode Rapat/QR untuk rincian pembahasan.'
+                                        : ($event['summary'] ?: $event['title']);
+                                    $gcalLoc     = $isClosedMeetingLocked
+                                        ? 'Dilindungi (Akses Terbatas)'
+                                        : ($locationDisplay ?: 'Lampung');
+                                    ?>
+                                    <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode($event['title']) ?>&dates=<?= date('Ymd\THis', $startTime) ?>/<?= date('Ymd\THis', $endTime) ?>&ctz=Asia/Jakarta&details=<?= urlencode($gcalDetails) ?>&location=<?= urlencode($gcalLoc) ?>"
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         class="evt-tool-link">
@@ -479,11 +589,48 @@ if (! empty($rundownItems)) {
         <div class="row g-3 align-items-start">
             <div class="col-lg-8">
                 <article class="evt-d-card evt-d-card--modern evt-d-card--compact">
+                    <?php if (! empty($isMeeting) && ($meetingAccessType ?? 'open') === 'closed' && empty($meetingUnlocked)): ?>
+                        <div class="p-4 text-center rounded-3 border bg-light my-2">
+                            <div class="mb-2 text-warning" style="font-size: 2rem;"><i class="fas fa-lock"></i></div>
+                            <h2 class="h5 fw-bold mb-1">Informasi Rapat Tertutup</h2>
+                            <p class="text-sm text-muted mb-0">
+                                Rincian agenda, bahan rapat, tautan ruang pertemuan, dan susunan pembahasan dilindungi khusus peserta rapat. Silakan masukkan <strong>Kode Rapat</strong> atau pindai <strong>QR Code Rapat</strong> pada kartu akses di atas.
+                            </p>
+                        </div>
+                    <?php else: ?>
                     <section class="mb-3">
                         <h2 class="evt-d-section-title mb-2">
                             <span class="ico"><i class="fas fa-align-left"></i></span>
-                            <span>Deskripsi &amp; Latar Belakang</span>
+                            <span><?= ! empty($isMeeting) ? 'Agenda, Tujuan &amp; Informasi Rapat' : 'Deskripsi &amp; Latar Belakang' ?></span>
                         </h2>
+                        <?php if (! empty($isMeeting) && ! empty($event['meeting_purpose'])): ?>
+                            <div class="p-3 rounded-3 bg-primary-subtle bg-opacity-50 border border-primary-subtle mb-3 small">
+                                <strong class="d-block text-primary mb-1"><i class="fas fa-bullseye me-1"></i>Tujuan Rapat:</strong>
+                                <div><?= nl2br(esc($event['meeting_purpose'])) ?></div>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (! empty($isMeeting) && (! empty($event['meeting_leader_name']) || ! empty($event['meeting_secretary_name']))): ?>
+                            <div class="row g-2 mb-3 small">
+                                <?php if (! empty($event['meeting_leader_name'])): ?>
+                                    <div class="col-sm-6">
+                                        <div class="p-2 rounded-3 border bg-light">
+                                            <span class="text-muted d-block text-xs">Pimpinan Rapat</span>
+                                            <strong class="text-dark"><?= esc($event['meeting_leader_name']) ?></strong>
+                                            <?php if (! empty($event['meeting_leader_title'])): ?><span class="d-block text-xs text-muted"><?= esc($event['meeting_leader_title']) ?></span><?php endif; ?>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (! empty($event['meeting_secretary_name'])): ?>
+                                    <div class="col-sm-6">
+                                        <div class="p-2 rounded-3 border bg-light">
+                                            <span class="text-muted d-block text-xs">Notulis / Sekretaris Rapat</span>
+                                            <strong class="text-dark"><?= esc($event['meeting_secretary_name']) ?></strong>
+                                            <?php if (! empty($event['meeting_secretary_title'])): ?><span class="d-block text-xs text-muted"><?= esc($event['meeting_secretary_title']) ?></span><?php endif; ?>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                         <div class="evt-d-prose">
                             <?= nl2br(esc($event['description'] ?: 'Kegiatan pembinaan, sosialisasi, dan peningkatan kompetensi pengadaan barang dan jasa di lingkungan Pemerintah Provinsi Lampung.')) ?>
                         </div>
@@ -560,12 +707,19 @@ if (! empty($rundownItems)) {
                             <div class="evt-d-checkitem">
                                 <i class="fas fa-check-circle text-warning"></i>
                                 <div>
-                                    <strong>Presensi &amp; Penerbitan Dokumen</strong>
-                                    <span><?= ! empty($event['certificate_enabled']) ? 'Peserta yang tercatat hadir memenuhi syarat akan memperoleh E-Sertifikat QR TTE yang dapat diverifikasi publik.' : 'Bukti keikutsertaan resmi tercatat langsung dalam riwayat partisipasi akun Anda.' ?></span>
+                                    <strong><?= ! empty($isMeeting) ? 'Administrasi &amp; Tindak Lanjut Rapat' : 'Presensi &amp; Penerbitan Dokumen' ?></strong>
+                                    <span>
+                                        <?php if (! empty($isMeeting)): ?>
+                                            Kegiatan rapat kedinasan terintegrasi dengan Daftar Hadir resmi berurutan, Notulen Rapat, Berita Acara, serta Matriks Tindak Lanjut (RTL) di Workspace peserta tanpa penerbitan sertifikat.
+                                        <?php else: ?>
+                                            <?= ! empty($event['certificate_enabled']) ? 'Peserta yang tercatat hadir memenuhi syarat akan memperoleh E-Sertifikat QR TTE yang dapat diverifikasi publik.' : 'Bukti keikutsertaan resmi tercatat langsung dalam riwayat partisipasi akun Anda.' ?>
+                                        <?php endif; ?>
+                                    </span>
                                 </div>
                             </div>
                         </div>
                     </section>
+                    <?php endif; ?>
                 </article>
             </div>
 
@@ -583,8 +737,8 @@ if (! empty($rundownItems)) {
                             </span>
                             <div>
                                 <?php $jpCount = (int) ($assessmentConfig['jp'] ?? 4); ?>
-                                <strong class="evt-d-benefit__title"><?= ! empty($event['certificate_enabled']) ? "E-Sertifikat Resmi ({$jpCount} JP)" : 'Surat Keikutsertaan' ?></strong>
-                                <span class="evt-d-benefit__sub"><?= ! empty($event['certificate_enabled']) ? 'Terverifikasi digital TTE resmi' : 'Bukti partisipasi acara resmi' ?></span>
+                                <strong class="evt-d-benefit__title"><?= ! empty($isMeeting) ? 'Notulen &amp; Arsip Hasil Rapat' : (! empty($event['certificate_enabled']) ? "E-Sertifikat Resmi ({$jpCount} JP)" : 'Surat Keikutsertaan') ?></strong>
+                                <span class="evt-d-benefit__sub"><?= ! empty($isMeeting) ? 'Daftar hadir, notulen, polling &amp; RTL terpadu' : (! empty($event['certificate_enabled']) ? 'Terverifikasi digital TTE resmi' : 'Bukti partisipasi acara resmi') ?></span>
                             </div>
                         </div>
                         <div class="evt-d-benefit evt-d-benefit--compact">
@@ -595,10 +749,14 @@ if (! empty($rundownItems)) {
                                 $vbgCount = (int) ($virtualBgCount ?? 0);
                                 $hasPre   = ! empty($assessmentConfig['pre_test']['enabled']);
                                 $hasPost  = ! empty($assessmentConfig['post_test']['enabled']);
-                                $matSub   = $matCount > 0 ? "{$matCount} file bahan" . ($vbgCount > 0 ? " (termasuk {$vbgCount} Virtual Background)" : '') . ' di Workspace' : 'Unduhan modul materi di Workspace';
-                                if ($hasPre || $hasPost) {
-                                    $evalParts = array_filter([$hasPre ? 'Pre-Test' : null, $hasPost ? 'Post-Test' : null]);
-                                    $matSub   .= ' · Evaluasi ' . implode(' & ', $evalParts);
+                                if ($isClosedMeetingLocked) {
+                                    $matSub = 'Dilindungi — terbuka di Workspace setelah kode/QR terverifikasi';
+                                } else {
+                                    $matSub = $matCount > 0 ? "{$matCount} file bahan" . ($vbgCount > 0 ? " (termasuk {$vbgCount} Virtual Background)" : '') . ' di Workspace' : 'Unduhan modul materi di Workspace';
+                                    if ($hasPre || $hasPost) {
+                                        $evalParts = array_filter([$hasPre ? 'Pre-Test' : null, $hasPost ? 'Post-Test' : null]);
+                                        $matSub   .= ' · Evaluasi ' . implode(' & ', $evalParts);
+                                    }
                                 }
                                 ?>
                                 <strong class="evt-d-benefit__title">Materi &amp; Bahan Tayang</strong>
@@ -621,7 +779,15 @@ if (! empty($rundownItems)) {
                         <span>Narasumber</span>
                     </h2>
                     <div class="d-grid gap-2">
-                        <?php if (! empty($uniqueSpeakers)): ?>
+                        <?php if ($isClosedMeetingLocked): ?>
+                            <div class="evt-d-speaker evt-d-speaker--compact">
+                                <div class="evt-d-speaker__avatar evt-d-speaker__avatar--navy"><i class="fas fa-lock small"></i></div>
+                                <div class="min-w-0">
+                                    <div class="evt-d-speaker__name text-truncate"><?= esc(! empty($event['organizer_name']) ? $event['organizer_name'] : 'Penyelenggara Rapat Kedinasan') ?></div>
+                                    <div class="evt-d-speaker__role">Daftar pemateri dibuka setelah kode/QR terverifikasi</div>
+                                </div>
+                            </div>
+                        <?php elseif (! empty($uniqueSpeakers)): ?>
                             <?php foreach (array_slice($uniqueSpeakers, 0, 4) as $spName): ?>
                                 <div class="evt-d-speaker evt-d-speaker--compact">
                                     <div class="evt-d-speaker__avatar"><?= esc($getInitials($spName)) ?></div>
@@ -741,10 +907,78 @@ if (! empty($rundownItems)) {
 
 <?= view('landing/components/_event_share_caption_modal', [
     'modalId'         => 'evtShareCaptionModal',
-    'event'           => $event,
+    'event'           => $isClosedMeetingLocked ? array_merge($event, ['location' => '', 'summary' => '']) : $event,
     'shareUrl'        => $shareUrl ?? site_url('event/' . ($event['slug'] ?? '')),
-    'meetingPlatform' => $meetingPlatform ?? null,
+    'meetingPlatform' => $isClosedMeetingLocked ? ['label' => 'Platform Daring Terbatas', 'noun' => 'Ruang Pertemuan Terbatas'] : ($meetingPlatform ?? null),
 ]) ?>
+
+<?php if (! empty($isMeeting)):
+    $uProf = $meetingInvMatch['user_profile'] ?? [];
+?>
+<div class="modal fade" id="modalUninvitedMeetingEntry" tabindex="-1" aria-labelledby="modalUninvitedMeetingLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="uninvited_submit" value="1">
+                <div class="modal-header border-0 pb-1">
+                    <div>
+                        <span class="badge bg-info-subtle text-primary mb-1"><i class="fas fa-user-check me-1"></i>Verifikasi Peserta Tambahan</span>
+                        <h5 class="modal-title fw-bold mb-0" id="modalUninvitedMeetingLabel">Lengkapi Keterangan Keikutsertaan Rapat</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <p class="small text-muted mb-3">
+                        Akun Anda belum tercantum di daftar undangan. Silakan lengkapi data tambahan di bawah ini agar status kepesertaan tercatat akuntabel dan Anda langsung masuk ke ruang rapat.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Status Kehadiran</label>
+                        <select name="representation_type" class="form-select" required>
+                            <option value="representative">Mewakili Pejabat / Perwakilan OPD Diundang</option>
+                            <option value="additional">Peserta Tambahan / Pendamping di Luar Daftar Undangan</option>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label fw-semibold small">Instansi / OPD</label>
+                            <input type="text" name="attendance_institution" class="form-control" value="<?= esc((string) ($uProf['institution'] ?? '')) ?>" placeholder="Nama Perangkat Daerah / Instansi" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label fw-semibold small">Jabatan</label>
+                            <input type="text" name="attendance_position" class="form-control" value="<?= esc((string) ($uProf['position'] ?? '')) ?>" placeholder="Jabatan / Peran Rapat" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Alasan Keikutsertaan <span class="text-danger">*</span></label>
+                        <textarea name="participation_reason" class="form-control" rows="2" placeholder="Contoh: Ditugaskan mewakili Kepala Bagian / mendampingi tim teknis pembahasan..." required></textarea>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label fw-semibold small">Keterangan Tambahan (Opsional)</label>
+                        <input type="text" name="participant_note" class="form-control" placeholder="Nomor surat tugas atau catatan singkat lainnya...">
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-3 fw-semibold" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary rounded-3 fw-bold px-4" style="min-height:44px;">
+                        <i class="fas fa-check-circle me-1"></i> Simpan &amp; Masuk Rapat
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php if (! empty($needsUninvitedModal)): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var modalEl = document.getElementById('modalUninvitedMeetingEntry');
+    if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+});
+</script>
+<?php endif; ?>
+<?php endif; ?>
 
 <!-- Dynamic Slot-5 Action for Unified 6-Slot Mobile Bottom Bar -->
 <?php
@@ -754,9 +988,9 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
         ? ['label' => 'Event Saya', 'icon' => 'fas fa-folder-open', 'url' => site_url('workspace/peserta/event-saya')]
         : ['label' => 'Katalog',    'icon' => 'fas fa-calendar-alt', 'url' => site_url('event')];
 } elseif ($isRegistered) {
-    $isSlot5PresensiPending = (! empty($isPresensiOpen) && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present'));
+    $isSlot5PresensiPending = empty($isMeeting) && (! empty($isPresensiOpen) && (empty($userAttendance) || ($userAttendance['status'] ?? '') !== 'present'));
     $GLOBALS['bp_mob_slot5'] = [
-        'label'   => $isSlot5PresensiPending ? 'Isi Presensi' : 'Masuk Ruang',
+        'label'   => ! empty($isMeeting) ? 'Ruang Rapat' : ($isSlot5PresensiPending ? 'Isi Presensi' : 'Masuk Ruang'),
         'icon'    => $isSlot5PresensiPending ? 'fas fa-qrcode' : 'fas fa-rocket',
         'url'     => site_url('workspace/peserta/event-saya/' . $event['slug']),
         'variant' => $isSlot5PresensiPending ? 'cta' : 'success',
@@ -768,6 +1002,26 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
         'url'     => site_url('workspace/peserta/event-saya/' . $event['slug']),
         'variant' => 'amber',
     ];
+} elseif (! empty($isRejected)) {
+    $GLOBALS['bp_mob_slot5'] = [
+        'type'          => 'popup',
+        'label'         => 'Ditolak',
+        'icon'          => 'fas fa-times-circle',
+        'popup_title'   => 'Pendaftaran Tidak Disetujui',
+        'popup_message' => 'Kepesertaan Anda sebelumnya pada kegiatan ini belum disetujui oleh panitia/penyelenggara.',
+    ];
+} elseif (! empty($isMeeting)) {
+    $evtSlot5LoggedIn = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
+    $isSlot5Matched   = ! empty($meetingInvMatch['matched']);
+    if (($meetingAccessType ?? 'open') === 'closed' && empty($meetingUnlocked)) {
+        $GLOBALS['bp_mob_slot5'] = ['label' => 'Kode Rapat', 'icon' => 'fas fa-key', 'url' => '#evt-registration-box', 'variant' => 'cta'];
+    } elseif (! $evtSlot5LoggedIn) {
+        $GLOBALS['bp_mob_slot5'] = ['label' => 'Masuk Rapat', 'icon' => 'fas fa-sign-in-alt', 'url' => site_url('event/' . $event['slug'] . '/masuk'), 'variant' => 'cta'];
+    } elseif (! $isSlot5Matched && ! empty($meetingInviteCount)) {
+        $GLOBALS['bp_mob_slot5'] = ['label' => 'Isi Alasan', 'icon' => 'fas fa-clipboard-list', 'url' => '#evt-registration-box', 'variant' => 'cta'];
+    } else {
+        $GLOBALS['bp_mob_slot5'] = ['label' => 'Masuk Rapat', 'icon' => 'fas fa-door-open', 'url' => '#evt-registration-box', 'variant' => 'cta'];
+    }
 } elseif (($isPast && ! empty($isSelfPacedOpen)) || ($isRegOpen && ($isUnlimited || $remainingSeats > 0))) {
     $evtSlot5LoggedIn = session()->get('isLoggedIn') === true && (int) session()->get('user_id') > 0;
     if ($evtSlot5LoggedIn) {
@@ -783,7 +1037,7 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
         $GLOBALS['bp_mob_slot5'] = [
             'label'   => 'Daftar / Masuk',
             'icon'    => 'fas fa-sign-in-alt',
-            'url'     => route_to('dashboard.auth.login'),
+            'url'     => site_url('event/' . $event['slug'] . '/masuk'),
             'variant' => 'cta',
         ];
     }

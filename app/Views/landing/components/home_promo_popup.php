@@ -207,6 +207,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function openPromoPopup(invoker) {
         if (!overlay) return;
+        if (!invoker && document.body.classList.contains('modal-open')) return;
         lastTriggerEl = invoker || null;
         overlay.setAttribute('aria-hidden', 'false');
         overlay.setAttribute('aria-modal', 'true');
@@ -241,7 +242,9 @@ document.addEventListener('DOMContentLoaded', function () {
         setTimeout(function () {
             overlay.style.display = 'none';
             overlay.classList.remove('is-closing');
-            document.body.style.overflow = '';
+            if (!document.body.classList.contains('modal-open')) {
+                document.body.style.overflow = '';
+            }
             setFloatVisible(true);
             if (lastTriggerEl && typeof lastTriggerEl.focus === 'function' && document.body.contains(lastTriggerEl)) {
                 lastTriggerEl.focus({ preventScroll: true });

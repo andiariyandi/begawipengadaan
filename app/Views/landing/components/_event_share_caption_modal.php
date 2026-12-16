@@ -69,18 +69,47 @@ $regCloseTs = ! empty($event['registration_close_at']) && $event['registration_c
     ? strtotime((string) $event['registration_close_at']) : null;
 
 $isPastEv = $endTs < time();
+$evStatusCap = strtolower(trim((string) ($event['status'] ?? 'open_registration')));
 $isSelfPacedActive = ! empty($selfPacedProgress['is_self_paced_enabled'])
     || ($isPastEv && \App\Services\EventAssessmentService::isSelfPacedCurrentlyActive($event, (new \App\Services\EventAssessmentService())->getAssessmentConfig((int) ($event['id'] ?? 0))));
 
 if ($isSelfPacedActive && ($regCloseTs === null || $regCloseTs < time())) {
     $regPeriodeText = 'Pembelajaran Mandiri Terbuka (Pasca-Acara)';
+} elseif ($evStatusCap === 'coming_soon' && $regOpenTs === null) {
+    $regPeriodeText = 'Segera Dibuka (Menunggu Jadwal Panitia)';
+} elseif ($evStatusCap === 'finished' && $regCloseTs === null) {
+    $regPeriodeText = ($regOpenTs ? $fmtDtLong($regOpenTs) . ' – ' : '') . 'Ditutup (' . $fmtDtLong($endTs) . ')';
 } else {
     $tanggalBuka    = $regOpenTs ? $fmtDtLong($regOpenTs) : 'Sekarang';
-    $tanggalTutup   = $regCloseTs ? $fmtDtLong($regCloseTs) : ('Selesai Acara (' . $fmtDtLong($endTs) . ')');
+    $tanggalTutup   = $regCloseTs ? $fmtDtLong($regCloseTs) : 'Selama Kuota Tersedia';
     $regPeriodeText = "{$tanggalBuka} – {$tanggalTutup}";
 }
 
-$buildCaption = static function (string $pelaksanaanText) use ($evTitle, $tanggalAgenda, $waktuAgenda, $regPeriodeText, $resolvedUrl): string {
+$allowIncludeCode = ! empty($allowIncludeMeetingCode);
+$isRapatCap       = strtolower(trim((string) ($event['event_category'] ?? 'event'))) === 'rapat';
+$hasAdminMtgCode  = $allowIncludeCode && $isRapatCap && strtolower(trim((string) ($event['meeting_access_type'] ?? 'open'))) === 'closed' && trim((string) ($event['meeting_code'] ?? '')) !== '';
+$adminMtgCodeVal  = $hasAdminMtgCode ? trim((string) $event['meeting_code']) : '';
+$organizerCap     = trim((string) ($event['organizer_name'] ?? 'Biro Pengadaan Barang dan Jasa Setda Provinsi Lampung'));
+$accessCap        = strtolower(trim((string) ($event['meeting_access_type'] ?? 'open'))) === 'closed'
+    ? 'Tertutup (Masukkan Kode Rapat / Scan QR Undangan)'
+    : 'Terbuka (Konfirmasi Kehadiran via Tautan/QR)';
+
+$buildCaption = static function (string $pelaksanaanText, bool $withCode = false) use ($isRapatCap, $adminMtgCodeVal, $organizerCap, $accessCap, $evTitle, $tanggalAgenda, $waktuAgenda, $regPeriodeText, $resolvedUrl): string {
+    if ($isRapatCap) {
+        $codeLine = ($withCode && $adminMtgCodeVal !== '') ? "\n🔑 *Kode Rapat:* `{$adminMtgCodeVal}`" : '';
+        return "📢 *[UNDANGAN / INFO RAPAT KEDINASAN] {$evTitle}*\n\n"
+            . "Yth. Bapak/Ibu Pimpinan/Peserta Undangan,\n"
+            . "Dengan hormat, kami mengundang Bapak/Ibu untuk menghadiri agenda rapat *{$evTitle}* yang diselenggarakan oleh *{$organizerCap}* pada:\n\n"
+            . "🗓 *Tanggal:* {$tanggalAgenda}\n"
+            . "🕙 *Waktu:* {$waktuAgenda}\n"
+            . "📍 *Pelaksanaan:* {$pelaksanaanText}\n"
+            . "🔐 *Sifat Akses:* {$accessCap}{$codeLine}\n\n"
+            . "🔗 *Masuk Ruang & Konfirmasi Kehadiran:*\n"
+            . "{$resolvedUrl}\n\n"
+            . "Mohon melakukan konfirmasi/check-in kehadiran tepat waktu melalui aplikasi *BEGAWI Pengadaan*.\n\n"
+            . "Salam BEGAWI Pengadaan. Terima kasih 🙏";
+    }
+
     return "📢 *[INFO EVENT] {$evTitle}*\n\n"
         . "Halo Bapak/Ibu Insan Pengadaan!\n"
         . "Jangan lewatkan agenda *{$evTitle}* yang akan dilaksanakan pada:\n\n"
@@ -95,8 +124,10 @@ $buildCaption = static function (string $pelaksanaanText) use ($evTitle, $tangga
         . "Salam BEGAWI Pengadaan. Terima kasih 🙏";
 };
 
-$defaultCaption  = $buildCaption($modeBase);
-$detailedCaption = $buildCaption($modeDetailed);
+$defaultCaption         = $buildCaption($modeBase, false);
+$detailedCaption        = $buildCaption($modeDetailed, false);
+$defaultCaptionWithCode = $hasAdminMtgCode ? $buildCaption($modeBase, true) : $defaultCaption;
+$detailCaptionWithCode  = $hasAdminMtgCode ? $buildCaption($modeDetailed, true) : $detailedCaption;
 ?>
 
 <div class="modal fade evt-share-caption-modal" id="<?= esc($modalId, 'attr') ?>" tabindex="-1" aria-labelledby="<?= esc($modalId . 'Title', 'attr') ?>" aria-hidden="true">
@@ -117,11 +148,21 @@ $detailedCaption = $buildCaption($modeDetailed);
 
             <div class="modal-body p-3 p-md-4">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <div class="form-check form-switch m-0">
-                        <input class="form-check-input evt-cap-detail-toggle" type="checkbox" id="<?= esc($modalId . 'DetailToggle', 'attr') ?>">
-                        <label class="form-check-label small fw-semibold text-dark" for="<?= esc($modalId . 'DetailToggle', 'attr') ?>">
-                            Sertakan detail lokasi/platform pada Pelaksanaan
-                        </label>
+                    <div class="d-flex flex-wrap gap-3">
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input evt-cap-detail-toggle" type="checkbox" id="<?= esc($modalId . 'DetailToggle', 'attr') ?>">
+                            <label class="form-check-label small fw-semibold text-dark" for="<?= esc($modalId . 'DetailToggle', 'attr') ?>">
+                                Sertakan detail lokasi/platform
+                            </label>
+                        </div>
+                        <?php if ($hasAdminMtgCode): ?>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input evt-cap-code-toggle" type="checkbox" id="<?= esc($modalId . 'CodeToggle', 'attr') ?>">
+                                <label class="form-check-label small fw-semibold text-warning-emphasis" for="<?= esc($modalId . 'CodeToggle', 'attr') ?>">
+                                    Sertakan Kode Rapat (Internal Undangan)
+                                </label>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-2 py-1 evt-cap-regen-btn" title="Kembalikan teks sesuai format otomatis">
                         <i class="fas fa-sync-alt me-1"></i>Generate Ulang
@@ -177,10 +218,13 @@ $detailedCaption = $buildCaption($modeDetailed);
 
     var baseCaption = <?= json_encode($defaultCaption, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var detailedCaption = <?= json_encode($detailedCaption, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var baseCaptionCode = <?= json_encode($defaultCaptionWithCode, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var detailedCaptionCode = <?= json_encode($detailCaptionWithCode, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     var shareUrl = <?= json_encode($resolvedUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     var textarea = modalEl.querySelector('.evt-cap-textarea');
     var toggleEl = modalEl.querySelector('.evt-cap-detail-toggle');
+    var codeToggleEl = modalEl.querySelector('.evt-cap-code-toggle');
     var regenBtn = modalEl.querySelector('.evt-cap-regen-btn');
     var copyBtn  = modalEl.querySelector('.evt-cap-copy-btn');
     var badgeEl  = modalEl.querySelector('.evt-cap-copied-badge');
@@ -203,7 +247,13 @@ $detailedCaption = $buildCaption($modeDetailed);
 
     function applyGeneratedCaption() {
         if (!textarea) return;
-        textarea.value = (toggleEl && toggleEl.checked) ? detailedCaption : baseCaption;
+        var withDet  = !!(toggleEl && toggleEl.checked);
+        var withCode = !!(codeToggleEl && codeToggleEl.checked);
+        if (withCode) {
+            textarea.value = withDet ? detailedCaptionCode : baseCaptionCode;
+        } else {
+            textarea.value = withDet ? detailedCaption : baseCaption;
+        }
         syncShareHrefs();
     }
 
@@ -224,6 +274,7 @@ $detailedCaption = $buildCaption($modeDetailed);
     }
 
     if (toggleEl) toggleEl.addEventListener('change', applyGeneratedCaption);
+    if (codeToggleEl) codeToggleEl.addEventListener('change', applyGeneratedCaption);
     if (regenBtn) regenBtn.addEventListener('click', applyGeneratedCaption);
     if (textarea) textarea.addEventListener('input', syncShareHrefs);
 

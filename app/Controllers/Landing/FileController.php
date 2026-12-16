@@ -29,16 +29,23 @@ class FileController extends Controller
                 $userId     = 0;
             } else {
                 $dbRoles = $db->table('user_roles ur')
-                    ->select('r.name')
+                    ->select('r.key, r.name')
                     ->join('roles r', 'r.id = ur.role_id', 'inner')
                     ->where('ur.user_id', $userId)
+                    ->where('ur.status', 'active')
                     ->get()->getResultArray();
-                $roles = array_values(array_filter(array_unique(array_column($dbRoles, 'name'))));
+                $roles = array_values(array_filter(array_unique(array_map(
+                    static fn (array $r): string => strtolower(trim((string) ($r['key'] ?: $r['name'] ?: ''))),
+                    $dbRoles
+                ))));
                 if (empty($roles)) {
-                    $roles = array_values(array_filter(array_unique(array_merge(
-                        (array) (session()->get('roles') ?: []),
-                        [(string) (session()->get('role') ?: '')]
-                    ))));
+                    $hasAnyRoleRows = $db->table('user_roles')->where('user_id', $userId)->countAllResults() > 0;
+                    if (! $hasAnyRoleRows) {
+                        $roles = array_values(array_filter(array_unique(array_merge(
+                            (array) (session()->get('roles') ?: []),
+                            [(string) (session()->get('role') ?: '')]
+                        ))));
+                    }
                 }
             }
         }
@@ -54,6 +61,7 @@ class FileController extends Controller
         $row = null;
         if ($publicRow) {
             $resType = (string) ($publicRow['resource_type'] ?? '');
+            $requiresPrivateCheck = in_array($resType, ['event_assessment', 'event_rundown'], true);
             $isUnpublishedRegAsset = false;
             if (in_array($resType, ['regulations', 'regulations/consolidated'], true)) {
                 $regId = (int) ($publicRow['resource_id'] ?? 0);
@@ -67,7 +75,7 @@ class FileController extends Controller
                     }
                 }
             }
-            if (! $isUnpublishedRegAsset) {
+            if (! $requiresPrivateCheck && ! $isUnpublishedRegAsset) {
                 $row = $publicRow;
             } elseif ($isLoggedIn && $this->isAuthorizedForFile($publicRow, $userId, $roles)) {
                 $row = $publicRow;
@@ -141,6 +149,21 @@ class FileController extends Controller
                 $cacheMaxAge = 300;
             }
 
+            $safeInlineMimes = [
+                'application/pdf',
+                'application/x-pdf',
+                'image/png',
+                'image/jpeg',
+                'image/pjpeg',
+                'image/webp',
+                'image/gif',
+                'video/mp4',
+                'video/quicktime',
+            ];
+            if (! $isDownload && in_array($resType, ['event_material', 'meeting_documentation'], true) && ! in_array(strtolower((string) $mime), $safeInlineMimes, true)) {
+                $isDownload = true;
+            }
+
             return \App\Libraries\HttpFileStreamer::stream(
                 $this->request,
                 $this->response,
@@ -196,9 +219,9 @@ class FileController extends Controller
             return false;
         }
 
-        // 1. Peran administratif / admin regulasi untuk aset regulasi selalu berhak mengakses seluruh berkas domain terkait
+        // 1. Peran administratif penuh selalu berhak mengakses seluruh berkas domain terkait
         $authSvc = new \App\Services\Identity\AuthorizationService();
-        if ($authSvc->isFullAdmin($roles) || in_array('operator', array_map('strtolower', $roles), true)) {
+        if ($authSvc->isFullAdmin($roles)) {
             return true;
         }
 
@@ -297,17 +320,64 @@ class FileController extends Controller
             return $cert !== null;
         }
 
-        // 6. Aset Penugasan & Tugas Peserta
+        // 6. Aset Penugasan & Tugas Peserta (batasi trainer sesuai kelas ampuannya)
         if (in_array($resourceType, ['assignment', 'assignment_submission', 'event_quiz_submission'], true)) {
-            if (in_array('trainer', $roles, true)) {
+            if (! empty($row['uploaded_by']) && (int) $row['uploaded_by'] === $userId) {
                 return true;
             }
+            if ($resourceType === 'event_quiz_submission') {
+                return $authSvc->canAccessWorkspaceModule('events', $roles);
+            }
+            if (in_array('trainer', $roles, true) && $db->tableExists('class_trainers')) {
+                $assignmentId = (int) ($row['resource_id'] ?? 0);
+                if ($resourceType === 'assignment_submission' && $assignmentId > 0 && $db->tableExists('assignment_submissions')) {
+                    $subRow = $db->table('assignment_submissions')->select('assignment_id')->where('id', $assignmentId)->get()->getRowArray();
+                    $assignmentId = (int) ($subRow['assignment_id'] ?? $assignmentId);
+                }
+                if ($assignmentId > 0 && $db->tableExists('assignments')) {
+                    $assignRow = $db->table('assignments')->select('class_id')->where('id', $assignmentId)->get()->getRowArray();
+                    $classId   = (int) ($assignRow['class_id'] ?? 0);
+                    if ($classId > 0) {
+                        return $db->table('class_trainers')
+                            ->where('class_id', $classId)
+                            ->where('user_id', $userId)
+                            ->countAllResults() > 0;
+                    }
+                }
+            }
 
-            return ! empty($row['uploaded_by']) && (int) $row['uploaded_by'] === $userId;
+            return false;
         }
 
-        // 7. Aset Event (Materi / Asesmen Event)
-        if (in_array($resourceType, ['event_material', 'event_assessment'], true)) {
+        // 7. Aset Konfigurasi Asesmen & Rundown Event (internal sistem; hanya admin modul event)
+        if (in_array($resourceType, ['event_assessment', 'event_rundown'], true)) {
+            if ($authSvc->canAccessWorkspaceModule('events', $roles)) {
+                return true;
+            }
+            if ($resourceType === 'event_rundown') {
+                $eventId = (int) ($row['resource_id'] ?? 0);
+                if ($eventId > 0) {
+                    $evtRow = $db->table('events')->select('event_category, meeting_access_type, visibility, status, deleted_at')->where('id', $eventId)->get()->getRowArray();
+                    if ($evtRow && empty($evtRow['deleted_at']) && ! in_array(($evtRow['status'] ?? ''), ['draft', 'archived'], true)) {
+                        if (($evtRow['event_category'] ?? 'event') === 'event' && in_array(($evtRow['visibility'] ?? 'public'), ['public', 'internal'], true)) {
+                            return true;
+                        }
+                        return $db->table('event_registrations')
+                            ->where('event_id', $eventId)
+                            ->where('user_id', $userId)
+                            ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+                            ->countAllResults() > 0;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // 8. Aset Event (Materi / Dokumentasi Rapat Kedinasan)
+        if (in_array($resourceType, ['event_material', 'meeting_documentation'], true)) {
+            if ($authSvc->canAccessWorkspaceModule('events', $roles)) {
+                return true;
+            }
             $eventId = (int) ($row['resource_id'] ?? 0);
             if ($eventId > 0) {
                 $isRegistered = $db->table('event_registrations')
@@ -316,7 +386,40 @@ class FileController extends Controller
                     ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
                     ->countAllResults() > 0;
 
-                return $isRegistered;
+                if ($isRegistered) {
+                    return true;
+                }
+
+                // Cek rapat: untuk rapat tertutup wajib masuk ruang rapat/registrasi terlebih dahulu
+                $evtRow = $db->table('events')->select('event_category, meeting_access_type, status, deleted_at')->where('id', $eventId)->get()->getRowArray();
+                $isClosedMeeting = $evtRow
+                    && ($evtRow['event_category'] ?? 'event') === 'rapat'
+                    && ($evtRow['meeting_access_type'] ?? 'open') === 'closed';
+
+                // Cek apakah pengguna termasuk dalam daftar undangan Rapat Kedinasan (hanya untuk rapat terbuka)
+                if (! $isClosedMeeting && $evtRow && empty($evtRow['deleted_at']) && $db->tableExists('meeting_invitations')) {
+                    $invDirect = $db->table('meeting_invitations')
+                        ->where('event_id', $eventId)
+                        ->where('target_type', 'user')
+                        ->where('user_id', $userId)
+                        ->countAllResults() > 0;
+                    if ($invDirect) {
+                        return true;
+                    }
+
+                    $asn = $db->table('asn_profiles')->select('organization_unit_id')->where('user_id', $userId)->get()->getRowArray();
+                    $unitId = (int) ($asn['organization_unit_id'] ?? 0);
+                    if ($unitId > 0) {
+                        $invOpd = $db->table('meeting_invitations')
+                            ->where('event_id', $eventId)
+                            ->where('target_type', 'opd')
+                            ->where('organization_unit_id', $unitId)
+                            ->countAllResults() > 0;
+                        if ($invOpd) {
+                            return true;
+                        }
+                    }
+                }
             }
         }
 

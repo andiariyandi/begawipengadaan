@@ -13,8 +13,12 @@ class EventModel extends Model
     protected $useSoftDeletes = true;
 
     protected $allowedFields = [
-        'title', 'slug', 'type', 'mode', 'status', 'visibility',
-        'summary', 'description', 'cover_file_id',
+        'title', 'slug', 'type', 'event_category', 'organizer_name', 'meeting_access_type',
+        'meeting_code', 'meeting_code_hash', 'meeting_qr_token',
+        'meeting_leader_name', 'meeting_leader_title',
+        'meeting_secretary_name', 'meeting_secretary_title', 'allow_uninvited_access',
+        'mode', 'status', 'visibility',
+        'summary', 'meeting_purpose', 'description', 'cover_file_id',
         'is_featured', 'carousel_enabled', 'carousel_order',
         'start_at', 'end_at', 'location', 'meeting_url',
         'registration_open_at', 'registration_close_at',
@@ -32,10 +36,11 @@ class EventModel extends Model
         ?int $limit = null,
         ?int $offset = null
     ): array {
+        $accessStatusesSql = "'" . implode("', '", \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW) . "'";
         $builder = $this->db->table('events e')
             ->select('e.*, u.username AS creator_name,
                       fa.path AS cover_path, fa.disk AS cover_disk,
-                      (SELECT COUNT(*) FROM event_registrations er WHERE er.event_id = e.id AND er.status IN (\'registered\', \'attended\', \'confirmed\', \'promoted\')) AS registered_count,
+                      (SELECT COUNT(*) FROM event_registrations er WHERE er.event_id = e.id AND er.status IN (' . $accessStatusesSql . ')) AS registered_count,
                       (SELECT COUNT(*) FROM event_registrations er JOIN attendances a ON a.event_registration_id = er.id WHERE er.event_id = e.id AND a.status = \'present\') AS present_count')
             ->join('users u', 'u.id = e.created_by', 'left')
             ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')

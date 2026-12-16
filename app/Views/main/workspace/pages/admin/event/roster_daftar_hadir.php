@@ -7,6 +7,17 @@ $e            = $event ?? [];
 $participants = $participants ?? [];
 $stats        = $stats ?? [];
 $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
+$fmtRosterDate = static function (?string $dt): string {
+    if (empty($dt)) {
+        return '-';
+    }
+    $ts = strtotime((string) $dt);
+    if ($ts === false) {
+        return '-';
+    }
+    $months = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    return date('d', $ts) . ' ' . ($months[(int) date('n', $ts)] ?? date('F', $ts)) . ' ' . date('Y', $ts);
+};
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -69,6 +80,8 @@ $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
             body {
                 background: #ffffff !important;
                 padding: 0 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
             }
             .no-print {
                 display: none !important;
@@ -79,6 +92,16 @@ $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
                 margin: 0 !important;
                 max-width: 100% !important;
                 border-radius: 0 !important;
+            }
+            .table-responsive {
+                overflow: visible !important;
+            }
+            thead {
+                display: table-header-group;
+            }
+            tr {
+                break-inside: avoid;
+                page-break-inside: avoid;
             }
             @page {
                 size: A4 landscape;
@@ -111,7 +134,7 @@ $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
             <div class="text-center flex-grow-1">
                 <h6 class="text-uppercase fw-bold mb-0 text-muted" style="letter-spacing: 1px; font-size: 0.85rem;">Pemerintah Provinsi Lampung</h6>
                 <h4 class="text-uppercase fw-bold mb-0" style="color: #082f5c; letter-spacing: 0.5px;">Sekretariat Daerah</h4>
-                <h5 class="text-uppercase fw-bold mb-1" style="color: #082f5c;">Biro Pengadaan Barang dan Jasa</h5>
+                <h5 class="text-uppercase fw-bold mb-1" style="color: #082f5c;"><?= esc(! empty($e['organizer_name']) ? $e['organizer_name'] : 'Biro Pengadaan Barang dan Jasa') ?></h5>
                 <p class="mb-0 small text-muted" style="font-size: 0.75rem;">
                     Jl. Wolter Monginsidi No. 69, Teluk Betung, Kota Bandar Lampung, Lampung 35215 &middot; Laman: lpse.lampungprov.go.id
                 </p>
@@ -135,13 +158,13 @@ $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
             <div class="col-md-6">
                 <div class="d-flex">
                     <span class="text-muted flex-shrink-0" style="width: 125px;">Tanggal Pelaksanaan</span>
-                    <span>: <?= ! empty($e['start_at']) ? date('d F Y', strtotime($e['start_at'])) : '-' ?></span>
+                    <span>: <?= esc($fmtRosterDate($e['start_at'] ?? null)) ?></span>
                 </div>
             </div>
             <div class="col-md-6">
                 <div class="d-flex">
                     <span class="text-muted flex-shrink-0" style="width: 125px;">Tipe / Moda</span>
-                    <span>: <?= esc(ucfirst((string) ($e['type'] ?? 'Webinar'))) ?> (<?= esc(ucfirst((string) ($e['mode'] ?? 'Online'))) ?>)</span>
+                    <span>: <?= esc(\App\Services\Communication\MeetingService::formatTypeLabel((string) ($e['type'] ?? 'webinar'))) ?> (<?= esc(ucfirst((string) ($e['mode'] ?? 'Online'))) ?>)</span>
                 </div>
             </div>
             <div class="col-md-6">
@@ -198,6 +221,20 @@ $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
                             <td class="text-center"><?= $idx + 1 ?></td>
                             <td>
                                 <strong><?= esc($p['user_name']) ?></strong>
+                                <?php if (($e['event_category'] ?? 'event') === 'rapat'):
+                                    $pInvStat = (string) ($p['invitation_status'] ?? 'general');
+                                    $invTag = match ($pInvStat) {
+                                        'invited_user' => '<span class="badge bg-success-subtle text-success border">Undangan (User)</span>',
+                                        'invited_opd'  => '<span class="badge bg-primary-subtle text-primary border">Undangan (OPD)</span>',
+                                        'uninvited'    => '<span class="badge bg-warning-subtle text-dark border">Non-Undangan</span>',
+                                        default        => '<span class="badge bg-light text-dark border">Peserta Rapat</span>',
+                                    };
+                                ?>
+                                    <div class="mt-1" style="font-size: 0.7rem;"><?= $invTag ?></div>
+                                    <?php if ($pInvStat === 'uninvited' && ! empty($p['participation_reason'])): ?>
+                                        <small class="d-block text-muted fst-italic" style="font-size: 0.68rem;">Alasan: <?= esc($p['participation_reason']) ?></small>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <small class="d-block text-muted" style="font-size: 0.72rem;"><?= esc($p['user_email']) ?></small>
                             </td>
                             <td><?= esc($p['nip'] ?? '-') ?></td>
@@ -230,9 +267,9 @@ $operatorName = $operatorName ?? 'Administrator PBJ Pemprov Lampung';
             </div>
             <div class="col-6 text-end">
                 <p class="mb-1">Bandar Lampung, <?= date('d F Y') ?></p>
-                <p class="fw-bold mb-5 pb-4">Admin / Petugas Verifikator,</p>
-                <strong class="d-block text-decoration-underline text-navy"><?= esc($operatorName) ?></strong>
-                <span class="text-muted small">Biro PBJ Sekretariat Daerah Provinsi Lampung</span>
+                <p class="fw-bold mb-5 pb-4"><?= ($e['event_category'] ?? 'event') === 'rapat' ? 'Pimpinan / Notulis Rapat,' : 'Admin / Petugas Verifikator,' ?></p>
+                <strong class="d-block text-decoration-underline text-navy"><?= esc(($e['event_category'] ?? 'event') === 'rapat' && ! empty($e['meeting_leader_name']) ? $e['meeting_leader_name'] : $operatorName) ?></strong>
+                <span class="text-muted small"><?= esc(! empty($e['organizer_name']) ? $e['organizer_name'] : 'Biro PBJ Sekretariat Daerah Provinsi Lampung') ?></span>
             </div>
         </div>
     </div>

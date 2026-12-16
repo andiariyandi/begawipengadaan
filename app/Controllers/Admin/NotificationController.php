@@ -266,7 +266,7 @@ class NotificationController extends BaseController
             'title'        => 'required|min_length[3]|max_length[255]',
             'body'         => 'required|min_length[3]',
             'type'         => 'required',
-            'target_group' => 'required|in_list[all,asn,provider,academic,public,user,role:trainer,role:operator,role:peserta,role:administrator]',
+            'target_group' => 'required|in_list[all,asn,provider,academic,public,user,role:trainer,role:peserta,role:administrator]',
         ];
 
         if (!$this->validate($rules)) {

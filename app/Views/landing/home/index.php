@@ -1225,11 +1225,23 @@ $bulanIndo = [
                                         <span class="sep">&middot;</span>
                                         <span class="type-text text-truncate"><?= esc($typeLabel) ?></span>
                                     </span>
-                                    <?php if (! empty($evt['certificate_enabled'])): ?>
-                                        <span class="evt-gal-card__cert flex-shrink-0" title="E-Sertifikat Digital Resmi">
-                                            <i class="fas fa-certificate"></i>
-                                        </span>
-                                    <?php endif; ?>
+                                    <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                        <?php if (($evt['event_category'] ?? 'event') === 'rapat'): ?>
+                                            <?php if (($evt['meeting_access_type'] ?? 'open') === 'closed'): ?>
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0" style="font-size:10px;" title="Rapat Tertutup — Butuh Kode Rapat / QR Rapat">
+                                                    <i class="fas fa-lock me-1"></i>Butuh Kode
+                                                </span>
+                                            <?php else: ?>
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0" style="font-size:10px;" title="Rapat Kedinasan Terbuka">
+                                                    <i class="fas fa-handshake me-1"></i>Rapat
+                                                </span>
+                                            <?php endif; ?>
+                                        <?php elseif (! empty($evt['certificate_enabled'])): ?>
+                                            <span class="evt-gal-card__cert" title="E-Sertifikat Digital Resmi">
+                                                <i class="fas fa-certificate"></i>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
 
                                 <h3 class="evt-gal-card__title" title="<?= esc($evt['title']) ?>">

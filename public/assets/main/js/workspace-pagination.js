@@ -40,8 +40,24 @@
                 || (nextSiblingEl && nextSiblingEl.classList && nextSiblingEl.classList.contains('ws-pagination-controls') ? nextSiblingEl : null);
             if (existingControls) existingControls.remove();
 
+            if (!container.dataset.wsFilterBound) {
+                container.dataset.wsFilterBound = 'true';
+                container.addEventListener('ws:refresh-order', function () {
+                    if (container.dataset.wsPaginationInitialized === 'true' && typeof container._wsRenderOrder === 'function') {
+                        container._wsRenderOrder();
+                        return;
+                    }
+                    var allItems = Array.prototype.slice.call(container.querySelectorAll('.ws-paginated-item'));
+                    allItems.forEach(function (it) {
+                        it.style.display = (it.dataset && it.dataset.wsFilterHidden === '1') ? 'none' : '';
+                    });
+                });
+            }
+
             if (totalItems === 0 || (totalItems <= pageSize && container.getAttribute('data-always-paginate') !== 'true')) {
-                items.forEach(function (item) { item.style.display = ''; });
+                items.forEach(function (item) {
+                    item.style.display = (item.dataset && item.dataset.wsFilterHidden === '1') ? 'none' : '';
+                });
                 return;
             }
 
@@ -159,11 +175,11 @@
                 e.preventDefault();
                 renderPage(currentPage + 1);
             });
-            container.addEventListener('ws:refresh-order', function () {
+            container._wsRenderOrder = function () {
                 items = Array.prototype.slice.call(container.querySelectorAll('.ws-paginated-item'));
                 totalItems = items.length;
                 renderPage(1);
-            });
+            };
 
             container.dataset.wsPaginationInitialized = 'true';
             renderPage(1);

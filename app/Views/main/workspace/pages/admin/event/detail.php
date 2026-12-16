@@ -4,37 +4,60 @@
 <?= view('main/workspace/pages/admin/event/_nav', ['activeEventTab' => 'detail', 'event' => $event]) ?>
 
 <?php
-$eventId = (int) $event['id'];
-$preCfg  = $assessmentConfig['pre_test'] ?? [];
-$postCfg = $assessmentConfig['post_test'] ?? [];
-$spCfg   = $assessmentConfig['self_paced'] ?? [];
+$eventId     = (int) $event['id'];
+$isMeeting   = ! empty($isMeeting);
+$isFullAdmin = (new \App\Services\Identity\AuthorizationService())->isFullAdmin();
+$preCfg      = $assessmentConfig['pre_test'] ?? [];
+$postCfg     = $assessmentConfig['post_test'] ?? [];
+$spCfg       = $assessmentConfig['self_paced'] ?? [];
 
-$tabs = [
-    ['key' => 'overview',   'label' => 'Ringkasan',                     'icon' => 'fas fa-info-circle'],
-    ['key' => 'rundown',    'label' => 'Rundown (' . count($rundownItems) . ')', 'icon' => 'fas fa-clock'],
-    ['key' => 'materi',     'label' => 'Materi Tayang (' . count($materials) . ')', 'icon' => 'fas fa-file-powerpoint'],
-    ['key' => 'assessment', 'label' => 'Pre/Post-Test & Self-Paced',    'icon' => 'fas fa-tasks'],
-    ['key' => 'presensi',   'label' => 'Kontrol Presensi',              'icon' => 'fas fa-qrcode'],
-    ['key' => 'peserta',    'label' => 'Peserta & Sertifikat (' . count($registrations) . ')', 'icon' => 'fas fa-users'],
-];
+$tabs = $isMeeting
+    ? [
+        ['key' => 'overview',     'label' => 'Ringkasan & 3 Fase (' . (int) ($meetingChecklist['done_count'] ?? 0) . '/12)', 'icon' => 'fas fa-clipboard-check'],
+        ['key' => 'undangan',     'label' => 'Daftar Undangan (' . count($meetingInvitations ?? []) . ')', 'icon' => 'fas fa-envelope-open-text'],
+        ['key' => 'rundown',      'label' => 'Agenda Acara (' . count($rundownItems) . ')', 'icon' => 'fas fa-clock'],
+        ['key' => 'materi',       'label' => 'Bahan Rapat (' . count($materials) . ')', 'icon' => 'fas fa-folder-open'],
+        ['key' => 'daftar_hadir', 'label' => 'Live & Daftar Hadir (' . (int) ($meetingLiveSummary['total_present'] ?? 0) . ')', 'icon' => 'fas fa-users'],
+        ['key' => 'polling',      'label' => 'Polling (' . count($meetingPolls ?? []) . ')', 'icon' => 'fas fa-poll'],
+        ['key' => 'dokumentasi',  'label' => 'Dokumentasi (' . count($meetingDocs ?? []) . ')', 'icon' => 'fas fa-camera'],
+        ['key' => 'notulen',      'label' => 'Notulen, BA & RTL (' . count($meetingRtlItems ?? []) . ')', 'icon' => 'fas fa-file-signature'],
+    ]
+    : [
+        ['key' => 'overview',   'label' => 'Ringkasan',                     'icon' => 'fas fa-info-circle'],
+        ['key' => 'rundown',    'label' => 'Rundown (' . count($rundownItems) . ')', 'icon' => 'fas fa-clock'],
+        ['key' => 'materi',     'label' => 'Materi Tayang (' . count($materials) . ')', 'icon' => 'fas fa-file-powerpoint'],
+        ['key' => 'assessment', 'label' => 'Pre/Post-Test & Self-Paced',    'icon' => 'fas fa-tasks'],
+        ['key' => 'presensi',   'label' => 'Kontrol Presensi',              'icon' => 'fas fa-qrcode'],
+        ['key' => 'peserta',    'label' => 'Peserta & Sertifikat (' . count($registrations) . ')', 'icon' => 'fas fa-users'],
+    ];
 ?>
 
 <div class="wsh-panel p-3 mb-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
         <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="badge bg-primary-subtle text-primary text-uppercase"><?= esc($event['type'] ?? 'webinar') ?></span>
+                <?php if ($isMeeting): ?>
+                    <span class="badge bg-primary text-white"><i class="fas fa-handshake me-1"></i>Rapat Kedinasan</span>
+                    <span class="badge <?= ($event['meeting_access_type'] ?? 'open') === 'closed' ? 'bg-warning text-dark' : 'bg-success-subtle text-success' ?>">
+                        <?= ($event['meeting_access_type'] ?? 'open') === 'closed' ? 'Tertutup · Kode: ' . esc((string) ($event['meeting_code'] ?? '-')) : 'Terbuka' ?>
+                    </span>
+                <?php endif; ?>
+                <span class="badge bg-primary-subtle text-primary text-uppercase"><?= esc(\App\Services\Communication\MeetingService::formatTypeLabel((string) ($event['type'] ?? 'webinar'))) ?></span>
                 <span class="badge bg-info-subtle text-info text-uppercase"><?= esc($event['mode'] ?? 'online') ?></span>
-                <span class="badge bg-light text-dark border"><?= (int) ($assessmentConfig['jp'] ?? 4) ?> JP</span>
+                <?php if (! $isMeeting): ?>
+                    <span class="badge bg-light text-dark border"><?= (int) ($assessmentConfig['jp'] ?? 4) ?> JP</span>
+                <?php elseif (! empty($event['organizer_name'])): ?>
+                    <span class="badge bg-light text-dark border"><i class="fas fa-building me-1"></i><?= esc($event['organizer_name']) ?></span>
+                <?php endif; ?>
                 <?php if (! empty($event['is_featured'])): ?>
-                    <span class="badge bg-warning text-dark"><i class="fas fa-star"></i> Event Unggulan</span>
+                    <span class="badge bg-warning text-dark"><i class="fas fa-star"></i> Unggulan</span>
                 <?php endif; ?>
             </div>
             <h1 class="h5 fw-bold text-navy mb-0"><?= esc($event['title']) ?></h1>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a href="<?= route_to('workspace.admin.events.edit', $eventId) ?>" class="btn btn-sm btn-outline-primary rounded-3">
-                <i class="fas fa-edit me-1"></i>Ubah Pengaturan Event
+                <i class="fas fa-edit me-1"></i><?= $isMeeting ? 'Ubah Pengaturan Rapat' : 'Ubah Pengaturan Event' ?>
             </a>
             <a href="<?= site_url('event/' . ($event['slug'] ?? '')) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-info rounded-3">
                 <i class="fas fa-external-link-alt me-1"></i>Lihat di Portal
@@ -45,14 +68,18 @@ $tabs = [
         </div>
     </div>
 
-    <nav class="ws-cms-tabbar__scroll" id="wsStudioTabScroll" aria-label="Tab Studio Event">
-        <?php foreach ($tabs as $tb): ?>
-            <a href="<?= route_to('workspace.admin.events.detail', $eventId) . '?tab=' . $tb['key'] ?>"
-               class="btn btn-sm ws-cms-tabbar__item <?= $activeTab === $tb['key'] ? 'btn-primary fw-semibold' : 'btn-light text-dark' ?> rounded-3">
-                <i class="<?= esc($tb['icon'], 'attr') ?> me-1"></i><?= esc($tb['label']) ?>
-            </a>
-        <?php endforeach; ?>
-    </nav>
+    <div class="ws-cms-tabbar">
+        <button type="button" class="btn btn-light border btn-sm ws-cms-tabbar__navbtn d-none d-md-inline-flex" onclick="document.getElementById('wsStudioTabScroll')?.scrollBy({left:-180,behavior:'smooth'})" title="Geser Kiri"><i class="fas fa-chevron-left"></i></button>
+        <nav class="ws-cms-tabbar__scroll" id="wsStudioTabScroll" aria-label="Tab Studio Event">
+            <?php foreach ($tabs as $tb): ?>
+                <a href="<?= route_to('workspace.admin.events.detail', $eventId) . '?tab=' . $tb['key'] ?>"
+                   class="btn btn-sm ws-cms-tabbar__item <?= $activeTab === $tb['key'] ? 'btn-primary fw-semibold' : 'btn-light text-dark' ?> rounded-3">
+                    <i class="<?= esc($tb['icon'], 'attr') ?> me-1"></i><?= esc($tb['label']) ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+        <button type="button" class="btn btn-light border btn-sm ws-cms-tabbar__navbtn d-none d-md-inline-flex" onclick="document.getElementById('wsStudioTabScroll')?.scrollBy({left:180,behavior:'smooth'})" title="Geser Kanan"><i class="fas fa-chevron-right"></i></button>
+    </div>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -66,7 +93,10 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<?php if ($activeTab === 'overview'): ?>
+<?php if ($isMeeting && in_array($activeTab, ['overview', 'undangan', 'daftar_hadir', 'polling', 'dokumentasi', 'notulen'], true)): ?>
+    <?= view('main/workspace/pages/admin/event/_meeting_studio_tabs', get_defined_vars()) ?>
+
+<?php elseif ($activeTab === 'overview'): ?>
     <div class="row g-3">
         <div class="col-lg-8">
             <div class="wsh-panel p-4 h-100">
@@ -87,7 +117,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ['ok' => ! empty($materials), 'label' => 'Materi Tayang (' . count($materials) . ' file)', 'url' => route_to('workspace.admin.events.detail', $eventId) . '?tab=materi'],
                     ['ok' => $hasAttCodeOv, 'label' => 'Kode & QR Presensi',        'url' => route_to('workspace.admin.events.detail', $eventId) . '?tab=presensi'],
                     ['ok' => $hasAnyQuiz,   'label' => 'Pre-Test / Post-Test',      'url' => route_to('workspace.admin.events.detail', $eventId) . '?tab=assessment'],
-                    ['ok' => $hasCertTpl,   'label' => 'Template E-Sertifikat Khusus', 'url' => $hasCertTpl ? route_to('workspace.admin.certificates.templates.edit', (int) $certTemplate['id']) : route_to('workspace.admin.certificates.templates.create') . '?source_type=event&event_id=' . $eventId],
+                    ['ok' => $hasCertTpl,   'label' => 'Template E-Sertifikat Khusus', 'url' => $isFullAdmin ? ($hasCertTpl ? route_to('workspace.admin.certificates.templates.edit', (int) $certTemplate['id']) : route_to('workspace.admin.certificates.templates.create') . '?source_type=event&event_id=' . $eventId) : (route_to('workspace.admin.events.detail', $eventId) . '?tab=peserta')],
                 ];
                 ?>
                 <div class="row g-2 mb-4">
@@ -200,11 +230,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     <?php endif; ?>
                     <?php
                     $pendingCertCnt = max(0, (int) ($regStats['attended'] ?? 0) - (int) ($regStats['certified'] ?? 0));
-                    if (! empty($event['certificate_enabled']) && $pendingCertCnt > 0):
+                    if (! empty($event['certificate_enabled']) && $pendingCertCnt > 0 && $isFullAdmin):
                     ?>
                         <a href="<?= route_to('workspace.admin.certificates.batch') ?>?tab=event&amp;event_id=<?= $eventId ?>" class="btn btn-xs btn-warning text-dark w-100 rounded-2 mt-2 py-1 fw-semibold">
                             <i class="fas fa-award me-1"></i>Terbitkan <?= $pendingCertCnt ?> E-Sertifikat Siap Terbit &rarr;
                         </a>
+                    <?php elseif (! empty($event['certificate_enabled']) && $pendingCertCnt > 0): ?>
+                        <div class="alert alert-warning py-1 px-2 mt-2 mb-0 small fw-semibold">
+                            <i class="fas fa-award me-1"></i><?= $pendingCertCnt ?> peserta hadir menunggu penerbitan oleh Admin Sertifikat.
+                        </div>
                     <?php endif; ?>
                 </div>
                 <div class="p-3 rounded-3 bg-light border small">
@@ -218,14 +252,22 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>
                     <?php if (! empty($certTemplate['id'])): ?>
                         <div class="text-muted mb-2 text-truncate"><?= esc($certTemplate['name'] ?? 'Template Event') ?></div>
-                        <a href="<?= route_to('workspace.admin.certificates.templates.edit', (int) $certTemplate['id']) ?>" class="btn btn-xs btn-outline-primary rounded-2 w-100 py-1 fw-semibold">
-                            <i class="fas fa-paint-brush me-1"></i>Desain Template Khusus
-                        </a>
+                        <?php if ($isFullAdmin): ?>
+                            <a href="<?= route_to('workspace.admin.certificates.templates.edit', (int) $certTemplate['id']) ?>" class="btn btn-xs btn-outline-primary rounded-2 w-100 py-1 fw-semibold">
+                                <i class="fas fa-paint-brush me-1"></i>Desain Template Khusus
+                            </a>
+                        <?php else: ?>
+                            <span class="text-muted" style="font-size:11px;">Pengaturan template dikelola Administrator Sertifikat.</span>
+                        <?php endif; ?>
                     <?php else: ?>
                         <div class="text-muted mb-2">Menggunakan template default sistem saat terbit batch.</div>
-                        <a href="<?= route_to('workspace.admin.certificates.templates.create') ?>?source_type=event&amp;event_id=<?= $eventId ?>" class="btn btn-xs btn-outline-primary rounded-2 w-100 py-1 fw-semibold">
-                            <i class="fas fa-plus me-1"></i>Buat Template Khusus Event Ini
-                        </a>
+                        <?php if ($isFullAdmin): ?>
+                            <a href="<?= route_to('workspace.admin.certificates.templates.create') ?>?source_type=event&amp;event_id=<?= $eventId ?>" class="btn btn-xs btn-outline-primary rounded-2 w-100 py-1 fw-semibold">
+                                <i class="fas fa-plus me-1"></i>Buat Template Khusus Event Ini
+                            </a>
+                        <?php else: ?>
+                            <span class="text-muted" style="font-size:11px;">Pembuatan template khusus dikelola Administrator Sertifikat.</span>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
@@ -250,6 +292,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 <p class="small text-muted mb-0">Template awal: <strong>15 menit sebelum mulai</strong> (registrasi &amp; persiapan), sesi inti agenda di tengah, &amp; <strong>15 menit terakhir</strong> (penutup &amp; presensi). Urutan &amp; waktu dapat diubah bebas.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
+                <?php if ($isMeeting): ?>
+                    <a href="<?= route_to('workspace.admin.events.meeting.print', $eventId, 'agenda') ?>" target="_blank" class="btn btn-sm btn-outline-secondary rounded-3">
+                        <i class="fas fa-print me-1"></i>Cetak Agenda Rapat
+                    </a>
+                <?php endif; ?>
                 <button type="button" class="btn btn-sm btn-outline-success rounded-3" onclick="wsApplyStudioRundownTemplate()">
                     <i class="fas fa-magic me-1"></i>Template 15m Awal &amp; Akhir
                 </button>
@@ -257,6 +304,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     <i class="fas fa-plus me-1"></i>Tambah Sesi Acara
                 </button>
             </div>
+        </div>
+
+        <div id="wsStudioRundownSummaryBar" class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 mb-2 rounded-3 bg-light border small d-none">
+            <span id="wsStudioRundownDurTotal" class="fw-semibold text-navy"></span>
+            <span id="wsStudioRundownOverlapWarn" class="text-danger fw-semibold d-none">
+                <i class="fas fa-exclamation-triangle me-1"></i>Perhatian: Terdapat jam sesi yang tumpang tindih atau jam selesai lebih awal dari jam mulai!
+            </span>
         </div>
 
         <div id="wsStudioRundownList" class="d-flex flex-column gap-2 mb-3"></div>
@@ -280,17 +334,51 @@ document.addEventListener('DOMContentLoaded', function () {
             var hid = document.getElementById('wsStudioRundownInput');
             if (!hid) return;
             var arr = [];
+            var totalMins = 0;
+            var hasConflict = false;
+            var prevEndMin = null;
+            var toMin = function (hm) {
+                var m = String(hm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+                if (!m) return null;
+                var h = parseInt(m[1], 10), mn = parseInt(m[2], 10);
+                return (h >= 0 && h <= 23 && mn >= 0 && mn <= 59) ? (h * 60 + mn) : null;
+            };
             document.querySelectorAll('#wsStudioRundownList .ws-srd-row').forEach(function (r) {
                 var t = (r.querySelector('.rd-t')?.value || '').trim();
+                var sStr = (r.querySelector('.rd-s')?.value || '').trim();
+                var eStr = (r.querySelector('.rd-e')?.value || '').trim();
+                var sMin = toMin(sStr);
+                var eMin = toMin(eStr);
+                var rowBad = false;
+                if (sMin !== null && eMin !== null) {
+                    if (eMin < sMin) rowBad = true;
+                    else totalMins += (eMin - sMin);
+                }
+                if (prevEndMin !== null && sMin !== null && sMin < prevEndMin) {
+                    rowBad = true;
+                }
+                if (rowBad) hasConflict = true;
+                r.classList.toggle('border-danger', rowBad);
+                if (eMin !== null) prevEndMin = eMin;
                 if (!t) return;
                 arr.push({
-                    start_time: (r.querySelector('.rd-s')?.value || '').trim(),
-                    end_time: (r.querySelector('.rd-e')?.value || '').trim(),
+                    start_time: sStr,
+                    end_time: eStr,
                     title: t,
                     speaker: (r.querySelector('.rd-sp')?.value || '').trim(),
                     description: (r.querySelector('.rd-d')?.value || '').trim()
                 });
             });
+            var sumBar = document.getElementById('wsStudioRundownSummaryBar');
+            var durEl = document.getElementById('wsStudioRundownDurTotal');
+            var warnEl = document.getElementById('wsStudioRundownOverlapWarn');
+            if (sumBar && durEl) {
+                sumBar.classList.toggle('d-none', arr.length === 0 && totalMins === 0 && !hasConflict);
+                var hrs = Math.floor(totalMins / 60), remM = totalMins % 60;
+                var durTxt = totalMins > 0 ? ((hrs > 0 ? hrs + ' jam ' : '') + (remM > 0 ? remM + ' mnt' : '')) : '0 mnt';
+                durEl.innerHTML = '<i class="far fa-clock text-primary me-1"></i>Total Sesi Aktif: <strong>' + arr.length + ' sesi</strong> &middot; Estimasi Durasi: <strong>' + durTxt.trim() + '</strong>';
+            }
+            if (warnEl) warnEl.classList.toggle('d-none', !hasConflict);
             hid.value = JSON.stringify(arr);
         }
 
@@ -317,17 +405,17 @@ document.addEventListener('DOMContentLoaded', function () {
             var row = document.createElement('div');
             row.className = 'row g-2 align-items-center ws-srd-row p-2 bg-light rounded-3 border';
             row.innerHTML =
-                '<div class="col-md-2"><input type="text" class="form-control form-control-sm rd-s font-monospace" maxlength="5" placeholder="09:45" value="' + (it.start_time || '').replace(/"/g, '&quot;') + '"></div>' +
-                '<div class="col-md-2"><div class="d-flex align-items-center gap-1"><input type="text" class="form-control form-control-sm rd-e font-monospace" maxlength="5" placeholder="10:00" value="' + (it.end_time || '').replace(/"/g, '&quot;') + '"><span class="badge bg-info-subtle text-info d-none rd-dur-badge text-nowrap" style="font-size:10px;"></span></div></div>' +
-                '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-t" placeholder="Judul Sesi / Paparan (kosong = diabaikan)" value="' + (it.title || '').replace(/"/g, '&quot;') + '"></div>' +
-                '<div class="col-md-3"><input type="text" class="form-control form-control-sm rd-sp" placeholder="Narasumber / Moderator" value="' + (it.speaker || '').replace(/"/g, '&quot;') + '"></div>' +
-                '<div class="col-md-2 text-end text-nowrap">' +
+                '<div class="col-6 col-md-2"><input type="text" inputmode="numeric" class="form-control form-control-sm rd-s font-monospace ws-ev-touch-input" maxlength="5" placeholder="09:45" value="' + (it.start_time || '').replace(/"/g, '&quot;') + '"></div>' +
+                '<div class="col-6 col-md-2"><div class="d-flex align-items-center gap-1"><input type="text" inputmode="numeric" class="form-control form-control-sm rd-e font-monospace ws-ev-touch-input" maxlength="5" placeholder="10:00" value="' + (it.end_time || '').replace(/"/g, '&quot;') + '"><span class="badge bg-info-subtle text-info d-none rd-dur-badge text-nowrap" style="font-size:10px;"></span></div></div>' +
+                '<div class="col-12 col-md-3"><input type="text" class="form-control form-control-sm rd-t ws-ev-touch-input" placeholder="Judul Sesi / Paparan (kosong = diabaikan)" value="' + (it.title || '').replace(/"/g, '&quot;') + '"></div>' +
+                '<div class="col-12 col-md-3"><input type="text" class="form-control form-control-sm rd-sp ws-ev-touch-input" placeholder="Narasumber / Moderator" value="' + (it.speaker || '').replace(/"/g, '&quot;') + '"></div>' +
+                '<div class="col-12 col-md-2 text-end text-nowrap">' +
                 '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-srd-up" title="Geser Naik"><i class="fas fa-arrow-up"></i></button> ' +
                 '  <button type="button" class="btn btn-xs btn-outline-secondary rounded-2 ws-srd-dn" title="Geser Turun"><i class="fas fa-arrow-down"></i></button> ' +
                 '  <button type="button" class="btn btn-xs btn-outline-primary rounded-2 ws-srd-ins" title="Sisipkan di Bawah"><i class="fas fa-plus"></i></button> ' +
                 '  <button type="button" class="btn btn-xs btn-outline-danger rounded-2 ws-srd-del" title="Hapus"><i class="fas fa-times"></i></button>' +
                 '</div>' +
-                '<div class="col-12"><input type="text" class="form-control form-control-sm rd-d" placeholder="Deskripsi singkat sesi..." value="' + (it.description || '').replace(/"/g, '&quot;') + '"></div>';
+                '<div class="col-12"><input type="text" class="form-control form-control-sm rd-d ws-ev-touch-input" placeholder="Deskripsi singkat sesi..." value="' + (it.description || '').replace(/"/g, '&quot;') + '"></div>';
             row.querySelector('.ws-srd-del')?.addEventListener('click', function () { row.remove(); syncStudioRundownHidden(); });
             row.querySelector('.ws-srd-up')?.addEventListener('click', function () {
                 if (row.previousElementSibling) { box.insertBefore(row, row.previousElementSibling); syncStudioRundownHidden(); }
@@ -398,16 +486,30 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Kategori</label>
-                    <select name="category" class="form-select form-select-sm">
-                        <option value="materi_tayang">Materi Tayang (Slide)</option>
-                        <option value="modul_bimtek">Modul / Handout</option>
-                        <option value="regulasi_pendukung">Regulasi Pendukung</option>
-                        <option value="virtual_background">Virtual Background (Zoom / Meet)</option>
+                    <select name="category" id="wsMatUploadCategory" class="form-select form-select-sm">
+                        <?php if ($isMeeting): ?>
+                            <option value="surat_undangan">Surat Undangan Rapat</option>
+                            <option value="agenda_susunan">Agenda / Susunan Acara</option>
+                            <option value="materi_paparan">Materi / Bahan Paparan</option>
+                            <option value="dokumen_pendukung">Dokumen Pendukung / Draf</option>
+                            <option value="virtual_background">Virtual Background (Zoom / Meet)</option>
+                        <?php else: ?>
+                            <option value="materi_tayang">Materi Tayang (Slide)</option>
+                            <option value="modul_bimtek">Modul / Handout</option>
+                            <option value="regulasi_pendukung">Regulasi Pendukung</option>
+                            <option value="virtual_background">Virtual Background (Zoom / Meet)</option>
+                        <?php endif; ?>
                     </select>
+                    <div id="wsMatVbgHint" class="small text-info mt-1 d-none">
+                        <i class="fas fa-image me-1"></i>Rekomendasi Virtual Background: rasio <strong>16:9 (1920&times;1080 px)</strong> format JPG/PNG/WEBP.
+                    </div>
                 </div>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">File Bahan Agenda (PDF, PPTX, DOCX, XLSX, atau Gambar PNG/JPG/WEBP) <span class="text-danger">*</span></label>
-                    <input type="file" name="material_file" class="form-control form-control-sm" required accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
+                    <input type="file" name="material_file" id="wsMatUploadFileInp" class="form-control form-control-sm" required accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
+                    <div id="wsMatImgPreviewWrap" class="mt-2 d-none">
+                        <img id="wsMatImgPreview" src="" alt="Pratinjau Gambar" class="img-fluid rounded-2 border" style="max-height: 120px; object-fit: cover;">
+                    </div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Catatan Singkat</label>
@@ -436,6 +538,10 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <tr><td colspan="4" class="text-center text-muted py-4">Belum ada bahan materi diunggah.</td></tr>
                             <?php else:
                                 $catMetaMap = [
+                                    'surat_undangan'     => ['label' => 'Surat Undangan Rapat', 'cls' => 'bg-danger-subtle text-danger'],
+                                    'agenda_susunan'     => ['label' => 'Agenda / Susunan', 'cls' => 'bg-info-subtle text-info-emphasis'],
+                                    'materi_paparan'     => ['label' => 'Materi / Paparan', 'cls' => 'bg-primary-subtle text-primary'],
+                                    'dokumen_pendukung'  => ['label' => 'Dokumen Pendukung', 'cls' => 'bg-warning-subtle text-warning-emphasis'],
                                     'materi_tayang'      => ['label' => 'Materi Tayang', 'cls' => 'bg-primary-subtle text-primary'],
                                     'modul_bimtek'       => ['label' => 'Modul / Handout', 'cls' => 'bg-success-subtle text-success'],
                                     'regulasi_pendukung' => ['label' => 'Regulasi', 'cls' => 'bg-warning-subtle text-warning-emphasis'],
@@ -503,7 +609,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 
     <div class="modal fade" id="wsEditMaterialModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content rounded-4 border-0 shadow">
                 <form id="wsEditMaterialForm" action="" method="post">
                     <?= csrf_field() ?>
@@ -523,10 +629,18 @@ document.addEventListener('DOMContentLoaded', function () {
                         <div class="mb-2">
                             <label class="form-label small fw-semibold">Kategori</label>
                             <select name="category" id="wsEditMatCategory" class="form-select form-select-sm">
-                                <option value="materi_tayang">Materi Tayang (Slide)</option>
-                                <option value="modul_bimtek">Modul / Handout</option>
-                                <option value="regulasi_pendukung">Regulasi Pendukung</option>
-                                <option value="virtual_background">Virtual Background (Zoom / Meet)</option>
+                                <?php if (! empty($isMeeting)): ?>
+                                    <option value="surat_undangan">Surat Undangan Rapat</option>
+                                    <option value="agenda_susunan">Agenda / Susunan Acara</option>
+                                    <option value="materi_paparan">Materi / Bahan Paparan</option>
+                                    <option value="dokumen_pendukung">Dokumen Pendukung / Draf</option>
+                                    <option value="virtual_background">Virtual Background (Zoom / Meet)</option>
+                                <?php else: ?>
+                                    <option value="materi_tayang">Materi Tayang (Slide)</option>
+                                    <option value="modul_bimtek">Modul / Handout</option>
+                                    <option value="regulasi_pendukung">Regulasi Pendukung</option>
+                                    <option value="virtual_background">Virtual Background (Zoom / Meet)</option>
+                                <?php endif; ?>
                             </select>
                         </div>
                         <div>
@@ -557,6 +671,34 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
             });
         });
+        var upCat = document.getElementById('wsMatUploadCategory');
+        var upHint = document.getElementById('wsMatVbgHint');
+        var upFile = document.getElementById('wsMatUploadFileInp');
+        var upPrevWrap = document.getElementById('wsMatImgPreviewWrap');
+        var upPrevImg = document.getElementById('wsMatImgPreview');
+        if (upCat && upHint) {
+            var syncVbgHint = function () { upHint.classList.toggle('d-none', upCat.value !== 'virtual_background'); };
+            upCat.addEventListener('change', syncVbgHint);
+            syncVbgHint();
+        }
+        if (upFile && upPrevWrap && upPrevImg) {
+            upFile.addEventListener('change', function (ev) {
+                var f = ev.target.files && ev.target.files[0];
+                if (!f || !/^image\//i.test(f.type || '')) {
+                    upPrevWrap.classList.add('d-none');
+                    upPrevImg.src = '';
+                    return;
+                }
+                var r = new FileReader();
+                r.onload = function (e) {
+                    if (e.target && e.target.result) {
+                        upPrevImg.src = e.target.result;
+                        upPrevWrap.classList.remove('d-none');
+                    }
+                };
+                r.readAsDataURL(f);
+            });
+        }
     });
     </script>
 
@@ -1072,9 +1214,11 @@ document.addEventListener('DOMContentLoaded', function () {
             <a href="<?= route_to('workspace.admin.events.roster.print', $eventId) ?>" target="_blank" class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold">
                 <i class="fas fa-print me-1"></i>Cetak Daftar Hadir
             </a>
-            <a href="<?= route_to('workspace.admin.certificates.batch') ?>?tab=event&amp;event_id=<?= $eventId ?>" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold">
-                <i class="fas fa-layer-group me-1"></i>Terbitkan via Kelola Sertifikat (Progress)
-            </a>
+            <?php if ($isFullAdmin): ?>
+                <a href="<?= route_to('workspace.admin.certificates.batch') ?>?tab=event&amp;event_id=<?= $eventId ?>" class="btn btn-sm btn-success rounded-3 px-3 fw-semibold">
+                    <i class="fas fa-layer-group me-1"></i>Terbitkan via Kelola Sertifikat (Progress)
+                </a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -1085,7 +1229,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <strong><?= (int) ($regStats['confirmed'] ?? 0) ?></strong> Terdaftar &middot;
                 <strong><?= (int) ($regStats['waitlist'] ?? 0) ?></strong> Waitlist
             </div>
-            <form id="wsBulkAttForm" action="<?= route_to('workspace.admin.events.peserta.bulk-attendance', $eventId) ?>" method="post" class="d-inline-flex flex-wrap align-items-center gap-2 d-none ws-mob-sticky-bar">
+            <form id="wsBulkAttForm" action="<?= route_to('workspace.admin.events.peserta.bulk-attendance', $eventId) ?>" method="post" class="d-inline-flex flex-wrap align-items-center gap-2 d-none ws-mob-sticky-bar ws-ev-bulk-dock">
                 <?= csrf_field() ?>
                 <div id="wsBulkAttInputs"></div>
                 <select name="bulk_attendance_status" class="form-select form-select-sm ws-ev-touch-input" style="width: auto; min-width: 120px;">
@@ -1211,8 +1355,11 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
     </div>
 
+<?php endif; ?>
+
+<?php if ($activeTab === 'peserta' || ($isMeeting && $activeTab === 'daftar_hadir')): ?>
     <div class="modal fade" id="wsAddParticipantModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content rounded-4 border-0 shadow">
                 <form action="<?= route_to('workspace.admin.events.peserta.add', $eventId) ?>" method="post">
                     <?= csrf_field() ?>
@@ -1267,7 +1414,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 userSearchTimer = setTimeout(function () {
                     if (uHint) uHint.textContent = 'Mencari pengguna "' + q + '"...';
                     fetch(searchUsersUrl + '?q=' + encodeURIComponent(q), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .then(function (r) { return r.json(); })
+                        .then(function (r) {
+                            if (!r.ok) throw new Error('HTTP ' + r.status);
+                            return r.json();
+                        })
                         .then(function (res) {
                             var list = (res && Array.isArray(res.users)) ? res.users : [];
                             uSel.innerHTML = '';

@@ -12,7 +12,9 @@ class EventRegistrationModel extends Model
     protected $useTimestamps = true;
 
     protected $allowedFields = [
-        'event_id', 'user_id', 'status',
+        'event_id', 'user_id', 'status', 'invitation_status', 'manual_order',
+        'representation_type', 'attendance_institution', 'attendance_position',
+        'participation_reason', 'participant_note', 'access_method',
         'registered_at', 'cancelled_at', 'promoted_at', 'status_reason',
     ];
 
@@ -31,7 +33,7 @@ class EventRegistrationModel extends Model
                 'promoted'  => $builder->where('er.status', 'registered')->where('er.promoted_at IS NOT NULL', null, false),
                 'attended'  => $builder->groupStart()->where('er.status', 'attended')->orWhere('a.status', 'present')->groupEnd(),
                 'no_show', 'rejected' => $builder->groupStart()->whereIn('er.status', ['rejected', 'no_show'])->orWhere('a.status', 'absent')->groupEnd(),
-                'confirmed', 'registered' => $builder->whereIn('er.status', ['registered', 'confirmed']),
+                'confirmed', 'registered' => $builder->whereIn('er.status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW),
                 default     => $builder->where('er.status', $st),
             };
         }

@@ -81,14 +81,16 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
         ? site_url('file/' . (int) $ev['cover_file_id'])
         : (! empty($ev['cover_path']) ? (str_starts_with((string) $ev['cover_path'], 'http') ? $ev['cover_path'] : base_url($ev['cover_path'])) : null));
 
-    $typeRaw    = strtolower((string) ($ev['type'] ?? 'webinar'));
-    $searchBlob = strtolower(($ev['title'] ?? '') . ' ' . $typeRaw . ' ' . ($ev['location'] ?? ''));
-    $latestTs   = $fmtEventLatestTs($ev);
+    $typeRaw     = strtolower((string) ($ev['type'] ?? 'webinar'));
+    $isRapatCard = (($ev['event_category'] ?? 'event') === 'rapat');
+    $searchBlob  = strtolower(($ev['title'] ?? '') . ' ' . $typeRaw . ' ' . ($ev['location'] ?? ''));
+    $latestTs    = $fmtEventLatestTs($ev);
 
     ob_start();
     ?>
     <article class="wsp-class-card ws-paginated-item ws-event-card-item"
              data-title="<?= esc($searchBlob) ?>"
+             data-category="<?= $isRapatCard ? 'rapat' : 'event' ?>"
              data-mode="<?= esc($modeRaw) ?>"
              data-type="<?= esc($typeRaw) ?>"
              data-latest="<?= $latestTs ?>"
@@ -109,7 +111,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                     <?= esc($modeLabel) ?>
                 </span>
             </div>
-            <span class="wsp-class-card__code"><?= esc(strtoupper($ev['type'] ?? 'EVENT')) ?></span>
+            <span class="wsp-class-card__code"><?= esc(($ev['event_category'] ?? 'event') === 'rapat' ? 'RAPAT' : strtoupper($ev['type'] ?? 'EVENT')) ?></span>
             <?php if (! empty($ev['has_attended'])): ?>
                 <span class="wsp-card-pct-pill text-success-emphasis" style="background: rgba(220, 252, 231, 0.94); color: #15803d !important;">Hadir</span>
             <?php elseif ($isApproved && ! empty($ev['is_presensi_active'])): ?>
@@ -159,7 +161,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 <?php else: ?>
                     <a href="<?= $detailUrl ?>" class="btn <?= $isApproved && ! $isEventCancelled ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm flex-grow-1">
                         <iconify-icon icon="<?= $isApproved && ! $isEventCancelled ? 'solar:login-3-bold-duotone' : 'solar:clock-circle-linear' ?>"></iconify-icon>
-                        <span><?= $isEventCancelled ? 'Lihat Info' : ($isApproved ? 'Masuk Event' : 'Cek Status') ?></span>
+                        <span><?= $isEventCancelled ? 'Lihat Info' : ($isApproved ? ($isRapatCard ? 'Masuk Rapat' : 'Masuk Event') : 'Cek Status') ?></span>
                     </a>
                 <?php endif; ?>
                 <?php if (! $isFinished && ! $isEventCancelled && ! empty($ev['slug'])): ?>
@@ -167,7 +169,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                         <iconify-icon icon="solar:calendar-add-bold-duotone"></iconify-icon>
                     </a>
                 <?php endif; ?>
-                <a href="<?= $detailUrl ?>" class="btn btn-outline-secondary btn-sm" title="Detail Event">
+                <a href="<?= $detailUrl ?>" class="btn btn-outline-secondary btn-sm" title="<?= $isRapatCard ? 'Detail Rapat' : 'Detail Event' ?>">
                     <iconify-icon icon="solar:info-circle-linear"></iconify-icon>
                 </a>
             </div>
@@ -205,8 +207,8 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                     <iconify-icon icon="solar:qr-code-bold-duotone"></iconify-icon>
                 </span>
                 <div class="min-w-0">
-                    <h2 class="wsp-checkin-box__title">Presensi Cepat Kehadiran</h2>
-                    <p class="wsp-checkin-box__desc">Masukkan kode presensi yang dibagikan panitia untuk konfirmasi kehadiran.</p>
+                    <h2 class="wsp-checkin-box__title">Presensi Cepat / Masuk Rapat</h2>
+                    <p class="wsp-checkin-box__desc">Masukkan kode presensi event (BGW-EVT-...) atau Kode Rapat Tertutup (RPT-...) dari penyelenggara.</p>
                 </div>
             </div>
 
@@ -217,7 +219,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                     <input type="text"
                            name="attendance_code"
                            class="wsp-checkin-input"
-                           placeholder="Kode presensi (mis. BGW-EVT-...)"
+                           placeholder="Kode presensi (BGW-EVT-...) / Kode Rapat (RPT-...)"
                            required
                            autocomplete="off"
                            aria-label="Kode presensi">
@@ -261,6 +263,38 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
             </button>
         </div>
     </div>
+
+    <?php if (! empty($invitedPendingMeetings)): ?>
+        <div class="wsh-panel p-3 mb-3 border border-primary-subtle bg-primary-subtle bg-opacity-10">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h6 fw-bold text-navy mb-0">
+                    <i class="fas fa-envelope-open-text text-primary me-2"></i>Undangan Rapat Kedinasan Anda (<?= count($invitedPendingMeetings) ?>)
+                </h2>
+                <span class="badge bg-primary text-white rounded-pill">Identitas Terdaftar (User / OPD)</span>
+            </div>
+            <div class="row g-2">
+                <?php foreach ($invitedPendingMeetings as $invMtg):
+                    $isClosedInv = ($invMtg['meeting_access_type'] ?? 'open') === 'closed';
+                ?>
+                    <div class="col-md-6">
+                        <div class="p-2 px-3 rounded-3 bg-white border d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <div class="fw-bold small text-navy text-truncate"><?= esc($invMtg['title']) ?></div>
+                                <div class="text-muted" style="font-size: 11px;">
+                                    <?= ! empty($invMtg['start_at']) ? date('d M Y H:i', strtotime((string) $invMtg['start_at'])) . ' WIB' : '-' ?>
+                                    &middot; <?= ($invMtg['invited_via'] ?? '') === 'opd' ? 'Undangan OPD' : 'Undangan Individu' ?>
+                                    <?php if ($isClosedInv): ?> &middot; <span class="text-warning-emphasis fw-semibold"><i class="fas fa-lock"></i> Tertutup</span><?php endif; ?>
+                                </div>
+                            </div>
+                            <a href="<?= site_url('event/' . $invMtg['slug']) ?>" class="btn btn-primary btn-xs rounded-pill px-3 fw-semibold flex-shrink-0">
+                                <?= $isClosedInv ? 'Masukkan Kode Rapat' : 'Masuk Rapat' ?>
+                            </a>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <?php if ($openAttendanceEvents !== []): ?>
         <div class="alert alert-success border border-success-subtle rounded-4 shadow-xs d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3">
@@ -323,8 +357,13 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
         <div class="wsp-unified-bar__filters" id="wsEventFilterGroup">
             <div class="wsp-search-wrap">
                 <iconify-icon icon="solar:magnifer-linear"></iconify-icon>
-                <input type="text" id="wsEventSearchInput" class="form-control" placeholder="Cari judul atau lokasi event...">
+                <input type="text" id="wsEventSearchInput" class="form-control" placeholder="Cari judul atau lokasi event/rapat...">
             </div>
+            <select id="wsEventCategorySelect" class="form-select wsp-sort-select" aria-label="Filter kategori">
+                <option value="all" selected>Semua Kategori</option>
+                <option value="event">Event Umum</option>
+                <option value="rapat">Rapat Kedinasan</option>
+            </select>
             <select id="wsEventTypeSelect" class="form-select wsp-sort-select" aria-label="Filter tipe event">
                 <option value="all" selected>Semua Tipe</option>
                 <option value="webinar">Webinar</option>
@@ -334,6 +373,12 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                 <option value="seminar">Seminar</option>
                 <option value="pelatihan">Pelatihan</option>
                 <option value="rakor">Rapat Koordinasi</option>
+                <option value="rapat_koordinasi">Rapat Koordinasi (Kedinasan)</option>
+                <option value="rapat_internal">Rapat Internal</option>
+                <option value="rapat_pimpinan">Rapat Pimpinan</option>
+                <option value="rapat_evaluasi">Rapat Evaluasi</option>
+                <option value="rapat_pembahasan">Rapat Pembahasan</option>
+                <option value="rapat_kedinasan">Rapat Kedinasan Lainnya</option>
                 <option value="klinik">Klinik Pengadaan</option>
             </select>
             <select id="wsEventModeSelect" class="form-select wsp-sort-select" aria-label="Filter mode event">
@@ -430,7 +475,11 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                     </a>
                 </div>
 
-                <?php if ($openAttendanceEvents !== []): ?>
+                <div class="alert alert-light border small text-muted mb-3">
+                    <i class="fas fa-info-circle text-primary me-1"></i>Daftar undangan rapat aktif Anda ditampilkan pada panel <strong>Undangan Rapat Kedinasan</strong> di bagian atas halaman ini.
+                </div>
+
+    <?php if ($openAttendanceEvents !== []): ?>
                     <div class="mb-3 p-3 rounded-3 bg-success-subtle border border-success-subtle">
                         <div class="small fw-bold text-success-emphasis mb-2">
                             <i class="fas fa-door-open me-1"></i>Presensi Sedang Dibuka (Belum Check-In)
@@ -514,6 +563,7 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
                         <?php $latestTs = $fmtEventLatestTs($cev); ?>
                         <article class="wsp-class-card ws-paginated-item ws-event-card-item"
                                  data-title="<?= esc(strtolower(($cev['title'] ?? '') . ' ' . ($cev['certificate_number'] ?? ''))) ?>"
+                                 data-category="<?= esc(strtolower($cev['event_category'] ?? 'event')) ?>"
                                  data-mode="<?= esc(strtolower($cev['mode'] ?? 'online')) ?>"
                                  data-type="<?= esc(strtolower($cev['type'] ?? 'webinar')) ?>"
                                  data-latest="<?= $latestTs ?>"
@@ -559,12 +609,14 @@ $renderEventCard = static function (array $ev, string $context = 'all') use ($fm
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const searchInput = document.getElementById('wsEventSearchInput');
+    const categorySelect = document.getElementById('wsEventCategorySelect');
     const typeSelect = document.getElementById('wsEventTypeSelect');
     const modeSelect = document.getElementById('wsEventModeSelect');
     const sortSelect = document.getElementById('wsEventSortSelect');
     const resetBtn = document.getElementById('wsEventResetBtn');
     const tabContent = document.getElementById('eventTabContent');
 
+    let currentCategory = 'all';
     let currentType = 'all';
     let currentMode = 'all';
     let currentSearch = '';
@@ -584,7 +636,7 @@ document.addEventListener('DOMContentLoaded', function () {
         syncFilterToolbarVisibility(activePane.id || '');
         if (activePane.id === 'tab-presensi-ev') return;
 
-        const isFiltering = (currentSearch !== '' || currentMode !== 'all' || currentType !== 'all');
+        const isFiltering = (currentSearch !== '' || currentCategory !== 'all' || currentMode !== 'all' || currentType !== 'all');
         if (resetBtn) {
             resetBtn.classList.toggle('d-none', !isFiltering);
         }
@@ -595,13 +647,15 @@ document.addEventListener('DOMContentLoaded', function () {
         let visibleCount = 0;
         items.forEach(item => {
             const title = (item.getAttribute('data-title') || '').toLowerCase();
+            const cat = (item.getAttribute('data-category') || 'event').toLowerCase();
             const mode = (item.getAttribute('data-mode') || 'online').toLowerCase();
             const type = (item.getAttribute('data-type') || 'webinar').toLowerCase();
             const matchSearch = currentSearch === '' || title.includes(currentSearch);
+            const matchCategory = currentCategory === 'all' || cat === currentCategory;
             const matchType = currentType === 'all' || type === currentType;
             const matchMode = currentMode === 'all' || mode === currentMode || (currentMode === 'offline' && mode === 'tatap_muka');
 
-            if (matchSearch && matchType && matchMode) {
+            if (matchSearch && matchCategory && matchType && matchMode) {
                 delete item.dataset.wsFilterHidden;
                 visibleCount++;
             } else {
@@ -672,6 +726,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    if (categorySelect) {
+        categorySelect.addEventListener('change', function () {
+            currentCategory = this.value || 'all';
+            filterEvents();
+        });
+    }
+
     if (typeSelect) {
         typeSelect.addEventListener('change', function () {
             currentType = this.value || 'all';
@@ -717,9 +778,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (resetBtn) {
         resetBtn.addEventListener('click', function () {
             currentSearch = '';
+            currentCategory = 'all';
             currentType = 'all';
             currentMode = 'all';
             if (searchInput) searchInput.value = '';
+            if (categorySelect) categorySelect.value = 'all';
             if (typeSelect) typeSelect.value = 'all';
             if (modeSelect) modeSelect.value = 'all';
             filterEvents();

@@ -72,6 +72,8 @@ $routes->group('', ['namespace' => 'App\Controllers\Landing'], static function (
         $routes->get('/', 'EventPublicController::index', ['as' => 'public.events.index']);
         $routes->get('agenda', 'EventPublicController::agenda', ['as' => 'public.events.agenda']);
         $routes->get('kalender', 'EventPublicController::calendar', ['as' => 'public.events.calendar']);
+        $routes->get('(:segment)/masuk', 'EventPublicController::enterMeeting/$1', ['as' => 'public.events.enter']);
+        $routes->post('(:segment)/masuk', 'EventPublicController::submitMeetingEntry/$1', ['as' => 'public.events.enter.submit']);
         $routes->get('(:segment)/presensi', 'EventPublicController::checkinByQr/$1', ['as' => 'public.events.checkin-qr']);
         $routes->get('(:segment)/kalender.ics', 'EventPublicController::downloadIcs/$1', ['as' => 'public.events.ics']);
         $routes->get('(:segment)', 'EventPublicController::detail/$1', ['as' => 'public.events.detail']);
@@ -188,6 +190,9 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->get('event-saya', 'ParticipantController::myEvents', ['as' => 'workspace.participant.events']);
         $routes->get('event-saya/(:segment)', 'ParticipantController::eventDetail/$1', ['as' => 'workspace.participant.event.detail']);
         $routes->post('event-saya/(:segment)/quiz/submit', 'ParticipantController::submitEventQuiz/$1', ['as' => 'workspace.participant.event.quiz.submit']);
+        $routes->post('event-saya/(:segment)/polling/vote', 'ParticipantController::voteMeetingPoll/$1', ['as' => 'workspace.participant.event.poll.vote']);
+        $routes->post('event-saya/(:segment)/rtl/progres', 'ParticipantController::updateMeetingRtlProgress/$1', ['as' => 'workspace.participant.event.rtl.progress']);
+        $routes->get('event-saya/(:segment)/hasil-rapat/cetak', 'ParticipantController::printMeetingSummary/$1', ['as' => 'workspace.participant.event.minutes.print']);
         $routes->get('event-saya/(:segment)/materi/(:num)/download', 'ParticipantController::downloadEventMaterial/$1/$2', ['as' => 'workspace.participant.event.material.download']);
         $routes->post('event-saya/(:segment)/klaim-sertifikat-mandiri', 'ParticipantController::claimSelfPacedCertificate/$1', ['as' => 'workspace.participant.event.claim-certificate']);
         $routes->post('event-saya/(:segment)/batal', 'ParticipantController::cancelEventRegistration/$1', ['as' => 'workspace.participant.event.cancel']);
@@ -278,6 +283,7 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
         $routes->get('kelas/(:segment)/gradebook/export', 'TrainerController::exportGradebook/$1', ['as' => 'workspace.trainer.class.gradebook.export']);
         $routes->get('event-saya', 'ParticipantController::myEvents', ['as' => 'workspace.trainer.events']);
         $routes->get('event-saya/(:segment)', 'ParticipantController::eventDetail/$1', ['as' => 'workspace.trainer.event.detail']);
+        $routes->get('event-saya/(:segment)/hasil-rapat/cetak', 'ParticipantController::printMeetingSummary/$1', ['as' => 'workspace.trainer.event.minutes.print']);
         $routes->get('presensi-saya', 'ParticipantController::myAttendance', ['as' => 'workspace.trainer.attendance']);
     });
 
@@ -497,6 +503,29 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
 
             $routes->post('(:num)/peserta/(:num)/status', 'AdminEventController::updateRegistrationStatus/$1/$2', ['as' => 'workspace.admin.events.registration.status']);
             $routes->post('(:num)/peserta/(:num)/hadir', 'AdminEventController::recordAttendance/$1/$2', ['as' => 'workspace.admin.events.registration.attendance']);
+
+            // Rapat Kedinasan Terintegrasi
+            $routes->get('undangan/cari-user', 'AdminEventController::searchMeetingInviteUsers', ['as' => 'workspace.admin.events.meeting.search-users']);
+            $routes->post('(:num)/rapat/kode-ulang', 'AdminEventController::regenerateMeetingCredentials/$1', ['as' => 'workspace.admin.events.meeting.regenerate']);
+            $routes->post('(:num)/undangan/simpan', 'AdminEventController::saveMeetingInvitations/$1', ['as' => 'workspace.admin.events.meeting.invitations.save']);
+            $routes->post('(:num)/undangan/(:num)/hapus', 'AdminEventController::deleteMeetingInvitation/$1/$2', ['as' => 'workspace.admin.events.meeting.invitations.delete']);
+            $routes->post('(:num)/daftar-hadir/urutan', 'AdminEventController::saveMeetingManualOrders/$1', ['as' => 'workspace.admin.events.meeting.orders.save']);
+            $routes->post('(:num)/daftar-hadir/urutan/reset', 'AdminEventController::resetMeetingManualOrders/$1', ['as' => 'workspace.admin.events.meeting.orders.reset']);
+            $routes->post('(:num)/polling/simpan', 'AdminEventController::createMeetingPoll/$1', ['as' => 'workspace.admin.events.meeting.polls.create']);
+            $routes->post('(:num)/polling/(:num)/status', 'AdminEventController::updateMeetingPollStatus/$1/$2', ['as' => 'workspace.admin.events.meeting.polls.status']);
+            $routes->post('(:num)/polling/(:num)/salin-notulen', 'AdminEventController::copyPollToMinutes/$1/$2', ['as' => 'workspace.admin.events.meeting.polls.copy-minutes']);
+            $routes->post('(:num)/polling/(:num)/hapus', 'AdminEventController::deleteMeetingPoll/$1/$2', ['as' => 'workspace.admin.events.meeting.polls.delete']);
+            $routes->post('(:num)/undangan/kirim-notifikasi', 'AdminEventController::sendMeetingInvitationNotifications/$1', ['as' => 'workspace.admin.events.meeting.invitations.notify']);
+            $routes->post('(:num)/dokumentasi/upload', 'AdminEventController::uploadMeetingDocumentation/$1', ['as' => 'workspace.admin.events.meeting.docs.upload']);
+            $routes->post('(:num)/dokumentasi/(:num)/hapus', 'AdminEventController::deleteMeetingDocumentation/$1/$2', ['as' => 'workspace.admin.events.meeting.docs.delete']);
+            $routes->post('(:num)/dokumentasi/rekaman', 'AdminEventController::saveMeetingRecordingLink/$1', ['as' => 'workspace.admin.events.meeting.recordings.save']);
+            $routes->post('(:num)/dokumentasi/rekaman/(:num)/hapus', 'AdminEventController::deleteMeetingRecordingLink/$1/$2', ['as' => 'workspace.admin.events.meeting.recordings.delete']);
+            $routes->post('(:num)/notulen/simpan', 'AdminEventController::saveMeetingMinutes/$1', ['as' => 'workspace.admin.events.meeting.minutes.save']);
+            $routes->post('(:num)/rtl/simpan', 'AdminEventController::saveMeetingActionItem/$1', ['as' => 'workspace.admin.events.meeting.rtl.save']);
+            $routes->post('(:num)/rtl/(:num)/status', 'AdminEventController::updateMeetingActionStatus/$1/$2', ['as' => 'workspace.admin.events.meeting.rtl.status']);
+            $routes->post('(:num)/rtl/(:num)/hapus', 'AdminEventController::deleteMeetingActionItem/$1/$2', ['as' => 'workspace.admin.events.meeting.rtl.delete']);
+            $routes->get('(:num)/rtl/csv', 'AdminEventController::exportMeetingRtlCsv/$1', ['as' => 'workspace.admin.events.meeting.rtl.csv']);
+            $routes->get('(:num)/cetak/(:segment)', 'AdminEventController::printMeetingDocument/$1/$2', ['as' => 'workspace.admin.events.meeting.print']);
         });
 
         // 6. Kelola Berita & Kategori PBJ (Admin & Super Admin Only)

@@ -20,9 +20,9 @@
                     </span>
                     <span class="badge bg-success text-white rounded-pill px-2"><?= (int) ($summary['open_live'] ?? 0) ?> Pendaftaran Aktif</span>
                 </div>
-                <h3 class="wsh-spotlight__title"><?= (int) ($summary['total'] ?? 0) ?> Agenda Event Terdaftar</h3>
+                <h3 class="wsh-spotlight__title"><?= (int) ($summary['total'] ?? 0) ?> Agenda Event &amp; Rapat</h3>
                 <p class="wsh-spotlight__sub">
-                    <?= (int) ($summary['registrations'] ?? 0) ?> Peserta Disetujui &middot; <?= (int) ($summary['attended'] ?? 0) ?> Hadir &middot; <?= (int) ($summary['finished'] ?? 0) ?> Selesai
+                    <?= (int) ($summary['total_events'] ?? 0) ?> Event Umum &middot; <?= (int) ($summary['total_meetings'] ?? 0) ?> Rapat Kedinasan &middot; <?= (int) ($summary['attended'] ?? 0) ?> Hadir
                 </p>
                 <a href="<?= route_to('workspace.admin.events.create') ?>" class="wsh-spotlight__cta">
                     <iconify-icon icon="solar:add-circle-bold"></iconify-icon>
@@ -46,7 +46,7 @@ $eventAuditMetrics = [
     ['label' => 'Tutup Daftar Kosong',              'value' => (int) ($anomalies['missing_reg_close'] ?? 0),       'tone' => 'warning'],
     ['label' => 'Sertifikat Tanpa Kode Presensi',   'value' => (int) ($anomalies['cert_without_attendance'] ?? 0), 'tone' => 'warning'],
 ];
-$eventExtraLink = ((int) ($anomalies['attended_uncertified'] ?? 0) > 0)
+$eventExtraLink = ((new \App\Services\Identity\AuthorizationService())->isFullAdmin() && (int) ($anomalies['attended_uncertified'] ?? 0) > 0)
     ? [
         'url'   => route_to('workspace.admin.certificates.batch') . '?tab=event',
         'label' => (int) $anomalies['attended_uncertified'] . ' Peserta Hadir Siap Terbit Sertifikat',
@@ -83,10 +83,15 @@ $kpis = [
 <div class="wsh-panel p-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
-            <h2 class="h6 fw-bold text-navy mb-0">Daftar Seluruh Event PBJ (<?= count($events ?? []) ?> Agenda)</h2>
-            <p class="small text-muted mb-0">Urutan: Event Unggulan &rarr; Tanggal Terbaru. Klik <strong>Studio</strong> untuk Rundown, Materi, Evaluasi, Presensi &amp; Peserta.</p>
+            <h2 class="h6 fw-bold text-navy mb-0">Daftar Seluruh Event &amp; Rapat PBJ (<?= count($events ?? []) ?> Agenda)</h2>
+            <p class="small text-muted mb-0">Urutan: Unggulan &rarr; Tanggal Terbaru. Gunakan tombol kategori di bawah atau cari di tabel untuk memfilter.</p>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Filter Kategori Agenda">
+                <button type="button" class="btn btn-primary fw-semibold ws-ev-cat-filter active" data-cat="all">Semua (<?= count($events ?? []) ?>)</button>
+                <button type="button" class="btn btn-outline-primary fw-semibold ws-ev-cat-filter" data-cat="event">Event (<?= (int) ($summary['total_events'] ?? 0) ?>)</button>
+                <button type="button" class="btn btn-outline-primary fw-semibold ws-ev-cat-filter" data-cat="rapat">Rapat (<?= (int) ($summary['total_meetings'] ?? 0) ?>)</button>
+            </div>
             <?= view('main/workspace/components/_audit_integritas_modal', [
                 'modalId'         => 'wsAuditEventModal',
                 'title'           => 'Audit Integritas & Jadwal Database Event',
@@ -99,9 +104,14 @@ $kpis = [
                 'reconcileLabel'  => 'Rekonsiliasi Status, Jendela & Presensi',
                 'reconcileNote'   => 'Normalisasi status event lampau yang jendela daftarnya berakhir menjadi Finished, tutup sesi presensi lewat jadwal, isi jendela kosong, dan generate kode presensi otomatis tanpa memangkas jendela pendaftaran susulan.',
             ]) ?>
-            <a href="<?= route_to('workspace.admin.events.create') ?>" class="btn btn-sm btn-primary rounded-3">
-                <i class="fas fa-plus me-1"></i>Buat Event Baru
-            </a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="<?= route_to('workspace.admin.events.create') . '?kategori=rapat' ?>" class="btn btn-sm btn-outline-primary bg-white text-primary rounded-3 fw-semibold">
+                    <i class="fas fa-handshake me-1"></i>Buat Rapat Kedinasan
+                </a>
+                <a href="<?= route_to('workspace.admin.events.create') ?>" class="btn btn-sm btn-primary rounded-3">
+                    <i class="fas fa-plus me-1"></i>Buat Event Baru
+                </a>
+            </div>
         </div>
     </div>
 
@@ -145,7 +155,7 @@ $kpis = [
                     };
                     $searchKey = strtolower(($ev['title'] ?? '') . ' ' . ($ev['location'] ?? '') . ' ' . ($ev['attendance_code'] ?? ''));
                 ?>
-                    <tr class="ws-ev-admin-row">
+                    <tr class="ws-ev-admin-row" data-category="<?= esc(($ev['event_category'] ?? 'event') === 'rapat' ? 'rapat' : 'event', 'attr') ?>">
                         <td data-label="Sampul" class="no-export">
                             <img src="<?= esc($cover) ?>" alt="<?= esc($ev['title'], 'attr') ?>"
                                  class="rounded-3 border" style="width:68px; height:46px; object-fit:cover;"
@@ -153,6 +163,10 @@ $kpis = [
                         </td>
                         <td data-label="Judul Event">
                             <div class="fw-bold text-navy">
+                                <?php $isRowMeeting = ($ev['event_category'] ?? 'event') === 'rapat'; ?>
+                                <?php if ($isRowMeeting): ?>
+                                    <span class="badge bg-indigo-subtle text-primary border border-primary-subtle me-1"><i class="fas fa-handshake me-1"></i>Rapat Kedinasan</span>
+                                <?php endif; ?>
                                 <?= esc($ev['title']) ?>
                                 <?php if (! empty($ev['is_featured'])): ?>
                                     <span class="badge bg-warning text-dark ms-1" title="Diprioritaskan di urutan awal galeri"><i class="fas fa-star"></i> Unggulan</span>
@@ -162,7 +176,13 @@ $kpis = [
                                 <div class="small text-muted text-truncate" style="max-width: 340px;"><i class="fas fa-map-marker-alt me-1 text-secondary"></i><?= esc($ev['location']) ?></div>
                             <?php endif; ?>
                             <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 11px;">
-                                <?php if (! empty($ev['certificate_enabled'])): ?>
+                                <?php if ($isRowMeeting): ?>
+                                    <?php if (($ev['meeting_access_type'] ?? 'open') === 'closed'): ?>
+                                        <span class="text-warning-emphasis fw-semibold"><i class="fas fa-lock me-1"></i>Tertutup (Kode Rapat)</span>
+                                    <?php else: ?>
+                                        <span class="text-primary fw-semibold"><i class="fas fa-door-open me-1"></i>Rapat Terbuka</span>
+                                    <?php endif; ?>
+                                <?php elseif (! empty($ev['certificate_enabled'])): ?>
                                     <span class="text-success fw-semibold"><i class="fas fa-certificate me-1"></i>E-Sertifikat</span>
                                 <?php endif; ?>
                                 <?php if (($ev['visibility'] ?? 'public') === 'internal'): ?>
@@ -173,16 +193,20 @@ $kpis = [
                             </div>
                         </td>
                         <td data-label="Tipe &amp; Moda">
-                            <span class="badge bg-light text-dark border text-uppercase"><?= esc($ev['type'] ?? 'webinar') ?></span>
+                            <span class="badge bg-light text-dark border text-uppercase"><?= esc(\App\Services\Communication\MeetingService::formatTypeLabel((string) ($ev['type'] ?? 'webinar'))) ?></span>
                             <span class="badge bg-info-subtle text-info text-uppercase"><?= esc($ev['mode'] ?? 'online') ?></span>
                         </td>
                         <td data-label="Jadwal &amp; Pendaftaran" class="small text-muted" data-order="<?= ! empty($ev['start_at']) ? strtotime((string) $ev['start_at']) : 0 ?>">
                             <div><strong>Acara:</strong> <?= ! empty($ev['start_at']) ? date('d M Y H:i', strtotime((string) $ev['start_at'])) : '-' ?></div>
-                            <div><strong>Daftar:</strong>
-                                <?= ! empty($ev['registration_open_at']) ? date('d M y', strtotime((string) $ev['registration_open_at'])) : '<span class="text-danger">Kosong</span>' ?>
-                                &ndash;
-                                <?= ! empty($ev['registration_close_at']) ? date('d M y', strtotime((string) $ev['registration_close_at'])) : '<span class="text-danger">Kosong</span>' ?>
-                            </div>
+                            <?php if ($isRowMeeting): ?>
+                                <div><span class="text-primary fw-semibold"><i class="fas fa-key me-1"></i>Akses via QR / Kode Rapat</span></div>
+                            <?php else: ?>
+                                <div><strong>Daftar:</strong>
+                                    <?= ! empty($ev['registration_open_at']) ? date('d M y', strtotime((string) $ev['registration_open_at'])) : '<span class="text-danger">Kosong</span>' ?>
+                                    &ndash;
+                                    <?= ! empty($ev['registration_close_at']) ? date('d M y', strtotime((string) $ev['registration_close_at'])) : '<span class="text-danger">Kosong</span>' ?>
+                                </div>
+                            <?php endif; ?>
                         </td>
                         <td data-label="Peserta / Kode" class="small" data-order="<?= (int) ($ev['registered_count'] ?? 0) ?>">
                             <span class="badge bg-primary-subtle text-primary">
@@ -191,7 +215,11 @@ $kpis = [
                             <?php if ((int) ($ev['waitlist_count'] ?? 0) > 0): ?>
                                 <span class="badge bg-warning-subtle text-warning"><?= (int) $ev['waitlist_count'] ?> waitlist</span>
                             <?php endif; ?>
-                            <?php if (! empty($ev['attendance_code'])):
+                            <?php if ($isRowMeeting): ?>
+                                <?php if (! empty($ev['meeting_code'])): ?>
+                                    <div class="mt-1">Kode Rapat: <code><?= esc($ev['meeting_code']) ?></code></div>
+                                <?php endif; ?>
+                            <?php elseif (! empty($ev['attendance_code'])):
                                 $evOpen  = ! empty($ev['attendance_open_at']) ? strtotime((string) $ev['attendance_open_at']) : null;
                                 $evClose = ! empty($ev['attendance_close_at']) ? strtotime((string) $ev['attendance_close_at']) : null;
                                 $evOpenNow = ($evOpen !== null && $evOpen <= time() && ($evClose === null || $evClose > time()));
@@ -220,7 +248,7 @@ $kpis = [
                                 <div class="mt-1"><span class="badge bg-info-subtle text-info"><i class="fas fa-play-circle me-1"></i>Mandiri</span></div>
                             <?php endif; ?>
                         </td>
-                        <td data-label="Aksi" class="text-end text-nowrap">
+                        <td data-label="Aksi" class="text-end text-nowrap ws-ev-admin-actions">
                             <form action="<?= route_to('workspace.admin.events.toggle-featured', $ev['id']) ?>" method="post" class="d-inline">
                                 <?= csrf_field() ?>
                                 <button type="submit"
@@ -258,5 +286,30 @@ $kpis = [
         </table>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var filterBtns = document.querySelectorAll('.ws-ev-cat-filter');
+    var adminRows = document.querySelectorAll('#wsEvAdminTable tbody .ws-ev-admin-row');
+    filterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var cat = btn.dataset.cat || 'all';
+            filterBtns.forEach(function (b) {
+                var isAct = (b === btn);
+                b.classList.toggle('btn-primary', isAct);
+                b.classList.toggle('btn-outline-primary', !isAct);
+                b.classList.toggle('active', isAct);
+            });
+            adminRows.forEach(function (row) {
+                var rCat = row.dataset.category || 'event';
+                row.dataset.wsExtHidden = (cat === 'all' || rCat === cat) ? '' : '1';
+            });
+            var tbl = document.getElementById('wsEvAdminTable');
+            if (tbl) {
+                tbl.dispatchEvent(new CustomEvent('ws:refresh'));
+            }
+        });
+    });
+});
+</script>
 
 <?= $this->endSection() ?>

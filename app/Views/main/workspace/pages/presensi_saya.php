@@ -48,8 +48,8 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                     <iconify-icon icon="solar:qr-code-bold-duotone"></iconify-icon>
                 </span>
                 <div class="min-w-0">
-                    <h2 class="wsp-checkin-box__title">Presensi Cepat Kehadiran</h2>
-                    <p class="wsp-checkin-box__desc">Masukkan kode kehadiran yang dibagikan panitia saat sesi kegiatan berlangsung.</p>
+                    <h2 class="wsp-checkin-box__title">Presensi Cepat / Masuk Rapat</h2>
+                    <p class="wsp-checkin-box__desc">Masukkan kode kehadiran event (BGW-EVT-...) atau Kode Rapat Tertutup (RPT-...) dari penyelenggara.</p>
                 </div>
             </div>
 
@@ -60,7 +60,7 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                     <input type="text"
                            name="attendance_code"
                            class="wsp-checkin-input"
-                           placeholder="Kode presensi (mis. BGW-EVT-...)"
+                           placeholder="Kode presensi (BGW-EVT-...) / Kode Rapat (RPT-...)"
                            required
                            autocomplete="off"
                            aria-label="Kode presensi">
@@ -94,8 +94,8 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                             <?php $oeMode = strtolower((string) ($oe['mode'] ?? 'online')); ?>
                             <small class="text-muted"><?= ! empty($oe['start_at']) ? date('d M Y, H:i', strtotime($oe['start_at'])) . ' WIB' : '' ?> &middot; <?= esc($oeMode === 'online' ? ($oe['platform_label'] ?? 'Online') : ucfirst($oeMode)) ?><?= ! empty($oe['location']) ? ' · ' . esc($oe['location']) : '' ?></small>
                         </div>
-                        <a href="<?= route_to($evDetailRoute, (string) ($oe['slug'] ?: $oe['event_id'])) ?>#presensi" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
-                            Buka Ruang &amp; Check-In
+                        <a href="<?= esc(! empty($oe['entry_url']) ? (string) $oe['entry_url'] : (route_to($evDetailRoute, (string) ($oe['slug'] ?: $oe['event_id'])) . '#presensi'), 'attr') ?>" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+                            <?= ! empty($oe['is_meeting']) ? 'Masuk Rapat & Check-In' : 'Buka Ruang & Check-In' ?>
                         </a>
                     </div>
                 <?php endforeach; ?>
