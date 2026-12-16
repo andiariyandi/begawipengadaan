@@ -12,7 +12,8 @@ class EventRegistrationModel extends Model
     protected $useTimestamps = true;
 
     protected $allowedFields = [
-        'event_id', 'user_id', 'status', 'invitation_status', 'manual_order',
+        'event_id', 'user_id', 'guest_name', 'guest_identifier', 'guest_email', 'guest_phone',
+        'status', 'invitation_status', 'manual_order',
         'representation_type', 'attendance_institution', 'attendance_position',
         'participation_reason', 'participant_note', 'access_method',
         'registered_at', 'cancelled_at', 'promoted_at', 'status_reason',
@@ -41,8 +42,13 @@ class EventRegistrationModel extends Model
         if ($keyword !== null && $keyword !== '') {
             $builder->groupStart()
                 ->like('u.name', $keyword)
+                ->orLike('er.guest_name', $keyword)
+                ->orLike('er.guest_identifier', $keyword)
+                ->orLike('er.guest_phone', $keyword)
+                ->orLike('er.attendance_institution', $keyword)
                 ->orLike('u.username', $keyword)
                 ->orLike('u.email', $keyword)
+                ->orLike('er.guest_email', $keyword)
                 ->orLike('u.phone', $keyword)
                 ->orLike('e.title', $keyword)
                 ->groupEnd();

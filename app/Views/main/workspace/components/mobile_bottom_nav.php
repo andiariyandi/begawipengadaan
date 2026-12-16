@@ -112,14 +112,14 @@ $qrHistoryRouteName = $isTrainerNavCtx ? 'workspace.trainer.attendance' : 'works
         <span class="bp-mob-lbl">Beranda</span>
     </button>
 
-    <!-- 2. Kelas (Kelas Saya) -->
-    <a href="<?= esc(route_to('workspace.participant.classes'), 'attr') ?>" class="bp-mob-navitem <?= $isKelasActive ? 'is-active' : '' ?>">
+    <!-- 2. Kelas (Kelas Saya / Kelola Pengajar) -->
+    <a href="<?= esc(route_to($isTrainerNavCtx ? 'workspace.trainer.home' : 'workspace.participant.classes'), 'attr') ?>" class="bp-mob-navitem <?= $isKelasActive ? 'is-active' : '' ?>">
         <span class="bp-mob-ico-wrap"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
         <span class="bp-mob-lbl">Kelas</span>
     </a>
 
     <!-- 3. Event (Event Saya) -->
-    <a href="<?= esc(route_to('workspace.participant.events'), 'attr') ?>" class="bp-mob-navitem <?= $isEventActive ? 'is-active' : '' ?>">
+    <a href="<?= esc(route_to($isTrainerNavCtx ? 'workspace.trainer.events' : 'workspace.participant.events'), 'attr') ?>" class="bp-mob-navitem <?= $isEventActive ? 'is-active' : '' ?>">
         <span class="bp-mob-ico-wrap"><i class="far fa-calendar-alt" aria-hidden="true"></i></span>
         <span class="bp-mob-lbl">Event</span>
     </a>
@@ -191,7 +191,7 @@ $qrHistoryRouteName = $isTrainerNavCtx ? 'workspace.trainer.attendance' : 'works
                 </div>
 
                 <div class="card border shadow-2xs rounded-3 p-3 bg-white">
-                    <form id="wsQrCheckinForm" action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="d-flex flex-column gap-2">
+                    <form id="wsQrCheckinForm" action="<?= route_to($isTrainerNavCtx ? 'workspace.trainer.attendance.checkin' : 'workspace.participant.attendance.checkin') ?>" method="post" class="d-flex flex-column gap-2">
                         <?= csrf_field() ?>
                         <label for="wsQrManualInput" class="form-label mb-0 fw-bold small text-navy" style="font-size: 12.5px;">
                             Atau Masukkan Kode Presensi Secara Manual
@@ -438,10 +438,14 @@ $qrHistoryRouteName = $isTrainerNavCtx ? 'workspace.trainer.attendance' : 'works
                 stopScanner();
                 var tempScanner = new window.Html5Qrcode('wsQrReader');
                 tempScanner.scanFile(file, true).then(function (decodedText) {
+                    qrFileInput.value = '';
                     handleQrDecoded(decodedText);
                 }).catch(function () {
+                    qrFileInput.value = '';
                     showQrAlert('QR Code tidak terdeteksi dalam gambar yang dipilih.', 'danger');
-                    startCameraScanner();
+                    Promise.resolve(tempScanner.clear()).catch(function () {}).finally(function () {
+                        startCameraScanner();
+                    });
                 });
             });
         });

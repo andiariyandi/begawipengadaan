@@ -367,10 +367,16 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedCategory !== '' || $selectedT
                                         <i class="far fa-calendar-plus"></i>
                                     </a>
                                     <?php
-                                    $ceCanDaftar = $ceRegOpen && (empty($ce['capacity']) || (int) $ce['capacity'] <= 0 || ($ce['status'] ?? '') !== 'full' || ! empty($ce['waitlist_enabled']));
+                                    $isCalMeeting    = ($ce['event_category'] ?? 'event') === 'rapat';
+                                    $isCalFinished   = strtolower((string) ($ce['status'] ?? '')) === 'finished';
+                                    $ceCanDaftar     = $ceRegOpen && (empty($ce['capacity']) || (int) $ce['capacity'] <= 0 || ($ce['status'] ?? '') !== 'full' || ! empty($ce['waitlist_enabled']));
+                                    $ceMtgCanEnter   = $isCalMeeting && (! $isCalFinished || $ceRegOpen);
+                                    $ceCtaLabel      = $isCalMeeting
+                                        ? ($ceMtgCanEnter ? (($ce['meeting_access_type'] ?? 'open') === 'closed' ? 'Kode Rapat' : 'Masuk Rapat') : 'Arsip Rapat')
+                                        : ($ceCanDaftar ? 'Daftar' : 'Detail');
                                     ?>
-                                    <a href="<?= site_url('event/' . $ce['slug']) ?>" class="btn btn-sm <?= $ceCanDaftar ? 'btn-primary' : 'btn-outline-primary' ?> radius-8 px-3 fw-bold">
-                                        <?= $ceCanDaftar ? 'Daftar' : 'Detail' ?>
+                                    <a href="<?= site_url('event/' . $ce['slug']) ?>" class="btn btn-sm <?= ($ceCanDaftar || $ceMtgCanEnter) ? 'btn-primary' : 'btn-outline-primary' ?> radius-8 px-3 fw-bold">
+                                        <?= $ceCtaLabel ?>
                                     </a>
                                 </div>
                             </div>
@@ -604,11 +610,15 @@ $hasAnyActiveFilter = ($keyword !== '' || $selectedCategory !== '' || $selectedT
                                                 'iconOnly' => true,
                                             ]) ?>
                                             <?php
-                                            $isCardMeeting = ($item['event_category'] ?? 'event') === 'rapat';
-                                            $cardCanDaftar = ! empty($item['is_reg_open']) && ($item['is_unlimited'] || ((int) ($item['remaining'] ?? 0)) > 0 || ! empty($item['waitlist_enabled']));
-                                            $cardCtaLabel  = $isCardMeeting ? (($item['meeting_access_type'] ?? 'open') === 'closed' ? 'Kode Rapat' : 'Masuk Rapat') : ($cardCanDaftar ? 'Daftar' : 'Detail');
+                                            $isCardMeeting    = ($item['event_category'] ?? 'event') === 'rapat';
+                                            $isCardFinished   = strtolower((string) ($item['status'] ?? '')) === 'finished';
+                                            $cardCanDaftar    = ! empty($item['is_reg_open']) && ($item['is_unlimited'] || ((int) ($item['remaining'] ?? 0)) > 0 || ! empty($item['waitlist_enabled']));
+                                            $cardMtgCanEnter  = $isCardMeeting && (! $isCardFinished || ! empty($item['is_reg_open']));
+                                            $cardCtaLabel     = $isCardMeeting
+                                                ? ($cardMtgCanEnter ? (($item['meeting_access_type'] ?? 'open') === 'closed' ? 'Kode Rapat' : 'Masuk Rapat') : 'Arsip Rapat')
+                                                : ($cardCanDaftar ? 'Daftar' : 'Detail');
                                             ?>
-                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= ($cardCanDaftar || $isCardMeeting) ? 'is-primary' : '' ?>">
+                                            <a href="<?= site_url('event/' . $item['slug']) ?>" class="evt-gal-cta <?= ($cardCanDaftar || $cardMtgCanEnter) ? 'is-primary' : '' ?>">
                                                 <span><?= $cardCtaLabel ?></span>
                                                 <i class="fas fa-arrow-right"></i>
                                             </a>

@@ -11,6 +11,18 @@ $preCfg      = $assessmentConfig['pre_test'] ?? [];
 $postCfg     = $assessmentConfig['post_test'] ?? [];
 $spCfg       = $assessmentConfig['self_paced'] ?? [];
 
+$fmtEvStudioDt = static function (?string $dt): string {
+    if (empty($dt)) {
+        return '-';
+    }
+    $ts = strtotime((string) $dt);
+    if (! $ts) {
+        return '-';
+    }
+    $months = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+    return date('d', $ts) . ' ' . ($months[(int) date('n', $ts)] ?? date('M', $ts)) . ' ' . date('Y H:i', $ts);
+};
+
 $tabs = $isMeeting
     ? [
         ['key' => 'overview',     'label' => 'Ringkasan & 3 Fase (' . (int) ($meetingChecklist['done_count'] ?? 0) . '/12)', 'icon' => 'fas fa-clipboard-check'],
@@ -171,10 +183,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div>
                     <h2 class="h6 fw-bold text-navy mb-3">Detail Pelaksanaan &amp; Kuota</h2>
                     <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
-                        <li class="d-flex justify-content-between"><span>Mulai</span><strong><?= ! empty($event['start_at']) ? date('d M Y H:i', strtotime((string) $event['start_at'])) : '-' ?></strong></li>
-                        <li class="d-flex justify-content-between"><span>Selesai</span><strong><?= ! empty($event['end_at']) ? date('d M Y H:i', strtotime((string) $event['end_at'])) : '-' ?></strong></li>
-                        <li class="d-flex justify-content-between"><span>Buka Daftar</span><strong><?= ! empty($event['registration_open_at']) ? date('d M Y H:i', strtotime((string) $event['registration_open_at'])) : '-' ?></strong></li>
-                        <li class="d-flex justify-content-between"><span>Tutup Daftar</span><strong><?= ! empty($event['registration_close_at']) ? date('d M Y H:i', strtotime((string) $event['registration_close_at'])) : '-' ?></strong></li>
+                        <li class="d-flex justify-content-between"><span>Mulai</span><strong><?= $fmtEvStudioDt($event['start_at'] ?? null) ?></strong></li>
+                        <li class="d-flex justify-content-between"><span>Selesai</span><strong><?= $fmtEvStudioDt($event['end_at'] ?? null) ?></strong></li>
+                        <li class="d-flex justify-content-between"><span>Buka Daftar</span><strong><?= $fmtEvStudioDt($event['registration_open_at'] ?? null) ?></strong></li>
+                        <li class="d-flex justify-content-between"><span>Tutup Daftar</span><strong><?= $fmtEvStudioDt($event['registration_close_at'] ?? null) ?></strong></li>
                         <li class="d-flex justify-content-between"><span>Lokasi</span><strong><?= esc($event['location'] ?: '-') ?></strong></li>
                         <?php if (strtolower((string) ($event['mode'] ?? 'online')) !== 'offline'): ?>
                             <li class="d-flex justify-content-between"><span>Platform Ruang</span><strong><?= esc($meetingPlatform['label'] ?? 'Platform Online') ?></strong></li>
@@ -229,7 +241,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </script>
                     <?php endif; ?>
                     <?php
-                    $pendingCertCnt = max(0, (int) ($regStats['attended'] ?? 0) - (int) ($regStats['certified'] ?? 0));
+                    $pendingCertCnt = max(0, (int) ($regStats['attended_account'] ?? $regStats['attended'] ?? 0) - (int) ($regStats['certified'] ?? 0));
                     if (! empty($event['certificate_enabled']) && $pendingCertCnt > 0 && $isFullAdmin):
                     ?>
                         <a href="<?= route_to('workspace.admin.certificates.batch') ?>?tab=event&amp;event_id=<?= $eventId ?>" class="btn btn-xs btn-warning text-dark w-100 rounded-2 mt-2 py-1 fw-semibold">
@@ -288,7 +300,7 @@ document.addEventListener('DOMContentLoaded', function () {
         <input type="hidden" name="rundown_data" id="wsStudioRundownInput" value="">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div>
-                <h2 class="h6 fw-bold text-navy mb-0">Susunan Acara / Rundown Event (Fleksibel)</h2>
+                <h2 class="h6 fw-bold text-navy mb-0"><?= $isMeeting ? 'Susunan Acara / Agenda Rapat (Fleksibel)' : 'Susunan Acara / Rundown Event (Fleksibel)' ?></h2>
                 <p class="small text-muted mb-0">Template awal: <strong>15 menit sebelum mulai</strong> (registrasi &amp; persiapan), sesi inti agenda di tengah, &amp; <strong>15 menit terakhir</strong> (penutup &amp; presensi). Urutan &amp; waktu dapat diubah bebas.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
@@ -318,7 +330,7 @@ document.addEventListener('DOMContentLoaded', function () {
         <div class="pt-3 border-top text-end">
             <button type="submit" class="btn btn-sm btn-primary rounded-3 px-4 fw-semibold"
                     data-confirm="Simpan susunan acara / rundown event ini?" data-title="Simpan Rundown" data-type="info" data-btn-text="Ya, Simpan">
-                <i class="fas fa-save me-1"></i>Simpan Rundown Event
+                <i class="fas fa-save me-1"></i><?= $isMeeting ? 'Simpan Agenda Rapat' : 'Simpan Rundown Event' ?>
             </button>
         </div>
     </form>
@@ -475,7 +487,7 @@ document.addEventListener('DOMContentLoaded', function () {
         <div class="col-lg-5">
             <form action="<?= route_to('workspace.admin.events.material.upload', $eventId) ?>" method="post" enctype="multipart/form-data" class="wsh-panel p-4">
                 <?= csrf_field() ?>
-                <h2 class="h6 fw-bold text-navy mb-3"><i class="fas fa-upload me-2 text-primary"></i>Unggah Materi Tayang / Bahan Paparan</h2>
+                <h2 class="h6 fw-bold text-navy mb-3"><i class="fas fa-upload me-2 text-primary"></i><?= $isMeeting ? 'Unggah Bahan Rapat / Dokumen Pendukung' : 'Unggah Materi Tayang / Bahan Paparan' ?></h2>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Judul Bahan Tayang</label>
                     <input type="text" name="title" class="form-control form-control-sm" placeholder="Contoh: Slide Strategi Pengadaan E-Katalog v6">
@@ -516,13 +528,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     <input type="text" name="notes" class="form-control form-control-sm" placeholder="Keterangan tambahan...">
                 </div>
                 <button type="submit" class="btn btn-sm btn-primary rounded-3 w-100 fw-semibold">
-                    <i class="fas fa-cloud-upload-alt me-1"></i>Unggah Materi
+                    <i class="fas fa-cloud-upload-alt me-1"></i><?= $isMeeting ? 'Unggah Bahan Rapat' : 'Unggah Materi' ?>
                 </button>
             </form>
         </div>
         <div class="col-lg-7">
             <div class="wsh-panel p-3 h-100">
-                <h2 class="h6 fw-bold text-navy mb-3">Daftar Materi Tersedia (<?= count($materials) ?>)</h2>
+                <h2 class="h6 fw-bold text-navy mb-3"><?= $isMeeting ? 'Daftar Bahan &amp; Dokumen Rapat' : 'Daftar Materi Tersedia' ?> (<?= count($materials) ?>)</h2>
                 <div class="table-responsive">
                     <table class="table align-middle mb-0 ws-mob-card-table" data-ws-title="Daftar Materi <?= esc($event['title'] ?? '', 'attr') ?>">
                         <thead>
@@ -1015,11 +1027,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         <h2 class="h6 fw-bold text-navy mb-1">Kontrol Kode Kehadiran &amp; Check-In Peserta</h2>
                         <p class="small text-muted mb-0">Scan QR Code atau bagikan tautan check-in langsung ke peserta untuk presensi otomatis.</p>
                     </div>
-                    <?php if ($attCode !== ''): ?>
-                        <button type="button" class="btn btn-sm btn-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#wsEventPresenterModal">
-                            <i class="fas fa-qrcode me-1"></i>Presenter Presensi &amp; QR
-                        </button>
-                    <?php endif; ?>
                 </div>
 
                 <div class="p-4 rounded-4 bg-light border text-center mb-3 mt-3">
@@ -1245,6 +1252,21 @@ document.addEventListener('DOMContentLoaded', function () {
             </form>
         </div>
 
+        <div class="d-flex flex-wrap gap-1 mb-2 pb-2 border-bottom" id="wsEvRegFilterPills">
+            <button type="button" class="btn btn-xs btn-primary rounded-pill px-3 fw-semibold ws-ev-reg-pill" data-filter="all">Semua (<?= count($registrations) ?>)</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-3 fw-semibold ws-ev-reg-pill" data-filter="present">Hadir (<?= (int) ($regStats['attended'] ?? 0) ?>)</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-3 fw-semibold ws-ev-reg-pill" data-filter="unattended">Belum Hadir</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-3 fw-semibold ws-ev-reg-pill" data-filter="waitlist">Waitlist (<?= (int) ($regStats['waitlist'] ?? 0) ?>)</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-3 fw-semibold ws-ev-reg-pill" data-filter="guest">Manual Non-Akun</button>
+        </div>
+        <div class="d-md-none d-flex align-items-center justify-content-between gap-2 mb-2 px-2 py-2 bg-light rounded-3 border">
+            <label class="d-inline-flex align-items-center gap-2 small fw-semibold text-navy m-0">
+                <input type="checkbox" id="wsEvRegSelectAllMob" class="form-check-input m-0">
+                <span>Pilih Semua Terlihat</span>
+            </label>
+            <span class="small text-muted">Presensi Massal</span>
+        </div>
+
         <div class="table-responsive">
             <table class="table align-middle mb-0 ws-mob-card-table" id="wsEvRegTable" data-page-size="25" data-ws-title="Daftar Peserta <?= esc($event['title'] ?? '', 'attr') ?>">
                 <thead>
@@ -1266,12 +1288,16 @@ document.addEventListener('DOMContentLoaded', function () {
                         foreach ($registrations as $r):
                             $cKey      = (string) ($r['canonical_status'] ?? 'waitlist');
                             $attSt     = strtolower((string) ($r['attendance_status'] ?? ''));
-                            $uSub      = $submissionByUserId[(int) ($r['user_id'] ?? 0)] ?? null;
+                            $rUid      = (int) ($r['user_id'] ?? 0);
+                            $uSub      = $rUid > 0 ? ($submissionByUserId[$rUid] ?? null) : null;
                             $isUnatt   = in_array($cKey, ['confirmed', 'promoted'], true);
-                            $isReadyCt = ($attSt === 'present' && empty($r['certificate_number']));
-                            $searchVal = strtolower(($r['user_name'] ?? '') . ' ' . ($r['user_email'] ?? '') . ' ' . ($r['username'] ?? '') . ' ' . ($r['certificate_number'] ?? ''));
+                            $isReadyCt = ($rUid > 0 && $attSt === 'present' && empty($r['certificate_number']));
+                            $searchVal = strtolower(($r['user_name'] ?? '') . ' ' . ($r['guest_name'] ?? '') . ' ' . ($r['user_email'] ?? '') . ' ' . ($r['guest_email'] ?? '') . ' ' . ($r['username'] ?? '') . ' ' . ($r['certificate_number'] ?? ''));
                     ?>
-                        <tr class="ws-ev-reg-row">
+                        <tr class="ws-ev-reg-row"
+                            data-att="<?= esc($attSt ?: 'none', 'attr') ?>"
+                            data-canon="<?= esc($cKey, 'attr') ?>"
+                            data-guest="<?= $rUid <= 0 ? '1' : '0' ?>">
                             <td class="no-export" data-label="Pilih">
                                 <input type="checkbox" class="form-check-input ws-ev-reg-chk" value="<?= (int) $r['id'] ?>" aria-label="Pilih peserta">
                             </td>
@@ -1282,7 +1308,10 @@ document.addEventListener('DOMContentLoaded', function () {
                                         <?= esc($rName) ?> <i class="fas fa-id-card ws-user-trigger-caret"></i>
                                     </button>
                                 <?php else: ?>
-                                    <div class="fw-bold text-navy"><?= esc($rName) ?></div>
+                                    <div class="fw-bold text-navy">
+                                        <?= esc($rName) ?>
+                                        <span class="badge bg-secondary-subtle text-dark border ms-1" style="font-size:10px;">Manual (Non-Akun)</span>
+                                    </div>
                                 <?php endif; ?>
                                 <div class="small text-muted"><?= esc($r['user_email'] ?: ($r['guest_email'] ?? '-')) ?></div>
                             </td>
@@ -1335,18 +1364,42 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <?php endif; ?>
                             </td>
                             <td data-label="Aksi" class="text-end">
-                                <form action="<?= route_to('workspace.admin.events.registration.status', $eventId, $r['id']) ?>" method="post" class="d-inline-flex gap-1">
-                                    <?= csrf_field() ?>
-                                    <select name="status" class="form-select form-select-sm" style="width:130px;">
-                                        <?php foreach (\App\Services\Communication\EventRegistrationStatus::options() as $optVal => $optLbl): ?>
-                                            <option value="<?= esc($optVal, 'attr') ?>" <?= $cKey === $optVal ? 'selected' : '' ?>><?= esc($optLbl) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <button type="submit" class="btn btn-sm btn-outline-primary rounded-2"
-                                            data-confirm="Ubah status registrasi peserta ini?" data-title="Ubah Status Peserta" data-type="warning" data-btn-text="Simpan">
-                                        Simpan
-                                    </button>
-                                </form>
+                                <div class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1">
+                                    <?php if ($rUid <= 0): ?>
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-2 ws-mtg-edit-guest-btn"
+                                                data-action="<?= esc(route_to('workspace.admin.events.peserta.update-manual', $eventId, (int) $r['id']), 'attr') ?>"
+                                                data-guest-name="<?= esc((string) ($r['guest_name'] ?? $rName), 'attr') ?>"
+                                                data-guest-identifier="<?= esc((string) ($r['guest_identifier'] ?? ''), 'attr') ?>"
+                                                data-guest-email="<?= esc((string) ($r['guest_email'] ?? ''), 'attr') ?>"
+                                                data-guest-phone="<?= esc((string) ($r['guest_phone'] ?? ''), 'attr') ?>"
+                                                data-institution="<?= esc((string) ($r['attendance_institution'] ?? ''), 'attr') ?>"
+                                                data-position="<?= esc((string) ($r['attendance_position'] ?? ''), 'attr') ?>"
+                                                data-invitation-status="<?= esc((string) ($r['invitation_status'] ?? 'general'), 'attr') ?>"
+                                                data-reason="<?= esc((string) ($r['participation_reason'] ?? ''), 'attr') ?>"
+                                                title="Edit Data Peserta Non-Akun">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                    <?php endif; ?>
+                                    <form action="<?= route_to('workspace.admin.events.registration.status', $eventId, $r['id']) ?>" method="post" class="d-inline-flex gap-1">
+                                        <?= csrf_field() ?>
+                                        <select name="status" class="form-select form-select-sm ws-ev-touch-input" style="width:130px;">
+                                            <?php foreach (\App\Services\Communication\EventRegistrationStatus::options() as $optVal => $optLbl): ?>
+                                                <option value="<?= esc($optVal, 'attr') ?>" <?= $cKey === $optVal ? 'selected' : '' ?>><?= esc($optLbl) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary rounded-2"
+                                                data-confirm="Ubah status registrasi peserta ini?" data-title="Ubah Status Peserta" data-type="warning" data-btn-text="Simpan">
+                                            Simpan
+                                        </button>
+                                    </form>
+                                    <form action="<?= route_to('workspace.admin.events.peserta.delete', $eventId, (int) $r['id']) ?>" method="post" class="d-inline">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-2"
+                                                data-confirm="Hapus entri peserta &quot;<?= esc($rName, 'attr') ?>&quot; dari event ini?" data-title="Hapus Peserta" data-type="danger" data-btn-text="Hapus" title="Hapus Peserta">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; endif; ?>
@@ -1361,33 +1414,163 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="modal fade" id="wsAddParticipantModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
             <div class="modal-content rounded-4 border-0 shadow">
-                <form action="<?= route_to('workspace.admin.events.peserta.add', $eventId) ?>" method="post">
+                <form action="<?= route_to('workspace.admin.events.peserta.add', $eventId) ?>" method="post" id="wsAddParticipantForm">
                     <?= csrf_field() ?>
+                    <input type="hidden" name="entry_mode" id="wsAddEntryMode" value="user">
                     <div class="modal-header ws-modal-head--navy py-3 px-4">
-                        <h5 class="modal-title h6 fw-bold mb-0"><i class="fas fa-user-plus me-2 text-warning"></i>Tambah Peserta Manual ke Event</h5>
+                        <h5 class="modal-title h6 fw-bold mb-0"><i class="fas fa-user-plus me-2 text-warning"></i><?= $isMeeting ? 'Tambah Peserta Kehadiran Rapat' : 'Tambah Peserta ke Event' ?></h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body p-4">
-                        <div class="mb-2">
-                            <label class="form-label small fw-semibold">Cari Pengguna Terdaftar</label>
-                            <input type="search" id="wsAddUserSearch" class="form-control form-control-sm mb-1" placeholder="Ketik nama / email / username (cari di seluruh akun)...">
-                            <div id="wsAddUserHint" class="text-muted mb-2" style="font-size: 11px;">Ketik kata kunci untuk mencari seluruh pengguna aktif di server.</div>
-                            <select name="user_id" id="wsAddUserSelect" class="form-select form-select-sm" size="6" required>
-                                <?php foreach (($availableUsers ?? []) as $au): ?>
-                                    <option value="<?= (int) $au['id'] ?>" data-search="<?= esc(strtolower(($au['name'] ?? '') . ' ' . ($au['email'] ?? '') . ' ' . ($au['username'] ?? '')), 'attr') ?>">
-                                        <?= esc($au['name'] ?: $au['username']) ?> (<?= esc($au['email'] ?? '-') ?>)
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                        <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-3 gap-1" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link active small fw-semibold py-2 ws-add-mode-btn" data-mode="user">
+                                    <i class="fas fa-user-check me-1"></i>Akun Terdaftar Begawi
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link small fw-semibold py-2 ws-add-mode-btn" data-mode="guest">
+                                    <i class="fas fa-user-edit me-1"></i>Manual (Non-Akun Begawi)
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div id="wsAddPaneUser">
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Cari Pengguna Terdaftar</label>
+                                <input type="search" id="wsAddUserSearch" class="form-control form-control-sm ws-ev-touch-input mb-1" placeholder="Ketik nama / email / username (cari di seluruh akun)...">
+                                <div id="wsAddUserHint" class="text-muted mb-2" style="font-size: 11px;">Ketik kata kunci untuk mencari seluruh pengguna aktif di server.</div>
+                                <select name="user_id" id="wsAddUserSelect" class="form-select form-select-sm ws-ev-touch-input" size="6" required>
+                                    <?php foreach (($availableUsers ?? []) as $au): ?>
+                                        <option value="<?= (int) $au['id'] ?>" data-search="<?= esc(strtolower(($au['name'] ?? '') . ' ' . ($au['email'] ?? '') . ' ' . ($au['username'] ?? '')), 'attr') ?>">
+                                            <?= esc($au['name'] ?: $au['username']) ?> (<?= esc($au['email'] ?? '-') ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="form-check form-switch mt-3">
+                                <input class="form-check-input" type="checkbox" name="mark_present" value="1" id="wsAddMarkPresent" <?= $isMeeting ? 'checked' : '' ?>>
+                                <label class="form-check-label small fw-semibold" for="wsAddMarkPresent">Sekaligus Tandai Hadir (Presensi Present)</label>
+                            </div>
                         </div>
-                        <div class="form-check form-switch mt-3">
-                            <input class="form-check-input" type="checkbox" name="mark_present" value="1" id="wsAddMarkPresent">
-                            <label class="form-check-label small fw-semibold" for="wsAddMarkPresent">Sekaligus Tandai Hadir (Presensi Present)</label>
+
+                        <div id="wsAddPaneGuest" class="d-none">
+                            <div class="alert alert-info py-2 px-3 small mb-3">
+                                <i class="fas fa-info-circle me-1"></i>Gunakan tab ini untuk mencatat peserta tamu, narasumber eksternal, atau perwakilan OPD yang <strong>belum memiliki akun BEGAWI</strong> langsung ke daftar hadir.
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold mb-1">Nama Lengkap Peserta <span class="text-danger">*</span></label>
+                                    <input type="text" name="guest_name" id="wsGuestNameInput" class="form-control form-control-sm ws-ev-touch-input" placeholder="Misal: Ir. Ahmad Wijaya, MT">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">Instansi / OPD / Lembaga</label>
+                                    <input type="text" name="attendance_institution" class="form-control form-control-sm ws-ev-touch-input" placeholder="Misal: Inspektorat Prov. Lampung">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">Jabatan / Peran</label>
+                                    <input type="text" name="attendance_position" class="form-control form-control-sm ws-ev-touch-input" placeholder="Misal: Inspektur Pembantu / Tamu">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">NIP / Identitas</label>
+                                    <input type="text" name="guest_identifier" class="form-control form-control-sm ws-ev-touch-input" placeholder="Opsional">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">Email</label>
+                                    <input type="email" name="guest_email" class="form-control form-control-sm ws-ev-touch-input" placeholder="Opsional">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">No. HP / WA</label>
+                                    <input type="text" name="guest_phone" class="form-control form-control-sm ws-ev-touch-input" placeholder="Opsional">
+                                </div>
+                                <div class="col-md-<?= $isMeeting ? '6' : '12' ?>">
+                                    <label class="form-label small fw-semibold mb-1">Status Kehadiran</label>
+                                    <select name="attendance_status" class="form-select form-select-sm ws-ev-touch-input">
+                                        <option value="present" selected>Hadir (Tercatat Presensi)</option>
+                                        <option value="registered">Terdaftar Saja (Belum Hadir)</option>
+                                    </select>
+                                </div>
+                                <?php if ($isMeeting): ?>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold mb-1">Kategori Undangan</label>
+                                        <select name="invitation_status" class="form-select form-select-sm ws-ev-touch-input">
+                                            <option value="auto">Otomatis (Cocokkan Undangan Manual)</option>
+                                            <option value="invited_manual">Undangan Manual Resmi</option>
+                                            <option value="uninvited">Di Luar Undangan (Tambahan)</option>
+                                            <option value="general">Peserta Umum Rapat</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-semibold mb-1">Keterangan / Alasan Keikutsertaan</label>
+                                        <input type="text" name="participation_reason" class="form-control form-control-sm ws-ev-touch-input" placeholder="Opsional: Mewakili Kepala Dinas / Undangan Lisan">
+                                    </div>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-light py-2 px-4">
                         <button type="button" class="btn btn-sm btn-light border rounded-3" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">Daftarkan Peserta</button>
+                        <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold" id="wsAddParticipantSubmitBtn">Daftarkan Peserta</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="wsMtgEditGuestModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <form action="" method="post" id="wsMtgEditGuestForm">
+                    <?= csrf_field() ?>
+                    <div class="modal-header ws-modal-head--navy py-3 px-4">
+                        <h5 class="modal-title h6 fw-bold mb-0"><i class="fas fa-user-edit me-2 text-warning"></i>Edit Data Peserta Manual (Non-Akun)</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold mb-1">Nama Lengkap Peserta <span class="text-danger">*</span></label>
+                                <input type="text" name="guest_name" id="wsEditGuestName" class="form-control form-control-sm ws-ev-touch-input" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Instansi / OPD / Lembaga</label>
+                                <input type="text" name="attendance_institution" id="wsEditGuestInst" class="form-control form-control-sm ws-ev-touch-input">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Jabatan / Peran</label>
+                                <input type="text" name="attendance_position" id="wsEditGuestPos" class="form-control form-control-sm ws-ev-touch-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">NIP / Identitas</label>
+                                <input type="text" name="guest_identifier" id="wsEditGuestId" class="form-control form-control-sm ws-ev-touch-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">Email</label>
+                                <input type="email" name="guest_email" id="wsEditGuestEmail" class="form-control form-control-sm ws-ev-touch-input">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">No. HP / WA</label>
+                                <input type="text" name="guest_phone" id="wsEditGuestPhone" class="form-control form-control-sm ws-ev-touch-input">
+                            </div>
+                            <?php if ($isMeeting): ?>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold mb-1">Kategori Undangan</label>
+                                    <select name="invitation_status" id="wsEditGuestInvStat" class="form-select form-select-sm ws-ev-touch-input">
+                                        <option value="invited_manual">Undangan Manual Resmi</option>
+                                        <option value="uninvited">Di Luar Undangan (Tambahan)</option>
+                                        <option value="general">Peserta Umum Rapat</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold mb-1">Keterangan / Alasan</label>
+                                    <input type="text" name="participation_reason" id="wsEditGuestReason" class="form-control form-control-sm ws-ev-touch-input">
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light py-2 px-4">
+                        <button type="button" class="btn btn-sm btn-light border rounded-3" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">Simpan Perubahan</button>
                     </div>
                 </form>
             </div>
@@ -1396,8 +1579,118 @@ document.addEventListener('DOMContentLoaded', function () {
 
     <script>
     (function () {
+        var addModalEl = document.getElementById('wsAddParticipantModal');
+        var addFormEl  = document.getElementById('wsAddParticipantForm');
+        var modeBtns   = Array.from(document.querySelectorAll('.ws-add-mode-btn'));
+        var modeHidden = document.getElementById('wsAddEntryMode');
+        var paneUser   = document.getElementById('wsAddPaneUser');
+        var paneGuest  = document.getElementById('wsAddPaneGuest');
+        var uSel       = document.getElementById('wsAddUserSelect');
+        var gName      = document.getElementById('wsGuestNameInput');
+        var submitBtn  = document.getElementById('wsAddParticipantSubmitBtn');
+        function togglePaneControls(pane, enabled) {
+            if (!pane) return;
+            pane.querySelectorAll('input, select, textarea').forEach(function (el) {
+                el.disabled = !enabled;
+            });
+        }
+        function setAddMode(mode) {
+            if (modeHidden) modeHidden.value = mode;
+            modeBtns.forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-mode') === mode);
+            });
+            if (paneUser) paneUser.classList.toggle('d-none', mode !== 'user');
+            if (paneGuest) paneGuest.classList.toggle('d-none', mode !== 'guest');
+            togglePaneControls(paneUser, mode === 'user');
+            togglePaneControls(paneGuest, mode === 'guest');
+            if (uSel) uSel.required = (mode === 'user');
+            if (gName) gName.required = (mode === 'guest');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = mode === 'guest' ? 'Simpan Peserta Manual' : 'Daftarkan Peserta';
+            }
+        }
+        setAddMode('user');
+        modeBtns.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                setAddMode(btn.getAttribute('data-mode') || 'user');
+            });
+        });
+        if (addModalEl) {
+            addModalEl.addEventListener('show.bs.modal', function (ev) {
+                var defMode = ev.relatedTarget && ev.relatedTarget.getAttribute ? (ev.relatedTarget.getAttribute('data-default-mode') || 'user') : 'user';
+                setAddMode(defMode);
+            });
+            addModalEl.addEventListener('hidden.bs.modal', function () {
+                if (addFormEl) addFormEl.reset();
+                setAddMode('user');
+            });
+        }
+        if (addFormEl) {
+            addFormEl.addEventListener('submit', function () {
+                if (submitBtn && !submitBtn.disabled) {
+                    setTimeout(function () { submitBtn.disabled = true; }, 10);
+                }
+            });
+        }
+
+        document.addEventListener('click', function (ev) {
+            var eBtn = ev.target && ev.target.closest ? ev.target.closest('.ws-mtg-edit-guest-btn') : null;
+            if (!eBtn) return;
+            var frm = document.getElementById('wsMtgEditGuestForm');
+            if (frm) frm.action = eBtn.getAttribute('data-action') || '';
+            var setVal = function (id, val) { var el = document.getElementById(id); if (el) el.value = val || ''; };
+            setVal('wsEditGuestName', eBtn.getAttribute('data-guest-name'));
+            setVal('wsEditGuestInst', eBtn.getAttribute('data-institution'));
+            setVal('wsEditGuestPos', eBtn.getAttribute('data-position'));
+            setVal('wsEditGuestId', eBtn.getAttribute('data-guest-identifier'));
+            setVal('wsEditGuestEmail', eBtn.getAttribute('data-guest-email'));
+            setVal('wsEditGuestPhone', eBtn.getAttribute('data-guest-phone'));
+            setVal('wsEditGuestInvStat', eBtn.getAttribute('data-invitation-status') || 'general');
+            setVal('wsEditGuestReason', eBtn.getAttribute('data-reason'));
+            var eMdl = document.getElementById('wsMtgEditGuestModal');
+            if (eMdl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(eMdl).show();
+            }
+        });
+
+        var filterPills = Array.from(document.querySelectorAll('.ws-ev-reg-pill'));
+        var selAllMob = document.getElementById('wsEvRegSelectAllMob');
+        filterPills.forEach(function (pill) {
+            pill.addEventListener('click', function () {
+                var fk = pill.getAttribute('data-filter') || 'all';
+                filterPills.forEach(function (p) {
+                    var on = p === pill;
+                    p.classList.toggle('btn-primary', on);
+                    p.classList.toggle('btn-outline-secondary', !on);
+                });
+                rows.forEach(function (r) {
+                    var att = r.getAttribute('data-att') || 'none';
+                    var can = r.getAttribute('data-canon') || '';
+                    var gst = r.getAttribute('data-guest') === '1';
+                    var show = true;
+                    if (fk === 'present') show = (att === 'present');
+                    else if (fk === 'unattended') show = (att !== 'present' && can !== 'cancelled' && can !== 'waitlist');
+                    else if (fk === 'waitlist') show = (can === 'waitlist');
+                    else if (fk === 'guest') show = gst;
+                    r.style.display = show ? '' : 'none';
+                });
+                if (typeof syncSelectAllCheckboxState === 'function') syncSelectAllCheckboxState();
+            });
+        });
+        if (selAllMob) {
+            selAllMob.addEventListener('change', function () {
+                rows.forEach(function (r) {
+                    if (r.style.display === 'none') return;
+                    var cb = r.querySelector('.ws-ev-reg-chk');
+                    if (cb) cb.checked = selAllMob.checked;
+                });
+                if (typeof syncBulkBar === 'function') syncBulkBar();
+                if (typeof syncSelectAllCheckboxState === 'function') syncSelectAllCheckboxState();
+            });
+        }
+
         var uSearch = document.getElementById('wsAddUserSearch');
-        var uSel = document.getElementById('wsAddUserSelect');
         var uHint = document.getElementById('wsAddUserHint');
         var searchUsersUrl = <?= json_encode(route_to('workspace.admin.events.peserta.search-users', $eventId)) ?>;
         var initialUserOptions = uSel ? uSel.innerHTML : '';

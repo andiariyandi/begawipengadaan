@@ -101,6 +101,41 @@ class MeetingService
         return $code;
     }
 
+    public function generateUniqueMeetingCode(?int $ignoreEventId = null): string
+    {
+        for ($i = 0; $i < 20; $i++) {
+            $candidate = self::generateMeetingCode();
+            $hash      = hash('sha256', strtoupper($candidate));
+            $qb        = $this->db->table('events')
+                ->where('deleted_at IS NULL', null, false)
+                ->groupStart()
+                    ->where('meeting_code_hash', $hash)
+                    ->orWhere('UPPER(meeting_code) = ' . $this->db->escape(strtoupper($candidate)), null, false)
+                ->groupEnd();
+            if ($ignoreEventId !== null && $ignoreEventId > 0) {
+                $qb->where('id !=', $ignoreEventId);
+            }
+            if ($qb->countAllResults() === 0) {
+                return $candidate;
+            }
+        }
+
+        return self::generateMeetingCode() . random_int(10, 99);
+    }
+
+    public static function allowsExternalGuestSelfCheckIn(array $event, array $assessmentConfig = []): bool
+    {
+        if (! self::isMeeting($event)) {
+            return false;
+        }
+        if (array_key_exists('allow_external_guest', $assessmentConfig)) {
+            return ! empty($assessmentConfig['allow_external_guest']);
+        }
+
+        // Default: aktif pada rapat terbuka agar tamu non-akun bisa langsung konfirmasi hadir, nonaktif by default pada rapat tertutup
+        return strtolower(trim((string) ($event['meeting_access_type'] ?? 'open'))) !== 'closed';
+    }
+
     public static function generateQrToken(): string
     {
         return bin2hex(random_bytes(16));
@@ -271,7 +306,8 @@ class MeetingService
         array $userIds,
         array $opdIds,
         array $roleLabels = [],
-        ?int $actorId = null
+        ?int $actorId = null,
+        ?array $manualInvitees = null
     ): array {
         $cleanUsers = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn ($v) => $v > 0)));
         $cleanOpds  = array_values(array_unique(array_filter(array_map('intval', $opdIds), static fn ($v) => $v > 0)));
@@ -349,14 +385,505 @@ class MeetingService
             }
         }
 
+        // Perbarui label peran inline bagi undangan manual eksisting
+        foreach ($roleLabels as $k => $lbl) {
+            if (is_string($k) && str_starts_with($k, 'manual_')) {
+                $mId = (int) substr($k, 7);
+                if ($mId > 0) {
+                    $this->db->table('meeting_invitations')
+                        ->where('id', $mId)
+                        ->where('event_id', $eventId)
+                        ->where('target_type', 'manual')
+                        ->update([
+                            'role_label' => trim((string) $lbl) ?: null,
+                            'updated_at' => $now,
+                        ]);
+                }
+            }
+        }
+
+        $manualCount = 0;
+        if ($manualInvitees !== null) {
+            $this->db->table('meeting_invitations')
+                ->where('event_id', $eventId)
+                ->where('target_type', 'manual')
+                ->delete();
+
+            foreach ($manualInvitees as $miRow) {
+                if (! is_array($miRow)) {
+                    continue;
+                }
+                $mName = trim((string) ($miRow['name'] ?? $miRow['manual_name'] ?? ''));
+                if ($mName === '') {
+                    continue;
+                }
+                $mInst    = trim((string) ($miRow['institution'] ?? $miRow['manual_institution'] ?? ''));
+                $mRole    = trim((string) ($miRow['role_label'] ?? ''));
+                $mContact = trim((string) ($miRow['contact'] ?? $miRow['manual_contact'] ?? ''));
+                $this->db->table('meeting_invitations')->insert([
+                    'event_id'           => $eventId,
+                    'target_type'        => 'manual',
+                    'user_id'            => null,
+                    'organization_unit_id' => null,
+                    'manual_name'        => $mName,
+                    'manual_institution' => $mInst !== '' ? $mInst : null,
+                    'manual_contact'     => $mContact !== '' ? $mContact : null,
+                    'role_label'         => $mRole !== '' ? $mRole : 'Tamu Undangan',
+                    'invited_by'         => $actorId,
+                    'created_at'         => $now,
+                    'updated_at'         => $now,
+                ]);
+                $manualCount++;
+            }
+        } else {
+            $manualCount = (int) $this->db->table('meeting_invitations')
+                ->where('event_id', $eventId)
+                ->where('target_type', 'manual')
+                ->countAllResults();
+        }
+
         $this->db->transComplete();
 
+        $this->reconcileParticipantInvitationStatuses($eventId);
+
         $this->audit->log($actorId, 'meeting.invitations.sync', 'meeting_invitations', 'event', $eventId, [
-            'user_count' => count($cleanUsers),
-            'opd_count'  => count($cleanOpds),
+            'user_count'   => count($cleanUsers),
+            'opd_count'    => count($cleanOpds),
+            'manual_count' => $manualCount,
         ]);
 
-        return ['user_count' => count($cleanUsers), 'opd_count' => count($cleanOpds)];
+        return ['user_count' => count($cleanUsers), 'opd_count' => count($cleanOpds), 'manual_count' => $manualCount];
+    }
+
+    /**
+     * Tambah satu entri target undangan manual (peserta tidak terdaftar di BegawiPengadaan).
+     */
+    public function addManualInvitation(int $eventId, array $input, ?int $actorId = null): int
+    {
+        $name = trim((string) ($input['manual_name'] ?? ''));
+        if ($name === '') {
+            throw new \InvalidArgumentException('Nama peserta / pihak yang diundang wajib diisi.');
+        }
+
+        $inst    = trim((string) ($input['manual_institution'] ?? ''));
+        $role    = trim((string) ($input['role_label'] ?? ''));
+        $contact = trim((string) ($input['manual_contact'] ?? ''));
+        $notes   = trim((string) ($input['notes'] ?? ''));
+        $now     = date('Y-m-d H:i:s');
+
+        $existingManuals = $this->db->table('meeting_invitations')
+            ->where('event_id', $eventId)
+            ->where('target_type', 'manual')
+            ->get()->getResultArray();
+        $needle = mb_strtolower($name);
+        foreach ($existingManuals as $em) {
+            if (mb_strtolower(trim((string) ($em['manual_name'] ?? ''))) === $needle) {
+                throw new \InvalidArgumentException('Undangan manual atas nama "' . $name . '" sudah terdaftar dalam daftar undangan.');
+            }
+        }
+
+        $this->db->table('meeting_invitations')->insert([
+            'event_id'             => $eventId,
+            'target_type'          => 'manual',
+            'user_id'              => null,
+            'organization_unit_id' => null,
+            'manual_name'          => $name,
+            'manual_institution'   => $inst !== '' ? $inst : null,
+            'manual_contact'       => $contact !== '' ? $contact : null,
+            'role_label'           => $role !== '' ? $role : 'Tamu Undangan',
+            'notes'                => $notes !== '' ? $notes : null,
+            'invited_by'           => $actorId,
+            'created_at'           => $now,
+            'updated_at'           => $now,
+        ]);
+        $invId = (int) $this->db->insertID();
+
+        $this->reconcileParticipantInvitationStatuses($eventId);
+        $this->audit->log($actorId, 'meeting.invitations.manual_add', 'meeting_invitations', 'meeting_invitation', $invId, ['event_id' => $eventId, 'manual_name' => $name]);
+
+        return $invId;
+    }
+
+    public function updateManualInvitation(int $eventId, int $invitationId, array $input, ?int $actorId = null): void
+    {
+        $row = $this->db->table('meeting_invitations')
+            ->where(['id' => $invitationId, 'event_id' => $eventId, 'target_type' => 'manual'])
+            ->get()->getRowArray();
+        if (! $row) {
+            throw new \RuntimeException('Entri undangan manual tidak ditemukan.');
+        }
+
+        $name = trim((string) ($input['manual_name'] ?? ''));
+        if ($name === '') {
+            throw new \InvalidArgumentException('Nama peserta / pihak yang diundang wajib diisi.');
+        }
+
+        $others = $this->db->table('meeting_invitations')
+            ->where('event_id', $eventId)
+            ->where('target_type', 'manual')
+            ->where('id !=', $invitationId)
+            ->get()->getResultArray();
+        $needle = mb_strtolower($name);
+        foreach ($others as $ot) {
+            if (mb_strtolower(trim((string) ($ot['manual_name'] ?? ''))) === $needle) {
+                throw new \InvalidArgumentException('Nama "' . $name . '" sudah digunakan oleh entri undangan manual lain.');
+            }
+        }
+
+        $inst    = trim((string) ($input['manual_institution'] ?? ''));
+        $role    = trim((string) ($input['role_label'] ?? ''));
+        $contact = trim((string) ($input['manual_contact'] ?? ''));
+        $now     = date('Y-m-d H:i:s');
+
+        $this->db->table('meeting_invitations')->where('id', $invitationId)->update([
+            'manual_name'        => $name,
+            'manual_institution' => $inst !== '' ? $inst : null,
+            'manual_contact'     => $contact !== '' ? $contact : null,
+            'role_label'         => $role !== '' ? $role : 'Tamu Undangan',
+            'updated_at'         => $now,
+        ]);
+
+        $this->reconcileParticipantInvitationStatuses($eventId);
+        $this->audit->log($actorId, 'meeting.invitations.manual_update', 'meeting_invitations', 'meeting_invitation', $invitationId, ['event_id' => $eventId, 'manual_name' => $name]);
+    }
+
+    /**
+     * Tambah atau perbarui peserta manual (tidak memiliki akun terdaftar di BegawiPengadaan).
+     */
+    public function addManualGuestParticipant(int $eventId, array $input, ?int $actorId = null, string $accessMethod = 'manual_admin'): int
+    {
+        $guestName = trim((string) ($input['guest_name'] ?? ''));
+        if ($guestName === '') {
+            throw new \InvalidArgumentException('Nama lengkap peserta manual wajib diisi.');
+        }
+
+        $guestId      = trim((string) ($input['guest_identifier'] ?? ''));
+        $guestEmail   = trim((string) ($input['guest_email'] ?? ''));
+        $guestPhone   = trim((string) ($input['guest_phone'] ?? ''));
+        $institution  = trim((string) ($input['attendance_institution'] ?? ''));
+        $position     = trim((string) ($input['attendance_position'] ?? ''));
+        $reason       = trim((string) ($input['participation_reason'] ?? ''));
+        $note         = trim((string) ($input['participant_note'] ?? ''));
+        $invStatusReq = strtolower(trim((string) ($input['invitation_status'] ?? 'auto')));
+        $defaultAtt   = (($input['mark_present'] ?? '1') === '1') ? 'present' : 'registered';
+        $attStatusReq = strtolower(trim((string) ($input['attendance_status'] ?? $defaultAtt)));
+        $manualInvId  = (int) ($input['manual_invitation_id'] ?? 0);
+
+        $matchedInv = null;
+        if ($manualInvId > 0) {
+            $matchedInv = $this->db->table('meeting_invitations')
+                ->where('id', $manualInvId)
+                ->where('event_id', $eventId)
+                ->where('target_type', 'manual')
+                ->get()->getRowArray();
+        }
+        if (! $matchedInv) {
+            $manualInvs = $this->db->table('meeting_invitations')
+                ->where('event_id', $eventId)
+                ->where('target_type', 'manual')
+                ->get()->getResultArray();
+            $needle = mb_strtolower($guestName);
+            foreach ($manualInvs as $mi) {
+                if (mb_strtolower(trim((string) ($mi['manual_name'] ?? ''))) === $needle) {
+                    $matchedInv = $mi;
+                    break;
+                }
+            }
+        }
+
+        if (in_array($invStatusReq, ['invited_manual', 'uninvited', 'general'], true)) {
+            $invitationStatus = $invStatusReq;
+        } else {
+            $totalInv = (int) $this->db->table('meeting_invitations')->where('event_id', $eventId)->countAllResults();
+            if ($matchedInv) {
+                $invitationStatus = 'invited_manual';
+            } elseif ($totalInv > 0) {
+                $invitationStatus = 'uninvited';
+            } else {
+                $invitationStatus = 'general';
+            }
+        }
+
+        if ($matchedInv) {
+            if ($institution === '') {
+                $institution = (string) ($matchedInv['manual_institution'] ?? '');
+            }
+            if ($position === '') {
+                $position = (string) ($matchedInv['role_label'] ?? '');
+            }
+            if ($guestPhone === '' && $guestEmail === '' && ! empty($matchedInv['manual_contact'])) {
+                $cRaw = trim((string) $matchedInv['manual_contact']);
+                if (str_contains($cRaw, '@') && filter_var($cRaw, FILTER_VALIDATE_EMAIL)) {
+                    $guestEmail = $cRaw;
+                } else {
+                    $guestPhone = $cRaw;
+                }
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->transStart();
+        $evRow = $this->db->query('SELECT id, status, event_category FROM events WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [$eventId])->getRowArray();
+        if (! $evRow || in_array(strtolower((string) ($evRow['status'] ?? '')), ['cancelled', 'archived'], true)) {
+            $this->db->transRollback();
+            throw new \RuntimeException('Kegiatan tidak ditemukan atau berstatus dibatalkan/diarsipkan.');
+        }
+
+        // Cek duplikasi baris tamu manual non-cancelled pada event yang sama
+        $existingGuests = $this->db->table('event_registrations')
+            ->where('event_id', $eventId)
+            ->where('user_id IS NULL', null, false)
+            ->where('status !=', 'cancelled')
+            ->get()->getResultArray();
+        $matchedGuestReg = null;
+        $needleName      = mb_strtolower($guestName);
+        foreach ($existingGuests as $eg) {
+            $sameName  = mb_strtolower(trim((string) ($eg['guest_name'] ?? ''))) === $needleName;
+            $sameId    = $guestId !== '' && trim((string) ($eg['guest_identifier'] ?? '')) === $guestId;
+            $sameEmail = $guestEmail !== '' && strcasecmp(trim((string) ($eg['guest_email'] ?? '')), $guestEmail) === 0;
+            if ($sameId || $sameEmail || $sameName) {
+                $matchedGuestReg = $eg;
+                break;
+            }
+        }
+
+        if ($matchedGuestReg) {
+            $regId      = (int) $matchedGuestReg['id'];
+            $updateCols = [
+                'invitation_status'      => $invitationStatus,
+                'representation_type'    => $invitationStatus === 'uninvited' ? 'additional' : 'invited',
+                'updated_at'             => $now,
+            ];
+            if ($institution !== '' && empty($matchedGuestReg['attendance_institution'])) {
+                $updateCols['attendance_institution'] = $institution;
+            }
+            if ($position !== '' && empty($matchedGuestReg['attendance_position'])) {
+                $updateCols['attendance_position'] = $position;
+            }
+            if ($guestId !== '' && empty($matchedGuestReg['guest_identifier'])) {
+                $updateCols['guest_identifier'] = $guestId;
+            }
+            if ($guestEmail !== '' && empty($matchedGuestReg['guest_email'])) {
+                $updateCols['guest_email'] = $guestEmail;
+            }
+            if ($guestPhone !== '' && empty($matchedGuestReg['guest_phone'])) {
+                $updateCols['guest_phone'] = $guestPhone;
+            }
+            if ($reason !== '' && empty($matchedGuestReg['participation_reason'])) {
+                $updateCols['participation_reason'] = $reason;
+            }
+            $this->db->table('event_registrations')->where('id', $regId)->update($updateCols);
+
+            if (in_array($attStatusReq, ['present', 'excused', 'absent'], true)) {
+                $exAtt = $this->db->table('attendances')->where('event_registration_id', $regId)->get()->getRowArray();
+                if ($exAtt) {
+                    $attUpd = ['status' => $attStatusReq, 'updated_at' => $now];
+                    if (strtolower((string) ($exAtt['status'] ?? '')) !== $attStatusReq) {
+                        $attUpd['recorded_by'] = $actorId;
+                        $attUpd['recorded_at'] = $now;
+                    }
+                    $this->db->table('attendances')->where('id', $exAtt['id'])->update($attUpd);
+                } else {
+                    $this->db->table('attendances')->insert([
+                        'event_registration_id' => $regId,
+                        'status'                => $attStatusReq,
+                        'recorded_by'           => $actorId,
+                        'recorded_at'           => $now,
+                        'notes'                 => 'Konfirmasi hadir manual (Non-akun Begawi)',
+                        'created_at'            => $now,
+                        'updated_at'            => $now,
+                    ]);
+                }
+            }
+        } else {
+            $this->db->table('event_registrations')->insert([
+                'event_id'               => $eventId,
+                'user_id'                => null,
+                'guest_name'             => $guestName,
+                'guest_identifier'       => $guestId !== '' ? $guestId : null,
+                'guest_email'            => $guestEmail !== '' ? $guestEmail : null,
+                'guest_phone'            => $guestPhone !== '' ? $guestPhone : null,
+                'status'                 => 'registered',
+                'invitation_status'      => $invitationStatus,
+                'representation_type'    => $invitationStatus === 'uninvited' ? 'additional' : 'invited',
+                'attendance_institution' => $institution !== '' ? $institution : null,
+                'attendance_position'    => $position !== '' ? $position : null,
+                'participation_reason'   => $reason !== '' ? $reason : null,
+                'participant_note'       => $note !== '' ? $note : null,
+                'access_method'          => $accessMethod,
+                'status_reason'          => $accessMethod === 'manual_admin' ? 'manual_guest_add' : 'guest_self_checkin',
+                'registered_at'          => $now,
+                'created_at'             => $now,
+                'updated_at'             => $now,
+            ]);
+            $regId = (int) $this->db->insertID();
+
+            if (in_array($attStatusReq, ['present', 'excused', 'absent'], true)) {
+                $this->db->table('attendances')->insert([
+                    'event_registration_id' => $regId,
+                    'status'                => $attStatusReq,
+                    'recorded_by'           => $actorId,
+                    'recorded_at'           => $now,
+                    'notes'                 => $accessMethod === 'manual_admin'
+                        ? 'Input manual Admin (Peserta non-akun Begawi)'
+                        : 'Check-in mandiri Tamu Non-Akun via QR/Kode Rapat',
+                    'created_at'            => $now,
+                    'updated_at'            => $now,
+                ]);
+            }
+        }
+        $this->db->transComplete();
+
+        if (! $this->db->transStatus() || $regId <= 0) {
+            throw new \RuntimeException('Gagal menyimpan peserta manual ke daftar hadir.');
+        }
+
+        $this->audit->log($actorId, 'meeting.guest.add', 'event_registrations', 'event_registration', $regId, [
+            'event_id'          => $eventId,
+            'guest_name'        => $guestName,
+            'invitation_status' => $invitationStatus,
+            'attendance_status' => $attStatusReq,
+            'updated_existing'  => $matchedGuestReg !== null,
+        ]);
+
+        return $regId;
+    }
+
+    public function updateManualGuestParticipant(int $eventId, int $regId, array $input, ?int $actorId = null): void
+    {
+        $row = $this->db->table('event_registrations')
+            ->where(['id' => $regId, 'event_id' => $eventId])
+            ->where('user_id IS NULL', null, false)
+            ->get()->getRowArray();
+        if (! $row) {
+            throw new \RuntimeException('Data peserta manual non-akun tidak ditemukan.');
+        }
+
+        $guestName = trim((string) ($input['guest_name'] ?? ''));
+        if ($guestName === '') {
+            throw new \InvalidArgumentException('Nama lengkap peserta manual wajib diisi.');
+        }
+
+        $invStat = strtolower(trim((string) ($input['invitation_status'] ?? ($row['invitation_status'] ?? 'general'))));
+        if (! in_array($invStat, ['invited_manual', 'uninvited', 'general'], true)) {
+            $invStat = (string) ($row['invitation_status'] ?? 'general');
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->table('event_registrations')->where('id', $regId)->update([
+            'guest_name'             => $guestName,
+            'guest_identifier'       => trim((string) ($input['guest_identifier'] ?? '')) ?: null,
+            'guest_email'            => trim((string) ($input['guest_email'] ?? '')) ?: null,
+            'guest_phone'            => trim((string) ($input['guest_phone'] ?? '')) ?: null,
+            'attendance_institution' => trim((string) ($input['attendance_institution'] ?? '')) ?: null,
+            'attendance_position'    => trim((string) ($input['attendance_position'] ?? '')) ?: null,
+            'participation_reason'   => trim((string) ($input['participation_reason'] ?? '')) ?: null,
+            'invitation_status'      => $invStat,
+            'representation_type'    => $invStat === 'uninvited' ? 'additional' : 'invited',
+            'updated_at'             => $now,
+        ]);
+
+        $this->audit->log($actorId, 'meeting.guest.update', 'event_registrations', 'event_registration', $regId, [
+            'event_id'   => $eventId,
+            'guest_name' => $guestName,
+        ]);
+    }
+
+    public function removeParticipantRegistration(int $eventId, int $regId, ?int $actorId = null): void
+    {
+        $row = $this->db->table('event_registrations')
+            ->where(['id' => $regId, 'event_id' => $eventId])
+            ->get()->getRowArray();
+        if (! $row) {
+            throw new \RuntimeException('Data kepesertaan tidak ditemukan.');
+        }
+
+        $this->db->transStart();
+        $this->db->table('attendances')->where('event_registration_id', $regId)->delete();
+        $this->db->table('event_registrations')->where('id', $regId)->delete();
+        $this->db->transComplete();
+
+        if (! $this->db->transStatus()) {
+            throw new \RuntimeException('Gagal menghapus entri peserta dari daftar.');
+        }
+
+        $this->audit->log($actorId, 'meeting.participant.remove', 'event_registrations', 'event_registration', $regId, [
+            'event_id' => $eventId,
+            'is_guest' => empty($row['user_id']),
+            'name'     => $row['guest_name'] ?? ('User #' . ($row['user_id'] ?? 0)),
+        ]);
+    }
+
+    /**
+     * Sinkronisasi ulang status undangan (`invitation_status`) peserta terdaftar saat daftar undangan diperbarui.
+     */
+    public function reconcileParticipantInvitationStatuses(int $eventId): int
+    {
+        $regs = $this->db->table('event_registrations')
+            ->select('id, user_id, guest_name, invitation_status, representation_type')
+            ->where('event_id', $eventId)
+            ->where('status !=', 'cancelled')
+            ->get()->getResultArray();
+
+        $allInvRows = $this->db->table('meeting_invitations')
+            ->select('target_type, manual_name')
+            ->where('event_id', $eventId)
+            ->get()->getResultArray();
+        $totalInvCount = count($allInvRows);
+        $manualNameSet = [];
+        foreach ($allInvRows as $mr) {
+            if (($mr['target_type'] ?? '') === 'manual') {
+                $k = mb_strtolower(trim((string) ($mr['manual_name'] ?? '')));
+                if ($k !== '') {
+                    $manualNameSet[$k] = true;
+                }
+            }
+        }
+
+        $updated = 0;
+        $now     = date('Y-m-d H:i:s');
+        foreach ($regs as $r) {
+            $uid = (int) ($r['user_id'] ?? 0);
+            if ($uid <= 0) {
+                $gName = mb_strtolower(trim((string) ($r['guest_name'] ?? '')));
+                $curSt = (string) ($r['invitation_status'] ?? 'general');
+                $curRp = (string) ($r['representation_type'] ?? 'invited');
+                if ($totalInvCount === 0) {
+                    $newSt = 'general';
+                    $newRp = 'invited';
+                } elseif ($gName !== '' && isset($manualNameSet[$gName])) {
+                    $newSt = 'invited_manual';
+                    $newRp = 'invited';
+                } else {
+                    $newSt = 'uninvited';
+                    $newRp = 'additional';
+                }
+                if ($curSt !== $newSt || $curRp !== $newRp) {
+                    $this->db->table('event_registrations')
+                        ->where('id', (int) $r['id'])
+                        ->update([
+                            'invitation_status'   => $newSt,
+                            'representation_type' => $newRp,
+                            'updated_at'          => $now,
+                        ]);
+                    $updated++;
+                }
+                continue;
+            }
+            $match     = $this->matchUserInvitation($eventId, $uid);
+            $newStatus = (string) ($match['invitation_status'] ?? 'general');
+            if ((string) ($r['invitation_status'] ?? 'general') !== $newStatus) {
+                $this->db->table('event_registrations')
+                    ->where('id', (int) $r['id'])
+                    ->update([
+                        'invitation_status' => $newStatus,
+                        'updated_at'        => $now,
+                    ]);
+                $updated++;
+            }
+        }
+
+        return $updated;
     }
 
     public function addInvitation(
@@ -376,6 +903,7 @@ class MeetingService
 
         $exists = $this->db->table('meeting_invitations')
             ->where('event_id', $eventId)
+            ->where('target_type', $targetType)
             ->where($col, $targetId)
             ->get()->getRowArray();
 
@@ -387,25 +915,35 @@ class MeetingService
         ];
 
         if ($exists) {
-            return (bool) $this->db->table('meeting_invitations')->where('id', $exists['id'])->update($data);
+            $ok = (bool) $this->db->table('meeting_invitations')->where('id', $exists['id'])->update($data);
+        } else {
+            $ok = (bool) $this->db->table('meeting_invitations')->insert(array_merge($data, [
+                'event_id'             => $eventId,
+                'target_type'          => $targetType,
+                'user_id'              => $targetType === 'user' ? $targetId : null,
+                'organization_unit_id' => $targetType === 'opd' ? $targetId : null,
+                'invited_by'           => $actorId,
+                'created_at'           => $now,
+            ]));
+        }
+        if ($ok) {
+            $this->reconcileParticipantInvitationStatuses($eventId);
         }
 
-        return (bool) $this->db->table('meeting_invitations')->insert(array_merge($data, [
-            'event_id'             => $eventId,
-            'target_type'          => $targetType,
-            'user_id'              => $targetType === 'user' ? $targetId : null,
-            'organization_unit_id' => $targetType === 'opd' ? $targetId : null,
-            'invited_by'           => $actorId,
-            'created_at'           => $now,
-        ]));
+        return $ok;
     }
 
     public function removeInvitation(int $eventId, int $invitationId): bool
     {
-        return (bool) $this->db->table('meeting_invitations')
+        $ok = (bool) $this->db->table('meeting_invitations')
             ->where('id', $invitationId)
             ->where('event_id', $eventId)
             ->delete();
+        if ($ok) {
+            $this->reconcileParticipantInvitationStatuses($eventId);
+        }
+
+        return $ok;
     }
 
     /**
@@ -627,6 +1165,10 @@ class MeetingService
             default => 'Sistem Rapat Kedinasan',
         };
 
+        $existingAtt = $this->db->table('attendances')
+            ->where('event_registration_id', $existingReg ? (int) $existingReg['id'] : 0)
+            ->get()->getRowArray();
+
         $regPayload = [
             'status'                 => 'registered',
             'invitation_status'      => $invitationStatus,
@@ -635,10 +1177,12 @@ class MeetingService
             'attendance_position'    => $position !== '' ? $position : null,
             'participation_reason'   => $reason !== '' ? $reason : null,
             'participant_note'       => $note !== '' ? $note : null,
-            'access_method'          => $accessMethod,
             'cancelled_at'           => null,
             'updated_at'             => $now,
         ];
+        if (! $existingAtt || strtolower((string) ($existingAtt['status'] ?? '')) !== 'present') {
+            $regPayload['access_method'] = $accessMethod;
+        }
 
         if ($existingReg) {
             $regId = (int) $existingReg['id'];
@@ -655,9 +1199,11 @@ class MeetingService
             $regId = (int) $this->db->insertID();
         }
 
-        $existingAtt = $this->db->table('attendances')
-            ->where('event_registration_id', $regId)
-            ->get()->getRowArray();
+        if (! $existingAtt) {
+            $existingAtt = $this->db->table('attendances')
+                ->where('event_registration_id', $regId)
+                ->get()->getRowArray();
+        }
 
         $attNote = 'Hadir via ' . $methodLabel . ($match['matched'] ? '' : ' [Non-Undangan]');
         if ($existingAtt) {
@@ -740,7 +1286,7 @@ class MeetingService
             ->orderBy('er.id', 'ASC');
 
         if ($invitationFilter === 'invited') {
-            $builder->whereIn('er.invitation_status', ['invited_user', 'invited_opd']);
+            $builder->whereIn('er.invitation_status', ['invited_user', 'invited_opd', 'invited_manual']);
         } elseif ($invitationFilter === 'uninvited') {
             $builder->where('er.invitation_status', 'uninvited');
         }
@@ -750,7 +1296,14 @@ class MeetingService
         $seq = 0;
         foreach ($rows as &$r) {
             $seq++;
+            $isGuest                = ((int) ($r['user_id'] ?? 0) <= 0);
             $r['effective_order']   = $seq;
+            $r['is_guest']          = $isGuest;
+            $r['user_full_name']    = trim((string) ($r['user_full_name'] ?? ''))
+                ?: (trim((string) ($r['guest_name'] ?? '')) ?: (string) ($r['username'] ?? 'Peserta Eksternal'));
+            $r['nip']               = trim((string) ($r['nip'] ?? '')) ?: (string) ($r['guest_identifier'] ?? '');
+            $r['email']             = trim((string) ($r['email'] ?? '')) ?: (string) ($r['guest_email'] ?? '');
+            $r['phone']             = trim((string) ($r['phone'] ?? '')) ?: (string) ($r['guest_phone'] ?? '');
             $r['resolved_instansi'] = (string) (
                 ($r['attendance_institution'] ?? '')
                 ?: ($r['opd_name'] ?? '')
@@ -782,10 +1335,11 @@ class MeetingService
         $invitations  = $this->listInvitations($eventId);
         $participants = $this->listOrderedParticipants($eventId);
 
-        $presentList   = [];
-        $presentUserIds = [];
-        $uninvitedList = [];
-        $invitedPresent = [];
+        $presentList       = [];
+        $presentUserIds    = [];
+        $presentManualKeys = [];
+        $uninvitedList     = [];
+        $invitedPresent    = [];
 
         foreach ($participants as $p) {
             $uid       = (int) ($p['user_id'] ?? 0);
@@ -797,22 +1351,29 @@ class MeetingService
                 $presentList[] = $p;
                 if ($uid > 0) {
                     $presentUserIds[$uid] = true;
+                } elseif ($invStat === 'invited_manual' || $invStat === 'general') {
+                    $gKey = mb_strtolower(trim((string) ($p['user_full_name'] ?? '')));
+                    if ($gKey !== '') {
+                        $presentManualKeys[$gKey] = true;
+                    }
                 }
                 if ($invStat === 'uninvited') {
                     $uninvitedList[] = $p;
-                } elseif (in_array($invStat, ['invited_user', 'invited_opd'], true)) {
+                } elseif (in_array($invStat, ['invited_user', 'invited_opd', 'invited_manual'], true)) {
                     $invitedPresent[] = $p;
                 }
             }
         }
 
-        // Bangun daftar undangan yang belum hadir (individu + OPD)
-        $notArrivedUsers = [];
-        $opdTargets      = [];
-        $invitedUserMap  = [];
+        // Bangun daftar undangan yang belum hadir (individu + manual + OPD)
+        $notArrivedUsers    = [];
+        $opdTargets         = [];
+        $invitedUserMap     = [];
+        $invitedManualCount = 0;
 
         foreach ($invitations as $inv) {
-            if (($inv['target_type'] ?? '') === 'user' && ! empty($inv['user_id'])) {
+            $tType = (string) ($inv['target_type'] ?? 'user');
+            if ($tType === 'user' && ! empty($inv['user_id'])) {
                 $uid = (int) $inv['user_id'];
                 $invitedUserMap[$uid] = true;
                 if (! isset($presentUserIds[$uid])) {
@@ -826,7 +1387,24 @@ class MeetingService
                         'role_label'  => (string) ($inv['role_label'] ?? 'Peserta Undangan'),
                     ];
                 }
-            } elseif (($inv['target_type'] ?? '') === 'opd' && ! empty($inv['organization_unit_id'])) {
+            } elseif ($tType === 'manual' && ! empty($inv['manual_name'])) {
+                $invitedManualCount++;
+                $mName = trim((string) $inv['manual_name']);
+                $mKey  = mb_strtolower($mName);
+                if (! isset($presentManualKeys[$mKey])) {
+                    $notArrivedUsers[] = [
+                        'source'               => 'manual',
+                        'invitation_id'        => (int) ($inv['id'] ?? 0),
+                        'user_id'              => 0,
+                        'name'                 => $mName,
+                        'nip'                  => '',
+                        'institution'          => (string) ($inv['manual_institution'] ?: 'Tamu / Non-Akun'),
+                        'position'             => (string) ($inv['role_label'] ?: '-'),
+                        'role_label'           => (string) ($inv['role_label'] ?: 'Tamu Undangan'),
+                        'contact'              => (string) ($inv['manual_contact'] ?? ''),
+                    ];
+                }
+            } elseif ($tType === 'opd' && ! empty($inv['organization_unit_id'])) {
                 $opdId = (int) $inv['organization_unit_id'];
                 // Hitung anggota OPD ini yang sudah hadir
                 $arrivedFromOpd = 0;
@@ -835,15 +1413,14 @@ class MeetingService
                         $arrivedFromOpd++;
                     }
                 }
-                // Jika opd_id tidak diselect di listOrderedParticipants, cek query ringan atau pakai opd_name match:
                 $opdTargets[] = [
-                    'source'            => 'opd',
+                    'source'               => 'opd',
                     'organization_unit_id' => $opdId,
-                    'opd_name'          => (string) ($inv['opd_name'] ?? '-'),
-                    'opd_code'          => (string) ($inv['opd_code'] ?? ''),
-                    'role_label'        => (string) ($inv['role_label'] ?? 'Perwakilan OPD'),
-                    'member_count'      => (int) ($inv['opd_member_count'] ?? 0),
-                    'arrived_count'     => $arrivedFromOpd,
+                    'opd_name'             => (string) ($inv['opd_name'] ?? '-'),
+                    'opd_code'             => (string) ($inv['opd_code'] ?? ''),
+                    'role_label'           => (string) ($inv['role_label'] ?? 'Perwakilan OPD'),
+                    'member_count'         => (int) ($inv['opd_member_count'] ?? 0),
+                    'arrived_count'        => $arrivedFromOpd,
                 ];
             }
         }
@@ -855,6 +1432,7 @@ class MeetingService
             'total_present'          => count($presentList),
             'total_invited_targets'  => count($invitations),
             'invited_user_count'     => count($invitedUserMap),
+            'invited_manual_count'   => $invitedManualCount,
             'invited_opd_count'      => count($opdTargets),
             'invited_present_count'  => count($invitedPresent),
             'uninvited_present_count'=> count($uninvitedList),

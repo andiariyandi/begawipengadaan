@@ -1208,11 +1208,28 @@ class ParticipantController extends BaseController
         if ($db->tableExists('meeting_invitations')) {
             $asnRow = $db->table('asn_profiles')->select('organization_unit_id')->where('user_id', $userId)->get()->getRowArray();
             $opdId  = (int) ($asnRow['organization_unit_id'] ?? 0);
-            $invQ   = $db->table('events e')
+            $nowStrInv   = date('Y-m-d H:i:s');
+            $pastGrace   = date('Y-m-d H:i:s', strtotime('-12 hours'));
+            $invQ        = $db->table('events e')
                 ->select('e.*, MAX(mi.target_type) AS invited_via, MAX(mi.role_label) AS role_label')
                 ->join('meeting_invitations mi', 'mi.event_id = e.id', 'inner')
                 ->where('e.deleted_at IS NULL')
                 ->whereNotIn('e.status', ['draft', 'cancelled', 'archived'])
+                ->groupStart()
+                    ->where('e.status !=', 'finished')
+                    ->orGroupStart()
+                        ->where('e.registration_close_at IS NOT NULL', null, false)
+                        ->where('e.registration_close_at >=', $nowStrInv)
+                    ->groupEnd()
+                ->groupEnd()
+                ->groupStart()
+                    ->where('e.end_at IS NULL', null, false)
+                    ->orWhere('e.end_at >=', $pastGrace)
+                    ->orGroupStart()
+                        ->where('e.registration_close_at IS NOT NULL', null, false)
+                        ->where('e.registration_close_at >=', $nowStrInv)
+                    ->groupEnd()
+                ->groupEnd()
                 ->groupStart()
                     ->groupStart()->where('mi.target_type', 'user')->where('mi.user_id', $userId)->groupEnd();
             if ($opdId > 0) {
@@ -1706,11 +1723,12 @@ class ParticipantController extends BaseController
                 return redirect()->back()->with('error', 'Gagal membatalkan pendaftaran event.');
             }
 
-            $evListRoute = $this->isTrainerEventContext() ? 'workspace.trainer.events' : 'workspace.participant.events';
+            $isCancelMtg  = \App\Services\Communication\MeetingService::isMeeting($event);
+            $evListRoute  = $this->isTrainerEventContext() ? 'workspace.trainer.events' : 'workspace.participant.events';
             return redirect()->to(route_to($evListRoute))->with('ws_status_modal', [
                 'type'    => 'info',
-                'title'   => 'Pendaftaran Event Dibatalkan',
-                'message' => 'Keikutsertaan Anda pada event "' . $event['title'] . '" telah dibatalkan. Kuota otomatis dibuka bagi pendaftar lain.',
+                'title'   => $isCancelMtg ? 'Keikutsertaan Rapat Dibatalkan' : 'Pendaftaran Event Dibatalkan',
+                'message' => ($isCancelMtg ? 'Keikutsertaan Anda pada rapat "' : 'Keikutsertaan Anda pada event "') . $event['title'] . '" telah dibatalkan. Kuota otomatis dibuka bagi peserta lain.',
                 'badge'   => 'Dibatalkan',
             ]);
         } catch (\Throwable $e) {
@@ -1724,7 +1742,7 @@ class ParticipantController extends BaseController
         $db = db_connect();
 
         $attendances = $db->table('attendances a')
-            ->select('a.*, er.status AS registration_status, er.registered_at, e.id AS event_id, e.title AS event_title, e.slug AS event_slug, e.mode AS event_mode, e.type AS event_type, e.start_at, e.end_at, e.location, e.meeting_url')
+            ->select('a.*, er.status AS registration_status, er.registered_at, e.id AS event_id, e.title AS event_title, e.slug AS event_slug, e.event_category, e.mode AS event_mode, e.type AS event_type, e.start_at, e.end_at, e.location, e.meeting_url')
             ->join('event_registrations er', 'er.id = a.event_registration_id')
             ->join('events e', 'e.id = er.event_id')
             ->where('er.user_id', $userId)
@@ -1734,7 +1752,7 @@ class ParticipantController extends BaseController
 
         $nowSql = date('Y-m-d H:i:s');
         $openAttendanceEvents = $db->table('event_registrations er')
-            ->select('e.id AS event_id, e.title, e.slug, e.type, e.mode, e.start_at, e.location, e.meeting_url, a.status AS attendance_status')
+            ->select('e.id AS event_id, e.title, e.slug, e.event_category, e.type, e.mode, e.start_at, e.location, e.meeting_url, a.status AS attendance_status')
             ->join('events e', 'e.id = er.event_id')
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
             ->where('er.user_id', $userId)
@@ -1779,7 +1797,7 @@ class ParticipantController extends BaseController
         // Sertakan Rapat Kedinasan aktif yang masih belum dicatat hadir oleh user (terdaftar atau diundang)
         $openAttEventIds = array_column($openAttendanceEvents, 'event_id');
         $activeMeetingsQ = $db->table('events e')
-            ->select('e.id AS event_id, e.title, e.slug, e.type, e.mode, e.start_at, e.location, e.meeting_url, e.meeting_access_type, a.status AS attendance_status')
+            ->select('e.id AS event_id, e.title, e.slug, e.event_category, e.type, e.mode, e.start_at, e.location, e.meeting_url, e.meeting_access_type, a.status AS attendance_status')
             ->join('event_registrations er', 'er.event_id = e.id AND er.user_id = ' . $userId, 'left')
             ->join('attendances a', 'a.event_registration_id = er.id', 'left')
             ->where('e.event_category', 'rapat')
@@ -1917,7 +1935,9 @@ class ParticipantController extends BaseController
             ->where(['event_id' => $eventId, 'user_id' => $userId])
             ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
             ->get()->getRowArray();
-        if (! $reg) {
+        $authPrintSum = new \App\Services\Identity\AuthorizationService();
+        $canBypassSum = $authPrintSum->isFullAdmin() || $authPrintSum->canAccessWorkspaceModule('events');
+        if (! $reg && ! $canBypassSum) {
             return redirect()->to(site_url('event/' . ($event['slug'] ?: $eventId)))
                 ->with('error', 'Anda belum terdaftar aktif pada rapat ini.');
         }
@@ -1948,6 +1968,60 @@ class ParticipantController extends BaseController
         ]);
     }
 
+    public function printEventAgenda(string $idOrSlug)
+    {
+        $userId = $this->userId();
+        $db     = db_connect();
+        $q = $db->table('events')
+            ->where('deleted_at IS NULL')
+            ->whereNotIn('status', ['draft', 'archived']);
+        if (is_numeric($idOrSlug)) {
+            $q->where('id', (int) $idOrSlug);
+        } else {
+            $q->where('slug', $idOrSlug);
+        }
+        $event = $q->get()->getRowArray();
+        if (! $event) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Agenda kegiatan tidak ditemukan.');
+        }
+
+        $eventId   = (int) $event['id'];
+        $isMeeting = \App\Services\Communication\MeetingService::isMeeting($event);
+        $userRoles = (array) session()->get('roles');
+        $isStaff   = (new \App\Services\Identity\AuthorizationService())->canAccessWorkspaceModule('events', $userRoles);
+        if (! $isStaff) {
+            $reg = $db->table('event_registrations')
+                ->where(['event_id' => $eventId, 'user_id' => $userId])
+                ->whereIn('status', \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW)
+                ->get()->getRowArray();
+            if (! $reg) {
+                return redirect()->to(site_url('event/' . ($event['slug'] ?: $eventId)))
+                    ->with('error', 'Anda belum terdaftar aktif pada kegiatan ini.');
+            }
+        }
+
+        $meetingSvc = new \App\Services\Communication\MeetingService($db);
+        $minutes    = $isMeeting ? $meetingSvc->getMinutes($eventId, $event) : [];
+
+        return view('main/workspace/pages/admin/event/print_meeting_document', [
+            'docType'           => 'agenda',
+            'isParticipantView' => true,
+            'event'             => $event,
+            'rundownItems'      => (new \App\Services\EventRundownService())->getRundown($eventId, $event),
+            'invitations'       => [],
+            'participants'      => [],
+            'liveSummary'       => [],
+            'polls'             => [],
+            'materials'         => [],
+            'docs'              => [],
+            'minutes'           => $minutes,
+            'rtlItems'          => [],
+            'operatorName'      => (string) (($minutes['secretary_name'] ?? '') ?: ($event['meeting_secretary_name'] ?? ($event['organizer_name'] ?? 'Panitia Kegiatan'))),
+            'backUrl'           => $this->eventDetailRedirectUrl($event),
+            'backLabel'         => $isMeeting ? 'Kembali ke Ruang Rapat' : 'Kembali ke Ruang Event',
+        ]);
+    }
+
     public function submitAttendanceCode()
     {
         $userId = $this->userId();
@@ -1966,10 +2040,18 @@ class ParticipantController extends BaseController
         $db         = db_connect();
         $normCode   = strtoupper($code);
         $codeHash   = hash('sha256', $normCode);
+        $nowStr     = date('Y-m-d H:i:s');
         $meetingEvt = $db->table('events')
             ->where('event_category', 'rapat')
             ->where('deleted_at IS NULL')
-            ->whereNotIn('status', ['draft', 'cancelled', 'archived', 'finished'])
+            ->groupStart()
+                ->whereNotIn('status', ['draft', 'cancelled', 'archived', 'finished'])
+                ->orGroupStart()
+                    ->where('status', 'finished')
+                    ->where('registration_close_at IS NOT NULL', null, false)
+                    ->where('registration_close_at >=', $nowStr)
+                ->groupEnd()
+            ->groupEnd()
             ->groupStart()
                 ->where('meeting_code_hash', $codeHash)
                 ->orWhere('UPPER(meeting_code) = ' . $db->escape($normCode), null, false)
@@ -1982,6 +2064,19 @@ class ParticipantController extends BaseController
             $meetingSvc = new \App\Services\Communication\MeetingService($db);
             $evAccType  = strtolower((string) ($meetingEvt['meeting_access_type'] ?? 'open'));
             if ($evAccType === 'closed' && $meetingSvc->verifyMeetingCode($meetingEvt, $normCode)) {
+                $evVisibility = strtolower((string) ($meetingEvt['visibility'] ?? 'public'));
+                if ($evVisibility === 'restricted') {
+                    $hasActiveReg = $db->table('event_registrations')
+                        ->where(['event_id' => (int) $meetingEvt['id'], 'user_id' => $userId])
+                        ->whereNotIn('status', ['cancelled', 'rejected', 'no_show'])
+                        ->countAllResults() > 0;
+                    $hasMatchInv = ! empty($meetingSvc->matchUserInvitation((int) $meetingEvt['id'], $userId)['matched']);
+                    $authSpot    = new \App\Services\Identity\AuthorizationService();
+                    $isEvAdmin   = $authSpot->isFullAdmin() || $authSpot->canAccessWorkspaceModule('events');
+                    if (! $hasActiveReg && ! $hasMatchInv && ! $isEvAdmin) {
+                        return redirect()->back()->with('error', 'Rapat kedinasan ini bersifat terbatas hanya bagi peserta terundang resmi.');
+                    }
+                }
                 $meetingSvc->markMeetingUnlocked($meetingEvt);
                 $res = $meetingSvc->enterMeeting($meetingEvt, $userId, 'code');
                 if (($res['status'] ?? '') === 'needs_uninvited_form') {
@@ -2002,6 +2097,10 @@ class ParticipantController extends BaseController
                         'badge'   => 'Rapat Kedinasan',
                     ]);
             }
+        }
+
+        if (str_starts_with($normCode, 'RPT-')) {
+            return redirect()->back()->with('error', 'Kode rapat tidak ditemukan, sudah kedaluwarsa, atau rapat telah berakhir.');
         }
 
         $commService = new \App\Services\Communication\CommunicationService();

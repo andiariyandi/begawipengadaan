@@ -24,10 +24,16 @@
                 <p class="wsh-spotlight__sub">
                     <?= (int) ($summary['total_events'] ?? 0) ?> Event Umum &middot; <?= (int) ($summary['total_meetings'] ?? 0) ?> Rapat Kedinasan &middot; <?= (int) ($summary['attended'] ?? 0) ?> Hadir
                 </p>
-                <a href="<?= route_to('workspace.admin.events.create') ?>" class="wsh-spotlight__cta">
-                    <iconify-icon icon="solar:add-circle-bold"></iconify-icon>
-                    <span>Buat Event PBJ Baru</span>
-                </a>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="<?= route_to('workspace.admin.events.create') ?>" class="wsh-spotlight__cta">
+                        <iconify-icon icon="solar:add-circle-bold"></iconify-icon>
+                        <span>Buat Event PBJ</span>
+                    </a>
+                    <a href="<?= route_to('workspace.admin.events.create') ?>?kategori=rapat" class="wsh-spotlight__cta bg-white text-navy">
+                        <iconify-icon icon="solar:users-group-rounded-bold-duotone"></iconify-icon>
+                        <span>Buat Rapat</span>
+                    </a>
+                </div>
             </div>
         </div>
     </div>
@@ -230,9 +236,9 @@ $kpis = [
                         <td data-label="Status">
                             <?php
                             $stLabelId = match ($st) {
-                                'open_registration', 'published' => 'Pendaftaran Dibuka',
+                                'open_registration', 'published' => $isRowMeeting ? 'Rapat Aktif' : 'Pendaftaran Dibuka',
                                 'coming_soon'                    => 'Coming Soon',
-                                'full'                           => 'Kuota Penuh',
+                                'full'                           => $isRowMeeting ? 'Kapasitas Penuh' : 'Kuota Penuh',
                                 'finished'                       => 'Selesai',
                                 'cancelled'                      => 'Dibatalkan',
                                 default                          => 'Draft',

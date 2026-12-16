@@ -291,6 +291,9 @@ class CommunicationService
             $meetingCodeRaw = MeetingService::generateMeetingCode();
         }
         if ($eventCategory === 'rapat' && $meetingCodeRaw !== '') {
+            if (! preg_match('/^[A-Z0-9\-]{4,32}$/', $meetingCodeRaw)) {
+                throw new \InvalidArgumentException('Kode rapat harus 4–32 karakter (huruf kapital, angka, atau tanda hubung -).');
+            }
             $mCodeHash = hash('sha256', $meetingCodeRaw);
             $dupQ      = db_connect()->table('events')
                 ->select('id')
@@ -483,10 +486,13 @@ class CommunicationService
     private function syncMeetingInvitationsFromInput(int $eventId, array $data, ?int $actorId): void
     {
         if (! empty($data['sync_meeting_invitations'])) {
-            $userIds    = is_array($data['invite_user_ids'] ?? null) ? $data['invite_user_ids'] : [];
-            $opdIds     = is_array($data['invite_opd_ids'] ?? null) ? $data['invite_opd_ids'] : [];
-            $roleLabels = is_array($data['invite_role_labels'] ?? null) ? $data['invite_role_labels'] : [];
-            (new MeetingService())->syncInvitations($eventId, $userIds, $opdIds, $roleLabels, $actorId);
+            $userIds        = is_array($data['invite_user_ids'] ?? null) ? $data['invite_user_ids'] : [];
+            $opdIds         = is_array($data['invite_opd_ids'] ?? null) ? $data['invite_opd_ids'] : [];
+            $roleLabels     = is_array($data['invite_role_labels'] ?? null) ? $data['invite_role_labels'] : [];
+            $manualInvitees = (array_key_exists('invite_manual_submitted', $data) || array_key_exists('invite_manual', $data))
+                ? (is_array($data['invite_manual'] ?? null) ? $data['invite_manual'] : [])
+                : null;
+            (new MeetingService())->syncInvitations($eventId, $userIds, $opdIds, $roleLabels, $actorId, $manualInvitees);
         }
     }
 
@@ -497,10 +503,16 @@ class CommunicationService
 
     public function createEvent(array $data, ?int $actorId = null): int
     {
+        $db = db_connect();
+        $db->transStart();
         $payload = $this->prepareEventPayload($data, null, $actorId);
         $id      = (int) $this->events->insert($payload, true);
         $this->syncEventRundownFromInput($id, $data, $actorId);
         $this->syncMeetingInvitationsFromInput($id, $data, $actorId);
+        $db->transComplete();
+        if ($db->transStatus() === false || $id <= 0) {
+            throw new \RuntimeException('Gagal menyimpan data kegiatan baru secara atomik.');
+        }
         $this->audit->log($actorId, 'event.create', 'events', 'event', $id);
         return $id;
     }
@@ -512,11 +524,19 @@ class CommunicationService
             return false;
         }
         $previousStatus = strtolower(trim((string) ($current['status'] ?? '')));
+        $db             = db_connect();
+        $db->transStart();
         $payload        = $this->prepareEventPayload($data, $current, $actorId);
         $ok             = (bool) $this->events->update($id, $payload);
         if ($ok) {
             $this->syncEventRundownFromInput($id, $data, $actorId);
             $this->syncMeetingInvitationsFromInput($id, $data, $actorId);
+        }
+        $db->transComplete();
+        if ($db->transStatus() === false) {
+            throw new \RuntimeException('Gagal memperbarui data kegiatan secara atomik.');
+        }
+        if ($ok) {
             $this->audit->log($actorId, 'event.update', 'events', 'event', $id);
             $newStatus = strtolower(trim((string) ($payload['status'] ?? '')));
             if ($previousStatus !== 'cancelled' && $newStatus === 'cancelled') {
@@ -545,6 +565,7 @@ class CommunicationService
         $rows = $db->table('event_registrations')
             ->select('user_id')
             ->where('event_id', $eventId)
+            ->where('user_id IS NOT NULL', null, false)
             ->whereIn('status', $targetStatuses)
             ->groupBy('user_id')
             ->get()

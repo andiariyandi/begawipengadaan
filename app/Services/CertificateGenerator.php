@@ -708,6 +708,9 @@ class CertificateGenerator
             if (! $registration) {
                 throw new RuntimeException('Registrasi event #' . $sourceId . ' tidak ditemukan.');
             }
+            if ((int) ($registration['user_id'] ?? 0) <= 0) {
+                throw new RuntimeException('Peserta manual non-akun tidak mendukung penerbitan sertifikat portal.');
+            }
 
             $profile   = $this->lookupUserProfile((int) $registration['user_id']);
             $rawType   = strtolower(trim((string) ($registration['event_type'] ?? 'event')));

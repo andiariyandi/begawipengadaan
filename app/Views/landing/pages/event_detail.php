@@ -362,8 +362,27 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
                                     <div><strong>Pendaftaran Tidak Disetujui.</strong> Hubungi panitia Biro PBJ.</div>
                                 </div>
 
-                            <?php elseif (! empty($isMeeting) && ! $isRegistered): ?>
-                                <?php if (($meetingAccessType ?? 'open') === 'closed' && empty($meetingUnlocked)): ?>
+                            <?php elseif (! empty($isMeeting) && ! $isRegistered):
+                                $isMtgFinishedLocked = (strtolower((string) ($event['status'] ?? '')) === 'finished') && empty($hasExtendedRegClose);
+                                $qrTokVal            = trim((string) ($activeQrToken ?? ''));
+                                $qrQuerySuffix       = $qrTokVal !== '' ? ('?token=' . urlencode($qrTokVal)) : '';
+                            ?>
+                                <?php if (! empty($guestCheckinReceipt) && is_array($guestCheckinReceipt)): ?>
+                                    <div class="alert alert-success border-success-subtle rounded-3 py-2 px-3 small mb-2">
+                                        <div class="fw-bold mb-1"><i class="fas fa-check-circle me-1"></i>Kehadiran Tamu Eksternal Tercatat</div>
+                                        <div>Nama: <strong><?= esc($guestCheckinReceipt['name'] ?? '-') ?></strong></div>
+                                        <div>Instansi: <?= esc($guestCheckinReceipt['institution'] ?? '-') ?></div>
+                                        <div class="text-muted mt-1" style="font-size:11px;">Tercatat pukul <?= esc($guestCheckinReceipt['recorded_at'] ?? '-') ?></div>
+                                    </div>
+                                <?php elseif ($isMtgFinishedLocked): ?>
+                                    <div class="evt-d-state mb-2">
+                                        <i class="fas fa-flag-checkered text-primary"></i>
+                                        <div>
+                                            <strong>Rapat Telah Selesai.</strong>
+                                            Agenda ini telah selesai dan akses check-in baru telah ditutup.
+                                        </div>
+                                    </div>
+                                <?php elseif (($meetingAccessType ?? 'open') === 'closed' && empty($meetingUnlocked)): ?>
                                     <!-- GERBANG KODE RAPAT TERTUTUP -->
                                     <div class="p-3 rounded-3 border bg-warning-subtle bg-opacity-25 border-warning-subtle mb-2">
                                         <div class="d-flex align-items-center gap-2 mb-2">
@@ -371,14 +390,15 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
                                             <strong class="small text-dark">Gerbang Rapat Tertutup</strong>
                                         </div>
                                         <p class="text-xs text-slate-600 mb-2">
-                                            Masukkan <strong>Kode Rapat</strong> dari undangan/penyelenggara atau pindai <strong>QR Code Rapat</strong> agar akses &amp; kehadiran Anda dicatat otomatis.
+                                            Masukkan <strong>Kode Rapat</strong> dari undangan/penyelenggara atau pindai <strong>QR Code Rapat</strong> dari kamera ponsel agar akses &amp; kehadiran Anda dicatat otomatis.
                                         </p>
                                         <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post" class="d-grid gap-2">
                                             <?= csrf_field() ?>
                                             <input type="text"
                                                    name="meeting_code"
+                                                   value="<?= esc((string) old('meeting_code', ''), 'attr') ?>"
                                                    class="form-control fw-bold text-uppercase text-center"
-                                                   style="letter-spacing: 0.08em; min-height: 44px;"
+                                                   style="letter-spacing: 0.08em; min-height: 44px; font-size: 16px;"
                                                    placeholder="Masukkan Kode Rapat (cth: RPT-XXXXXX)"
                                                    required>
                                             <button type="submit" class="evt-cta-main evt-cta-main--primary">
@@ -407,14 +427,24 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
                                     <?php endif; ?>
 
                                     <?php if (! $isUserLoggedIn): ?>
-                                        <a href="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" class="evt-cta-main evt-cta-main--primary">
-                                            <i class="fas fa-sign-in-alt"></i>
-                                            <span>Masuk Akun &amp; Gabung Rapat</span>
-                                            <i class="fas fa-arrow-right ms-auto"></i>
-                                        </a>
+                                        <div class="d-grid gap-2">
+                                            <a href="<?= site_url('event/' . $event['slug'] . '/masuk' . $qrQuerySuffix) ?>" class="evt-cta-main evt-cta-main--primary">
+                                                <i class="fas fa-sign-in-alt"></i>
+                                                <span>Masuk Akun BEGAWI &amp; Gabung Rapat</span>
+                                                <i class="fas fa-arrow-right ms-auto"></i>
+                                            </a>
+                                            <?php if (! empty($allowExternalGuest) && ($event['visibility'] ?? 'public') !== 'internal'): ?>
+                                                <button type="button" class="btn btn-outline-primary rounded-3 fw-semibold py-2" style="min-height: 44px;" data-bs-toggle="modal" data-bs-target="#modalGuestMeetingEntry">
+                                                    <i class="fas fa-user-tag me-1"></i>Presensi Tamu Eksternal (Tanpa Akun BEGAWI)
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
                                     <?php elseif ($isMatchedInv || empty($meetingInviteCount)): ?>
                                         <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post">
                                             <?= csrf_field() ?>
+                                            <?php if ($qrTokVal !== ''): ?>
+                                                <input type="hidden" name="qr_token" value="<?= esc($qrTokVal, 'attr') ?>">
+                                            <?php endif; ?>
                                             <button type="submit" class="evt-cta-main evt-cta-main--primary">
                                                 <i class="fas fa-door-open"></i>
                                                 <span>Masuk Rapat &amp; Catat Kehadiran</span>
@@ -437,7 +467,15 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
                                 <div class="evt-focus__registered mb-2">
                                     <i class="fas fa-check-circle"></i>
                                     <span>
-                                        Anda terdaftar (<strong><?= esc(strtoupper((string) ($userRegData['status'] ?? 'registered'))) ?></strong>)
+                                        <?php
+                                        $rawPubRegSt = strtolower((string) ($userRegData['status'] ?? 'registered'));
+                                        $pubRegLabel = match ($rawPubRegSt) {
+                                            'attended', 'present', 'completed' => ! empty($isMeeting) ? 'Hadir Rapat Resmi' : 'Hadir & Aktif',
+                                            'confirmed', 'promoted'            => 'Dikonfirmasi Aktif',
+                                            default                            => 'Terdaftar Aktif',
+                                        };
+                                        ?>
+                                        Anda <strong><?= esc($pubRegLabel) ?></strong>
                                         <?php if (! empty($userAttendance) && ($userAttendance['status'] ?? '') === 'present'): ?>
                                             &middot; Hadir Terverifikasi
                                         <?php endif; ?>
@@ -733,7 +771,7 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
                     <div class="d-grid gap-2">
                         <div class="evt-d-benefit evt-d-benefit--compact">
                             <span class="evt-d-benefit__ico evt-d-benefit__ico--green">
-                                <i class="fas <?= ! empty($event['certificate_enabled']) ? 'fa-certificate' : 'fa-file-alt' ?>"></i>
+                                <i class="fas <?= ! empty($isMeeting) ? 'fa-file-signature' : (! empty($event['certificate_enabled']) ? 'fa-certificate' : 'fa-file-alt') ?>"></i>
                             </span>
                             <div>
                                 <?php $jpCount = (int) ($assessmentConfig['jp'] ?? 4); ?>
@@ -916,11 +954,14 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
     $uProf = $meetingInvMatch['user_profile'] ?? [];
 ?>
 <div class="modal fade" id="modalUninvitedMeetingEntry" tabindex="-1" aria-labelledby="modalUninvitedMeetingLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post">
                 <?= csrf_field() ?>
                 <input type="hidden" name="uninvited_submit" value="1">
+                <?php if (! empty($activeQrToken)): ?>
+                    <input type="hidden" name="qr_token" value="<?= esc((string) $activeQrToken, 'attr') ?>">
+                <?php endif; ?>
                 <div class="modal-header border-0 pb-1">
                     <div>
                         <span class="badge bg-info-subtle text-primary mb-1"><i class="fas fa-user-check me-1"></i>Verifikasi Peserta Tambahan</span>
@@ -929,33 +970,39 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                 </div>
                 <div class="modal-body pt-2">
+                    <?php if (! empty($uninvitedModalErr)): ?>
+                        <div class="alert alert-danger py-2 px-3 small rounded-3 mb-2">
+                            <i class="fas fa-exclamation-triangle me-1"></i><?= esc($uninvitedModalErr) ?>
+                        </div>
+                    <?php endif; ?>
                     <p class="small text-muted mb-3">
                         Akun Anda belum tercantum di daftar undangan. Silakan lengkapi data tambahan di bawah ini agar status kepesertaan tercatat akuntabel dan Anda langsung masuk ke ruang rapat.
                     </p>
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Status Kehadiran</label>
-                        <select name="representation_type" class="form-select" required>
-                            <option value="representative">Mewakili Pejabat / Perwakilan OPD Diundang</option>
-                            <option value="additional">Peserta Tambahan / Pendamping di Luar Daftar Undangan</option>
+                        <?php $oldRepType = (string) old('representation_type', 'representative'); ?>
+                        <select name="representation_type" class="form-select" style="min-height: 44px;" required>
+                            <option value="representative" <?= $oldRepType === 'representative' ? 'selected' : '' ?>>Mewakili Pejabat / Perwakilan OPD Diundang</option>
+                            <option value="additional" <?= $oldRepType === 'additional' ? 'selected' : '' ?>>Peserta Tambahan / Pendamping di Luar Daftar Undangan</option>
                         </select>
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-sm-6">
                             <label class="form-label fw-semibold small">Instansi / OPD</label>
-                            <input type="text" name="attendance_institution" class="form-control" value="<?= esc((string) ($uProf['institution'] ?? '')) ?>" placeholder="Nama Perangkat Daerah / Instansi" required>
+                            <input type="text" name="attendance_institution" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('attendance_institution', $uProf['institution'] ?? ''), 'attr') ?>" placeholder="Nama Perangkat Daerah / Instansi" required>
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label fw-semibold small">Jabatan</label>
-                            <input type="text" name="attendance_position" class="form-control" value="<?= esc((string) ($uProf['position'] ?? '')) ?>" placeholder="Jabatan / Peran Rapat" required>
+                            <input type="text" name="attendance_position" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('attendance_position', $uProf['position'] ?? ''), 'attr') ?>" placeholder="Jabatan / Peran Rapat" required>
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Alasan Keikutsertaan <span class="text-danger">*</span></label>
-                        <textarea name="participation_reason" class="form-control" rows="2" placeholder="Contoh: Ditugaskan mewakili Kepala Bagian / mendampingi tim teknis pembahasan..." required></textarea>
+                        <textarea name="participation_reason" class="form-control" style="font-size: 16px;" rows="2" placeholder="Contoh: Ditugaskan mewakili Kepala Bagian / mendampingi tim teknis pembahasan..." required><?= esc((string) old('participation_reason', '')) ?></textarea>
                     </div>
                     <div class="mb-0">
                         <label class="form-label fw-semibold small">Keterangan Tambahan (Opsional)</label>
-                        <input type="text" name="participant_note" class="form-control" placeholder="Nomor surat tugas atau catatan singkat lainnya...">
+                        <input type="text" name="participant_note" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('participant_note', ''), 'attr') ?>" placeholder="Nomor surat tugas atau catatan singkat lainnya...">
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">
@@ -968,12 +1015,94 @@ $publicLocDisplay      = $isClosedMeetingLocked ? 'Lokasi / Ruang Dilindungi (Ko
         </div>
     </div>
 </div>
+<?php if (! empty($allowExternalGuest) && ($event['visibility'] ?? 'public') !== 'internal'): ?>
+<div class="modal fade" id="modalGuestMeetingEntry" tabindex="-1" aria-labelledby="modalGuestMeetingLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <form action="<?= site_url('event/' . $event['slug'] . '/masuk') ?>" method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="guest_checkin_submit" value="1">
+                <?php if (! empty($activeQrToken)): ?>
+                    <input type="hidden" name="qr_token" value="<?= esc((string) $activeQrToken, 'attr') ?>">
+                <?php endif; ?>
+                <div class="modal-header border-0 pb-1">
+                    <div>
+                        <span class="badge bg-info-subtle text-primary mb-1"><i class="fas fa-user-tag me-1"></i>Self-Check-In Tamu Eksternal</span>
+                        <h5 class="modal-title fw-bold mb-0" id="modalGuestMeetingLabel">Presensi Rapat (Non-Akun BEGAWI)</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <?php if (! empty($guestModalErr)): ?>
+                        <div class="alert alert-danger py-2 px-3 small rounded-3 mb-2">
+                            <i class="fas fa-exclamation-triangle me-1"></i><?= esc($guestModalErr) ?>
+                        </div>
+                    <?php endif; ?>
+                    <p class="small text-muted mb-3">
+                        Lengkapi identitas Anda untuk tercatat langsung di <strong>Daftar Hadir Resmi Rapat</strong> tanpa perlu mendaftar akun BEGAWI.
+                    </p>
+                    <div class="row g-2 mb-2">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small mb-1">Nama Lengkap &amp; Gelar <span class="text-danger">*</span></label>
+                            <input type="text" name="guest_name" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('guest_name', ''), 'attr') ?>" placeholder="Misal: Ir. Ahmad Wijaya, MT" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label fw-semibold small mb-1">Instansi / OPD / Lembaga <span class="text-danger">*</span></label>
+                            <input type="text" name="attendance_institution" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('attendance_institution', ''), 'attr') ?>" placeholder="Instansi asal" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label fw-semibold small mb-1">Jabatan / Peran</label>
+                            <input type="text" name="attendance_position" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('attendance_position', ''), 'attr') ?>" placeholder="Jabatan / Narasumber / Tamu">
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label fw-semibold small mb-1">NIP / NIK (Opsional)</label>
+                            <input type="text" name="guest_identifier" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('guest_identifier', ''), 'attr') ?>" placeholder="NIP/Identitas">
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label fw-semibold small mb-1">No. HP / WA</label>
+                            <input type="text" name="guest_phone" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('guest_phone', ''), 'attr') ?>" placeholder="0812...">
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label fw-semibold small mb-1">Email (Opsional)</label>
+                            <input type="email" name="guest_email" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('guest_email', ''), 'attr') ?>" placeholder="email@instansi">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small mb-1">Keterangan / Alasan Kehadiran</label>
+                            <input type="text" name="participation_reason" class="form-control" style="min-height: 44px; font-size: 16px;" value="<?= esc((string) old('participation_reason', ''), 'attr') ?>" placeholder="Undangan Eksternal / Narasumber / Mewakili Pimpinan">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0 justify-content-between flex-wrap gap-2">
+                    <a href="<?= site_url('event/' . $event['slug'] . '/masuk' . (! empty($activeQrToken) ? '?token=' . urlencode((string) $activeQrToken) : '')) ?>" class="btn btn-sm btn-outline-secondary rounded-3">
+                        <i class="fas fa-sign-in-alt me-1"></i>Sudah Punya Akun? Login
+                    </a>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-light rounded-3 fw-semibold" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary rounded-3 fw-bold px-3" style="min-height:44px;">
+                            <i class="fas fa-check-circle me-1"></i> Catat Kehadiran
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <?php if (! empty($needsUninvitedModal)): ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var modalEl = document.getElementById('modalUninvitedMeetingEntry');
     if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+});
+</script>
+<?php elseif (! empty($guestCheckinReady) || ! empty($guestModalErr)): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var gModalEl = document.getElementById('modalGuestMeetingEntry');
+    if (gModalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(gModalEl).show();
     }
 });
 </script>
@@ -1090,17 +1219,15 @@ if (! empty($isEventCancelled) || ($event['status'] ?? '') === 'cancelled') {
 
         if (btnMobShare) {
             btnMobShare.addEventListener('click', function() {
-                if (navigator.share) {
+                var capModal = document.getElementById('evtShareCaptionModal');
+                if (capModal && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                    bootstrap.Modal.getOrCreateInstance(capModal).show();
+                } else if (navigator.share) {
                     navigator.share({ title: shareTitle, url: shareUrl }).catch(function() {});
+                } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(shareUrl).then(showToast).catch(function() { fallbackCopy(shareUrl); });
                 } else {
-                    var capModal = document.getElementById('evtShareCaptionModal');
-                    if (capModal && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-                        bootstrap.Modal.getOrCreateInstance(capModal).show();
-                    } else if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(shareUrl).then(showToast).catch(function() { fallbackCopy(shareUrl); });
-                    } else {
-                        fallbackCopy(shareUrl);
-                    }
+                    fallbackCopy(shareUrl);
                 }
             });
         }

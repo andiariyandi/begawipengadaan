@@ -237,14 +237,17 @@ class AuthorizationService
             return true;
         }
 
-        // Dukungan dinamis varian admin_<alias>* (mis. admin_regulasi_pbj)
+        // Dukungan dinamis varian admin_<alias>* dengan pencocokan segmen yang ketat (mis. admin_regulasi_pbj)
         foreach ($roles as $r) {
             if (! str_starts_with($r, 'admin_')) {
                 continue;
             }
             $sub = substr($r, 6);
+            if ($sub === '') {
+                continue;
+            }
             foreach ($meta['aliases'] as $alias) {
-                if (str_starts_with($sub, $alias) || str_starts_with($alias, $sub)) {
+                if ($sub === $alias || str_starts_with($sub, $alias . '_')) {
                     return true;
                 }
             }

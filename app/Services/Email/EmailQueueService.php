@@ -234,20 +234,26 @@ class EmailQueueService
 
         if ($targetGroup === 'event' && $targetId > 0) {
             $rows = $this->db->table('event_registrations er')
-                ->select('u.id as user_id, u.name, u.email')
-                ->join('users u', 'u.id = er.user_id')
+                ->select('COALESCE(u.id, 0) as user_id, COALESCE(u.name, er.guest_name) as name, COALESCE(u.email, er.guest_email) as email, u.account_status, u.deleted_at as user_deleted_at')
+                ->join('users u', 'u.id = er.user_id', 'left')
                 ->where('er.event_id', $targetId)
                 ->whereIn('er.status', ['registered', 'waitlisted'])
-                ->where('u.account_status', 'active')
-                ->where('u.deleted_at IS NULL', null, false)
+                ->groupStart()
+                    ->where('er.user_id IS NULL', null, false)
+                    ->orGroupStart()
+                        ->where('u.account_status', 'active')
+                        ->where('u.deleted_at IS NULL', null, false)
+                    ->groupEnd()
+                ->groupEnd()
                 ->get()->getResultArray();
 
             foreach ($rows as $r) {
-                if (filter_var($r['email'], FILTER_VALIDATE_EMAIL)) {
+                $em = trim((string) ($r['email'] ?? ''));
+                if ($em !== '' && filter_var($em, FILTER_VALIDATE_EMAIL)) {
                     $recipients[] = [
-                        'user_id' => (int) $r['user_id'],
-                        'name'    => $r['name'],
-                        'email'   => strtolower(trim($r['email'])),
+                        'user_id' => (int) ($r['user_id'] ?? 0) > 0 ? (int) $r['user_id'] : null,
+                        'name'    => (string) ($r['name'] ?: 'Peserta Event'),
+                        'email'   => strtolower($em),
                     ];
                 }
             }

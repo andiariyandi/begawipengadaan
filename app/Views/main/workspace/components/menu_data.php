@@ -141,6 +141,19 @@ $isCurrent = static function (?string $url) use ($currentPath, $normalizeUrlPath
         return $currentPath === $path;
     }
 
+    if ($path === 'workspace/admin/event') {
+        return $currentPath === 'workspace/admin/event'
+            || (str_starts_with($currentPath, 'workspace/admin/event/') && ! str_starts_with($currentPath, 'workspace/admin/event/tambah'));
+    }
+    if ($path === 'workspace/admin/event/tambah') {
+        $reqCat = strtolower(trim((string) (service('request')->getGet('kategori') ?? '')));
+        $urlIsRapat = str_contains((string) $url, 'kategori=rapat');
+        if ($currentPath !== 'workspace/admin/event/tambah') {
+            return false;
+        }
+        return $urlIsRapat ? ($reqCat === 'rapat') : ($reqCat !== 'rapat');
+    }
+
     // Profile parent shouldn't stay active when viewing Role Requests
     if ($path === 'workspace/profil') {
         return $currentPath === 'workspace/profil'
@@ -258,6 +271,7 @@ $studioLearningItems = [
 $studioEventItems = [
     ['Direktori Event PBJ', route_to('workspace.admin.events'), 'fas fa-calendar-alt', null, 'bg-primary'],
     ['Buat Event Baru', route_to('workspace.admin.events.create'), 'fas fa-plus-circle', null, 'bg-success'],
+    ['Buat Rapat Kedinasan', route_to('workspace.admin.events.create') . '?kategori=rapat', 'fas fa-handshake', null, 'bg-info'],
 ];
 $studioRegulationItems = [
     ['Daftar Regulasi', route_to('workspace.admin.regulations'), 'fas fa-gavel', null, 'bg-primary'],

@@ -3,6 +3,7 @@
 <?= $this->section('content') ?>
 <?php
 $now              = time();
+$evRoutePrefix    = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer') ? 'workspace.trainer' : 'workspace.participant';
 $materials        = $materials ?? [];
 $assessmentConfig = $assessmentConfig ?? [];
 $registration     = $registration ?? [];
@@ -32,9 +33,17 @@ $prePassed     = ($preAttempted && ! empty($preTestAttempt['is_passed']));
 $postAttempted = (! empty($postTestAttempt));
 $postPassed    = ($postAttempted && ! empty($postTestAttempt['is_passed']));
 
+$fmtEvShortId = static function (?string $dt, bool $withTime = false): string {
+    if (empty($dt) || ($ts = strtotime($dt)) === false) {
+        return '-';
+    }
+    $mSh = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+    $base = date('d', $ts) . ' ' . ($mSh[(int) date('n', $ts)] ?? date('M', $ts)) . ' ' . date('Y', $ts);
+    return $withTime ? ($base . ', ' . date('H:i', $ts)) : $base;
+};
 $startTs = ! empty($event['start_at']) ? strtotime($event['start_at']) : $now;
 $endTs   = ! empty($event['end_at']) ? strtotime($event['end_at']) : ($startTs + 3600);
-$regDate = ! empty($registration['registered_at']) ? date('d M Y, H:i', strtotime($registration['registered_at'])) : '-';
+$regDate = ! empty($registration['registered_at']) ? $fmtEvShortId((string) $registration['registered_at'], true) : '-';
 
 $modeLabel = match ($event['mode'] ?? 'online') {
     'offline' => 'Tatap Muka',
@@ -79,6 +88,8 @@ $reqTab     = trim((string) (service('request')->getGet('tab') ?? ''));
 $defaultTab = 'info';
 if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], true)) {
     $defaultTab = $reqTab;
+} elseif (! $isMeeting && in_array($reqTab, ['materials', 'assessments', 'info'], true)) {
+    $defaultTab = $reqTab;
 } elseif ($isMeeting) {
     $hasOpenPoll = count(array_filter($meetingPolls, static fn($p) => ($p['status'] ?? '') === 'open')) > 0;
     $defaultTab  = $hasOpenPoll ? 'polling' : ($hasMaterials ? 'materials' : 'info');
@@ -98,10 +109,13 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
             <div class="wsp-hero__main">
                 <h1 class="wsp-hero__title"><?= esc($event['title'] ?? 'Detail Event') ?></h1>
                 <p class="wsp-hero__desc wsp-hero__desc--unclamped">
-                    <span><?= esc(date('d M Y', $startTs)) ?>, <?= esc(date('H:i', $startTs)) ?>&ndash;<?= esc(date('H:i', $endTs)) ?> WIB</span>
+                    <?php $isHeroClosedBlocked = ! empty($isMeeting) && (($event['meeting_access_type'] ?? 'open') === 'closed') && ! $isRegistrationApproved; ?>
+                    <span><?= esc($fmtEvShortId(date('Y-m-d', $startTs))) ?>, <?= esc(date('H:i', $startTs)) ?>&ndash;<?= esc(date('H:i', $endTs)) ?> WIB</span>
                     &middot;
                     <span><?= esc($modeLabel) ?></span>
-                    <?php if (! empty($event['location'])): ?>
+                    <?php if ($isHeroClosedBlocked): ?>
+                        (Lokasi Dilindungi &bull; Rapat Tertutup)
+                    <?php elseif (! empty($event['location'])): ?>
                         (<?= esc($event['location']) ?>)
                     <?php endif; ?>
                     &middot;
@@ -118,11 +132,21 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                 <?php endif; ?>
             </div>
             <div class="wsp-hero__aside">
-                <?php $backEventsRoute = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer') ? 'workspace.trainer.events' : 'workspace.participant.events'; ?>
+                <?php
+                $isTrainerHero = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer');
+                $backEventsRoute = $isTrainerHero ? 'workspace.trainer.events' : 'workspace.participant.events';
+                $agendaPrintRoute = $isTrainerHero ? 'workspace.trainer.event.agenda.print' : 'workspace.participant.event.agenda.print';
+                ?>
                 <a href="<?= route_to($backEventsRoute) ?>" class="wsp-hero__btn wsp-hero__btn--ghost">
                     <iconify-icon icon="solar:arrow-left-linear"></iconify-icon>
                     <span>Event Saya</span>
                 </a>
+                <?php if ($isRegistrationApproved && ($eventState ?? '') !== 'cancelled'): ?>
+                    <a href="<?= route_to($agendaPrintRoute, $event['slug'] ?: $event['id']) ?>" target="_blank" class="wsp-hero__btn wsp-hero__btn--ghost" title="Cetak Agenda & Susunan Acara (Format A4 Portrait)">
+                        <iconify-icon icon="solar:printer-bold-duotone"></iconify-icon>
+                        <span>Cetak Agenda A4</span>
+                    </a>
+                <?php endif; ?>
                 <?php if (! empty($event['slug']) && ($eventState ?? '') !== 'cancelled'): ?>
                     <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="wsp-hero__btn wsp-hero__btn--ghost" title="Simpan jadwal ke aplikasi kalender (.ics)">
                         <iconify-icon icon="solar:calendar-add-bold-duotone"></iconify-icon>
@@ -268,7 +292,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                         <p class="wsp-checkin-box__desc">Masukkan kode presensi dari panitia untuk mencatat kehadiran Anda.</p>
                     </div>
                 </div>
-                <form action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
+                <form action="<?= route_to($evRoutePrefix . '.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
                     <?= csrf_field() ?>
                     <div class="wsp-checkin-input-wrap">
                         <iconify-icon icon="solar:key-minimalistic-square-bold-duotone"></iconify-icon>
@@ -310,7 +334,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                         <?php if ($isSelfPaced): ?>
                             Sesi langsung telah berakhir. Event aktif dalam mode Pembelajaran Mandiri.
                         <?php else: ?>
-                            Waktu presensi kehadiran telah ditutup<?php if (! empty($event['attendance_close_at'])): ?> pada <strong><?= esc(date('d M Y, H:i', strtotime($event['attendance_close_at']))) ?> WIB</strong><?php endif; ?>.
+                            Waktu presensi kehadiran telah ditutup<?php if (! empty($event['attendance_close_at'])): ?> pada <strong><?= esc($fmtEvShortId((string) $event['attendance_close_at'], true)) ?> WIB</strong><?php endif; ?>.
                         <?php endif; ?>
                     <?php else: ?>
                         Presensi kehadiran belum dibuka. Form aktif otomatis saat sesi dimulai.
@@ -378,7 +402,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                     <strong style="color: #082f5c;">Petunjuk Pembelajaran Mandiri</strong>
                                     <?php if (! empty($assessmentConfig['self_paced']['extended_until'])): ?>
                                         <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill">
-                                            Batas Klaim: <?= esc(date('d M Y, H:i', strtotime((string) $assessmentConfig['self_paced']['extended_until']))) ?> WIB
+                                            Batas Klaim: <?= esc($fmtEvShortId((string) $assessmentConfig['self_paced']['extended_until'], true)) ?> WIB
                                         </span>
                                     <?php endif; ?>
                                 </div>
@@ -427,8 +451,8 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                     </div>
                                     <div class="row g-2">
                                         <?php foreach ($virtualBgItems as $vbg):
-                                            $vbgPreviewUrl = route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $vbg['id']) . '?inline=1';
-                                            $vbgDlUrl      = route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $vbg['id']);
+                                            $vbgPreviewUrl = route_to($evRoutePrefix . '.event.material.download', $event['slug'] ?: $event['id'], $vbg['id']) . '?inline=1';
+                                            $vbgDlUrl      = route_to($evRoutePrefix . '.event.material.download', $event['slug'] ?: $event['id'], $vbg['id']);
                                         ?>
                                             <div class="col-12 col-sm-6">
                                                 <div class="border rounded-3 bg-light overflow-hidden h-100 d-flex flex-column">
@@ -503,11 +527,11 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                             </div>
 
                                             <div class="d-flex gap-2">
-                                                <a href="<?= route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>" class="btn btn-primary btn-sm flex-grow-1 rounded-pill fw-semibold">
+                                                <a href="<?= route_to($evRoutePrefix . '.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>" class="btn btn-primary btn-sm flex-grow-1 rounded-pill fw-semibold">
                                                     Unduh
                                                 </a>
                                                 <?php if ($isPdf || $isImage): ?>
-                                                    <a href="<?= route_to('workspace.participant.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>?inline=1" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill px-3" title="<?= $isImage ? 'Lihat Gambar' : 'Preview PDF' ?>">
+                                                    <a href="<?= route_to($evRoutePrefix . '.event.material.download', $event['slug'] ?: $event['id'], $mat['id']) ?>?inline=1" target="_blank" class="btn btn-outline-secondary btn-sm rounded-pill px-3" title="<?= $isImage ? 'Lihat Gambar' : 'Preview PDF' ?>">
                                                         <iconify-icon icon="solar:eye-linear"></iconify-icon>
                                                     </a>
                                                 <?php endif; ?>
@@ -597,27 +621,46 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                 <div class="p-4 bg-light rounded-3 text-center text-muted small">
                                     Belum ada polling keputusan rapat yang dibuka oleh penyelenggara.
                                 </div>
-                            <?php else: foreach ($meetingPolls as $poll):
+                            <?php else: ?>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="small text-muted">Menampilkan <?= count($meetingPolls) ?> polling keputusan rapat</span>
+                                    <a href="<?= current_url() ?>?tab=polling" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1 fw-semibold">
+                                        <i class="fas fa-sync-alt me-1"></i>Muat Ulang Hasil
+                                    </a>
+                                </div>
+                                <?php foreach ($meetingPolls as $poll):
                                 $isPollOpen   = ($poll['status'] ?? 'open') === 'open';
                                 $viewerChoices = $poll['viewer_choices'] ?? [];
                                 $isMulti      = ! empty($poll['allow_multiple']);
+                                $isAnonPoll   = ! empty($poll['is_anonymous']);
                             ?>
                                 <div class="p-3 rounded-3 border bg-light mb-3">
                                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                         <div>
-                                            <span class="badge <?= $isPollOpen ? 'bg-success text-white' : 'bg-secondary text-white' ?> mb-1">
-                                                <?= $isPollOpen ? 'POLLING DIBUKA' : 'DITUTUP' ?>
-                                            </span>
+                                            <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                                <span class="badge <?= $isPollOpen ? 'bg-success text-white' : 'bg-secondary text-white' ?>">
+                                                    <?= $isPollOpen ? 'POLLING DIBUKA' : 'DITUTUP' ?>
+                                                </span>
+                                                <span class="badge <?= $isAnonPoll ? 'bg-dark-subtle text-dark border' : 'bg-info-subtle text-info border' ?>">
+                                                    <?= $isAnonPoll ? 'Suara Anonim' : 'Voting Terbuka' ?>
+                                                </span>
+                                                <?php if ($isMulti): ?>
+                                                    <span class="badge bg-light text-dark border">Multi-Opsi</span>
+                                                <?php endif; ?>
+                                            </div>
                                             <h3 class="h6 fw-bold text-navy mb-0"><?= esc($poll['question']) ?></h3>
                                             <?php if (! empty($poll['description'])): ?><p class="small text-muted mb-0"><?= esc($poll['description']) ?></p><?php endif; ?>
                                         </div>
-                                        <?php if ($viewerChoices !== []): ?>
-                                            <span class="badge bg-primary-subtle text-primary"><i class="fas fa-check me-1"></i>Anda Sudah Memilih</span>
-                                        <?php endif; ?>
+                                        <div class="d-flex flex-column align-items-end gap-1">
+                                            <?php if ($viewerChoices !== []): ?>
+                                                <span class="badge bg-primary-subtle text-primary"><i class="fas fa-check me-1"></i>Anda Sudah Memilih</span>
+                                            <?php endif; ?>
+                                            <span class="small text-muted">Total: <strong><?= (int) ($poll['total_voters'] ?? 0) ?> pemilih</strong></span>
+                                        </div>
                                     </div>
 
                                     <?php if ($isPollOpen && $isRegistrationApproved): ?>
-                                        <form action="<?= route_to('workspace.participant.event.poll.vote', $event['slug'] ?: $event['id']) ?>" method="post" onsubmit="if (this.querySelectorAll('input:checked').length === 0) { alert('Silakan pilih minimal satu opsi sebelum mengirim suara.'); return false; }">
+                                        <form action="<?= route_to($evRoutePrefix . '.event.poll.vote', $event['slug'] ?: $event['id']) ?>" method="post" onsubmit="if (this.querySelectorAll('input:checked').length === 0) { if (window.BegawiModal && typeof window.BegawiModal.alert === 'function') { window.BegawiModal.alert('Pilih Opsi Voting', 'Silakan pilih minimal satu opsi sebelum mengirim suara.', 'warning'); } else if (window.showWorkspaceToast) { window.showWorkspaceToast('Silakan pilih minimal satu opsi sebelum mengirim suara.', 'warning'); } else { alert('Silakan pilih minimal satu opsi sebelum mengirim suara.'); } return false; }">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="poll_id" value="<?= (int) $poll['id'] ?>">
                                             <div class="d-flex flex-column gap-2 mb-3">
@@ -678,8 +721,10 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                 <div class="p-3 rounded-3 border bg-light mb-3">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                         <h3 class="h6 fw-bold text-navy mb-0"><i class="fas fa-file-signature text-primary me-1"></i>Notulen &amp; Keputusan Rapat</h3>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span class="badge bg-success-subtle text-success">Resmi Dipublikasikan</span>
+                                        <div class="d-flex align-items-center flex-wrap gap-2">
+                                            <span class="badge bg-success-subtle text-success">
+                                                Resmi Dipublikasikan<?= ! empty($meetingMinutes['published_at']) ? ' · ' . esc($fmtEvShortId((string) $meetingMinutes['published_at'], true)) . ' WIB' : '' ?>
+                                            </span>
                                             <?php $minPrintRoute = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer') ? 'workspace.trainer.event.minutes.print' : 'workspace.participant.event.minutes.print'; ?>
                                             <a href="<?= route_to($minPrintRoute, $event['slug'] ?: $event['id']) ?>" target="_blank" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 fw-semibold">
                                                 <i class="fas fa-print me-1"></i>Cetak / PDF
@@ -716,7 +761,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                                                 <strong class="text-success"><i class="fas fa-stamp me-1"></i>Berita Acara Rapat Resmi</strong>
                                                 <?php if (! empty($meetingMinutes['ba_date'])): ?>
-                                                    <span class="badge bg-light text-dark border"><?= date('d M Y', strtotime((string) $meetingMinutes['ba_date'])) ?></span>
+                                                    <span class="badge bg-light text-dark border"><?= esc($fmtEvShortId((string) $meetingMinutes['ba_date'])) ?></span>
                                                 <?php endif; ?>
                                             </div>
                                             <?php if (! empty($meetingMinutes['ba_number'])): ?>
@@ -734,7 +779,14 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                 </div>
                             <?php endif; ?>
 
-                            <?php if (! empty($meetingRtlItems)): ?>
+                            <?php if (! empty($meetingRtlItems)):
+                                $curSessUid = (int) session()->get('user_id');
+                                usort($meetingRtlItems, static function (array $a, array $b) use ($curSessUid, $userOpdId): int {
+                                    $aMine = (((int) ($a['pic_user_id'] ?? 0) === $curSessUid) || ($userOpdId > 0 && (int) ($a['pic_organization_unit_id'] ?? 0) === $userOpdId)) ? 1 : 0;
+                                    $bMine = (((int) ($b['pic_user_id'] ?? 0) === $curSessUid) || ($userOpdId > 0 && (int) ($b['pic_organization_unit_id'] ?? 0) === $userOpdId)) ? 1 : 0;
+                                    return $bMine <=> $aMine;
+                                });
+                            ?>
                                 <h3 class="h6 fw-bold text-navy mb-2"><i class="fas fa-tasks text-primary me-1"></i>Matriks Tindak Lanjut (RTL)</h3>
                                 <div class="table-responsive mb-3">
                                     <table class="table table-bordered align-middle small ws-no-datatable ws-mob-card-table">
@@ -757,6 +809,8 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                                     default       => '<span class="badge bg-warning-subtle text-warning-emphasis">Belum Mulai</span>',
                                                 };
                                                 $picLbl = trim(implode(' / ', array_filter([$rtl['pic_opd_name'] ?? '', $rtl['pic_user_name'] ?? '', $rtl['pic_custom_name'] ?? '']))) ?: '-';
+                                                $dueStr = trim((string) ($rtl['due_date'] ?? ''));
+                                                $isRtlOverdue = ($dueStr !== '' && $st !== 'completed' && ($dueTs = strtotime($dueStr . ' 23:59:59')) !== false && $dueTs < time());
                                             ?>
                                                 <tr class="<?= $isMyTask ? 'table-primary' : '' ?>">
                                                     <td data-label="RTL">
@@ -765,24 +819,29 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                                         <?php if (! empty($rtl['action_description'])): ?><div class="text-muted"><?= esc($rtl['action_description']) ?></div><?php endif; ?>
                                                     </td>
                                                     <td data-label="PIC"><?= esc($picLbl) ?></td>
-                                                    <td data-label="Target" class="text-nowrap"><?= ! empty($rtl['due_date']) ? date('d M Y', strtotime((string) $rtl['due_date'])) : '-' ?></td>
+                                                    <td data-label="Target" class="text-nowrap">
+                                                        <?= esc($fmtEvShortId($dueStr !== '' ? $dueStr : null)) ?>
+                                                        <?php if ($isRtlOverdue): ?>
+                                                            <div><span class="badge bg-danger-subtle text-danger border border-danger-subtle mt-1" style="font-size: 10px;">Melewati Target</span></div>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td data-label="Status">
                                                         <?= $stLbl ?>
                                                         <?php if (! empty($rtl['progress_note'])): ?>
                                                             <div class="text-muted mt-1" style="font-size: 11px;"><?= esc((string) $rtl['progress_note']) ?></div>
                                                         <?php endif; ?>
                                                         <?php if ($isMyTask): ?>
-                                                            <form action="<?= route_to('workspace.participant.event.rtl.progress', $event['slug'] ?: $event['id']) ?>" method="post" class="mt-2 pt-2 border-top d-flex flex-column gap-1">
+                                                            <form action="<?= route_to($evRoutePrefix . '.event.rtl.progress', $event['slug'] ?: $event['id']) ?>" method="post" class="mt-2 pt-2 border-top d-flex flex-column gap-2 w-100">
                                                                 <?= csrf_field() ?>
                                                                 <input type="hidden" name="item_id" value="<?= (int) $rtl['id'] ?>">
-                                                                <div class="d-flex flex-wrap gap-1 align-items-center">
-                                                                    <select name="progress_status" class="form-select form-select-sm ws-ev-touch-input" style="min-width: 115px; max-width: 165px;" aria-label="Status progres RTL">
+                                                                <div class="d-flex flex-column flex-md-row gap-2 align-items-stretch align-items-md-center">
+                                                                    <select name="progress_status" class="form-select form-select-sm ws-ev-touch-input flex-shrink-0" style="min-width: 120px;" aria-label="Status progres RTL">
                                                                         <option value="pending" <?= $st === 'pending' ? 'selected' : '' ?>>Belum Mulai</option>
                                                                         <option value="in_progress" <?= $st === 'in_progress' ? 'selected' : '' ?>>Proses</option>
                                                                         <option value="completed" <?= $st === 'completed' ? 'selected' : '' ?>>Selesai</option>
                                                                     </select>
-                                                                    <input type="text" name="progress_note" class="form-control form-control-sm ws-ev-touch-input" value="<?= esc((string) ($rtl['progress_note'] ?? ''), 'attr') ?>" placeholder="Catatan progres...">
-                                                                    <button type="submit" class="btn btn-primary btn-sm fw-semibold" style="min-height: 40px;">Simpan</button>
+                                                                    <input type="text" name="progress_note" class="form-control form-control-sm ws-ev-touch-input flex-grow-1" value="<?= esc((string) ($rtl['progress_note'] ?? ''), 'attr') ?>" placeholder="Catatan progres...">
+                                                                    <button type="submit" class="btn btn-primary btn-sm fw-semibold flex-shrink-0" style="min-height: 44px;">Simpan</button>
                                                                 </div>
                                                             </form>
                                                         <?php endif; ?>
@@ -806,21 +865,30 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                         ?>
                                             <div class="col-6 col-sm-4">
                                                 <div class="border rounded-3 overflow-hidden bg-light h-100 d-flex flex-column">
-                                                    <a href="<?= esc($fileUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="d-block bg-white text-decoration-none" style="height: 110px;">
-                                                        <?php if ($isImgD): ?>
+                                                    <?php if ($isImgD): ?>
+                                                        <a href="<?= esc($fileUrl, 'attr') ?>"
+                                                           class="d-block bg-white text-decoration-none ws-vbg-preview-trigger"
+                                                           style="height: 110px;"
+                                                           data-title="<?= esc($doc['caption'], 'attr') ?>"
+                                                           data-src="<?= esc($fileUrl, 'attr') ?>"
+                                                           data-dl="<?= esc($fileUrl . '?download=1', 'attr') ?>">
                                                             <img src="<?= esc($fileUrl, 'attr') ?>" alt="<?= esc($doc['caption'], 'attr') ?>" class="w-100 h-100 object-fit-cover">
-                                                        <?php elseif ($isPdfD): ?>
-                                                            <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-danger bg-danger-subtle bg-opacity-25">
-                                                                <i class="fas fa-file-pdf fa-2x mb-1"></i>
-                                                                <span class="badge bg-danger text-white" style="font-size: 10px;">DOKUMEN PDF</span>
-                                                            </div>
-                                                        <?php else: ?>
-                                                            <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-primary bg-primary-subtle bg-opacity-25">
-                                                                <i class="fas fa-file-video fa-2x mb-1"></i>
-                                                                <span class="badge bg-primary text-white text-uppercase" style="font-size: 10px;"><?= esc($docExt ?: 'FILE') ?></span>
-                                                            </div>
-                                                        <?php endif; ?>
-                                                    </a>
+                                                        </a>
+                                                    <?php else: ?>
+                                                        <a href="<?= esc($fileUrl, 'attr') ?>" target="_blank" rel="noopener noreferrer" class="d-block bg-white text-decoration-none" style="height: 110px;">
+                                                            <?php if ($isPdfD): ?>
+                                                                <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-danger bg-danger-subtle bg-opacity-25">
+                                                                    <i class="fas fa-file-pdf fa-2x mb-1"></i>
+                                                                    <span class="badge bg-danger text-white" style="font-size: 10px;">DOKUMEN PDF</span>
+                                                                </div>
+                                                            <?php else: ?>
+                                                                <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-primary bg-primary-subtle bg-opacity-25">
+                                                                    <i class="fas fa-file-video fa-2x mb-1"></i>
+                                                                    <span class="badge bg-primary text-white text-uppercase" style="font-size: 10px;"><?= esc($docExt ?: 'FILE') ?></span>
+                                                                </div>
+                                                            <?php endif; ?>
+                                                        </a>
+                                                    <?php endif; ?>
                                                     <div class="p-1 px-2 small bg-white d-flex align-items-center justify-content-between gap-1">
                                                         <span class="text-dark text-truncate" title="<?= esc($doc['caption'], 'attr') ?>"><?= esc($doc['caption']) ?></span>
                                                         <a href="<?= esc($fileUrl . '?download=1', 'attr') ?>" class="text-primary flex-shrink-0" title="Unduh Berkas"><i class="fas fa-download"></i></a>
@@ -852,6 +920,27 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                                 <i class="fas fa-shield-alt me-1"></i>Informasi rinci, deskripsi, dan susunan acara rapat tertutup dilindungi sampai status kepesertaan Anda aktif / disetujui.
                             </div>
                         <?php else: ?>
+                        <?php if ($isMeeting && $isRegistrationApproved):
+                            $myInvStatRaw = (string) ($registration['invitation_status'] ?? 'general');
+                            $myInvBadge = match ($myInvStatRaw) {
+                                'invited_user' => '<span class="badge bg-success-subtle text-success border border-success-subtle">Undangan Resmi (Individu)</span>',
+                                'invited_opd'  => '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Undangan Resmi (OPD)</span>',
+                                'uninvited'    => '<span class="badge bg-warning-subtle text-dark border border-warning-subtle">Peserta Tambahan (Non-Undangan)</span>',
+                                default        => '<span class="badge bg-light text-dark border">Peserta Rapat Terbuka</span>',
+                            };
+                        ?>
+                            <div class="p-3 rounded-3 border bg-white mb-3 small">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <span class="text-muted fw-semibold">Status Kepesertaan Anda:</span>
+                                    <?= $myInvBadge ?>
+                                </div>
+                                <?php if ($myInvStatRaw === 'uninvited' && ! empty($registration['participation_reason'])): ?>
+                                    <div class="text-muted mt-1 pt-1 border-top">
+                                        <strong>Alasan Keikutsertaan Tercatat:</strong> <?= esc((string) $registration['participation_reason']) ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                         <?php if ($isMeeting && $isRegistrationApproved && (! empty($event['meeting_purpose']) || ! empty($event['meeting_leader_name']))): ?>
                             <div class="p-3 rounded-3 bg-primary-subtle bg-opacity-25 border border-primary-subtle mb-3 small">
                                 <?php if (! empty($event['meeting_purpose'])): ?>
@@ -884,7 +973,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
 
                         <div class="p-2 px-3 rounded-3 bg-light border small mb-3">
                             <span class="text-muted">Penyelenggara:</span>
-                            <strong class="text-dark ms-1"><?= esc($event['creator_name'] ?? 'Biro Pengadaan Barang dan Jasa Provinsi Lampung') ?></strong>
+                            <strong class="text-dark ms-1"><?= esc(! empty($event['organizer_name']) ? $event['organizer_name'] : ($event['creator_name'] ?? 'Biro Pengadaan Barang dan Jasa Provinsi Lampung')) ?></strong>
                         </div>
 
                         <?php if (! empty($rundownItems)): ?>
@@ -958,9 +1047,13 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                         <?= ! empty($event['location']) ? esc($event['location']) : 'Lokasi / tautan akan diinformasikan panitia.' ?>
                     </p>
                 <?php endif; ?>
-                <?php if (! empty($event['slug'])): ?>
+                <?php if (! empty($event['slug'])):
+                    $isMaskClosedCal = ! empty($isClosedMeetingBlockedInfo) || ($isMeeting && (($event['meeting_access_type'] ?? 'open') === 'closed') && ! $isRegistrationApproved);
+                    $gcalDetails     = $isMaskClosedCal ? 'Rapat kedinasan tertutup — verifikasi Kode Rapat atau QR Code resmi untuk mengakses rincian.' : (string) ($event['summary'] ?: $event['title']);
+                    $gcalLocation    = $isMaskClosedCal ? 'Dilindungi (Akses Terbatas)' : $locationDisplay;
+                ?>
                         <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top">
-                            <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode((string) $event['title']) ?>&dates=<?= date('Ymd\THis', $startTs) ?>/<?= date('Ymd\THis', $endTs) ?>&ctz=Asia/Jakarta&details=<?= urlencode((string) ($event['summary'] ?: $event['title'])) ?>&location=<?= urlencode($locationDisplay) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-xs rounded-pill flex-grow-1 py-1 small fw-semibold">
+                            <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=<?= urlencode((string) $event['title']) ?>&dates=<?= date('Ymd\THis', $startTs) ?>/<?= date('Ymd\THis', $endTs) ?>&ctz=Asia/Jakarta&details=<?= urlencode($gcalDetails) ?>&location=<?= urlencode($gcalLocation) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-xs rounded-pill flex-grow-1 py-1 small fw-semibold">
                                 <i class="far fa-calendar-plus me-1"></i>Google Calendar
                             </a>
                             <a href="<?= route_to('public.events.ics', $event['slug']) ?>" class="btn btn-outline-secondary btn-xs rounded-pill px-2 py-1 small fw-semibold" title="Unduh file .ICS">
@@ -1035,7 +1128,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                     <?php if ($isSelfPaced && ! empty($spExtUntil)): ?>
                         <p class="text-muted mb-2" style="font-size: 11.5px;">
                             <iconify-icon icon="solar:calendar-mark-bold-duotone" class="text-primary me-1"></iconify-icon>
-                            Batas klaim mandiri s.d. <strong><?= esc(date('d M Y, H:i', strtotime((string) $spExtUntil))) ?> WIB</strong>
+                            Batas klaim mandiri s.d. <strong><?= esc($fmtEvShortId((string) $spExtUntil, true)) ?> WIB</strong>
                         </p>
                     <?php endif; ?>
 
@@ -1056,7 +1149,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                         </div>
                     <?php elseif ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['is_eligible_for_cert'])): ?>
                         <p class="small text-primary fw-semibold mb-2">Seluruh syarat Pembelajaran Mandiri terpenuhi.</p>
-                        <form action="<?= route_to('workspace.participant.event.claim-certificate', $event['slug'] ?: $event['id']) ?>" method="post">
+                        <form action="<?= route_to($evRoutePrefix . '.event.claim-certificate', $event['slug'] ?: $event['id']) ?>" method="post">
                             <?= csrf_field() ?>
                             <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2 fw-bold">
                                 Klaim E-Sertifikat
@@ -1081,7 +1174,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                     <p class="text-muted small mb-2" style="font-size: 11.5px;">
                         <?= $isRegistrationApproved ? 'Berhalangan hadir? Batalkan pendaftaran agar kursi dapat dialihkan ke antrean waitlist.' : 'Batalkan keikutsertaan untuk keluar dari daftar antrean waitlist event ini.' ?>
                     </p>
-                    <form action="<?= route_to('workspace.participant.event.cancel', $event['slug'] ?: $event['id']) ?>" method="post">
+                    <form action="<?= route_to($evRoutePrefix . '.event.cancel', $event['slug'] ?: $event['id']) ?>" method="post">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-outline-danger btn-sm w-100 rounded-pill fw-semibold"
                                 data-confirm="Batalkan pendaftaran Anda pada event &quot;<?= esc($event['title'] ?? 'Event', 'attr') ?>&quot;?"
@@ -1113,6 +1206,8 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
 
         if ($hasCert && ! empty($certificate['id'])) {
             $dockAction = ['href' => route_to('workspace.participant.certificate.download', $certificate['id']), 'cls' => 'btn-success', 'icon' => 'fas fa-download', 'label' => 'Unduh E-Sertifikat', 'sub' => 'Sertifikat resmi terbit'];
+        } elseif ($isRegistrationApproved && ! empty($isMeeting) && ! $hasAttended && ! empty($event['slug'])) {
+            $dockAction = ['href' => site_url('event/' . $event['slug'] . '/masuk'), 'cls' => 'btn-primary', 'icon' => 'fas fa-user-check', 'label' => 'Konfirmasi Hadir Rapat', 'sub' => 'Catat kehadiran ke daftar hadir'];
         } elseif ($isRegistrationApproved && $isSelfPaced && ! empty($selfPacedProgress['is_eligible_for_cert'])) {
             $dockAction = ['href' => '#ev-tab-test-btn', 'cls' => 'btn-primary', 'icon' => 'fas fa-certificate', 'label' => 'Klaim E-Sertifikat', 'sub' => 'Syarat mandiri terpenuhi', 'scrollTarget' => '.wsp-ev-side'];
         } elseif ($isRegistrationApproved && ! empty($isPresensiActive) && ! $hasAttended) {
@@ -1172,7 +1267,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                     <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>
-            <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post" class="d-flex flex-column flex-fill overflow-hidden" style="min-height: 0;">
+            <form action="<?= route_to($evRoutePrefix . '.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post" class="d-flex flex-column flex-fill overflow-hidden" style="min-height: 0;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="quiz_type" value="pre_test">
 
@@ -1303,7 +1398,7 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
                     <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>
-            <form action="<?= route_to('workspace.participant.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post" class="d-flex flex-column flex-fill overflow-hidden" style="min-height: 0;">
+            <form action="<?= route_to($evRoutePrefix . '.event.quiz.submit', $event['slug'] ?: $event['id']) ?>" method="post" class="d-flex flex-column flex-fill overflow-hidden" style="min-height: 0;">
                 <?= csrf_field() ?>
                 <input type="hidden" name="quiz_type" value="post_test">
 
@@ -1416,12 +1511,16 @@ if ($isMeeting && in_array($reqTab, ['materials', 'polling', 'hasil', 'info'], t
 </div>
 <?php endif; ?>
 
-<?php if (! empty($event['slug'])): ?>
+<?php if (! empty($event['slug'])):
+    $isMaskClosedShare = ! empty($isClosedMeetingBlockedInfo) || ($isMeeting && (($event['meeting_access_type'] ?? 'open') === 'closed') && ! $isRegistrationApproved);
+    $shareEventSafe    = $isMaskClosedShare ? array_merge($event, ['location' => '', 'summary' => '', 'meeting_url' => '']) : $event;
+    $sharePlatformSafe = $isMaskClosedShare ? ['noun' => 'Rapat Tertutup (Akses Terbatas)'] : ($meetingPlatform ?? null);
+?>
     <?= view('landing/components/_event_share_caption_modal', [
         'modalId'         => 'wsUserShareCaptionModal',
-        'event'           => $event,
+        'event'           => $shareEventSafe,
         'shareUrl'        => site_url('event/' . $event['slug']),
-        'meetingPlatform' => $meetingPlatform ?? null,
+        'meetingPlatform' => $sharePlatformSafe,
     ]) ?>
 <?php endif; ?>
 

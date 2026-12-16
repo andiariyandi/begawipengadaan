@@ -279,6 +279,7 @@ class CertificateEligibilityService
             ->join('attendances a',     'a.event_registration_id = er.id',    'left')
             ->join('users u',           'u.id = er.user_id',                  'left')
             ->where('er.event_id', $eventId)
+            ->where('er.user_id IS NOT NULL', null, false)
             // eligible: registration teregistrasi & attendance present
             ->where('er.status', 'registered')
             ->where('a.status', 'present')

@@ -26,7 +26,7 @@ if ($isPresenterMeeting) {
         default  => ['cls' => 'bg-secondary text-white', 'label' => 'STATUS: BELUM DIBUKA'],
     };
 }
-$snap               = $attendanceSnapshot ?? [
+$snap               = array_merge([
     'is_open'          => ($attState === 'open'),
     'confirmed_total'  => 0,
     'attended_total'   => 0,
@@ -34,7 +34,7 @@ $snap               = $attendanceSnapshot ?? [
     'percent'          => 0,
     'attended_list'    => [],
     'unattended_list'  => [],
-];
+], is_array($attendanceSnapshot ?? null) ? $attendanceSnapshot : []);
 $checkinDirectUrl   = (string) ($checkinDirectUrl ?? '');
 $presenterQrDataUri = (string) ($presenterQrDataUri ?? '');
 $liveStatsUrl       = (string) ($liveStatsUrl ?? '');
@@ -187,14 +187,25 @@ $eventSlugSafe      = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string) ($event['sl
                         <?php endif; ?>
                     </div>
 
+                    <?php
+                    $pModeRaw = strtolower(trim((string) ($event['mode'] ?? 'online')));
+                    $pModeLabel = match ($pModeRaw) {
+                        'offline' => 'Tatap Muka',
+                        'hybrid'  => 'Hybrid',
+                        default   => 'Daring',
+                    };
+                    $pMonths = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+                    $pStartTs = ! empty($event['start_at']) ? strtotime((string) $event['start_at']) : false;
+                    $pStartId = $pStartTs ? (date('d', $pStartTs) . ' ' . ($pMonths[(int) date('n', $pStartTs)] ?? date('M', $pStartTs)) . ' ' . date('Y, H:i', $pStartTs)) : '-';
+                    ?>
                     <div class="d-flex flex-wrap justify-content-center gap-1 mb-2">
                         <span class="ws-presenter-chip">
                             <i class="fas fa-tag text-primary"></i>
-                            <?= esc(\App\Services\Communication\MeetingService::formatTypeLabel((string) ($event['type'] ?? 'webinar'))) ?> &middot; <?= esc(ucfirst((string) ($event['mode'] ?? 'online'))) ?><?= $isPresenterMeeting ? '' : ' &middot; ' . $jpValue . ' JP' ?>
+                            <?= esc(\App\Services\Communication\MeetingService::formatTypeLabel((string) ($event['type'] ?? 'webinar'))) ?> &middot; <?= esc($pModeLabel) ?><?= $isPresenterMeeting ? '' : ' &middot; ' . $jpValue . ' JP' ?>
                         </span>
                         <span class="ws-presenter-chip">
                             <i class="fas fa-clock text-primary"></i>
-                            <?= ! empty($event['start_at']) ? date('d M Y, H:i', strtotime((string) $event['start_at'])) : '-' ?> WIB
+                            <?= esc($pStartId) ?> WIB
                         </span>
                         <span class="ws-presenter-chip" style="max-width: 240px;">
                             <i class="fas fa-map-marker-alt text-primary"></i>
@@ -334,11 +345,11 @@ window.wsCopyWithFallback = function (text, successMsg, triggerBtn) {
 
 window.wsCopyPresensiCode = function (btn) {
     var txt = '<?= esc($attCode, 'js') ?>';
-    wsCopyWithFallback(txt, 'Kode presensi ' + txt + ' disalin ke clipboard.', btn);
+    wsCopyWithFallback(txt, '<?= $isPresenterMeeting ? 'Kode rapat ' : 'Kode presensi ' ?>' + txt + ' disalin ke clipboard.', btn);
 };
 window.wsCopyPresensiLink = function (btn) {
     var url = '<?= esc($checkinDirectUrl, 'js') ?>';
-    wsCopyWithFallback(url, 'Tautan auto check-in berhasil disalin ke clipboard.', btn);
+    wsCopyWithFallback(url, '<?= $isPresenterMeeting ? 'Tautan QR masuk rapat berhasil disalin ke clipboard.' : 'Tautan auto check-in berhasil disalin ke clipboard.' ?>', btn);
 };
 window.wsTogglePresenterFullscreen = function () {
     var el = document.getElementById('wsPresenterModalCard');
@@ -366,7 +377,7 @@ window.wsDownloadPresenterQr = function () {
     }
     var a = document.createElement('a');
     a.href = ctx ? canvas.toDataURL('image/png') : img.src;
-    a.download = 'qr-presensi-<?= esc($eventSlugSafe, 'js') ?>.png';
+    a.download = '<?= $isPresenterMeeting ? 'qr-rapat-' : 'qr-presensi-' ?><?= esc($eventSlugSafe, 'js') ?>.png';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

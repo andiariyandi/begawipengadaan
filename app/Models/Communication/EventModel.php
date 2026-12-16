@@ -102,12 +102,13 @@ class EventModel extends Model
 
     public function detail(int $id): ?array
     {
+        $accList = "'" . implode("','", \App\Services\Communication\EventRegistrationStatus::ACCESS_RAW) . "'";
         $row = $this->db->table('events e')
-            ->select('e.*, u.username AS creator_name,
+            ->select("e.*, u.username AS creator_name,
                       fa.path AS cover_path, fa.disk AS cover_disk,
                       fa.mime_type AS cover_mime_type, fa.original_name AS cover_original_name,
-                      (SELECT COUNT(*) FROM event_registrations er WHERE er.event_id = e.id AND er.status IN (\'registered\', \'attended\', \'confirmed\', \'promoted\')) AS registered_count,
-                      (SELECT COUNT(*) FROM event_registrations er JOIN attendances a ON a.event_registration_id = er.id WHERE er.event_id = e.id AND a.status = \'present\') AS present_count')
+                      (SELECT COUNT(*) FROM event_registrations er WHERE er.event_id = e.id AND er.status IN ({$accList})) AS registered_count,
+                      (SELECT COUNT(*) FROM event_registrations er JOIN attendances a ON a.event_registration_id = er.id WHERE er.event_id = e.id AND a.status = 'present') AS present_count")
             ->join('users u', 'u.id = e.created_by', 'left')
             ->join('file_assets fa', 'fa.id = e.cover_file_id', 'left')
             ->where('e.id', $id)

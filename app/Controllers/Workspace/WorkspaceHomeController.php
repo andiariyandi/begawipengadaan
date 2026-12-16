@@ -306,27 +306,56 @@ class WorkspaceHomeController extends BaseController
         }
 
         // 3. Event & Agenda Kegiatan
-        $eventQuery = $db->table('events')
-            ->select('id, title, slug, mode, start_at, location')
-            ->whereIn('status', ['open_registration', 'coming_soon', 'published', 'ongoing']);
+        $spotUid        = (int) session()->get('user_id');
+        $spotAuth       = new \App\Services\Identity\AuthorizationService();
+        $isSpotEvAdmin  = $spotAuth->isFullAdmin() || $spotAuth->canAccessWorkspaceModule('events');
+        $eventQuery     = $db->table('events e')
+            ->select('e.id, e.title, e.slug, e.mode, e.start_at, e.location, e.event_category, e.meeting_access_type, e.visibility')
+            ->where('e.deleted_at IS NULL', null, false)
+            ->whereIn('e.status', ['open_registration', 'coming_soon', 'published', 'ongoing']);
+
+        if (! $isSpotEvAdmin) {
+            if ($spotUid > 0) {
+                $eventQuery->where(
+                    "(e.visibility IN ('public', 'internal')
+                      OR EXISTS (SELECT 1 FROM event_registrations er WHERE er.event_id = e.id AND er.user_id = {$spotUid} AND er.status NOT IN ('cancelled','rejected','no_show'))
+                      OR EXISTS (SELECT 1 FROM meeting_invitations mi WHERE mi.event_id = e.id AND mi.target_type = 'user' AND mi.user_id = {$spotUid})
+                      OR EXISTS (SELECT 1 FROM meeting_invitations mi INNER JOIN asn_profiles ap ON ap.organization_unit_id = mi.organization_unit_id WHERE mi.event_id = e.id AND mi.target_type = 'opd' AND ap.user_id = {$spotUid}))",
+                    null,
+                    false
+                );
+            } else {
+                $eventQuery->where('e.visibility', 'public');
+            }
+        }
 
         if ($q !== '') {
             $eventQuery->groupStart()
-                ->like('title', $q)
-                ->orLike('location', $q)
+                ->like('e.title', $q)
+                ->orGroupStart()
+                    ->where("(e.event_category != 'rapat' OR COALESCE(e.meeting_access_type, 'open') != 'closed')", null, false)
+                    ->like('e.location', $q)
+                ->groupEnd()
                 ->groupEnd();
         }
-        $matchedEvents = $eventQuery->orderBy('start_at', 'ASC')->limit(4)->get()->getResultArray();
+        $matchedEvents = $eventQuery->orderBy('e.start_at', 'ASC')->limit(4)->get()->getResultArray();
 
         if (! empty($matchedEvents)) {
+            $spotMonths = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
             $eventItems = [];
             foreach ($matchedEvents as $ev) {
+                $isClosedMtgSpot = ($ev['event_category'] ?? 'event') === 'rapat'
+                    && ($ev['meeting_access_type'] ?? 'open') === 'closed'
+                    && ! $isSpotEvAdmin;
+                $spotLoc = $isClosedMtgSpot ? 'Lokasi Dilindungi (Butuh Kode/QR)' : (($ev['location'] ?? '') ?: 'Online');
+                $stTs    = ! empty($ev['start_at']) ? strtotime((string) $ev['start_at']) : false;
+                $stStr   = $stTs ? (date('d', $stTs) . ' ' . ($spotMonths[(int) date('n', $stTs)] ?? date('M', $stTs)) . ' ' . date('Y, H:i', $stTs) . ' WIB') : 'Terjadwal';
                 $eventItems[] = [
                     'title'    => $ev['title'],
-                    'subtitle' => date('d M Y, H:i', strtotime($ev['start_at'])) . ' WIB • ' . ($ev['location'] ?: 'Online'),
+                    'subtitle' => $stStr . ' • ' . $spotLoc,
                     'url'      => site_url('event/' . ($ev['slug'] ?: $ev['id'])),
                     'icon'     => 'fas fa-calendar-alt',
-                    'badge'    => strtoupper((string) ($ev['mode'] ?? 'Agenda')),
+                    'badge'    => ($ev['event_category'] ?? 'event') === 'rapat' ? 'RAPAT' : strtoupper((string) ($ev['mode'] ?? 'Agenda')),
                 ];
             }
             $categories[] = [

@@ -11,6 +11,14 @@ $presentCount   = (int) ($summary['present'] ?? 0);
 $isTrainerCtx   = str_starts_with(ltrim(uri_string(), '/'), 'workspace/trainer');
 $evListRoute    = $isTrainerCtx ? 'workspace.trainer.events' : 'workspace.participant.events';
 $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.participant.event.detail';
+$fmtAttShortId  = static function (?string $dt, bool $withTime = false): string {
+    if (empty($dt) || ($ts = strtotime($dt)) === false) {
+        return '-';
+    }
+    $mSh = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+    $base = date('d', $ts) . ' ' . ($mSh[(int) date('n', $ts)] ?? date('M', $ts)) . ' ' . date('Y', $ts);
+    return $withTime ? ($base . ', ' . date('H:i', $ts) . ' WIB') : $base;
+};
 ?>
 
 <div class="wsp-shell">
@@ -53,7 +61,7 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                 </div>
             </div>
 
-            <form action="<?= route_to('workspace.participant.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
+            <form action="<?= route_to($isTrainerCtx ? 'workspace.trainer.attendance.checkin' : 'workspace.participant.attendance.checkin') ?>" method="post" class="wsp-checkin-box__form">
                 <?= csrf_field() ?>
                 <div class="wsp-checkin-input-wrap">
                     <iconify-icon icon="solar:key-minimalistic-square-bold-duotone"></iconify-icon>
@@ -90,9 +98,15 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                 <?php foreach ($openAttendanceEvents as $oe): ?>
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 bg-white rounded-3 border">
                         <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                <?php $isOpenMtg = (($oe['event_category'] ?? '') === 'rapat') || ! empty($oe['is_meeting']); ?>
+                                <span class="badge <?= $isOpenMtg ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-dark border' ?>" style="font-size: 10px;">
+                                    <?= $isOpenMtg ? 'Rapat Kedinasan' : 'Event Umum' ?>
+                                </span>
+                            </div>
                             <strong class="small d-block text-navy text-truncate"><?= esc($oe['title']) ?></strong>
                             <?php $oeMode = strtolower((string) ($oe['mode'] ?? 'online')); ?>
-                            <small class="text-muted"><?= ! empty($oe['start_at']) ? date('d M Y, H:i', strtotime($oe['start_at'])) . ' WIB' : '' ?> &middot; <?= esc($oeMode === 'online' ? ($oe['platform_label'] ?? 'Online') : ucfirst($oeMode)) ?><?= ! empty($oe['location']) ? ' · ' . esc($oe['location']) : '' ?></small>
+                            <small class="text-muted"><?= ! empty($oe['start_at']) ? esc($fmtAttShortId($oe['start_at'], true)) : '' ?> &middot; <?= esc($oeMode === 'online' ? ($oe['platform_label'] ?? 'Online') : ucfirst($oeMode)) ?><?= ! empty($oe['location']) ? ' · ' . esc($oe['location']) : '' ?></small>
                         </div>
                         <a href="<?= esc(! empty($oe['entry_url']) ? (string) $oe['entry_url'] : (route_to($evDetailRoute, (string) ($oe['slug'] ?: $oe['event_id'])) . '#presensi'), 'attr') ?>" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
                             <?= ! empty($oe['is_meeting']) ? 'Masuk Rapat & Check-In' : 'Buka Ruang & Check-In' ?>
@@ -105,14 +119,27 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
 
     <!-- 3. Compact Attendance History Panel -->
     <section class="wsp-panel">
-        <div class="wsp-panel__head">
+        <div class="wsp-panel__head flex-wrap gap-2">
             <div>
                 <h2 class="wsp-panel__title">Riwayat Presensi Saya</h2>
-                <span class="small text-muted">Daftar kehadiran event yang terekam dan terverifikasi sistem</span>
+                <span class="small text-muted">Daftar kehadiran event &amp; rapat yang terekam dan terverifikasi sistem</span>
             </div>
-            <span class="badge bg-light text-dark border rounded-pill px-3 py-1 fw-semibold">
-                <?= count($attendances) ?> Catatan
-            </span>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <?php if ($attendances !== []): ?>
+                    <?php
+                    $attRapatCount = count(array_filter($attendances, static fn ($r): bool => ($r['event_category'] ?? 'event') === 'rapat'));
+                    $attEventCount = count($attendances) - $attRapatCount;
+                    ?>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Filter kategori presensi">
+                        <button type="button" class="btn btn-primary active ws-att-cat-filter" data-cat="all">Semua (<?= count($attendances) ?>)</button>
+                        <button type="button" class="btn btn-outline-primary ws-att-cat-filter" data-cat="event">Event (<?= $attEventCount ?>)</button>
+                        <button type="button" class="btn btn-outline-primary ws-att-cat-filter" data-cat="rapat">Rapat (<?= $attRapatCount ?>)</button>
+                    </div>
+                <?php endif; ?>
+                <span class="badge bg-light text-dark border rounded-pill px-3 py-1 fw-semibold">
+                    <?= count($attendances) ?> Catatan
+                </span>
+            </div>
         </div>
 
         <?php if ($attendances === []): ?>
@@ -127,10 +154,11 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
             </div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 ws-mob-card-table" data-ws-title="Riwayat Presensi Saya">
+                <table id="wsAttHistoryTable" class="table table-hover align-middle mb-0 ws-mob-card-table" data-ws-title="Riwayat Presensi Saya">
                     <thead class="table-light">
                         <tr>
-                            <th class="small text-uppercase text-muted">Event / Kegiatan</th>
+                            <th class="small text-uppercase text-muted">Event / Rapat</th>
+                            <th class="small text-uppercase text-muted">Jenis</th>
                             <th class="small text-uppercase text-muted">Mode</th>
                             <th class="small text-uppercase text-muted">Status</th>
                             <th class="small text-uppercase text-muted">Waktu Presensi</th>
@@ -139,7 +167,9 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($attendances as $att): ?>
+                        <?php foreach ($attendances as $att):
+                            $attCatRaw = (($att['event_category'] ?? 'event') === 'rapat') ? 'rapat' : 'event';
+                        ?>
                             <?php
                             $statusRaw = strtolower((string) ($att['status'] ?? ''));
                             $badge     = match ($statusRaw) {
@@ -164,8 +194,8 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                                 default             => 'fas fa-info-circle',
                             };
                             ?>
-                            <tr>
-                                <td data-label="Event / Kegiatan">
+                            <tr class="ws-att-history-row" data-category="<?= $attCatRaw ?>">
+                                <td data-label="Event / Rapat">
                                     <?php if (! empty($att['event_id'])): ?>
                                         <a href="<?= route_to($evDetailRoute, (string) ($att['event_slug'] ?: $att['event_id'])) ?>" class="fw-bold text-decoration-none d-block" style="color: #082f5c;">
                                             <?= esc($att['event_title']) ?>
@@ -173,7 +203,12 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                                     <?php else: ?>
                                         <strong class="d-block" style="color: #082f5c;"><?= esc($att['event_title']) ?></strong>
                                     <?php endif; ?>
-                                    <small class="text-muted"><?= ! empty($att['start_at']) ? esc(date('d M Y', strtotime($att['start_at']))) : '-' ?></small>
+                                    <small class="text-muted"><?= ! empty($att['start_at']) ? esc($fmtAttShortId($att['start_at'])) : '-' ?></small>
+                                </td>
+                                <td data-label="Jenis">
+                                    <span class="badge <?= $attCatRaw === 'rapat' ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-dark border' ?> rounded-pill px-2 py-1 small">
+                                        <?= $attCatRaw === 'rapat' ? 'Rapat Kedinasan' : 'Event Umum' ?>
+                                    </span>
                                 </td>
                                 <td data-label="Mode">
                                     <?php $attModeRaw = strtolower((string) ($att['event_mode'] ?? 'online')); ?>
@@ -195,7 +230,7 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                                 <td data-label="Aksi" class="text-end">
                                     <?php if (! empty($att['event_id'])): ?>
                                         <a href="<?= route_to($evDetailRoute, (string) ($att['event_slug'] ?: $att['event_id'])) ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                                            Ruang Event
+                                            <?= $attCatRaw === 'rapat' ? 'Ruang Rapat' : 'Ruang Event' ?>
                                         </a>
                                     <?php endif; ?>
                                 </td>
@@ -204,6 +239,28 @@ $evDetailRoute  = $isTrainerCtx ? 'workspace.trainer.event.detail' : 'workspace.
                     </tbody>
                 </table>
             </div>
+            <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var fBtns = document.querySelectorAll('.ws-att-cat-filter');
+                var hRows = document.querySelectorAll('#wsAttHistoryTable tbody .ws-att-history-row');
+                var tbl = document.getElementById('wsAttHistoryTable');
+                fBtns.forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var cat = btn.dataset.cat || 'all';
+                        fBtns.forEach(function (b) {
+                            var act = (b === btn);
+                            b.classList.toggle('btn-primary', act);
+                            b.classList.toggle('btn-outline-primary', !act);
+                            b.classList.toggle('active', act);
+                        });
+                        hRows.forEach(function (row) {
+                            row.dataset.wsExtHidden = (cat === 'all' || row.dataset.category === cat) ? '' : '1';
+                        });
+                        if (tbl) tbl.dispatchEvent(new CustomEvent('ws:refresh'));
+                    });
+                });
+            });
+            </script>
         <?php endif; ?>
     </section>
 </div>

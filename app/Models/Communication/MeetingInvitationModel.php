@@ -16,6 +16,9 @@ class MeetingInvitationModel extends Model
         'target_type',
         'user_id',
         'organization_unit_id',
+        'manual_name',
+        'manual_institution',
+        'manual_contact',
         'role_label',
         'invited_quota',
         'notes',
@@ -38,9 +41,9 @@ class MeetingInvitationModel extends Model
             ->join('organization_units uopd', 'uopd.id = ap.organization_unit_id', 'left')
             ->join('organization_units ou', 'ou.id = mi.organization_unit_id', 'left')
             ->where('mi.event_id', $eventId)
-            ->orderBy('mi.target_type', 'ASC')
+            ->orderBy('FIELD(mi.target_type, "opd", "user", "manual")', '', false)
             ->orderBy('COALESCE(ou.sort_order, 9999)', 'ASC', false)
-            ->orderBy('COALESCE(u.name, ou.name)', 'ASC', false)
+            ->orderBy('COALESCE(u.name, ou.name, mi.manual_name)', 'ASC', false)
             ->get()->getResultArray();
     }
 }
