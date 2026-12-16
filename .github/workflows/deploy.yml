@@ -164,6 +164,8 @@ jobs:
 
           docker compose exec -T app php spark migrate
           
+          echo "Database migrations completed successfully!"
+          
           echo "======================================"
           echo "STEP 8: Container Status"
           echo "======================================"
@@ -180,10 +182,4 @@ jobs:
           echo "Production Deployment Successful!"
           echo "======================================"
 
-          echo "======================================"
-          echo "STEP 8: Run Database Migrations"
-          echo "======================================"
-
-          docker compose exec -T app php spark migrate
-
-          echo "Database migrations completed successfully!"
+          
