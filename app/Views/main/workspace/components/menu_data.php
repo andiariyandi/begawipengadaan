@@ -201,13 +201,6 @@ $renderLink = static function (string $label, ?string $url, string $icon, bool $
         . '</a>';
 };
 
-$canAccessRupAudit = false;
-try {
-    $canAccessRupAudit = \App\Services\RupAudit\RupAccessHelper::canAccess($wsUserId, $roles);
-} catch (\Throwable) {
-    $canAccessRupAudit = false;
-}
-
 $menuGroups = [];
 
 $addGroup = static function (string $key, string $title, string $groupIcon, array $items, bool $defaultOpen = true) use (&$menuGroups, $isCurrent): void {
@@ -345,14 +338,7 @@ if ($isAdmin) {
         ['Desain Template & PDF', route_to('workspace.admin.certificates.templates'), 'fas fa-palette', null, 'bg-info'],
     ], false);
 
-    // 10. RUP Audit
-    if ($canAccessRupAudit) {
-        $addGroup('rup-audit', 'Pengawasan & Audit RUP', 'fas fa-microscope', [
-            ['Audit RUP Otomatis', route_to('workspace.rup-audit.index'), 'fas fa-microscope', null, 'bg-primary'],
-        ], false);
-    }
-
-    // 11. Participant Mode (Admin can also take classes/events/certs)
+    // 10. Participant Mode (Admin can also take classes/events/certs)
     $addGroup('admin-participant', 'Ruang Peserta & Pembelajaran', 'fas fa-graduation-cap', $participantItems, false);
 } else {
     // Non-Admin: render strictly according to assigned roles (supports admin_* particle roles + double-role stacking)
@@ -387,12 +373,6 @@ if ($isAdmin) {
 
     if ($isTrainer) {
         $addGroup('trainer-studio', 'Studio Pengajar (Trainer)', 'fas fa-chalkboard-teacher', $trainerItems, true);
-    }
-
-    if ($canAccessRupAudit) {
-        $addGroup('rup-audit', 'Pengawasan & Audit RUP', 'fas fa-microscope', [
-            ['Audit RUP Otomatis', route_to('workspace.rup-audit.index'), 'fas fa-microscope', null, 'bg-primary'],
-        ], true);
     }
 
     // Pure learner gets open Learning menu; Staff roles get it neatly collapsed unless browsing participant routes
