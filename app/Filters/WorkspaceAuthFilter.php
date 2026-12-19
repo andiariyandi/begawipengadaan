@@ -156,6 +156,20 @@ class WorkspaceAuthFilter implements FilterInterface
             }
         }
 
+        // 4. /workspace/monitoring-rup* (Isolasi ketat: PNS OPD Biro PBJ Pemprov Lampung & Admin)
+        if (str_starts_with($path, 'workspace/monitoring-rup')) {
+            if (! \App\Services\Workspace\MonitoringRupAccessHelper::canAccess($userId, $effectiveRoles)) {
+                if ($req->isAJAX()) {
+                    return service('response')->setStatusCode(403)->setJSON([
+                        'success' => false,
+                        'message' => \App\Services\Workspace\MonitoringRupAccessHelper::getAccessDeniedMessage(),
+                    ]);
+                }
+                return redirect()->to(site_url('workspace'))
+                    ->with('error', \App\Services\Workspace\MonitoringRupAccessHelper::getAccessDeniedMessage());
+            }
+        }
+
         return null;
     }
 

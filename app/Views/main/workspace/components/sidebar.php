@@ -17,7 +17,7 @@ foreach ($menuGroups as $g) {
 ?>
 <aside class="col-lg-3 col-xl-3 workspace-sidebar-wrap d-none d-lg-block">
     <div class="workspace-sidebar" id="wsDesktopSidebar">
-        <!-- Identity Header Card -->
+        <!-- Compact Identity Card -->
         <div class="workspace-sidebar__identity-card">
             <a href="<?= esc(route_to('workspace.profile.index')) ?>" class="workspace-sidebar__identity text-decoration-none" title="Kelola Profil & Keamanan Akun">
                 <span class="avatar"><?= esc($wsMenu['initials'] ?: 'U') ?></span>
@@ -25,24 +25,8 @@ foreach ($menuGroups as $g) {
                     <strong><?= esc($wsMenu['displayName']) ?></strong>
                     <span class="ws-role-pill <?= esc($roleTone) ?>"><?= esc($wsMenu['roleLabel']) ?></span>
                 </div>
+                <i class="fas fa-chevron-right ws-identity-chev" aria-hidden="true"></i>
             </a>
-            <div class="ws-sidebar-quickbar" aria-label="Pintasan Akun">
-                <a href="<?= esc(route_to('workspace.notifications')) ?>" class="ws-sidebar-qpill" title="Pusat Notifikasi">
-                    <i class="fas fa-bell"></i>
-                    <span>Notifikasi</span>
-                    <?php if ($unreadCnt > 0): ?>
-                        <b class="ws-sidebar-qpill__dot"><?= $unreadCnt > 99 ? '99+' : $unreadCnt ?></b>
-                    <?php endif; ?>
-                </a>
-                <a href="<?= esc(route_to('workspace.profile.index')) ?>" class="ws-sidebar-qpill" title="Profil & Keamanan">
-                    <i class="fas fa-user-cog"></i>
-                    <span>Profil</span>
-                </a>
-                <button type="button" class="ws-sidebar-qpill" data-bs-toggle="modal" data-bs-target="#wsSpotlightModal" title="Pencarian Cepat (Ctrl+K)">
-                    <i class="fas fa-search"></i>
-                    <span>Cari</span>
-                </button>
-            </div>
         </div>
 
         <!-- Quick Menu Filter (shown automatically when sidebar has multiple groups / >= 9 items) -->

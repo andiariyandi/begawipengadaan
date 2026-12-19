@@ -139,6 +139,18 @@ $kpiThemes = [
             }
         }
     }
+    try {
+        if (\App\Services\Workspace\MonitoringRupAccessHelper::canAccess((int) (session()->get('user_id') ?: 0), $homeRoles)) {
+            array_unshift($studioTiles, [
+                'title' => 'Monitoring RUP',
+                'sub'   => 'In-App Browser Terisolasi PNS Biro PBJ Provinsi Lampung',
+                'icon'  => 'solar:monitor-smartphone-bold-duotone',
+                'tone'  => 'is-navy',
+                'url'   => route_to('workspace.monitoring-rup.index'),
+            ]);
+        }
+    } catch (\Throwable) {
+    }
     ?>
     <?php if (! empty($studioTiles)): ?>
         <div class="wsh-panel mb-4">
