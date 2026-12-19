@@ -259,6 +259,23 @@ class WorkspaceHomeController extends BaseController
             $matchedNav[] = $item;
         }
 
+        try {
+            $uidSpot = (int) (session()->get('user_id') ?: session()->get('id') ?: 0);
+            if (\App\Services\Workspace\MonitoringRupAccessHelper::canAccess($uidSpot, $sessionRoles)) {
+                $monItem = [
+                    'title'    => 'Monitoring RUP (Biro PBJ)',
+                    'subtitle' => 'In-App Browser Monitoring RUP Terisolasi Biro PBJ Setda Provinsi Lampung',
+                    'url'      => route_to('workspace.monitoring-rup.index'),
+                    'icon'     => 'fas fa-desktop',
+                    'badge'    => 'Biro PBJ',
+                ];
+                if ($q === '' || stripos($monItem['title'] . ' ' . $monItem['subtitle'] . ' ' . $monItem['badge'], $q) !== false) {
+                    $matchedNav[] = $monItem;
+                }
+            }
+        } catch (\Throwable) {
+        }
+
         if (! empty($matchedNav)) {
             $categories[] = [
                 'name'  => 'Navigasi & Menu Cepat',

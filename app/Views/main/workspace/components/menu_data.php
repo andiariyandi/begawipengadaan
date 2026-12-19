@@ -287,6 +287,19 @@ $studioNewsItems = [
     ['Kategori Berita', route_to('workspace.admin.news.categories'), 'fas fa-tags', null, 'bg-info'],
 ];
 
+// Menu Paling Atas (Terisolasi PNS OPD Biro PBJ Provinsi Lampung & Admin)
+$canAccessMonitoringRup = false;
+try {
+    $canAccessMonitoringRup = \App\Services\Workspace\MonitoringRupAccessHelper::canAccess($wsUserId, $roles);
+} catch (\Throwable) {
+    $canAccessMonitoringRup = false;
+}
+if ($canAccessMonitoringRup) {
+    $addGroup('monitoring-rup', 'Monitoring RUP', 'fas fa-desktop', [
+        ['Monitoring RUP', route_to('workspace.monitoring-rup.index'), 'fas fa-chart-line', null, 'bg-primary'],
+    ], true);
+}
+
 if ($isAdmin) {
     // 1. Admin Executive Command
     $addGroup('admin-exec', 'Komando Eksekutif', 'fas fa-crown', [

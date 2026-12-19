@@ -666,6 +666,13 @@ $routes->group('workspace', ['namespace' => 'App\Controllers\Workspace'], static
             $routes->post('tagar/(:num)/hapus', 'AdminKnowledgeController::deleteTag/$1', ['as' => 'workspace.admin.knowledge.tags.delete']);
         });
     });
+
+    // Monitoring RUP (In-App Browser Terisolasi PNS OPD Biro PBJ & Admin)
+    $routes->group('monitoring-rup', static function ($routes) {
+        $routes->get('/', 'MonitoringRupController::index', ['as' => 'workspace.monitoring-rup.index']);
+        $routes->get('launch/(:alphanum)', 'MonitoringRupController::launch/$1', ['as' => 'workspace.monitoring-rup.launch']);
+        $routes->post('refresh-token', 'MonitoringRupController::refreshToken', ['as' => 'workspace.monitoring-rup.refresh-token']);
+    });
 });
 
 // /profil/* routes were migrated to /workspace/profil/* (route-contract.md Â§6.3).

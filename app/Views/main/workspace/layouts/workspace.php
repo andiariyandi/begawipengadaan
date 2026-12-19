@@ -68,7 +68,7 @@
         <?php $hideSidebar = ! empty($hideSidebar); ?>
 
         <?php if (! $hideSidebar): ?>
-        <!-- Canvas Breadcrumb Context Strip (Integrates into #f1f5f9 workspace surface) -->
+        <!-- Compact 1-Line Breadcrumb & Quickbar -->
         <section class="workspace-breadcrumb" aria-label="Navigasi Breadcrumb Workspace">
             <div class="container workspace-container">
                 <div class="ws-navinfo">
@@ -78,7 +78,7 @@
                                 class="btn btn-sm d-none d-lg-inline-flex align-items-center justify-content-center ws-sidebar-toggle-btn"
                                 title="Sembunyikan / Tampilkan Navigasi Samping (Ctrl + B)"
                                 aria-label="Toggle Sidebar">
-                            <iconify-icon icon="solar:sidebar-minimalistic-bold-duotone" class="fs-5"></iconify-icon>
+                            <iconify-icon icon="solar:sidebar-minimalistic-bold-duotone" class="fs-6"></iconify-icon>
                         </button>
                         <div class="ws-navinfo__text">
                             <ul class="thm-breadcrumb">
@@ -88,7 +88,9 @@
                                     </a>
                                 </li>
                                 <li><span class="sep"><iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon></span></li>
-                                <li><a href="<?= route_to('workspace.home') ?>">Workspace</a></li>
+                                <li class="<?= empty($breadcrumbTail) && (empty($breadcrumbTitle) || $breadcrumbTitle === 'Workspace') ? 'current' : '' ?>">
+                                    <a href="<?= route_to('workspace.home') ?>">Workspace</a>
+                                </li>
                                 <?php if (! empty($breadcrumbTail) && is_array($breadcrumbTail)): ?>
                                     <?php foreach ($breadcrumbTail as $tail): ?>
                                         <li><span class="sep"><iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon></span></li>
@@ -100,9 +102,11 @@
                                             <?php endif; ?>
                                         </li>
                                     <?php endforeach; ?>
+                                <?php elseif (! empty($breadcrumbTitle) && $breadcrumbTitle !== 'Workspace'): ?>
+                                    <li><span class="sep"><iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon></span></li>
+                                    <li class="current"><?= esc($breadcrumbTitle) ?></li>
                                 <?php endif; ?>
                             </ul>
-                            <h2><?= esc($breadcrumbTitle ?? $pageTitle ?? 'Workspace') ?></h2>
                         </div>
                     </div>
 
