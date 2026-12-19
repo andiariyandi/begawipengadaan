@@ -159,7 +159,15 @@ jobs:
           docker compose up -d --no-build
 
           echo "======================================"
-          echo "STEP 7: Container Status"
+          echo "STEP 7: Run Database Migrations"
+          echo "======================================"
+
+          docker compose exec -T app php spark migrate
+          
+          echo "Database migrations completed successfully!"
+          
+          echo "======================================"
+          echo "STEP 8: Container Status"
           echo "======================================"
 
           docker compose ps
@@ -173,3 +181,5 @@ jobs:
           echo "======================================"
           echo "Production Deployment Successful!"
           echo "======================================"
+
+          
